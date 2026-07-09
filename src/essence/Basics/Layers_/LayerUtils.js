@@ -67,7 +67,15 @@ export function parseExternalStacUrl(afterColon) {
  * trailing slash. The same in development, where the webpack dev server
  * forwards these requests from its own origin to the API server.
  *
- * @param {object} [location] - { origin, pathname }; defaults to window.location
+ * An embedding host that loads MMGIS from somewhere other than its server (a
+ * mobile app's file:// page, whose origin is the string "null") sets
+ * window.__mmgisLocation = { origin, pathname } to name the real server. It is
+ * used when no usable location is passed, ahead of window.location. Without it,
+ * every titiler/STAC url in such a host resolves to `null/titiler/...` and the
+ * layer draws nothing, with no error.
+ *
+ * @param {object} [location] - { origin, pathname }; defaults to
+ *   window.__mmgisLocation, then window.location
  * @returns {string|null} null when no location is available
  *
  * @example
@@ -75,8 +83,12 @@ export function parseExternalStacUrl(afterColon) {
  * // => 'https://host/MMGIS'
  */
 export function getAppBaseUrl(location = null) {
+    const usable = (l) => (l && l.origin && l.origin !== 'null' ? l : null)
     const loc =
-        location || (typeof window !== 'undefined' ? window.location : null)
+        usable(location) ||
+        (typeof window !== 'undefined'
+            ? usable(window.__mmgisLocation) || window.location
+            : null)
     if (!loc) return null
     return `${loc.origin || ''}${(loc.pathname || '').replace(/\/$/g, '')}`
 }
