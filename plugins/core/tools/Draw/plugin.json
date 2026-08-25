@@ -97,6 +97,7 @@
     "hasVars": true,
     "name": "Draw",
     "toolbarPriority": 1001,
+    "worksOnMobile": true,
     "paths": {
         "DrawTool": "./DrawTool"
     },
