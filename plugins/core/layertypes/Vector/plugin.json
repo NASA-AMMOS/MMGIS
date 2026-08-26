@@ -1502,6 +1502,34 @@
                 ]
               }
             ]
+          },
+          {
+            "name": "Interface",
+            "subname": "Feature Navigation",
+            "components": [
+              {
+                "field": "variables.featureNav.scope",
+                "name": "Step Through",
+                "description": "Which features the previous/next controls walk. 'In current view' limits them to what is on screen, which is what you usually mean when stepping through observations. The operator can still override this in the Feature Navigation popover.",
+                "type": "dropdown",
+                "width": 3,
+                "options": [
+                  "layer",
+                  "view"
+                ]
+              },
+              {
+                "field": "variables.featureNav.order",
+                "name": "Order",
+                "description": "'spatial' walks features west to east, south to north — reading order across the map. Use it for layers whose features have no property worth ordering by, such as photographs. 'default' keeps the layer's own feature order.",
+                "type": "dropdown",
+                "width": 3,
+                "options": [
+                  "default",
+                  "spatial"
+                ]
+              }
+            ]
           }
         ]
       },
