@@ -1281,6 +1281,43 @@ function interfaceWithMMGIS(fromInit) {
                         '</ul>'
                     ].join('\n')
                     break
+                case 'netcdf':
+                    currentOpacity = L_.getLayerOpacity(node[i].name)
+                    if (currentOpacity == null)
+                        currentOpacity = L_.layers.opacity[node[i].name]
+
+                    currentBlend = 'none'
+                    if (L_.layers.filters[node[i].name]) {
+                        let f = L_.layers.filters[node[i].name]
+
+                        currentBlend =
+                            f['mix-blend-mode'] == null
+                                ? 'none'
+                                : f['mix-blend-mode']
+                    }
+
+                    // prettier-ignore
+                    settings = [
+                        '<ul>',
+                            '<li>',
+                                '<div>',
+                                    '<div>Opacity</div>',
+                                    '<input class="transparencyslider slider2" layername="' + escapedLayerName + '" type="range" min="0" max="1" step="0.01" value="' + currentOpacity + '" default="' + L_.layers.opacity[node[i].name] + '">',
+                                '</div>',
+                            '</li>',
+                            '<li>',
+                                '<div>',
+                                    '<div>Blend</div>',
+                                    '<select class="tileblender dropdown" layername="' + escapedLayerName + '">',
+                                        '<option value="unset"' + (currentBlend == 'none' ? ' selected' : '') + '>None</option>',
+                                        '<option value="color"' + (currentBlend == 'color' ? ' selected' : '') + '>Color</option>',
+                                        '<option value="overlay"' + (currentBlend == 'overlay' ? ' selected' : '') + '>Overlay</option>',
+                                    '</select>',
+                                '</div>',
+                            '</li>',
+                        '</ul>'
+                    ].join('\n')
+                    break
                 case 'model':
                 case 'query':
                 case 'velocity':

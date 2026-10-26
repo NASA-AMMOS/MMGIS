@@ -19,6 +19,7 @@ const CHECKED_LAYER_TYPES = [
   "model",
   "image",
   "video",
+  "netcdf",
 ];
 
 const LAYER_TYPE_REGISTRY_PATH = path.join(
@@ -128,6 +129,7 @@ const validateLayers = (config) => {
     switch (checkedType) {
       case "header":
         break;
+      case "netcdf":
       case "tile":
         // Check url
         errs = errs.concat(isValidUrl(layer));
@@ -447,6 +449,9 @@ const fillInMissingFieldsWithDefaults = (layer) => {
       break;
     case "tile":
       layer.tileformat = layer.tileformat == null ? "tms" : layer.tileformat;
+      break;
+    case "netcdf":
+      layer.tileformat = layer.tileformat == null ? "wmts" : layer.tileformat;
       break;
     case "vectortile":
       layer.style = layer.style || {};

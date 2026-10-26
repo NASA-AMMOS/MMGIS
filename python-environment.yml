@@ -38,5 +38,15 @@ dependencies:
       # titiler-pgstac 3.1 requires titiler 2.2.x (fastapi<0.140.3 excludes 2.2.1+)
       - titiler.application==2.2.0
       - titiler-pgstac==3.1.0
+      # NetCDF / EMIT / AVIRIS tiling (titiler-xarray server in adjacent-servers/titiler-xarray)
+      - titiler-xarray==2.2.0
+      - xarray==2026.4.0
+      - h5py==3.16.0
+      - netCDF4==1.7.4
+      - h5netcdf==1.8.1
+      - rioxarray==0.22.0
+      - scipy==1.18.0
+      - Pillow==12.2.0
+      - dask[array]
       - rio-tiler>=9.4,<10.0
       - antimeridian==0.3.10

@@ -16,6 +16,7 @@ const CHECKED_LAYER_TYPES = [
   "model",
   "image",
   "video",
+  "netcdf",
 ];
 
 // Which set of per-type checks a layer is held to. `null` means the type is
@@ -87,6 +88,7 @@ export const validateLayer = (layer, layerTypeConfiguration) => {
   // Check by layer type
   switch (checkedType) {
     case "tile":
+    case "netcdf":
     case "image":
       if (!layer.url || layer.url === "" || layer.url === "undefined") {
         errors.push({ field: "url", message: "URL is required" });
