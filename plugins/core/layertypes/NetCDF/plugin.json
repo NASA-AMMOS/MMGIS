@@ -1,0 +1,841 @@
+{
+  "uuid": "d8d24738-941d-4d59-b8e4-5ffc89dd96e7",
+  "id": "core-layertype-netcdf",
+  "name": "NetCDF",
+  "type": "layertype",
+  "typeId": "netcdf",
+  "version": "core",
+  "tier": "core",
+  "overridable": false,
+  "color": "#eb9234",
+  "defaultIcon": "Image",
+  "description": "NetCDF raster layer (curvilinear EMIT, regular AVIRIS, regular lat/lon EMIT L3) tiled on the fly by the titiler-xarray adjacent server.",
+  "capabilities": {
+    "renderers": {
+      "map": {
+        "engines": [
+          "leaflet"
+        ]
+      },
+      "globe": {
+        "engines": [
+          "lithosphere"
+        ]
+      }
+    },
+    "map": {
+      "stacking": "raster"
+    },
+    "time": {
+      "enabled": false
+    }
+  },
+  "fileTypes": [
+    "netcdf"
+  ],
+  "supportedData": [
+    {
+      "label": "NetCDF (.nc / .nc4)",
+      "category": "raster",
+      "standards": [
+        "NetCDF-4",
+        "CF"
+      ],
+      "formats": [
+        "nc",
+        "nc4"
+      ],
+      "extensions": [
+        ".nc",
+        ".nc4"
+      ],
+      "urlSchemes": [
+        "netcdf:{url}"
+      ],
+      "description": "Curvilinear (2D lat/lon + GLT, e.g. EMIT L2A), regular projected (e.g. AVIRIS) and regular lat/lon (e.g. EMIT L3) grids. Local Missions files, https:// and s3:// sources.",
+      "procurement": "Requires the titiler-xarray adjacent server (WITH_TITILER_XARRAY=true). s3:// needs AWS credentials in that server's environment; NASA Earthdata https needs EARTHDATA_TOKEN or ~/.netrc.",
+      "requiresServices": [
+        "titiler-xarray"
+      ]
+    }
+  ],
+  "config": {
+    "tabs": [
+      {
+        "name": "Core",
+        "rows": [
+          {
+            "forceHeight": "64px",
+            "components": [
+              {
+                "field": "type",
+                "name": "Layer Type",
+                "description": "",
+                "type": "dropdown",
+                "width": 2,
+                "optionsFrom": "layerTypes"
+              },
+              {
+                "field": "name",
+                "name": "Layer Name",
+                "description": "",
+                "type": "textnotrim",
+                "width": 4,
+                "required": true
+              },
+              {
+                "field": "visibility",
+                "name": "Initially On",
+                "description": "",
+                "type": "checkbox",
+                "width": 2,
+                "defaultChecked": false
+              },
+              {
+                "type": "map",
+                "width": 4,
+                "height": "615px"
+              }
+            ]
+          },
+          {
+            "subname": "Source",
+            "components": [
+              {
+                "field": "url",
+                "name": "NetCDF File Path",
+                "description": "<strong>NetCDF: 'netcdf:Data/file.nc'</strong> A path to a NetCDF (.nc or .nc4) file that will be served as tiles via TiTiler. The path is relative to the mission's /Missions/{mission} directory. TiTiler will use GDAL to read the NetCDF file and generate tiles on-the-fly with the specified variable, time index, and styling parameters. For best performance, use NetCDF-4 format with compression and chunking optimized for spatial access.",
+                "type": "text",
+                "width": 12,
+                "required": true
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "controlled",
+                "name": "Controlled",
+                "description": "Whether external code (such as when MMGIS is in an iframe), manages this layer through the JavaScript API.",
+                "type": "checkbox",
+                "width": 6,
+                "defaultChecked": false
+              },
+              {
+                "field": "initialOpacity",
+                "name": "Initial Opacity",
+                "description": "0 (transparent) to 1 (opaque)",
+                "type": "number",
+                "min": 0,
+                "max": 1,
+                "step": 0.05,
+                "width": 6
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "minZoom",
+                "name": "Minimum Zoom",
+                "description": "The lowest (smallest number) zoom level to display this layer. NetCDF tiles are generated dynamically by TiTiler, so this controls the zoom range where the layer is visible.",
+                "type": "number",
+                "min": 0,
+                "step": 1,
+                "width": 4,
+                "required": true
+              },
+              {
+                "field": "maxNativeZoom",
+                "name": "Maximum Native Zoom",
+                "description": "The highest (largest number) zoom level at which TiTiler will generate unique tiles from the NetCDF data. Beyond this zoom, tiles will be scaled from the maxNativeZoom level.",
+                "type": "number",
+                "min": 0,
+                "step": 1,
+                "width": 4,
+                "required": true
+              },
+              {
+                "field": "maxZoom",
+                "name": "Maximum Zoom",
+                "description": "The highest (largest number) zoom level to see in MMGIS. This value should be at least as high as Maximum Native Zoom. Allows zooms higher than the native resolution by scaling tiles.",
+                "type": "number",
+                "min": 0,
+                "step": 1,
+                "width": 4,
+                "required": true
+              }
+            ]
+          },
+          {
+            "name": "Other",
+            "components": [
+              {
+                "field": "boundingBox",
+                "name": "Bounding Box",
+                "description": "minx,miny,maxx,maxy - Optional bounding box to constrain tile requests.",
+                "type": "textarray",
+                "width": 12
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "NetCDF",
+        "rows": [
+          {
+            "name": "Endpoint Configuration",
+            "subdescription": "Choose which TiTiler endpoint to use for tile generation. The EMIT endpoint is optimized for curvilinear grids (e.g., EMIT L1B/L2A data) with custom interpolation. The Standard endpoint is for CF-compliant NetCDF files and supports band math expressions.",
+            "components": [
+              {
+                "field": "netcdfEndpoint",
+                "name": "Tile Server Endpoint",
+                "description": "Choose which TiTiler endpoint to use: 'standard' (default, CF-compliant NetCDF with expression support) or 'emit' (curvilinear grid endpoint with custom interpolation for EMIT L1B/L2A data).",
+                "type": "dropdown",
+                "width": 12,
+                "options": [
+                  "standard",
+                  "emit"
+                ]
+              }
+            ]
+          },
+          {
+            "subname": "Value Range (EMIT Endpoint)",
+            "subdescription": "Only used by the 'emit' curvilinear endpoint. Without an explicit range, the tiler auto-scans the full variable to compute one, which is very slow for large remote (S3/HTTPS) files. Setting this is strongly recommended for EMIT/AVIRIS-scale data. Has no effect on the 'standard' endpoint.",
+            "components": [
+              {
+                "field": "netcdfRescale",
+                "name": "Set Value Range",
+                "description": "Enable an explicit min/max value range for the 'emit' endpoint's tiles. Strongly recommended: avoids a slow full-file scan on every cold tile request.",
+                "type": "switch",
+                "width": 4,
+                "defaultChecked": false
+              },
+              {
+                "field": "netcdfRescaleMin",
+                "name": "Minimum Value",
+                "description": "The minimum data value, mapped to the bottom of the output range (e.g., 0 for reflectance).",
+                "type": "number",
+                "width": 4
+              },
+              {
+                "field": "netcdfRescaleMax",
+                "name": "Maximum Value",
+                "description": "The maximum data value, mapped to the top of the output range (e.g., 0.4 for reflectance).",
+                "type": "number",
+                "width": 4
+              }
+            ]
+          },
+          {
+            "subname": "Variable and Dimension Selection",
+            "subdescription": "NetCDF files can contain multiple variables (e.g., temperature, humidity) and dimensions (e.g., time, altitude). Specify which variable and time slice to visualize. Use 'ncdump -h filename.nc' to inspect the NetCDF structure.",
+            "components": [
+              {
+                "field": "netcdfVariable",
+                "name": "Variable Name",
+                "description": "The NetCDF variable to visualize (e.g., 'temperature', 'T2M', 'salinity'). If left empty, TiTiler will use the first data variable it finds in the NetCDF file. To see available variables, use: ncdump -h filename.nc",
+                "type": "text",
+                "width": 6
+              },
+              {
+                "field": "netcdfTimeDimension",
+                "name": "Time Dimension Name",
+                "description": "The name of the time dimension in the NetCDF file (e.g., 'time', 'date', 'datetime'). If left empty and the NetCDF has multiple dimensions, TiTiler will use the first dimension. Only needed for time-series NetCDF files.",
+                "type": "text",
+                "width": 6
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "netcdfTimeIndex",
+                "name": "Time Index",
+                "description": "The time slice index to display (0-based). For example, if your NetCDF has 365 daily time steps, use 0 for the first day, 1 for the second, etc. If not specified, defaults to 0. Can be dynamically updated via the JavaScript API.",
+                "type": "number",
+                "min": 0,
+                "step": 1,
+                "width": 6
+              },
+              {
+                "field": "netcdfBands",
+                "name": "Bands",
+                "description": "Comma-separated list of band indices to extract from the NetCDF variable (1-based). For single-band data, use '1'. For RGB visualization, use '1,2,3'. If not specified, defaults to band 1.",
+                "type": "textarray",
+                "width": 6
+              }
+            ]
+          },
+          {
+            "subname": "Band Math Expression",
+            "subdescription": "Band math expressions allow you to perform calculations on NetCDF bands. For example, calculate NDVI with '(nir-red)/(nir+red)' or create false color composites with 'band_1;band_2;band_3'. Only works with 'standard' endpoint, not 'emit' endpoint.",
+            "components": [
+              {
+                "field": "netcdfExpression",
+                "name": "Band Math Expression",
+                "description": "Band math expression for standard TiTiler-XArray endpoint. Use Python/NumExpr syntax with band references like 'b1', 'b2', etc. Examples: '(b1-b2)/(b1+b2)' for NDVI, 'b1*0.5+b2*0.3' for weighted average, 'b1;b2;b3' for RGB output. Expression overrides the Bands setting. Only works with 'standard' endpoint. TiTiler docs: https://developmentseed.org/titiler/advanced/expression/",
+                "type": "textnotrim",
+                "width": 9
+              },
+              {
+                "field": "netcdfExpressionEditable",
+                "name": "Allow User Expression Editing",
+                "description": "If true, users can modify the band math expression in the LayersTool settings panel.",
+                "type": "switch",
+                "width": 3,
+                "defaultChecked": false
+              }
+            ]
+          },
+          {
+            "name": "Projection",
+            "components": [
+              {
+                "field": "tileMatrixSet",
+                "name": "Tile Matrix Set",
+                "description": "The projection for which to serve the tiles. TiTiler will automatically reproject the NetCDF data to this coordinate system. Defaults to 'WebMercatorQuad' (EPSG:3857). For planetary missions, you may need a custom tile matrix set.",
+                "type": "searchdropdown",
+                "width": 12,
+                "options": "{{TILE_MATRIX_SETS}}"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Styling",
+        "rows": [
+          {
+            "name": "Data Transformation and Coloring",
+            "subname": "Apply colormaps and rescaling to single-band NetCDF data",
+            "components": [
+              {
+                "field": "cogTransform",
+                "name": "Enable Data Transformation",
+                "description": "Enable rescaling and coloring of single-band NetCDF data on the fly. When enabled, pixel values are rescaled to the specified min/max range and colored using the selected colormap. Essential for visualizing scientific data with meaningful colors.",
+                "type": "switch",
+                "width": 12,
+                "defaultChecked": false
+              }
+            ]
+          },
+          {
+            "name": "Value Range",
+            "components": [
+              {
+                "field": "cogMin",
+                "name": "Minimum Data Value",
+                "description": "The minimum pixel value for rescaling. Values at or below this will map to the bottom of the colormap. For example, 273.15 K for freezing temperature.",
+                "type": "number",
+                "width": 4
+              },
+              {
+                "field": "cogMax",
+                "name": "Maximum Data Value",
+                "description": "The maximum pixel value for rescaling. Values at or above this will map to the top of the colormap. For example, 313.15 K for hot temperature.",
+                "type": "number",
+                "width": 4
+              },
+              {
+                "field": "cogUnits",
+                "name": "Units",
+                "description": "Units string to suffix values in legends and tooltips. For example: 'K' for Kelvin, 'm/s' for meters per second, 'ppm' for parts per million.",
+                "type": "textnotrim",
+                "width": 4
+              }
+            ]
+          },
+          {
+            "name": "Colormap",
+            "components": [
+              {
+                "field": "cogColormap",
+                "name": "Colormap",
+                "description": "TiTiler colormap to apply to single-band data. Common options: viridis (purple-green), plasma (purple-yellow), turbo (rainbow), RdBu (red-white-blue diverging), YlOrRd (yellow-orange-red sequential). Full list: https://developmentseed.org/titiler/endpoints/cog/#available-colormaps",
+                "type": "colordropdown",
+                "width": 6,
+                "options": "{{COLORMAP_NAMES}}"
+              },
+              {
+                "field": "cogResampling",
+                "name": "Resampling Method",
+                "description": "The resampling method for generated tiles. 'nearest' preserves exact values (good for categorical data), 'bilinear' smooths values (good for continuous data like temperature), 'cubic' provides higher quality smoothing.",
+                "type": "dropdown",
+                "width": 6,
+                "options": [
+                  "nearest",
+                  "bilinear",
+                  "cubic",
+                  "cubic_spline",
+                  "lanczos",
+                  "average",
+                  "mode",
+                  "gauss",
+                  "rms"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Style",
+        "rows": [
+          {
+            "name": "Filters",
+            "components": [
+              {
+                "field": "style.brightness",
+                "name": "Brightness",
+                "description": "The brightness filter applies a linear multiplier over the tile layer, making it appear brighter or darker. A value of 0 renders a completely black image. A value of 1 leaves the image unchanged. A value greater than 1 brightens. Default 1.",
+                "type": "slider",
+                "default": 1,
+                "min": 0,
+                "max": 3,
+                "step": 0.05,
+                "width": 3
+              },
+              {
+                "field": "style.contrast",
+                "name": "Contrast",
+                "description": "The contrast filter adjusts the contrast of the tile layer. A value of 0 renders a completely gray image. A value of 1 leaves the image unchanged. A value greater than 1 exaggerates the contrast. Default 1.",
+                "type": "slider",
+                "default": 1,
+                "min": 0,
+                "max": 4,
+                "step": 0.05,
+                "width": 3
+              },
+              {
+                "field": "style.saturation",
+                "name": "Saturation",
+                "description": "The saturation filter super-saturates or desaturates the colors of the tile layer. A value of 0 renders a greyscale image. A value of 1 leaves the image unchanged. A value greater than 1 super-saturates. Default 1.",
+                "type": "slider",
+                "default": 1,
+                "min": 0,
+                "max": 4,
+                "step": 0.05,
+                "width": 3
+              },
+              {
+                "field": "style.blend",
+                "name": "Blend",
+                "description": "Specifies how this tile layer should blend with the tile layers beneath it. Default 'none'.",
+                "type": "dropdown",
+                "width": 3,
+                "options": [
+                  "none",
+                  "color",
+                  "overlay"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Time",
+        "rows": [
+          {
+            "name": "Time",
+            "components": [
+              {
+                "field": "time.enabled",
+                "name": "Time Enabled",
+                "description": "True if the layer is time enabled. URLs that contain {time}, {starttime}, or {endtime} will be dynamically replaced by their set values when the layer is fetched.",
+                "type": "switch",
+                "width": 3,
+                "defaultChecked": false
+              },
+              {
+                "field": "time.type",
+                "name": "Time Type",
+                "description": "URL-based time filtering for tile layers. Re-requests tiles with time parameters injected into the URL.",
+                "type": "dropdown",
+                "width": 4,
+                "options": [
+                  "requery"
+                ]
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "time.format",
+                "name": "Time Format",
+                "description": "The string format to be used in the URL for {time}. Defaults to %Y-%m-%dT%H:%M:%SZ",
+                "type": "text",
+                "width": 12
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "time.refreshIntervalEnabled",
+                "name": "Refresh Interval Enabled",
+                "description": "If 'Time Enabled' and 'Refresh Interval Enabled', this layer will automatically refresh/requery its data every 'Refresh Every N Seconds'. Useful when the NetCDF data updates at a uniform cadence.",
+                "type": "switch",
+                "width": 5,
+                "defaultChecked": false
+              },
+              {
+                "field": "time.refreshIntervalAmount",
+                "name": "Refresh Every N Seconds",
+                "description": "If 'Time Enabled' and 'Refresh Interval Enabled', this layer will automatically refresh/requery its data every n seconds. If null or 0, defaults to 60.",
+                "type": "number",
+                "min": 1,
+                "width": 3
+              }
+            ]
+          },
+          {
+            "subname": "Data Time Extent",
+            "components": [
+              {
+                "field": "time.dataStartTime",
+                "name": "Data Start Time",
+                "description": "The earliest time for which data is available in this NetCDF layer. This is for display purposes only and does not constrain queries. Format: ISO 8601 datetime string (e.g., 2020-01-01T00:00:00Z).",
+                "type": "text",
+                "width": 6
+              },
+              {
+                "field": "time.dataEndTime",
+                "name": "Data End Time",
+                "description": "The latest time for which data is available in this NetCDF layer. This is for display purposes only and does not constrain queries. Format: ISO 8601 datetime string (e.g., 2025-12-31T23:59:59Z).",
+                "type": "text",
+                "width": 6
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Legend",
+        "rows": [
+          {
+            "name": "Legend",
+            "components": [
+              {
+                "new": true,
+                "field": "legend",
+                "name": "Legend From URL",
+                "description": "A URL to a static image or .csv with the following header: 'color,strokecolor,shape,value'. If the path is relative, it will be relative to the mission's directory. This legend is overridden if a legend is also configured below.",
+                "type": "text",
+                "width": 8
+              },
+              {
+                "new": true,
+                "field": "variables.legendOrientation",
+                "name": "Legend Orientation",
+                "description": "Displays the legend horizontally or vertically.",
+                "type": "dropdown",
+                "width": 2,
+                "options": [
+                  "vertical",
+                  "horizontal"
+                ]
+              },
+              {
+                "new": true,
+                "field": "variables.hideLegendLayerName",
+                "name": "Hide layer name",
+                "description": "Hide layer name in the legend.",
+                "type": "checkbox",
+                "width": 2
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "variables.legend",
+                "name": "Legend",
+                "description": "Configures a legend for the layer. The Legend Tool renders symbologies and gradient scales for any properly configured layer that is on.",
+                "type": "objectarray",
+                "width": 12,
+                "object": [
+                  {
+                    "field": "color",
+                    "name": "Fill Color",
+                    "description": "A color for the main fill of the symbol.",
+                    "type": "colorpicker",
+                    "width": 2
+                  },
+                  {
+                    "field": "strokecolor",
+                    "name": "Border Color",
+                    "description": "A stroke/border color. Note that 'discreet' and 'continuous' shapes have no borders.",
+                    "type": "colorpicker",
+                    "width": 2
+                  },
+                  {
+                    "field": "shape",
+                    "name": "Shape",
+                    "description": "The symbol for which to use for this legend entry. Discreet and continuous describe scales. These scales are broken into groups by a change in shape value.",
+                    "type": "dropdown",
+                    "width": 5,
+                    "options": [
+                      "circle",
+                      "square",
+                      "rect",
+                      "triangle",
+                      "continuous",
+                      "discreet"
+                    ]
+                  },
+                  {
+                    "field": "value",
+                    "name": "Label",
+                    "description": "A label description for this legend entry.",
+                    "type": "text",
+                    "width": 3
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Interface",
+        "rows": [
+          {
+            "name": "Interface",
+            "subname": "Key Bindings",
+            "components": [
+              {
+                "field": "variables.shortcutSuffix",
+                "name": "Alt + {letter} Toggle Shortcut",
+                "description": "A single letter to 'ALT + {letter}' toggle the layer on and off. Please verify that your chosen shortcut does not conflict with other system or browser-level keyboard shortcuts.",
+                "type": "text",
+                "width": 6
+              }
+            ]
+          },
+          {
+            "subname": "Downloads",
+            "components": [
+              {
+                "field": "variables.downloadURL",
+                "name": "Download URL",
+                "description": "Provides a menu option for users to download the NetCDF source data file for the layer.",
+                "type": "text",
+                "width": 12
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Information",
+        "rows": [
+          {
+            "name": "Information",
+            "subname": "Layer Tags",
+            "subdescription": "Assign tags to this layer so that they may be searched upon through the LayersTool. A category may be specified with the following pattern: 'category:tag'",
+            "components": [
+              {
+                "field": "tags.0",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.1",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.2",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.3",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.4",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.5",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "tags.6",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.7",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.8",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.9",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.10",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              },
+              {
+                "field": "tags.11",
+                "name": "Tag",
+                "description": "",
+                "type": "text",
+                "width": 2
+              }
+            ]
+          },
+          {
+            "subname": "Description",
+            "subdescription": "A freeform markdown description of the layer. In the LayersTool, users may click the information icon beside the layer's name to view this information.",
+            "components": [
+              {
+                "field": "description",
+                "name": "Description",
+                "description": "",
+                "type": "markdown",
+                "width": 12
+              }
+            ]
+          },
+          {
+            "subname": "Attribution",
+            "subdescription": "Attribution information for the dataset. If configured, the attribution will be displayed horizontally below the scalebar when the layer is visible.",
+            "components": [
+              {
+                "field": "attribution",
+                "name": "Attribution Text",
+                "description": "Attribution text to display for this layer's dataset (e.g., 'NASA/JPL-Caltech', 'USGS', 'NOAA').",
+                "type": "text",
+                "width": 6
+              },
+              {
+                "field": "attributionLink",
+                "name": "Attribution Link",
+                "description": "Optional URL to link the attribution text to (e.g., 'https://nasa.gov').",
+                "type": "text",
+                "width": 6
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Tool - Identifier",
+        "rows": [
+          {
+            "name": "Tool: Identifier",
+            "components": [
+              {
+                "field": "variables.tools.identifier.data",
+                "name": "Data",
+                "description": "Configure this NetCDF layer for use with the IdentifierTool. The Identifier Tool can query pixel values directly from the TiTiler-served NetCDF tiles. If configured, users can hover over the map to see NetCDF variable values at specific locations.",
+                "type": "objectarray",
+                "width": 12,
+                "object": [
+                  {
+                    "field": "url",
+                    "name": "URL to NetCDF",
+                    "description": "Path to the NetCDF file (can use same as layer URL without 'netcdf:' prefix). Can use '{starttime}' and '{endtime}' if the layer is time enabled. If left empty, the Identifier Tool will attempt to query values from the TiTiler tiles.",
+                    "type": "text",
+                    "width": 12
+                  },
+                  {
+                    "field": "bands",
+                    "name": "Bands",
+                    "description": "Number of bands from which to query.",
+                    "type": "number",
+                    "min": 0,
+                    "step": 1,
+                    "width": 2
+                  },
+                  {
+                    "field": "sigfigs",
+                    "name": "SigFigs",
+                    "description": "Number of significant figures to use after the decimal of returned values.",
+                    "type": "number",
+                    "min": 0,
+                    "step": 1,
+                    "width": 2
+                  },
+                  {
+                    "field": "unit",
+                    "name": "Unit",
+                    "description": "A string that is appended to your returned value. e.g. ' K' would be appended on a raw value ('273.15') and show '273.15 K'.",
+                    "type": "text",
+                    "width": 2
+                  },
+                  {
+                    "field": "scalefactor",
+                    "name": "Scale Factor",
+                    "description": "A number for which to multiply the raw value by for display purposes only. Useful if the underlying NetCDF uses packed values with scale_factor attributes.",
+                    "type": "number",
+                    "width": 2
+                  },
+                  {
+                    "field": "timeFormat",
+                    "name": "Time Format",
+                    "description": "A string for formatting the injected '{starttime}' and '{endtime}' in the url. See syntax in <a target='_blank' href='https://d3js.org/d3-time-format#locale_format'>https://d3js.org/d3-time-format#locale_format</a>",
+                    "type": "text",
+                    "width": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "modules": {
+    "map": "./map",
+    "config": "./config",
+    "globe": {
+      "lithosphere": "./globe/lithosphere"
+    }
+  }
+}

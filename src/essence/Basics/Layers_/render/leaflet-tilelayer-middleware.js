@@ -23,7 +23,8 @@ var colorFilterExtension = {
 
         if (
             this.options.splitColonType === 'stac-collection' ||
-            this.options.splitColonType === 'COG'
+            this.options.splitColonType === 'COG' ||
+            this.options.splitColonType === 'netcdf'
         ) {
             let datetime
             if (this.options.endtime != null) {
@@ -75,6 +76,31 @@ var colorFilterExtension = {
                 }
             }
 
+            // The /netcdf/tiles ("emit") endpoint takes separate rescale_min /
+            // rescale_max params, not the combined rescale=[min,max] above. Without
+            // them the tiler auto-scans the whole variable, which is very slow on
+            // large remote files. NetCDF is not a COG, so this is deliberately
+            // independent of cogTransform / cogMin / cogMax.
+            if (
+                this.options.splitColonType === 'netcdf' &&
+                this.options.useNetCDFEndpoint === true &&
+                this.options.netcdfRescale === true &&
+                this.options.netcdfRescaleMin != null &&
+                this.options.netcdfRescaleMax != null
+            ) {
+                const rescaleMin =
+                    this.options.currentNetcdfRescaleMin != null
+                        ? this.options.currentNetcdfRescaleMin
+                        : this.options.netcdfRescaleMin
+                const rescaleMax =
+                    this.options.currentNetcdfRescaleMax != null
+                        ? this.options.currentNetcdfRescaleMax
+                        : this.options.netcdfRescaleMax
+                url += `${
+                    url.indexOf('?') === -1 ? '?' : '&'
+                }rescale_min=${rescaleMin}&rescale_max=${rescaleMax}`
+            }
+
             // A custom GDAL color table passed straight through to TiTiler's
             // `colormap` parameter. Accepts either a discrete value->RGBA map
             // (e.g. {"0":[0,0,0,255]}) or a list of [[min,max],RGBA] intervals.
@@ -97,8 +123,12 @@ var colorFilterExtension = {
             }
 
             // Add expression parameter if it exists (takes precedence over bands)
-            // Check currentCogExpression first (runtime value), then fall back to cogExpression (configured value)
-            const expressionToUse = this.options.currentCogExpression || this.options.cogExpression
+            // Check the runtime value first, then fall back to the configured value
+            const expressionToUse =
+                this.options.currentCogExpression ||
+                this.options.cogExpression ||
+                this.options.currentNetcdfExpression ||
+                this.options.netcdfExpression
             if (expressionToUse && expressionToUse.trim() !== '') {
                 const processedExpression = normalizeTitilerExpression(expressionToUse)
                 url += `${url.indexOf('?') === -1 ? '?' : '&'}expression=${encodeURIComponent(processedExpression)}`

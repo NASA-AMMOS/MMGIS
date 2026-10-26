@@ -38,6 +38,7 @@ const BUILT_IN_TYPES = [
     'header',
     'image',
     'model',
+    'netcdf',
     'query',
     'tile',
     'vector',

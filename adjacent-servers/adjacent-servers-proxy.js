@@ -139,6 +139,36 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     );
   }
 
+  /// TiTiler-XArray (NetCDF/Zarr)
+  if (process.env.WITH_TITILER_XARRAY === "true") {
+    const titilerxarrayTarget = `http://${
+      isDocker ? "titiler-xarray" : "localhost"
+    }:${process.env.TITILER_XARRAY_PORT || 8885}`;
+
+    // Create URL validator instance for XArray (same validation as regular TiTiler)
+    const validateTitilerXarrayUrl = createTitilerUrlValidator();
+
+    app.use(
+      `${process.env.ROOT_PATH || ""}/titilerxarray`,
+      ensureUserForAdjacentServers(),
+      validateTitilerXarrayUrl, // URL validation middleware (SSRF prevention)
+      createProxyMiddleware({
+        target: titilerxarrayTarget,
+        changeOrigin: true,
+        pathRewrite: {
+          [`^${process.env.ROOT_PATH || ""}/titilerxarray`]: "",
+        },
+        selfHandleResponse: true,
+        on: {
+          proxyRes: createSwaggerInterceptor(
+            "titilerxarray",
+            titilerxarrayTarget
+          ),
+        },
+      })
+    );
+  }
+
   // Veloserver
   if (process.env.WITH_VELOSERVER === "true") {
     app.use(

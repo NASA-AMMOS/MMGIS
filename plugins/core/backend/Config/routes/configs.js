@@ -1595,7 +1595,7 @@ function addLayer(req, res, next, cb, forceConfig, caller = "addLayer") {
     mission: "{mission_name}",
     layer: {
       name: "{new_layer_name}",
-      type: "header || vector || vectortile || query || model || tile || data || image",
+      type: "header || vector || vectortile || query || model || tile || netcdf || data || image",
       "more...": "...",
     },
     "placement?": {

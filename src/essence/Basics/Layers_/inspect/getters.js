@@ -38,6 +38,11 @@ export function getUrl(L_, type, url, layerData) {
         nextUrl = nextUrl.slice(4)
         wasCOG = true
     }
+    // `netcdf:` is a source-kind prefix like `COG:`; strip it before the
+    // mission path is prepended or `s3://` / `https://` sources get mangled.
+    if (nextUrl != null && nextUrl.startsWith('netcdf:')) {
+        nextUrl = nextUrl.slice(7)
+    }
     if (!F_.isUrlAbsolute(nextUrl)) {
         nextUrl = L_.missionPath + nextUrl
     }

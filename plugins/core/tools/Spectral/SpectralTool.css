@@ -1,0 +1,115 @@
+#spectralTool {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    background: var(--color-a);
+    color: var(--color-f);
+    font-family: sans-serif;
+}
+
+#spectralToolHeader {
+    display: flex;
+    height: 40px;
+    line-height: 40px;
+    color: #ccc;
+    background: var(--color-a);
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--color-a1);
+}
+
+#spectralToolHeader > div {
+    display: flex;
+    align-items: center;
+}
+
+#spectralToolHeader > .right {
+    display: flex;
+    align-items: center;
+    margin-right: 24px;
+}
+
+#spectralToolTitle {
+    height: 40px;
+    line-height: 40px;
+    font-size: 16px;
+    font-weight: 600;
+    padding-left: 10px;
+    font-family: 'lato-light';
+    text-transform: uppercase;
+    color: var(--color-l);
+}
+
+#spectralTool #spectralToolHeader .mmgisHelpButton {
+    margin: 11px 4px;
+}
+
+#spectralToolCopy,
+#spectralToolDownload {
+    cursor: pointer;
+    color: #999;
+    transition: color 0.2s cubic-bezier(0.39, 0.575, 0.565, 1);
+    width: 30px;
+    height: 40px;
+    line-height: 40px;
+    text-align: center;
+}
+
+#spectralToolCopy:hover,
+#spectralToolDownload:hover {
+    color: var(--color-m);
+}
+
+#spectralToolLocation {
+    padding: 6px 10px;
+    background: var(--color-a);
+    border-bottom: 1px solid var(--color-a1);
+    font-size: 12px;
+    color: #ccc;
+}
+
+#spectralToolLocationText {
+    margin: 0;
+}
+
+#spectralToolChart {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    background: var(--color-a);
+    position: relative;
+}
+
+#spectralToolNoData {
+    padding: 20px;
+    text-align: center;
+    color: var(--color-e);
+    font-style: italic;
+}
+
+/* ECharts styling overrides */
+#spectralToolChart .echarts-tooltip {
+    background-color: rgba(50, 50, 50, 0.9) !important;
+    border-color: #333 !important;
+}
+
+/* Mobile adjustments */
+@media (max-width: 768px) {
+    #spectralTool {
+        font-size: 14px;
+    }
+
+    #spectralToolHeader {
+        padding: 6px 10px;
+    }
+
+    #spectralToolTitle {
+        font-size: 14px;
+    }
+
+    #spectralToolLocation {
+        padding: 6px 10px;
+        font-size: 11px;
+    }
+}
