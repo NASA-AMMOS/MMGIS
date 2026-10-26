@@ -50,7 +50,7 @@
         ".nc4"
       ],
       "urlSchemes": [
-        "netcdf:{url}"
+        "{url} (relative to mission dir, https:// or s3://)"
       ],
       "description": "Curvilinear (2D lat/lon + GLT, e.g. EMIT L2A), regular projected (e.g. AVIRIS) and regular lat/lon (e.g. EMIT L3) grids. Local Missions files, https:// and s3:// sources.",
       "procurement": "Requires the titiler-xarray adjacent server (WITH_TITILER_XARRAY=true). s3:// needs AWS credentials in that server's environment; NASA Earthdata https needs EARTHDATA_TOKEN or ~/.netrc.",
@@ -104,9 +104,9 @@
               {
                 "field": "url",
                 "name": "NetCDF File Path",
-                "description": "<strong>NetCDF: 'netcdf:Data/file.nc'</strong> A path to a NetCDF (.nc or .nc4) file that will be served as tiles via TiTiler. The path is relative to the mission's /Missions/{mission} directory. TiTiler will use GDAL to read the NetCDF file and generate tiles on-the-fly with the specified variable, time index, and styling parameters. For best performance, use NetCDF-4 format with compression and chunking optimized for spatial access.",
+                "description": "<strong>NetCDF: 'Data/file.nc', 's3://bucket/file.nc' or 'https://host/file.nc'</strong> A path or URL to a NetCDF (.nc or .nc4) file that will be served as tiles via TiTiler. A relative path is relative to the mission's /Missions/{mission} directory. TiTiler will use GDAL to read the NetCDF file and generate tiles on-the-fly with the specified variable, time index, and styling parameters. For best performance, use NetCDF-4 format with compression and chunking optimized for spatial access.",
                 "type": "text",
-                "width": 12,
+                "width": 8,
                 "required": true
               }
             ]
@@ -118,7 +118,7 @@
                 "name": "Controlled",
                 "description": "Whether external code (such as when MMGIS is in an iframe), manages this layer through the JavaScript API.",
                 "type": "checkbox",
-                "width": 6,
+                "width": 4,
                 "defaultChecked": false
               },
               {
@@ -129,7 +129,7 @@
                 "min": 0,
                 "max": 1,
                 "step": 0.05,
-                "width": 6
+                "width": 4
               }
             ]
           },
@@ -142,7 +142,7 @@
                 "type": "number",
                 "min": 0,
                 "step": 1,
-                "width": 4,
+                "width": 3,
                 "required": true
               },
               {
@@ -152,7 +152,7 @@
                 "type": "number",
                 "min": 0,
                 "step": 1,
-                "width": 4,
+                "width": 2,
                 "required": true
               },
               {
@@ -162,7 +162,7 @@
                 "type": "number",
                 "min": 0,
                 "step": 1,
-                "width": 4,
+                "width": 3,
                 "required": true
               }
             ]
@@ -780,7 +780,7 @@
                   {
                     "field": "url",
                     "name": "URL to NetCDF",
-                    "description": "Path to the NetCDF file (can use same as layer URL without 'netcdf:' prefix). Can use '{starttime}' and '{endtime}' if the layer is time enabled. If left empty, the Identifier Tool will attempt to query values from the TiTiler tiles.",
+                    "description": "Path to the NetCDF file (can use same as the layer URL). Can use '{starttime}' and '{endtime}' if the layer is time enabled. If left empty, the Identifier Tool will attempt to query values from the TiTiler tiles.",
                     "type": "text",
                     "width": 12
                   },
