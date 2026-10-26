@@ -222,6 +222,41 @@ services:
       - ./Missions:/Missions
       - ./adjacent-servers/resources:/adjacent-servers/resources
 
+  titiler-xarray:
+    platform: linux/amd64
+    image: ghcr.io/developmentseed/titiler-xarray:0.2.0
+    ports:
+      - 8885
+    restart: on-failure
+    environment:
+      # Application
+      - HOST=0.0.0.0
+      - PORT=8885
+      # Uvicorn
+      - WEB_CONCURRENCY=1
+      # GDAL config
+      - CPL_TMPDIR=/tmp
+      - GDAL_CACHEMAX=75%
+      - GDAL_INGESTED_BYTES_AT_OPEN=32768
+      - GDAL_DISABLE_READDIR_ON_OPEN=YES
+      - GDAL_HTTP_MERGE_CONSECUTIVE_RANGES=YES
+      - GDAL_HTTP_MULTIPLEX=YES
+      - GDAL_HTTP_VERSION=2
+      - PYTHONWARNINGS=ignore
+      - VSI_CACHE=TRUE
+      - VSI_CACHE_SIZE=536870912
+      - TILEMATRIXSET_DIRECTORY=/adjacent-servers/resources/tilematrixsets/planetcantile_v4
+      # AWS S3 endpoint config
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+    volumes:
+      - ./Missions:/Missions
+      - ./adjacent-servers/resources:/adjacent-servers/resources
+
   veloserver:
     image: ghcr.io/nasa-ammos/veloserver:development
     ports:
