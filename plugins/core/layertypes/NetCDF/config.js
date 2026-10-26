@@ -10,10 +10,9 @@ function normalize(layerObj) {
 }
 
 /**
- * `config.resolveUrl` - core has already stripped the `netcdf:` prefix and made
- * mission-relative paths absolute. Local Missions files get the extra relative
- * prefix the tile server needs; absolute http(s):// and s3:// sources pass
- * through untouched.
+ * `config.resolveUrl` - core has already made mission-relative paths absolute.
+ * Local Missions files get the extra relative prefix the tile server needs;
+ * absolute http(s):// and s3:// sources pass through untouched.
  */
 function resolveUrl(url) {
     if (F_.isUrlAbsolute(url)) return url
