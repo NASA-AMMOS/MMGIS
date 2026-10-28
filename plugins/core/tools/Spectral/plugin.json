@@ -8,7 +8,7 @@
     "defaultIcon": "chart-bell-curve-cumulative",
     "description": "Query and plot spectral data from NetCDF layers.",
     "descriptionFull": {
-        "title": "Click on a NetCDF layer to query all spectral bands at that location and display the spectral profile as an interactive chart powered by ECharts. Works with curvilinear (EMIT L2A), regular projected (AVIRIS) and regular lat/lon (EMIT L3) NetCDF files."
+        "title": "Click on a NetCDF layer to query all spectral bands at that location and plot the profile in a panel docked along the bottom. Keep clicking to compare several points: each gets its own colour and legend entry (remove one with its x, or use Clear), and Export CSV downloads every plotted point. Works with curvilinear (EMIT L2A), regular projected (AVIRIS) and regular lat/lon (EMIT L3) NetCDF files."
     },
     "hasVars": false,
     "name": "Spectral",

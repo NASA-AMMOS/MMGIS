@@ -1,10 +1,18 @@
 import $ from 'jquery'
 import * as echarts from 'echarts'
 import L_ from '@basics/Layers_/Layers_'
-import Map_ from '@basics/Map_/Map_'
 import Help from '@basics/UserInterface_/components/Help/Help'
-import TC_ from '@basics/ToolController_/ToolController_'
 import tippy from 'tippy.js'
+
+import {
+    MAX_POINTS,
+    cleanValue,
+    doiForUrl,
+    pickColor,
+    queryLabel,
+    toCsv,
+    toTsv,
+} from './spectralData'
 
 import './SpectralTool.css'
 
@@ -14,55 +22,57 @@ const helpKey = 'SpectralTool'
 // prettier-ignore
 var markup = [
     "<div id='spectralTool'>",
-        "<div id='spectralToolHeader'>",
-            "<div class='left'>",
-                "<div id='spectralToolTitle'>Spectral Profile</div>",
-                Help.getComponent(helpKey),
-            "</div>",
-            "<div class='right'>",
-                "<div id='spectralToolCopy' title='Copy Data to Clipboard'>",
+        "<div id='spectralToolTop'>",
+            "<div id='spectralToolLegend'></div>",
+            "<div id='spectralToolActions'>",
+                "<div id='spectralToolStatus'></div>",
+                "<div id='spectralToolClear' class='spectralToolButton'>Clear</div>",
+                "<div id='spectralToolExport' class='spectralToolButton'>Export CSV</div>",
+                "<div id='spectralToolCopy' class='spectralToolIcon' title='Copy Data to Clipboard'>",
                     "<i class='mdi mdi-clipboard-outline mdi-18px'></i>",
                 "</div>",
-                "<div id='spectralToolDownload' title='Download as CSV'>",
-                    "<i class='mdi mdi-download mdi-18px'></i>",
-                "</div>",
+                Help.getComponent(helpKey),
             "</div>",
         "</div>",
-        "<div id='spectralToolLocation'>",
-            "<div id='spectralToolLocationText'>Click on a NetCDF layer to view spectral profile</div>",
-        "</div>",
-        "<div id='spectralToolChart'>",
-            "<!-- ECharts renders here -->",
-        "</div>",
-        "<div id='spectralToolNoData' style='display:none;'>",
-            "No spectral data available at this location",
-        "</div>",
+        "<div id='spectralToolChart'></div>",
+        "<div id='spectralToolEmpty'>Click on a NetCDF layer to plot its spectral profile. Click more points to compare them.</div>",
     "</div>"
 ].join('\n');
 
 const SpectralTool = {
-    height: 0,
-    width: 500,
+    // Docked along the bottom like the Measure tool.
+    height: 300,
+    width: 'full',
     chartInstance: null,
-    currentData: null,
+    queries: [],
+    nextId: 1,
+    pending: 0,
+    sourceUrl: '',
     MMGISInterface: null,
+    _resizeHandler: null,
 
     initialize: function () {
         if (L_.UserInterface_.isMobile === true) {
-            this.width = 'full'
+            this.height = 400
         }
     },
 
     make: function () {
         this.MMGISInterface = new interfaceWithMMGIS()
+        this.renderAll()
     },
 
     destroy: function () {
+        if (this._resizeHandler) {
+            window.removeEventListener('resize', this._resizeHandler)
+            this._resizeHandler = null
+        }
         if (this.chartInstance) {
             this.chartInstance.dispose()
             this.chartInstance = null
         }
         if (this.MMGISInterface) this.MMGISInterface.separateFromMMGIS()
+        this.MMGISInterface = null
     },
 
     getUrlString: function () {
@@ -70,7 +80,6 @@ const SpectralTool = {
     },
 
     use: function (layerConfig, lon, lat) {
-        // Query the backend for spectral data
         this.querySpectralData(layerConfig, lon, lat)
     },
 
@@ -78,13 +87,13 @@ const SpectralTool = {
         const { url, variable, group } = layerConfig
 
         if (!url || !variable) {
-            console.error('SpectralTool: Missing layer configuration (url or variable)')
-            $('#spectralToolNoData').show()
-            $('#spectralToolChart').hide()
+            console.error(
+                'SpectralTool: Missing layer configuration (url or variable)'
+            )
+            this.setStatus('Missing layer configuration', true)
             return
         }
 
-        // Build API URL
         const origin = window.location.origin
         const basePath = window.mmgisglobal.ROOT_PATH || ''
 
@@ -96,326 +105,302 @@ const SpectralTool = {
             netcdfFileUrl = `${origin}${basePath}${netcdfFileUrl}`
         }
 
-        // Encode the file URL
-        const encodedFileUrl = encodeURIComponent(netcdfFileUrl)
+        let apiUrl = `${origin}${basePath}/titilerxarray/netcdf/point?url=${encodeURIComponent(
+            netcdfFileUrl
+        )}&lon=${lon}&lat=${lat}&variable=${encodeURIComponent(variable)}`
+        if (group) apiUrl += `&group=${encodeURIComponent(group)}`
 
-        let apiUrl = `${origin}${basePath}/titilerxarray/netcdf/point?url=${encodedFileUrl}&lon=${lon}&lat=${lat}&variable=${variable}`
+        this.pending++
+        this.sourceUrl = netcdfFileUrl
+        this.setStatus(`Querying ${lat.toFixed(4)}, ${lon.toFixed(4)}...`)
 
-        if (group) {
-            apiUrl += `&group=${encodeURIComponent(group)}`
-        }
-
-        console.log('SpectralTool: Fetching', apiUrl)
-
-        // Show loading state
-        $('#spectralToolLocationText').text(`Querying ${lat.toFixed(4)}, ${lon.toFixed(4)}...`)
-        $('#spectralToolNoData').hide()
-        $('#spectralToolChart').show()
-
-        // Fetch spectral data
         $.ajax({
             url: apiUrl,
             method: 'GET',
             success: (data) => {
-                console.log('SpectralTool: Received data', data)
-                this.currentData = data
-                this.renderSpectralPlot(data)
-                $('#spectralToolLocationText').html(
-                    `Lat: ${lat.toFixed(4)}, Lon: ${lon.toFixed(4)} | ` +
-                    `Pixel: (${data.pixel.x}, ${data.pixel.y})`
-                )
+                this.pending--
+                this.addQuery(data, lat, lon)
             },
             error: (xhr, status, error) => {
+                this.pending--
                 console.error('SpectralTool: Error fetching spectral data', error)
-                $('#spectralToolNoData').text(
-                    xhr.responseJSON?.detail || 'Error fetching spectral data'
-                ).show()
-                $('#spectralToolChart').hide()
-                $('#spectralToolLocationText').text('Error')
-            }
+                this.setStatus(
+                    xhr.responseJSON?.detail || 'Error fetching spectral data',
+                    true
+                )
+            },
         })
     },
 
-    renderSpectralPlot: function (data) {
-        const { wavelengths, values, units } = data
-
+    addQuery: function (data, lat, lon) {
+        const { wavelengths, values, units, pixel, fwhm, good_wavelengths } = data
         if (!wavelengths || !values || wavelengths.length === 0) {
-            $('#spectralToolNoData').show()
-            $('#spectralToolChart').hide()
+            this.setStatus('No spectral data at this location', true)
             return
         }
 
-        // Initialize ECharts if not already done
+        // A full palette drops the oldest point rather than refusing the click.
+        if (this.queries.length >= MAX_POINTS) this.queries.shift()
+
+        this.queries.push({
+            id: this.nextId++,
+            color: pickColor(this.queries),
+            lat,
+            lon,
+            pixel: pixel || { x: '?', y: '?' },
+            pixelLat: data.pixel_location?.lat,
+            pixelLon: data.pixel_location?.lon,
+            wavelengths,
+            values: values.map(cleanValue),
+            fwhm,
+            goodWavelengths: good_wavelengths,
+            units: units || 'value',
+        })
+        this.setStatus('')
+        this.renderAll()
+    },
+
+    removeQuery: function (id) {
+        this.queries = this.queries.filter((q) => q.id !== id)
+        this.renderAll()
+    },
+
+    clear: function () {
+        this.queries = []
+        this.nextId = 1
+        this.setStatus('')
+        this.renderAll()
+    },
+
+    setStatus: function (text, isError) {
+        $('#spectralToolStatus')
+            .text(text)
+            .toggleClass('spectralToolError', isError === true)
+    },
+
+    renderAll: function () {
+        this.renderLegend()
+        this.renderPlot()
+    },
+
+    renderLegend: function () {
+        const legend = $('#spectralToolLegend').empty()
+        this.queries.forEach((q) => {
+            const item = $("<div class='spectralToolLegendItem'></div>")
+            $("<span class='spectralToolSwatch'></span>")
+                .css('background', q.color)
+                .appendTo(item)
+            $("<span class='spectralToolLegendLabel'></span>")
+                .text(
+                    `${queryLabel(q)} (${q.pixel.x}, ${q.pixel.y}) px`
+                )
+                .appendTo(item)
+            $("<span class='spectralToolRemove' title='Remove'>&times;</span>")
+                .on('click', () => this.removeQuery(q.id))
+                .appendTo(item)
+            legend.append(item)
+        })
+    },
+
+    renderPlot: function () {
+        const hasData = this.queries.length > 0
+        $('#spectralToolEmpty').toggle(!hasData)
+        $('#spectralToolChart').toggle(hasData)
+        $('#spectralToolClear, #spectralToolExport, #spectralToolCopy').toggleClass(
+            'spectralToolDisabled',
+            !hasData
+        )
+        if (!hasData) {
+            if (this.chartInstance) this.chartInstance.clear()
+            return
+        }
+
         const chartDom = document.getElementById('spectralToolChart')
+        if (!chartDom) return
 
         if (!this.chartInstance) {
             this.chartInstance = echarts.init(chartDom, null, {
-                renderer: 'canvas'
+                renderer: 'canvas',
             })
-
-            // Handle resize
-            window.addEventListener('resize', () => {
-                if (this.chartInstance) {
-                    this.chartInstance.resize()
-                }
-            })
+            this._resizeHandler = () => {
+                if (this.chartInstance) this.chartInstance.resize()
+            }
+            window.addEventListener('resize', this._resizeHandler)
         }
+        // The panel may have just been shown or resized by the splitter.
+        this.chartInstance.resize()
 
-        // Prepare data for ECharts
-        const chartData = wavelengths.map((wl, idx) => [wl, values[idx]])
-
-        // ECharts renders to canvas and cannot interpret CSS variables, so
-        // resolve theme colors to concrete strings (with readable fallbacks).
-        const cssVar = (name, fallback) => {
-            const v = getComputedStyle(chartDom).getPropertyValue(name).trim()
-            return v || fallback
-        }
+        // ECharts renders to canvas and cannot read CSS variables, so resolve
+        // theme colours to concrete strings (with readable fallbacks).
+        const cssVar = (name, fallback) =>
+            getComputedStyle(chartDom).getPropertyValue(name).trim() || fallback
         const textColor = cssVar('--color-f', '#e8e8e8')
         const axisColor = cssVar('--color-e', '#8a8a8a')
         const gridColor = cssVar('--color-d', '#4a4a4a')
 
-        // Configure chart
+        const units = this.queries[0].units
+        const byName = new Map(this.queries.map((q) => [String(q.id), q]))
+
         const option = {
-            title: {
-                text: 'Spectral Profile',
-                left: 'center',
-                top: 10,
-                textStyle: {
-                    fontSize: 16,
-                    color: textColor
-                }
-            },
+            animation: false,
             tooltip: {
                 trigger: 'axis',
-                formatter: function(params) {
-                    const p = params[0]
-                    return `Wavelength: ${p.data[0]} nm<br/>${units}: ${p.data[1].toFixed(6)}`
-                },
-                backgroundColor: 'rgba(50, 50, 50, 0.9)',
+                axisPointer: { type: 'line' },
+                backgroundColor: 'rgba(30, 36, 42, 0.95)',
                 borderColor: '#333',
-                textStyle: {
-                    color: '#fff'
-                }
+                textStyle: { color: '#fff', fontSize: 12 },
+                formatter: (params) => {
+                    if (!params.length) return ''
+                    const wl = params[0].value[0]
+                    let html = `<div style="margin-bottom:4px">${Number(
+                        wl
+                    ).toFixed(1)} nm</div>`
+                    params.forEach((p) => {
+                        const q = byName.get(p.seriesName)
+                        const v = p.value[1]
+                        html +=
+                            `<div style="display:flex;justify-content:space-between;gap:16px">` +
+                            `<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${q.color};margin-right:6px"></span>#${q.id}</span>` +
+                            `<span>${v == null ? '-' : Number(v).toFixed(4)}</span></div>`
+                    })
+                    return html
+                },
             },
             toolbox: {
+                right: 12,
+                top: 0,
                 feature: {
-                    dataZoom: {
-                        yAxisIndex: 'none',
-                        title: {
-                            zoom: 'Zoom',
-                            back: 'Reset'
-                        }
-                    },
-                    restore: {
-                        title: 'Restore'
-                    },
-                    saveAsImage: {
-                        name: 'spectral_profile',
-                        title: 'Save as Image',
-                        backgroundColor: '#fff'
-                    }
+                    dataZoom: { yAxisIndex: 'none' },
+                    restore: {},
+                    saveAsImage: { name: 'spectral_profile' },
                 },
-                right: 20
+                iconStyle: { borderColor: axisColor },
             },
             dataZoom: [
                 {
                     type: 'inside',
-                    start: 0,
-                    end: 100,
                     zoomOnMouseWheel: true,
-                    moveOnMouseMove: true
+                    moveOnMouseMove: true,
                 },
-                {
-                    type: 'slider',
-                    start: 0,
-                    end: 100,
-                    height: 20,
-                    bottom: 12
-                }
             ],
-            grid: {
-                left: 60,
-                right: 40,
-                top: 60,
-                bottom: 100
-            },
+            grid: { left: 56, right: 24, top: 28, bottom: 36 },
             xAxis: {
                 type: 'value',
                 name: 'Wavelength (nm)',
                 nameLocation: 'middle',
-                nameGap: 35,
-                nameTextStyle: {
-                    fontSize: 13,
-                    color: textColor
-                },
-                axisLabel: {
-                    color: textColor
-                },
-                axisLine: {
-                    lineStyle: {
-                        color: axisColor
-                    }
-                },
-                splitLine: {
-                    lineStyle: {
-                        color: gridColor
-                    }
-                }
+                nameGap: 22,
+                min: 'dataMin',
+                max: 'dataMax',
+                nameTextStyle: { fontSize: 12, color: textColor },
+                axisLabel: { color: textColor },
+                axisLine: { lineStyle: { color: axisColor } },
+                splitLine: { show: false },
             },
             yAxis: {
                 type: 'value',
                 name: units,
                 nameLocation: 'middle',
-                nameGap: 45,
-                nameTextStyle: {
-                    fontSize: 13,
-                    color: textColor
-                },
+                nameGap: 40,
+                scale: true,
+                nameTextStyle: { fontSize: 12, color: textColor },
                 axisLabel: {
                     color: textColor,
-                    formatter: function(value) {
-                        return value.toFixed(4)
-                    }
+                    formatter: (value) => Number(value).toFixed(2),
                 },
-                axisLine: {
-                    lineStyle: {
-                        color: axisColor
-                    }
-                },
-                splitLine: {
-                    lineStyle: {
-                        color: gridColor
-                    }
-                }
+                axisLine: { lineStyle: { color: axisColor } },
+                splitLine: { lineStyle: { color: gridColor, opacity: 0.4 } },
             },
-            series: [
-                {
-                    name: units,
-                    type: 'line',
-                    smooth: false,
-                    symbol: 'none',
-                    lineStyle: {
-                        width: 2,
-                        color: '#2196f3'
-                    },
-                    data: chartData
-                }
-            ]
+            series: this.queries.map((q) => ({
+                name: String(q.id),
+                type: 'line',
+                smooth: false,
+                symbol: 'none',
+                // null values leave gaps (absorption bands, no-data pixels)
+                connectNulls: false,
+                lineStyle: { width: 2, color: q.color },
+                itemStyle: { color: q.color },
+                emphasis: { focus: 'series' },
+                data: q.wavelengths.map((wl, i) => [wl, q.values[i]]),
+            })),
         }
 
         this.chartInstance.setOption(option, true)
-    }
+    },
+
+    copyToClipboard: function () {
+        if (this.queries.length === 0) return
+        navigator.clipboard
+            .writeText(toTsv(this.queries, { doi: doiForUrl(this.sourceUrl) }))
+            .then(() => {
+                $('#spectralToolCopy i')
+                    .removeClass('mdi-clipboard-outline')
+                    .addClass('mdi-check')
+                setTimeout(() => {
+                    $('#spectralToolCopy i')
+                        .removeClass('mdi-check')
+                        .addClass('mdi-clipboard-outline')
+                }, 1000)
+            })
+            .catch((err) => {
+                console.error('SpectralTool: Failed to copy', err)
+            })
+    },
+
+    downloadAsCSV: function () {
+        if (this.queries.length === 0) return
+        const csv = toCsv(this.queries, { doi: doiForUrl(this.sourceUrl) })
+        const blob = new Blob([csv], { type: 'text/csv' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${this.exportBaseName()}_spectra.csv`
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+        URL.revokeObjectURL(url)
+    },
+
+    // The source file's name without its extension, e.g.
+    // EMIT_L3_RFL_002_20230115T175342, so exports sit next to their data.
+    exportBaseName: function () {
+        const file = String(this.sourceUrl || '')
+            .split(/[?#]/)[0]
+            .split('/')
+            .pop()
+            .replace(/\.[^.]+$/, '')
+        return file || 'spectral_profiles'
+    },
 }
 
-//
 function interfaceWithMMGIS() {
     this.separateFromMMGIS = function () {
         separateFromMMGIS()
     }
 
-    // Get the tools container
-    const divID = L_.UserInterface_.isMobile === true ? '#tools' : '#toolPanel'
-    const toolsContainer = $(divID)
+    // Horizontal tools live in the bottom bar's #tools; the bar supplies the
+    // close button and splitter.
+    const toolsContainer = $('#tools')
     toolsContainer.css('background', 'var(--color-a)')
-
-    // Clear it
     toolsContainer.empty()
-
-    // Add semantic container
-    const tools = $('<div>').css('height', '100%').html(markup)
-
-    // Add markup to container
-    toolsContainer.append(tools)
+    toolsContainer.append($('<div>').css('height', '100%').html(markup))
 
     Help.finalize(helpKey)
-    TC_.injectCloseButton()
 
-    // Set up event handlers
-    $('#spectralToolCopy').on('click', function() {
-        SpectralTool.copyToClipboard()
-    })
+    $('#spectralToolClear').on('click', () => SpectralTool.clear())
+    $('#spectralToolExport').on('click', () => SpectralTool.downloadAsCSV())
+    $('#spectralToolCopy').on('click', () => SpectralTool.copyToClipboard())
 
-    $('#spectralToolDownload').on('click', function() {
-        SpectralTool.downloadAsCSV()
-    })
-
-    // Tooltips
     tippy('#spectralToolCopy', {
         content: 'Copy spectral data to clipboard',
-        placement: 'bottom',
-        theme: 'blue',
-    })
-
-    tippy('#spectralToolDownload', {
-        content: 'Download spectral data as CSV',
-        placement: 'bottom',
+        placement: 'top',
         theme: 'blue',
     })
 
     function separateFromMMGIS() {
+        $('#spectralToolClear').off('click')
+        $('#spectralToolExport').off('click')
         $('#spectralToolCopy').off('click')
-        $('#spectralToolDownload').off('click')
     }
-}
-
-// Export functions
-SpectralTool.copyToClipboard = function() {
-    if (!this.currentData) {
-        return
-    }
-
-    const { wavelengths, values, units, location } = this.currentData
-
-    // Format as tab-separated values
-    let text = `Spectral Profile\n`
-    text += `Location: Lat ${location.lat}, Lon ${location.lon}\n\n`
-    text += `Wavelength (nm)\t${units}\n`
-
-    for (let i = 0; i < wavelengths.length; i++) {
-        text += `${wavelengths[i]}\t${values[i]}\n`
-    }
-
-    // Copy to clipboard
-    navigator.clipboard.writeText(text).then(() => {
-        console.log('SpectralTool: Copied to clipboard')
-        // Visual feedback
-        $('#spectralToolCopy i').removeClass('mdi-clipboard-outline').addClass('mdi-check')
-        setTimeout(() => {
-            $('#spectralToolCopy i').removeClass('mdi-check').addClass('mdi-clipboard-outline')
-        }, 1000)
-    }).catch(err => {
-        console.error('SpectralTool: Failed to copy', err)
-    })
-}
-
-SpectralTool.downloadAsCSV = function() {
-    if (!this.currentData) {
-        return
-    }
-
-    const { wavelengths, values, units, location } = this.currentData
-
-    // Format as CSV
-    let csv = `# Spectral Profile\n`
-    csv += `# Location: Lat ${location.lat}, Lon ${location.lon}\n`
-    csv += `Wavelength_nm,${units}\n`
-
-    for (let i = 0; i < wavelengths.length; i++) {
-        csv += `${wavelengths[i]},${values[i]}\n`
-    }
-
-    // Create download
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `spectral_profile_${location.lat}_${location.lon}.csv`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-
-    console.log('SpectralTool: Downloaded CSV')
 }
 
 export default SpectralTool

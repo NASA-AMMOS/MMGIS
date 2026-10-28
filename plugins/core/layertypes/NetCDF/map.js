@@ -134,7 +134,10 @@ async function make(layerObj, ctx = {}) {
     )
 
     // Spectral tool: clicking an enabled netcdf layer queries its spectrum.
-    mctx.map.on('click', function (e) {
+    // make() runs again whenever the layer is rebuilt, so drop the previous
+    // listener first or one click would plot the same point several times.
+    if (layerObj._spectralClick) mctx.map.off('click', layerObj._spectralClick)
+    layerObj._spectralClick = function (e) {
         const spectralToolActive = $('#toolButtonSpectral').hasClass(
             'toolButtonActive'
         )
@@ -149,7 +152,8 @@ async function make(layerObj, ctx = {}) {
                 e.latlng.lat
             )
         }
-    })
+    }
+    mctx.map.on('click', layerObj._spectralClick)
 }
 
 export default {
