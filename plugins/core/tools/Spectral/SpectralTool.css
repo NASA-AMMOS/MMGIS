@@ -8,69 +8,110 @@
     font-family: sans-serif;
 }
 
-#spectralToolHeader {
+#spectralToolTop {
     display: flex;
-    height: 40px;
-    line-height: 40px;
-    color: #ccc;
-    background: var(--color-a);
+    align-items: flex-start;
     justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid var(--color-a1);
+    gap: 12px;
+    padding: 6px 10px 0 10px;
+    flex-shrink: 0;
 }
 
-#spectralToolHeader > div {
+#spectralToolLegend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    flex: 1;
+    min-width: 0;
+    max-height: 56px;
+    overflow-y: auto;
+}
+
+.spectralToolLegendItem {
     display: flex;
     align-items: center;
+    font-size: 12px;
+    color: var(--color-f);
+    white-space: nowrap;
 }
 
-#spectralToolHeader > .right {
-    display: flex;
-    align-items: center;
-    margin-right: 24px;
+.spectralToolSwatch {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+    margin-right: 8px;
+    flex-shrink: 0;
 }
 
-#spectralToolTitle {
-    height: 40px;
-    line-height: 40px;
-    font-size: 16px;
-    font-weight: 600;
-    padding-left: 10px;
-    font-family: 'lato-light';
-    text-transform: uppercase;
-    color: var(--color-l);
-}
-
-#spectralTool #spectralToolHeader .mmgisHelpButton {
-    margin: 11px 4px;
-}
-
-#spectralToolCopy,
-#spectralToolDownload {
+.spectralToolRemove {
+    margin-left: 8px;
     cursor: pointer;
-    color: #999;
-    transition: color 0.2s cubic-bezier(0.39, 0.575, 0.565, 1);
-    width: 30px;
-    height: 40px;
-    line-height: 40px;
-    text-align: center;
+    color: var(--color-e);
+    font-size: 16px;
+    line-height: 1;
+    transition: color 0.15s;
 }
 
-#spectralToolCopy:hover,
-#spectralToolDownload:hover {
+.spectralToolRemove:hover {
     color: var(--color-m);
 }
 
-#spectralToolLocation {
-    padding: 6px 10px;
-    background: var(--color-a);
-    border-bottom: 1px solid var(--color-a1);
-    font-size: 12px;
-    color: #ccc;
+#spectralToolActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    margin-right: 28px; /* clear of the bottom bar's close button */
 }
 
-#spectralToolLocationText {
-    margin: 0;
+#spectralToolStatus {
+    font-size: 12px;
+    color: #ccc;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#spectralToolStatus.spectralToolError {
+    color: #e57373;
+}
+
+.spectralToolButton {
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--color-f);
+    background: var(--color-a1);
+    border: 1px solid var(--color-a1);
+    border-radius: 4px;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.15s, border-color 0.15s;
+}
+
+.spectralToolButton:hover {
+    color: var(--color-m);
+    border-color: var(--color-m);
+}
+
+.spectralToolIcon {
+    cursor: pointer;
+    color: #999;
+    width: 26px;
+    height: 26px;
+    line-height: 26px;
+    text-align: center;
+    transition: color 0.2s;
+}
+
+.spectralToolIcon:hover {
+    color: var(--color-m);
+}
+
+.spectralToolDisabled {
+    opacity: 0.4;
+    pointer-events: none;
 }
 
 #spectralToolChart {
@@ -81,35 +122,32 @@
     position: relative;
 }
 
-#spectralToolNoData {
+#spectralToolEmpty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 20px;
     text-align: center;
     color: var(--color-e);
     font-style: italic;
 }
 
-/* ECharts styling overrides */
 #spectralToolChart .echarts-tooltip {
     background-color: rgba(50, 50, 50, 0.9) !important;
     border-color: #333 !important;
 }
 
-/* Mobile adjustments */
 @media (max-width: 768px) {
-    #spectralTool {
-        font-size: 14px;
+    #spectralToolTop {
+        flex-direction: column;
     }
 
-    #spectralToolHeader {
-        padding: 6px 10px;
+    #spectralToolActions {
+        margin-right: 0;
     }
 
-    #spectralToolTitle {
-        font-size: 14px;
-    }
-
-    #spectralToolLocation {
-        padding: 6px 10px;
+    .spectralToolLegendItem {
         font-size: 11px;
     }
 }
