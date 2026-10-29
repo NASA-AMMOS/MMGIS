@@ -292,7 +292,12 @@ const SpectralTool = {
                 min: 'dataMin',
                 max: 'dataMax',
                 nameTextStyle: { fontSize: 12, color: textColor },
-                axisLabel: { color: textColor },
+                // The ends are the exact first and last band (e.g. 2492.7370...
+                // nm); whole nanometres are enough for a label.
+                axisLabel: {
+                    color: textColor,
+                    formatter: (value) => String(Math.round(value)),
+                },
                 axisLine: { lineStyle: { color: axisColor } },
                 splitLine: { show: false },
             },
