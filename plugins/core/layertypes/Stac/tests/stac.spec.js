@@ -33,7 +33,7 @@ import {
     styleOverrides,
     UNKNOWN_CLOUD_COLOR,
 } from './../search'
-import { MAX_SCENES, SceneSet, sceneLayerObj } from './../scenes'
+import { MAX_SCENES, SceneSet, pointInGeometry, sceneAt, sceneLayerObj, spectralLayerConfig } from './../scenes'
 import { footprintsHidden, keepFootprints, panSearchOn, shouldSearch } from './../panSearch'
 import { sceneFromFeature } from '../../../interactions/StacAddScene/logic'
 
@@ -353,6 +353,62 @@ test.describe('keeping footprints while panning @unit', () => {
         const c = all.find((x) => x.field === 'variables.stacKeepFootprints')
         expect(c.type).toBe('checkbox')
         expect(c.defaultChecked).toBe(false)
+    })
+})
+
+test.describe('Spectral tool on opened scenes @unit', () => {
+    const square = (x0, y0, x1, y1) => ({
+        type: 'Polygon',
+        coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]],
+    })
+    const scene = (id, geometry) => ({ id, geometry, dataUrl: `https://h/${id}.nc`, variable: 'reflectance' })
+
+    test('a point inside the footprint is found, outside is not @unit', () => {
+        const g = square(0, 0, 10, 10)
+        expect(pointInGeometry(g, 5, 5)).toBe(true)
+        expect(pointInGeometry(g, 11, 5)).toBe(false)
+        expect(pointInGeometry(g, 5, -1)).toBe(false)
+    })
+
+    test('a hole in the footprint is not inside it @unit', () => {
+        const g = {
+            type: 'Polygon',
+            coordinates: [square(0, 0, 10, 10).coordinates[0], square(4, 4, 6, 6).coordinates[0]],
+        }
+        expect(pointInGeometry(g, 2, 2)).toBe(true)
+        expect(pointInGeometry(g, 5, 5)).toBe(false)
+    })
+
+    test('a MultiPolygon is searched part by part @unit', () => {
+        const g = { type: 'MultiPolygon', coordinates: [square(0, 0, 1, 1).coordinates, square(20, 20, 30, 30).coordinates] }
+        expect(pointInGeometry(g, 25, 25)).toBe(true)
+        expect(pointInGeometry(g, 10, 10)).toBe(false)
+    })
+
+    test('missing or unsupported geometry contains nothing @unit', () => {
+        expect(pointInGeometry(undefined, 1, 1)).toBe(false)
+        expect(pointInGeometry({ type: 'Point', coordinates: [1, 1] }, 1, 1)).toBe(false)
+        expect(pointInGeometry({ type: 'Polygon' }, 1, 1)).toBe(false)
+    })
+
+    test('a click queries the topmost open scene under it, which is the one opened last @unit', () => {
+        const scenes = [scene('old', square(0, 0, 10, 10)), scene('new', square(5, 5, 15, 15))]
+        expect(sceneAt(scenes, 7, 7).id).toBe('new')
+        expect(sceneAt(scenes, 2, 2).id).toBe('old')
+        expect(sceneAt(scenes, 12, 12).id).toBe('new')
+    })
+
+    test('a click outside every open scene queries nothing @unit', () => {
+        expect(sceneAt([scene('a', square(0, 0, 1, 1))], 50, 50)).toBeNull()
+        expect(sceneAt([], 1, 1)).toBeNull()
+        expect(sceneAt(undefined, 1, 1)).toBeNull()
+    })
+
+    test('the Spectral tool is given the scene file and variable, as for a netcdf layer @unit', () => {
+        expect(spectralLayerConfig(scene('a', square(0, 0, 1, 1)))).toEqual({
+            url: 'https://h/a.nc',
+            variable: 'reflectance',
+        })
     })
 })
 

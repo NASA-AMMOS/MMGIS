@@ -154,7 +154,7 @@ export function cmrPolygonToCoordinates(polygons) {
 // ---------------------------------------------------------------------------
 const GRANULE_ID_RE = /(EMIT_[A-Z0-9]+_[A-Z]+_\d{3}_\d{8}T\d{6})/
 
-export const STYLE_DEFAULTS = { fillOpacity: 0.14, weight: 1.5, opacity: 1 }
+export const STYLE_DEFAULTS = { fillOpacity: 0.14, weight: 2, opacity: 1 }
 
 /** Style a footprint by cloud cover; the active scene gets a heavier outline. */
 export function featureStyle(cloud, active = false) {
