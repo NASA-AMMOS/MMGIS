@@ -40,6 +40,7 @@ const BUILT_IN_TYPES = [
     'model',
     'netcdf',
     'query',
+    'stac',
     'tile',
     'vector',
     'vectortile',

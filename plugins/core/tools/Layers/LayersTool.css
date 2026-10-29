@@ -324,6 +324,19 @@
   height: 34px;
 }
 
+/* A click-to-act icon in a layer's settings, styled like the search bar's restore and clear. */
+#layersTool .settings .stacIcon {
+  cursor: pointer;
+  color: #999;
+  transition: color 0.2s cubic-bezier(0.39, 0.575, 0.565, 1);
+  width: 30px;
+  flex-shrink: 0;
+  text-align: center;
+}
+#layersTool .settings .stacIcon:hover {
+  color: #fff;
+}
+
 #layersTool #layersToolList {
   list-style-type: none;
   padding: 0;

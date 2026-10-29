@@ -1282,6 +1282,7 @@ function interfaceWithMMGIS(fromInit) {
                     ].join('\n')
                     break
                 case 'netcdf':
+                case 'stac':
                     currentOpacity = L_.getLayerOpacity(node[i].name)
                     if (currentOpacity == null)
                         currentOpacity = L_.layers.opacity[node[i].name]
@@ -1315,6 +1316,7 @@ function interfaceWithMMGIS(fromInit) {
                                     '</select>',
                                 '</div>',
                             '</li>',
+                            node[i].type === 'stac' ? getStacSearchSettings(node[i], escapedLayerName) : '',
                         '</ul>'
                     ].join('\n')
                     break
@@ -3664,6 +3666,58 @@ function interfaceWithMMGIS(fromInit) {
         if (markup !== '') mountDynamicStyleTips(layerName)
     }
 
+    // A stac layer searches for the scenes under the map centre as the map is
+    // panned; these let a user pause that and search by hand instead.
+    function getStacSearchSettings(layerData, escapedLayerName) {
+        const panning =
+            layerData._stacPanSearch != null
+                ? layerData._stacPanSearch !== false
+                : layerData.variables?.stacSearchOnPan !== false
+
+        const keeping =
+            layerData._stacKeepFootprints != null
+                ? layerData._stacKeepFootprints === true
+                : layerData.variables?.stacKeepFootprints === true
+        const hidden =
+            layerData._stacHideFootprints != null
+                ? layerData._stacHideFootprints === true
+                : layerData.variables?.stacHideFootprints === true
+
+        // prettier-ignore
+        return [
+            '<li>',
+                '<div>',
+                    '<div title="When off, the footprints on the map stay put as you pan. Use Search here to search the centre of the map.">Search while panning</div>',
+                    '<div class="checkbox small stacpansearch ' + (panning ? 'on' : 'off') + '" layername="' + escapedLayerName + '"></div>',
+                '</div>',
+            '</li>',
+            '<li>',
+                '<div>',
+                    '<div title="When on, each search adds its scenes to the footprints already on the map instead of replacing them (up to 500).">Keep footprints</div>',
+                    '<div class="checkbox small stackeepfootprints ' + (keeping ? 'on' : 'off') + '" layername="' + escapedLayerName + '"></div>',
+                '</div>',
+            '</li>',
+            '<li>',
+                '<div>',
+                    '<div>Clear footprints</div>',
+                    '<div class="stacIcon stacclearfootprints" layername="' + escapedLayerName + '" title="Remove the footprints on the map and search the centre of the map again"><i class="mdi mdi-eraser mdi-18px"></i></div>',
+                '</div>',
+            '</li>',
+            '<li>',
+                '<div>',
+                    '<div title="Draw the scene footprints. Hidden footprints cannot be hovered or clicked.">Show footprints</div>',
+                    '<div class="checkbox small stachidefootprints ' + (hidden ? 'off' : 'on') + '" layername="' + escapedLayerName + '"></div>',
+                '</div>',
+            '</li>',
+            '<li>',
+                '<div>',
+                    '<div>Search here</div>',
+                    '<div class="stacIcon stacsearchhere" layername="' + escapedLayerName + '" title="Search for the scenes under the centre of the map now"><i class="mdi mdi-magnify mdi-18px"></i></div>',
+                '</div>',
+            '</li>',
+        ].join('\n')
+    }
+
     function getVectorLayerSettings(layerName) {
         let currentOpacity = L_.getLayerOpacity(layerName)
         if (currentOpacity == null)
@@ -3795,6 +3849,60 @@ function interfaceWithMMGIS(fromInit) {
                 .parent()
                 .find('span')
                 .text(parseInt(texttransp * 100) + '%')
+        })
+
+        $('.stacpansearch').off('click')
+        $('.stacpansearch').on('click', function () {
+            const layerData = L_.layers.data[L_.asLayerUUID($(this).attr('layername'))]
+            if (layerData == null) return
+            const on = !$(this).hasClass('on')
+            layerData._stacPanSearch = on
+            $(this).toggleClass('on', on).toggleClass('off', !on)
+            // Catch up: the map may have moved while it was paused.
+            if (on) Map_.refreshLayer(layerData)
+        })
+
+        $('.stackeepfootprints').off('click')
+        $('.stackeepfootprints').on('click', function () {
+            const layerData = L_.layers.data[L_.asLayerUUID($(this).attr('layername'))]
+            if (layerData == null) return
+            const on = !$(this).hasClass('on')
+            layerData._stacKeepFootprints = on
+            $(this).toggleClass('on', on).toggleClass('off', !on)
+            // Turning it off drops what was kept right away, rather than at the next pan.
+            if (!on) {
+                layerData._stacSearchOnce = true
+                Map_.refreshLayer(layerData)
+            }
+        })
+
+        $('.stacclearfootprints').off('click')
+        $('.stacclearfootprints').on('click', function () {
+            const layerData = L_.layers.data[L_.asLayerUUID($(this).attr('layername'))]
+            if (layerData == null) return
+            layerData._stacClearKept = true
+            layerData._stacSearchOnce = true
+            Map_.refreshLayer(layerData)
+        })
+
+        $('.stachidefootprints').off('click')
+        $('.stachidefootprints').on('click', function () {
+            const layerName = L_.asLayerUUID($(this).attr('layername'))
+            const layerData = L_.layers.data[layerName]
+            if (layerData == null) return
+            const show = !$(this).hasClass('on')
+            layerData._stacHideFootprints = !show
+            $(this).toggleClass('on', show).toggleClass('off', !show)
+            // The stac layer type restyles its footprints whenever opacity is applied.
+            L_.setLayerOpacity(layerName, L_.layers.opacity[layerName])
+        })
+
+        $('.stacsearchhere').off('click')
+        $('.stacsearchhere').on('click', function () {
+            const layerData = L_.layers.data[L_.asLayerUUID($(this).attr('layername'))]
+            if (layerData == null) return
+            layerData._stacSearchOnce = true
+            Map_.refreshLayer(layerData)
         })
 
         $('#layersToolList > li > .settings .sublayer .dropdown').off('change')
