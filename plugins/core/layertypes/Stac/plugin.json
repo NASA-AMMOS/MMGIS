@@ -1,0 +1,285 @@
+{
+  "uuid": "334063c9-2a6c-40fc-b1b2-7d7b1b9abd8b",
+  "id": "core-layertype-stac",
+  "name": "Stac",
+  "type": "layertype",
+  "typeId": "stac",
+  "extends": "vector",
+  "version": "core",
+  "tier": "core",
+  "overridable": false,
+  "color": "#2f7d8c",
+  "defaultIcon": "TravelExplore",
+  "description": "Footprints of the scenes in a STAC collection that touch the centre of the map, redrawn as the map is panned. Click a scene to load its tiles through titiler-xarray.",
+  "capabilities": {
+    "renderers": {
+      "map": {
+        "engines": [
+          "leaflet"
+        ]
+      }
+    },
+    "defaultInteractions": {
+      "click": {
+        "stac:add_scene": {}
+      }
+    }
+  },
+  "fileTypes": [
+    "stac-collection"
+  ],
+  "supportedData": [
+    {
+      "label": "STAC collection of NetCDF scenes",
+      "category": "vector",
+      "standards": [
+        "STAC"
+      ],
+      "urlSchemes": [
+        "https://.../collections/{collection}"
+      ],
+      "description": "A STAC collection searched at the centre of the map. NASA CMR STAC collections (e.g. EMITL3RFL_002) are searched through CMR's own granule search, which is faster; any other STAC API falls back to its /items search.",
+      "procurement": "Scene tiles need the titiler-xarray adjacent server (WITH_TITILER_XARRAY=true).",
+      "requiresServices": [
+        "titiler-xarray"
+      ]
+    }
+  ],
+  "config": {
+    "tabs": [
+      {
+        "name": "Core",
+        "rows": [
+          {
+            "name": "Core",
+            "forceHeight": "64px",
+            "components": [
+              {
+                "field": "type",
+                "name": "Layer Type",
+                "description": "",
+                "type": "dropdown",
+                "optionsFrom": "layerTypes",
+                "width": 2
+              },
+              {
+                "field": "name",
+                "name": "Layer Name",
+                "description": "",
+                "type": "textnotrim",
+                "width": 6,
+                "required": true
+              },
+              {
+                "field": "visibility",
+                "name": "Initially On",
+                "description": "",
+                "type": "checkbox",
+                "width": 2,
+                "defaultChecked": false
+              }
+            ]
+          },
+          {
+            "subname": "Source",
+            "components": [
+              {
+                "field": "url",
+                "name": "STAC Collection URL",
+                "description": "URL of a STAC collection, e.g. https://cmr.earthdata.nasa.gov/cloudstac/LPCLOUD/collections/EMITL3RFL_002. As the map is panned, the scenes that touch the centre of the map are drawn as footprints. Hover a footprint for its scene, time and cloud cover; click it to load its tiles.",
+                "type": "text",
+                "width": 12,
+                "required": true
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "minZoom",
+                "name": "Minimum Zoom",
+                "description": "Below this zoom no search is made and no footprints are drawn.",
+                "type": "number",
+                "width": 3,
+                "min": 0,
+                "step": 1
+              },
+              {
+                "field": "maxZoom",
+                "name": "Maximum Zoom",
+                "description": "",
+                "type": "number",
+                "width": 3,
+                "min": 0,
+                "step": 1
+              },
+              {
+                "field": "initialOpacity",
+                "name": "Initial Opacity",
+                "description": "0 (transparent) to 1 (opaque)",
+                "type": "number",
+                "width": 3,
+                "min": 0,
+                "max": 1,
+                "step": 0.05
+              },
+              {
+                "field": "controlled",
+                "name": "Controlled",
+                "description": "Whether external code (such as when MMGIS is in an iframe) manages this layer through the JavaScript API.",
+                "type": "checkbox",
+                "width": 3,
+                "defaultChecked": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Scenes",
+        "rows": [
+          {
+            "name": "Search",
+            "components": [
+              {
+                "field": "variables.stacMaxScenes",
+                "name": "Maximum Scenes",
+                "description": "Most scenes drawn at once for the point at the centre of the map (1-200, default 50).",
+                "type": "number",
+                "width": 4,
+                "min": 1,
+                "max": 200,
+                "step": 1
+              }
+            ]
+          },
+          {
+            "subname": "Footprints",
+            "components": [
+              {
+                "field": "variables.stacSearchOnPan",
+                "name": "Search While Panning",
+                "description": "Whether the layer starts out searching each time the map is panned. Users can turn this on and off per session in the Layers tool; while off, the footprints already on the map stay and a 'Search here' button searches the map centre once. Default on.",
+                "type": "checkbox",
+                "width": 4,
+                "defaultChecked": true
+              },
+              {
+                "field": "variables.stacKeepFootprints",
+                "name": "Keep Footprints While Panning",
+                "description": "Start with each search adding its scenes to the footprints already on the map instead of replacing them (up to 500; the ones found longest ago go first). Users can change this in the Layers tool and clear the footprints there. Default off, which shows only the scenes at the centre of the map.",
+                "type": "checkbox",
+                "width": 4,
+                "defaultChecked": false
+              },
+              {
+                "field": "variables.stacHideFootprints",
+                "name": "Hide Footprints",
+                "description": "Start with the scene footprints hidden. Searching continues; hidden footprints cannot be hovered or clicked, so this is for looking at scenes already opened. Users can show them again from the Layers tool. Default off.",
+                "type": "checkbox",
+                "width": 4,
+                "defaultChecked": false
+              }
+            ]
+          },
+          {
+            "name": "Scene tiles",
+            "subdescription": "Clicking a scene footprint loads that scene's tiles through the titiler-xarray server. Scenes you open stay on the map (up to 8) until the layer is switched off.",
+            "components": [
+              {
+                "field": "variables.stacTileAccess",
+                "name": "Tile Access",
+                "description": "Which data link of the scene is sent to the tile server. 'https' needs EARTHDATA_TOKEN (or ~/.netrc) in the titiler-xarray server's environment and works from anywhere. 's3' needs NASA EDL S3 credentials in that server's environment and only works from a host inside AWS us-west-2. It does not fall back to the other link if the chosen one fails. Applies to scenes opened after the change.",
+                "type": "dropdown",
+                "width": 4,
+                "options": [
+                  "https",
+                  "s3"
+                ]
+              },
+              {
+                "field": "variables.stacVariable",
+                "name": "Variable",
+                "description": "The NetCDF variable to display. Defaults to 'reflectance'.",
+                "type": "text",
+                "width": 4
+              },
+              {
+                "field": "variables.stacBand",
+                "name": "Band",
+                "description": "0-based band index to display. Defaults to 50.",
+                "type": "number",
+                "width": 4,
+                "min": 0,
+                "step": 1
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "variables.stacRescaleMin",
+                "name": "Minimum Value",
+                "description": "Value mapped to the bottom of the range. Defaults to 0.",
+                "type": "number",
+                "width": 4
+              },
+              {
+                "field": "variables.stacRescaleMax",
+                "name": "Maximum Value",
+                "description": "Value mapped to the top of the range. Defaults to 0.4 (reflectance).",
+                "type": "number",
+                "width": 4
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Style",
+        "rows": [
+          {
+            "name": "Footprint style",
+            "subdescription": "Footprint colour comes from each scene's cloud cover (gold = clear, navy = overcast) and is not set here.",
+            "components": [
+              {
+                "field": "style.fillOpacity",
+                "name": "Fill Opacity",
+                "description": "Opacity of the footprint fill, 0 (transparent) to 1 (opaque). Default 0.14.",
+                "type": "slider",
+                "default": 0.14,
+                "min": 0,
+                "max": 1,
+                "step": 0.01,
+                "width": 4
+              },
+              {
+                "field": "style.weight",
+                "name": "Stroke Weight",
+                "description": "Footprint outline width in pixels, 0 for no outline. Default 1.5.",
+                "type": "slider",
+                "default": 2,
+                "min": 0,
+                "max": 16,
+                "step": 1,
+                "width": 2
+              },
+              {
+                "field": "style.opacity",
+                "name": "Stroke Opacity",
+                "description": "Opacity of the footprint outline, 0 (transparent) to 1 (opaque). Default 1.",
+                "type": "slider",
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.01,
+                "width": 4
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "module": "./stac"
+}
