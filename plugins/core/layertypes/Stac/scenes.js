@@ -59,6 +59,51 @@ export class SceneSet {
     }
 }
 
+function inRing(ring, lng, lat) {
+    let inside = false
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i]
+        const [xj, yj] = ring[j]
+        if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi)
+            inside = !inside
+    }
+    return inside
+}
+
+/**
+ * Is a point inside a GeoJSON Polygon or MultiPolygon (lng/lat)? Rings after the
+ * first are holes, which the even-odd rule handles with the outer ring.
+ */
+export function pointInGeometry(geometry, lng, lat) {
+    const polygons =
+        geometry?.type === 'Polygon'
+            ? [geometry.coordinates]
+            : geometry?.type === 'MultiPolygon'
+              ? geometry.coordinates
+              : []
+    return polygons.some((rings) => {
+        let inside = false
+        for (const ring of rings || []) if (inRing(ring, lng, lat)) inside = !inside
+        return inside
+    })
+}
+
+/**
+ * The scene a click at lng/lat should query: the topmost open scene (the last
+ * one opened is drawn above the rest) whose footprint contains the point.
+ * `scenes` is oldest first, as SceneSet.list() returns it.
+ */
+export function sceneAt(scenes, lng, lat) {
+    for (let i = (scenes || []).length - 1; i >= 0; i--)
+        if (pointInGeometry(scenes[i].geometry, lng, lat)) return scenes[i]
+    return null
+}
+
+/** The Spectral tool's layer config for one open scene. */
+export function spectralLayerConfig(scene) {
+    return { url: scene.dataUrl, variable: scene.variable }
+}
+
 /**
  * The layer-like object titiler-xarray tiles are built from, for one scene and
  * one stac layer's "Scene tiles" settings. The 'emit' endpoint handles the L3

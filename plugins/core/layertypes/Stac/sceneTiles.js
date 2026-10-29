@@ -6,13 +6,15 @@
  * than a layer of their own in the mission, so they never appear in
  * `L_.layers.data`. Pan-driven polygon replacement does not touch them.
  */
+import $ from 'jquery'
 import L_ from '@basics/Layers_/Layers_'
 import MapRenderer from '@basics/Map_/MapRenderer'
+import ToolController_ from '@basics/ToolController_/ToolController_'
 import Toast from '@design/components/Toast/Toast'
 
 import { buildTileUrl, tileEngineOptions } from '../NetCDF/tileUrl'
 import { assetForAccess, filterArray, sceneId } from './search'
-import { SceneSet, sceneLayerObj } from './scenes'
+import { SceneSet, sceneAt, sceneLayerObj, spectralLayerConfig } from './scenes'
 
 // stac layer name -> its open scenes. Kept per layer so two stac layers do not
 // evict each other's scenes.
@@ -66,7 +68,8 @@ export function setAllSceneFilters(layerName, filters) {
     openScenes(layerName).forEach((scene) => scene.handle?.updateFilter?.(list))
 }
 
-// Remove a layer's scenes when it is switched off, once per layer.
+// Per stac layer, once: remove its scenes when it is switched off, and let the
+// Spectral tool query the scenes it has open.
 const watching = new Set()
 function watchToggle(Map_, layerName) {
     if (watching.has(layerName)) return
@@ -78,13 +81,29 @@ function watchToggle(Map_, layerName) {
             if (L_.layers.on[layerName] !== true) removeAllScenes(Map_, layerName)
         }
     )
+
+    // The same gesture as clicking a visible netcdf layer with the Spectral tool
+    // open (NetCDF/map.js), aimed at the topmost open scene under the click.
+    Map_.map.on('click', (e) => {
+        const spectralToolActive = $('#toolButtonSpectral').hasClass(
+            'toolButtonActive'
+        )
+        if (!spectralToolActive || L_.layers.on[layerName] !== true) return
+        const scene = sceneAt(openScenes(layerName), e.latlng.lng, e.latlng.lat)
+        if (scene == null) return
+        ToolController_.getTool('SpectralTool')?.use(
+            spectralLayerConfig(scene),
+            e.latlng.lng,
+            e.latlng.lat
+        )
+    })
 }
 
 /**
  * Open the clicked scene's tiles on the map. Returns 'added', 'exists' or
  * 'error' (an error is also shown to the user).
  */
-export function addScene(Map_, stacLayer, properties) {
+export function addScene(Map_, stacLayer, properties, geometry) {
     const id = sceneId(properties)
     if (!id) return 'error'
 
@@ -136,6 +155,10 @@ export function addScene(Map_, stacLayer, properties) {
         layerName: layerObj.name,
         acquired: properties.acquired,
         cloud: properties.cloud,
+        // for the Spectral tool: which scene is under a click, and what to query
+        geometry,
+        dataUrl,
+        variable: layerObj.netcdfVariable,
         handle,
     })
     evicted.forEach((scene) => teardown(Map_.map, scene))

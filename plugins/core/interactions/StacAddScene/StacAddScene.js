@@ -7,7 +7,7 @@ const StacAddScene = {
     use(ctx) {
         const properties = sceneFromFeature(ctx.feature)
         if (properties == null || ctx.layerData == null) return
-        addScene(ctx.Map_, ctx.layerData, properties)
+        addScene(ctx.Map_, ctx.layerData, properties, ctx.feature.geometry)
     },
 }
 
