@@ -5,10 +5,13 @@ import Help from '@basics/UserInterface_/components/Help/Help'
 import tippy from 'tippy.js'
 
 import {
+    BAD_BAND_COLOR,
     MAX_POINTS,
+    badBandRanges,
     cleanValue,
     doiForUrl,
     pickColor,
+    plotPoints,
     queryLabel,
     toCsv,
     toTsv,
@@ -240,6 +243,10 @@ const SpectralTool = {
 
         const units = this.queries[0].units
         const byName = new Map(this.queries.map((q) => [String(q.id), q]))
+        // Bands the product flags as bad, shaded behind the lines. Drawn as part
+        // of the first series (a markArea belongs to a series); silent, so it
+        // never takes the tooltip or the drag-to-pan away from the lines.
+        const badBands = badBandRanges(this.queries)
 
         const option = {
             animation: false,
@@ -254,12 +261,14 @@ const SpectralTool = {
                     const wl = params[0].value[0]
                     // The 0-based band index, a series' data is one entry per band, in band order.
                     const band = params[0].dataIndex
+                    // A bad band is not plotted, but its reading is still shown.
+                    const bad = params.some((p) => p.value[3] === true)
                     let html = `<div style="margin-bottom:4px">${Number(
                         wl
-                    ).toFixed(1)} nm · band ${band}</div>`
+                    ).toFixed(1)} nm · band ${band}${bad ? ' · bad band' : ''}</div>`
                     params.forEach((p) => {
                         const q = byName.get(p.seriesName)
-                        const v = p.value[1]
+                        const v = p.value[2]
                         html +=
                             `<div style="display:flex;justify-content:space-between;gap:16px">` +
                             `<span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${q.color};margin-right:6px"></span>#${q.id}</span>` +
@@ -317,17 +326,28 @@ const SpectralTool = {
                 axisLine: { lineStyle: { color: axisColor } },
                 splitLine: { lineStyle: { color: gridColor, opacity: 0.4 } },
             },
-            series: this.queries.map((q) => ({
+            series: this.queries.map((q, seriesIndex) => ({
                 name: String(q.id),
                 type: 'line',
                 smooth: false,
                 symbol: 'none',
-                // null values leave gaps (absorption bands, no-data pixels)
+                // null plotted values leave gaps (bad bands, no-data pixels)
                 connectNulls: false,
                 lineStyle: { width: 2, color: q.color },
                 itemStyle: { color: q.color },
                 emphasis: { focus: 'series' },
-                data: q.wavelengths.map((wl, i) => [wl, q.values[i]]),
+                data: plotPoints(q),
+                markArea:
+                    seriesIndex === 0 && badBands.length
+                        ? {
+                              silent: true,
+                              itemStyle: { color: BAD_BAND_COLOR },
+                              data: badBands.map(([from, to]) => [
+                                  { xAxis: from },
+                                  { xAxis: to },
+                              ]),
+                          }
+                        : undefined,
             })),
         }
 
