@@ -1,5 +1,6 @@
 import L_ from '@basics/Layers_/Layers_'
 import F_ from '@basics/Formulae_/Formulae_'
+import LayerTypeRegistry from '@basics/Layers_/registry/LayerTypeRegistry'
 
 /**
  * Gather intersecting features around a click point.
@@ -86,8 +87,9 @@ export function gatherFeatures(ctx) {
             Object.keys(L_.layers.layer).forEach((lName) => {
                 if (
                     (L_.layers.on[lName] &&
-                        (L_.layers.data[lName].type === 'vector' ||
-                            L_.layers.data[lName].type === 'query') &&
+                        LayerTypeRegistry.hasFeaturePicking(
+                            L_.layers.data[lName].type
+                        ) &&
                         L_.layers.layer[lName]) ||
                     (lName.indexOf('DrawTool_') === 0 &&
                         L_.layers.layer[lName]?.[0]?._map != null)
