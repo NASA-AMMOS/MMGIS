@@ -1,6 +1,7 @@
 import $ from 'jquery'
 import * as echarts from 'echarts'
 import L_ from '@basics/Layers_/Layers_'
+import Map_ from '@basics/Map_/Map_'
 import Help from '@basics/UserInterface_/components/Help/Help'
 import tippy from 'tippy.js'
 
@@ -53,6 +54,21 @@ const SpectralTool = {
     sourceUrl: '',
     MMGISInterface: null,
     _resizeHandler: null,
+    // Resizes the chart to its container. The bottom panel can still be 0 px
+    // tall when the tool reopens and renders, and the window does not resize
+    // when the panel opens or is dragged, so the window listener alone leaves
+    // the chart 0 px tall (blank) until something else resizes it.
+    _resizeObserver: null,
+    // One map marker per plotted point, in the point's plot colour.
+    _markers: [],
+    // Clicks whose query has not answered yet: { id, color, marker }. Each has
+    // its number and colour reserved at click time, so its marker shows them
+    // straight away and the plotted point keeps them.
+    _pending: [],
+    // Bumped when the tool closes or is cleared, so answers to queries sent
+    // before then are dropped instead of plotting into (and marking the map
+    // for) a closed or cleared tool.
+    _session: 0,
 
     initialize: function () {
         if (L_.UserInterface_.isMobile === true) {
@@ -70,12 +86,18 @@ const SpectralTool = {
             window.removeEventListener('resize', this._resizeHandler)
             this._resizeHandler = null
         }
+        if (this._resizeObserver) {
+            this._resizeObserver.disconnect()
+            this._resizeObserver = null
+        }
         if (this.chartInstance) {
             this.chartInstance.dispose()
             this.chartInstance = null
         }
         if (this.MMGISInterface) this.MMGISInterface.separateFromMMGIS()
         this.MMGISInterface = null
+        this.clearMarkers()
+        this.discardPending()
     },
 
     getUrlString: function () {
@@ -116,16 +138,24 @@ const SpectralTool = {
         this.pending++
         this.sourceUrl = netcdfFileUrl
         this.setStatus(`Querying ${lat.toFixed(4)}, ${lon.toFixed(4)}...`)
+        // Mark the click straight away, with the number and colour it will
+        // be plotted with; the query can take seconds.
+        const reserved = this.addPending(lat, lon)
+        const session = this._session
 
         $.ajax({
             url: apiUrl,
             method: 'GET',
             success: (data) => {
                 this.pending--
-                this.addQuery(data, lat, lon)
+                this.removePending(reserved)
+                if (session !== this._session) return
+                this.addQuery(data, lat, lon, reserved)
             },
             error: (xhr, status, error) => {
                 this.pending--
+                this.removePending(reserved)
+                if (session !== this._session) return
                 console.error('SpectralTool: Error fetching spectral data', error)
                 this.setStatus(
                     xhr.responseJSON?.detail || 'Error fetching spectral data',
@@ -135,7 +165,7 @@ const SpectralTool = {
         })
     },
 
-    addQuery: function (data, lat, lon) {
+    addQuery: function (data, lat, lon, reserved) {
         const { wavelengths, values, units, pixel, fwhm, good_wavelengths } = data
         if (!wavelengths || !values || wavelengths.length === 0) {
             this.setStatus('No spectral data at this location', true)
@@ -146,8 +176,8 @@ const SpectralTool = {
         if (this.queries.length >= MAX_POINTS) this.queries.shift()
 
         this.queries.push({
-            id: this.nextId++,
-            color: pickColor(this.queries),
+            id: reserved ? reserved.id : this.nextId++,
+            color: reserved ? reserved.color : pickColor(this.queries),
             lat,
             lon,
             pixel: pixel || { x: '?', y: '?' },
@@ -170,6 +200,9 @@ const SpectralTool = {
 
     clear: function () {
         this.queries = []
+        // Numbering restarts at #1, so queries still running must not come
+        // back as a second #1.
+        this.discardPending()
         this.nextId = 1
         this.setStatus('')
         this.renderAll()
@@ -184,6 +217,87 @@ const SpectralTool = {
     renderAll: function () {
         this.renderLegend()
         this.renderPlot()
+        this.renderMarkers()
+    },
+
+    // A marker on the map for each plotted point, drawn like the Measure
+    // tool's points: a circleMarker with a permanent tooltip for its number.
+    // Rebuilt from `queries`, so adding, dropping the oldest, removing and
+    // clearing all stay in step with the plot.
+    renderMarkers: function () {
+        this.clearMarkers()
+        if (!Map_.map) return
+        this._markers = this.queries.map((q) => {
+            const lat = q.pixelLat != null ? q.pixelLat : q.lat
+            const lon = q.pixelLon != null ? q.pixelLon : q.lon
+            return new L.circleMarker([lat, lon], {
+                color: '#0f0f0f',
+                weight: 2,
+                fillColor: q.color,
+                fillOpacity: 1,
+                interactive: false,
+            })
+                .setRadius(6)
+                .bindTooltip(`#${q.id}`, {
+                    permanent: true,
+                    direction: 'right',
+                    className: 'spectralToolMarkerLabel',
+                    offset: [6, 0],
+                })
+                .addTo(Map_.map)
+        })
+    },
+
+    clearMarkers: function () {
+        this._markers.forEach((m) => Map_.rmNotNull(m))
+        this._markers = []
+    },
+
+    // Shown at the click while its query runs: the point's number and colour,
+    // dashed until the result arrives. Replaced by the point's own marker on
+    // success; on an error it is removed and its number and colour are freed.
+    addPending: function (lat, lon) {
+        const plotted = this.queries
+        // When 12 points are plotted, the oldest goes when this one is plotted,
+        // so this one takes its colour.
+        const keep =
+            plotted.length >= MAX_POINTS ? plotted.slice(1) : plotted
+        const color = pickColor([...keep, ...this._pending])
+        const reserved = { id: this.nextId++, color, marker: null }
+
+        if (Map_.map)
+            reserved.marker = new L.circleMarker([lat, lon], {
+                color,
+                weight: 2,
+                dashArray: '3 3',
+                fillColor: color,
+                fillOpacity: 0.35,
+                interactive: false,
+            })
+                .setRadius(6)
+                .bindTooltip(`#${reserved.id}`, {
+                    permanent: true,
+                    direction: 'right',
+                    className: 'spectralToolMarkerLabel',
+                    offset: [6, 0],
+                })
+                .addTo(Map_.map)
+        this._pending.push(reserved)
+        return reserved
+    },
+
+    removePending: function (reserved) {
+        if (reserved == null) return
+        Map_.rmNotNull(reserved.marker)
+        this._pending = this._pending.filter((p) => p !== reserved)
+    },
+
+    // Forget every query still running: its marker goes and its answer, when
+    // it comes, is ignored.
+    discardPending: function () {
+        this._pending.forEach((p) => Map_.rmNotNull(p.marker))
+        this._pending = []
+        this._session++
     },
 
     renderLegend: function () {
@@ -229,6 +343,10 @@ const SpectralTool = {
                 if (this.chartInstance) this.chartInstance.resize()
             }
             window.addEventListener('resize', this._resizeHandler)
+            if (typeof ResizeObserver === 'function') {
+                this._resizeObserver = new ResizeObserver(this._resizeHandler)
+                this._resizeObserver.observe(chartDom)
+            }
         }
         // The panel may have just been shown or resized by the splitter.
         this.chartInstance.resize()
