@@ -50,7 +50,6 @@ const SpectralTool = {
     chartInstance: null,
     queries: [],
     nextId: 1,
-    pending: 0,
     sourceUrl: '',
     MMGISInterface: null,
     _resizeHandler: null,
@@ -137,7 +136,6 @@ const SpectralTool = {
         )}&lon=${lon}&lat=${lat}&variable=${encodeURIComponent(variable)}`
         if (group) apiUrl += `&group=${encodeURIComponent(group)}`
 
-        this.pending++
         this.sourceUrl = netcdfFileUrl
         this.setStatus(`Querying ${lat.toFixed(4)}, ${lon.toFixed(4)}...`)
         // Mark the click straight away, with the number and colour it will
@@ -149,13 +147,11 @@ const SpectralTool = {
             url: apiUrl,
             method: 'GET',
             success: (data) => {
-                this.pending--
                 this.removePending(reserved)
                 if (session !== this._session) return
                 this.addQuery(data, lat, lon, reserved)
             },
             error: (xhr, status, error) => {
-                this.pending--
                 this.removePending(reserved)
                 if (session !== this._session) return
                 console.error('SpectralTool: Error fetching spectral data', error)
