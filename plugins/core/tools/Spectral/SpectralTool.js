@@ -252,9 +252,11 @@ const SpectralTool = {
                 formatter: (params) => {
                     if (!params.length) return ''
                     const wl = params[0].value[0]
+                    // The 0-based band index, a series' data is one entry per band, in band order.
+                    const band = params[0].dataIndex
                     let html = `<div style="margin-bottom:4px">${Number(
                         wl
-                    ).toFixed(1)} nm</div>`
+                    ).toFixed(1)} nm · band ${band}</div>`
                     params.forEach((p) => {
                         const q = byName.get(p.seriesName)
                         const v = p.value[1]
