@@ -61,9 +61,11 @@ const SpectralTool = {
     _resizeObserver: null,
     // One map marker per plotted point, in the point's plot colour.
     _markers: [],
-    // Clicks whose query has not answered yet: { id, color, marker }. Each has
-    // its number and colour reserved at click time, so its marker shows them
-    // straight away and the plotted point keeps them.
+    // Clicks whose query has not answered yet: { id, color, replaces, marker }.
+    // Each has its number and colour reserved at click time, so its marker
+    // shows them straight away and the plotted point keeps them. `replaces` is
+    // the plotted point it will take the place of (and the colour of) when all
+    // 12 colours are in use, or null.
     _pending: [],
     // Bumped when the tool closes or is cleared, so answers to queries sent
     // before then are dropped instead of plotting into (and marking the map
@@ -172,7 +174,11 @@ const SpectralTool = {
             return
         }
 
-        // A full palette drops the oldest point rather than refusing the click.
+        // A full palette drops a point rather than refusing the click: the one
+        // this click reserved the place of, so it frees the colour this point
+        // was given, whichever order the answers come back in.
+        if (reserved && reserved.replaces != null)
+            this.queries = this.queries.filter((q) => q.id !== reserved.replaces)
         if (this.queries.length >= MAX_POINTS) this.queries.shift()
 
         this.queries.push({
@@ -258,12 +264,21 @@ const SpectralTool = {
     // success; on an error it is removed and its number and colour are freed.
     addPending: function (lat, lon) {
         const plotted = this.queries
-        // When 12 points are plotted, the oldest goes when this one is plotted,
-        // so this one takes its colour.
-        const keep =
-            plotted.length >= MAX_POINTS ? plotted.slice(1) : plotted
+        // Points already promised to queries still running, as their places
+        // to take when they answer.
+        const claimed = new Set(
+            this._pending.map((p) => p.replaces).filter((id) => id != null)
+        )
+        const staying = plotted.filter((q) => !claimed.has(q.id))
+        // If every running query and this one are plotted, would there be more
+        // than 12? Then this one takes the place of the oldest point nobody has
+        // claimed yet, so two quick clicks replace two different points.
+        let replaces = null
+        if (staying.length + this._pending.length + 1 > MAX_POINTS && staying.length)
+            replaces = staying[0].id
+        const keep = staying.filter((q) => q.id !== replaces)
         const color = pickColor([...keep, ...this._pending])
-        const reserved = { id: this.nextId++, color, marker: null }
+        const reserved = { id: this.nextId++, color, replaces, marker: null }
 
         if (Map_.map)
             reserved.marker = new L.circleMarker([lat, lon], {
