@@ -37,7 +37,7 @@ import { MAX_SCENES, SceneSet, pointInGeometry, sceneAt, sceneLayerObj, spectral
 import { footprintsHidden, keepFootprints, panSearchOn, shouldSearch } from './../panSearch'
 import { DEFAULT_RANGE, RGB_PRESETS, SCENE_COLOUR, gammaForLayer, rgbForLayer } from './../presets'
 import { buildTileUrl, rgbParam } from '../../NetCDF/tileUrl'
-import { sceneFromFeature } from '../../../interactions/StacAddScene/logic'
+import { opensScene, sceneFromFeature } from '../../../interactions/StacAddScene/logic'
 
 const fs = require('fs')
 const path = require('path')
@@ -867,6 +867,14 @@ test.describe('click interaction decision @unit', () => {
         expect(sceneFromFeature({})).toBeNull()
         expect(sceneFromFeature({ properties: {} })).toBeNull()
         expect(sceneFromFeature({ properties: { scene: '' } })).toBeNull()
+    })
+
+    test('a footprint click opens its scene, except while the Spectral tool is open @unit', () => {
+        expect(opensScene(false)).toBe(true)
+        expect(opensScene(true)).toBe(false)
+        // anything but an explicit "open" leaves the normal behaviour
+        expect(opensScene(undefined)).toBe(true)
+        expect(opensScene(null)).toBe(true)
     })
 })
 
