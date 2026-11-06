@@ -5,7 +5,10 @@
 import { test, expect } from '@playwright/test'
 import {
     PALETTE,
+    BAD_BAND_COLOR,
     MAX_POINTS,
+    badBandRanges,
+    plotPoints,
     cleanValue,
     pickColor,
     queryLabel,
@@ -49,6 +52,126 @@ test.describe('cleanValue', () => {
         expect(cleanValue(0.25)).toBe(0.25)
         expect(cleanValue(0)).toBe(0)
         expect(cleanValue(-0.01)).toBe(-0.01)
+    })
+})
+
+test.describe('badBandRanges (shaded bands in the plot)', () => {
+    // 380, 390, ... 470 nm; bands 3-4 and 8 flagged bad
+    const wl = Array.from({ length: 10 }, (_, i) => 380 + 10 * i)
+    const good = [1, 1, 1, 0, 0, 1, 1, 1, 0, 1]
+
+    test('a run of bad bands is one range reaching halfway to the good neighbours', () => {
+        expect(badBandRanges([q(1, wl, wl.map(() => 0.1), { goodWavelengths: good })])).toEqual([
+            [405, 425],
+            [455, 465],
+        ])
+    })
+
+    test('a bad band at either end of the spectrum extends 4 nm past it', () => {
+        const edge = [0, 1, 1, 1, 1, 1, 1, 1, 1, 0]
+        expect(badBandRanges([q(1, wl, wl.map(() => 0.1), { goodWavelengths: edge })])).toEqual([
+            [376, 385],
+            [465, 474],
+        ])
+    })
+
+    test('a spectrum that is all bad is one range over the whole of it', () => {
+        expect(badBandRanges([q(1, [500, 510], [0.1, 0.1], { goodWavelengths: [0, 0] })])).toEqual([[496, 514]])
+    })
+
+    test('no flags, no bad bands, or flags that do not line up with the bands give no shading', () => {
+        expect(badBandRanges([q(1, wl, wl.map(() => 0.1))])).toEqual([])
+        expect(badBandRanges([q(1, wl, wl.map(() => 0.1), { goodWavelengths: wl.map(() => 1) })])).toEqual([])
+        expect(badBandRanges([q(1, wl, wl.map(() => 0.1), { goodWavelengths: [0, 0, 0] })])).toEqual([])
+        expect(badBandRanges([])).toEqual([])
+        expect(badBandRanges(undefined)).toEqual([])
+    })
+
+    test('only an explicit 0 is bad: missing, null and other values are not shaded', () => {
+        expect(badBandRanges([q(1, [1, 2, 3], [0, 0, 0], { goodWavelengths: [null, undefined, 1] })])).toEqual([])
+    })
+
+    test('points that flag different bands are shaded where any of them flags it, merged where they overlap', () => {
+        const a = q(1, wl, wl.map(() => 0.1), { goodWavelengths: [1, 1, 1, 0, 0, 1, 1, 1, 1, 1] })
+        const b = q(2, wl, wl.map(() => 0.1), { goodWavelengths: [1, 1, 1, 1, 0, 0, 1, 1, 1, 1] })
+        expect(badBandRanges([a, b])).toEqual([[405, 435]])
+        const c = q(3, wl, wl.map(() => 0.1), { goodWavelengths: [1, 1, 1, 1, 1, 1, 1, 1, 0, 1] })
+        expect(badBandRanges([a, c])).toEqual([[405, 425], [455, 465]])
+    })
+
+    test('the shade is faint so the lines stay readable, and works with the plot background colours', () => {
+        expect(BAD_BAND_COLOR).toMatch(/^rgba\(157, 170, 178, 0\.\d+\)$/)
+    })
+
+    test('does not change the points it reads', () => {
+        const point = q(1, wl, wl.map(() => 0.1), { goodWavelengths: good })
+        const before = JSON.stringify(point)
+        badBandRanges([point])
+        expect(JSON.stringify(point)).toBe(before)
+    })
+})
+
+test.describe('plotPoints (lines break at bad bands)', () => {
+    const wl = [400, 410, 420, 430, 440]
+
+    test('each band is [wavelength, plotted, reading, bad]', () => {
+        const pts = plotPoints(q(1, wl, [0.1, 0.2, 0.3, 0.4, 0.5], { goodWavelengths: [1, 1, 1, 1, 1] }))
+        expect(pts).toEqual([
+            [400, 0.1, 0.1, false],
+            [410, 0.2, 0.2, false],
+            [420, 0.3, 0.3, false],
+            [430, 0.4, 0.4, false],
+            [440, 0.5, 0.5, false],
+        ])
+    })
+
+    test('a bad band is not plotted, so the line breaks there, but its reading is kept', () => {
+        const pts = plotPoints(q(1, wl, [0.1, 0.2, 0.9, 0.4, 0.5], { goodWavelengths: [1, 1, 0, 1, 1] }))
+        expect(pts[2]).toEqual([420, null, 0.9, true])
+        expect(pts.map((p) => p[1])).toEqual([0.1, 0.2, null, 0.4, 0.5])
+    })
+
+    test('a run of bad bands is a run of gaps, so the y-axis never sees their values', () => {
+        const pts = plotPoints(q(1, wl, [0.1, -50, 50, -50, 0.5], { goodWavelengths: [1, 0, 0, 0, 1] }))
+        const plotted = pts.map((p) => p[1]).filter((v) => v !== null)
+        expect(plotted).toEqual([0.1, 0.5])
+    })
+
+    test('no-data stays a gap whether or not the band is bad', () => {
+        const pts = plotPoints(q(1, wl, [0.1, null, 0.3, null, 0.5], { goodWavelengths: [1, 1, 1, 0, 1] }))
+        expect(pts[1]).toEqual([410, null, null, false])
+        expect(pts[3]).toEqual([430, null, null, true])
+    })
+
+    test('without flags, or flags that do not line up, every band is plotted', () => {
+        const values = [0.1, 0.2, 0.3, 0.4, 0.5]
+        for (const extra of [{}, { goodWavelengths: [0, 0, 0] }, { goodWavelengths: null }]) {
+            const pts = plotPoints(q(1, wl, values, extra))
+            expect(pts.map((p) => p[1])).toEqual(values)
+            expect(pts.every((p) => p[3] === false)).toBe(true)
+        }
+    })
+
+    test('only an explicit 0 is a bad band', () => {
+        const pts = plotPoints(q(1, wl, [0.1, 0.2, 0.3, 0.4, 0.5], { goodWavelengths: [1, null, undefined, 2, 0] }))
+        expect(pts.map((p) => p[3])).toEqual([false, false, false, false, true])
+    })
+
+    test('the shaded ranges and the broken line cover the same bands', () => {
+        const goodFlags = [1, 0, 0, 1, 1]
+        const point = q(1, wl, [0.1, 0.2, 0.3, 0.4, 0.5], { goodWavelengths: goodFlags })
+        const gaps = plotPoints(point).filter((p) => p[1] === null).map((p) => p[0])
+        const [[from, to]] = badBandRanges([point])
+        expect(gaps).toEqual([410, 420])
+        expect(gaps.every((w) => w >= from && w <= to)).toBe(true)
+        expect([400, 430, 440].some((w) => w >= from && w <= to)).toBe(false)
+    })
+
+    test('does not change the point it reads', () => {
+        const point = q(1, wl, [0.1, 0.2, 0.9, 0.4, 0.5], { goodWavelengths: [1, 1, 0, 1, 1] })
+        const before = JSON.stringify(point)
+        plotPoints(point)
+        expect(JSON.stringify(point)).toBe(before)
     })
 })
 
