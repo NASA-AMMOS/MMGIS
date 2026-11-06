@@ -35,6 +35,8 @@ import {
 } from './../search'
 import { MAX_SCENES, SceneSet, pointInGeometry, sceneAt, sceneLayerObj, spectralLayerConfig } from './../scenes'
 import { footprintsHidden, keepFootprints, panSearchOn, shouldSearch } from './../panSearch'
+import { DEFAULT_RANGE, RGB_PRESETS, SCENE_COLOUR, gammaForLayer, rgbForLayer } from './../presets'
+import { buildTileUrl, rgbParam } from '../../NetCDF/tileUrl'
 import { sceneFromFeature } from '../../../interactions/StacAddScene/logic'
 
 const fs = require('fs')
@@ -409,6 +411,127 @@ test.describe('Spectral tool on opened scenes @unit', () => {
             url: 'https://h/a.nc',
             variable: 'reflectance',
         })
+    })
+})
+
+test.describe('RGB scene colour @unit', () => {
+    const env = { origin: 'http://localhost:8889', basePath: '' }
+    const nc = 'https://data.example.com/EMIT_L3_RFL_002_20240104T135703.nc'
+
+    test('the presets are the emit-data-streamer wavelengths @unit', () => {
+        expect(RGB_PRESETS).toEqual({
+            true: [650, 560, 470],
+            cir: [860, 650, 560],
+            swir: [2200, 1650, 860],
+        })
+    })
+
+    test('single band, unset and junk modes draw one grey band @unit', () => {
+        expect(rgbForLayer({})).toBeNull()
+        expect(rgbForLayer(undefined)).toBeNull()
+        expect(rgbForLayer({ stacColour: 'single' })).toBeNull()
+        expect(rgbForLayer({ stacColour: 'nonsense' })).toBeNull()
+    })
+
+    test('each preset asks the server for its wavelengths @unit', () => {
+        for (const key of ['true', 'cir', 'swir'])
+            expect(rgbForLayer({ stacColour: key })).toEqual({ nm: RGB_PRESETS[key] })
+    })
+
+    test('a preset is a copy, so nothing can change the table @unit', () => {
+        rgbForLayer({ stacColour: 'true' }).nm[0] = 1
+        expect(RGB_PRESETS.true[0]).toBe(650)
+    })
+
+    test('custom uses the three band numbers, read as numbers @unit', () => {
+        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: '24', stacBandB: 12 })).toEqual({
+            bands: [36, 24, 12],
+        })
+        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 0, stacBandG: 0, stacBandB: 0 })).toEqual({
+            bands: [0, 0, 0],
+        })
+    })
+
+    test('custom with a missing or invalid band falls back to one grey band @unit', () => {
+        expect(rgbForLayer({ stacColour: 'custom' })).toBeNull()
+        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24 })).toBeNull()
+        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: -1 })).toBeNull()
+        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: 1.5 })).toBeNull()
+        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: '' })).toBeNull()
+    })
+
+    test('gamma is 0.2-3 and linear when unset or out of range @unit', () => {
+        expect(gammaForLayer({})).toBe(1)
+        expect(gammaForLayer({ stacGamma: 1.8 })).toBe(1.8)
+        expect(gammaForLayer({ stacGamma: '2' })).toBe(2)
+        expect(gammaForLayer({ stacGamma: 0.1 })).toBe(1)
+        expect(gammaForLayer({ stacGamma: 9 })).toBe(1)
+        expect(gammaForLayer({ stacGamma: 'x' })).toBe(1)
+    })
+
+    test('colour scenes default to the streamer range, a single band keeps 0-0.4 @unit', () => {
+        expect(DEFAULT_RANGE).toEqual({ single: [0, 0.4], rgb: [0, 0.3] })
+        const single = sceneLayerObj({ name: 'L', variables: {} }, 'S', nc)
+        expect([single.netcdfRescaleMin, single.netcdfRescaleMax]).toEqual([0, 0.4])
+        const colour = sceneLayerObj({ name: 'L', variables: { stacColour: 'true' } }, 'S', nc)
+        expect([colour.netcdfRescaleMin, colour.netcdfRescaleMax]).toEqual([0, 0.3])
+    })
+
+    test('an explicit range wins in either mode @unit', () => {
+        const v = { stacColour: 'true', stacRescaleMin: 0.02, stacRescaleMax: 0.25 }
+        const o = sceneLayerObj({ name: 'L', variables: v }, 'S', nc)
+        expect([o.netcdfRescaleMin, o.netcdfRescaleMax]).toEqual([0.02, 0.25])
+    })
+
+    test('sceneLayerObj carries the colour settings and keeps the band for single band @unit', () => {
+        const o = sceneLayerObj({ name: 'L', variables: { stacColour: 'cir', stacGamma: 1.5, stacBand: 40 } }, 'S', nc)
+        expect(o.netcdfRgb).toEqual({ nm: [860, 650, 560] })
+        expect(o.netcdfGamma).toBe(1.5)
+        expect(o.netcdfBands).toEqual([40])
+        expect(sceneLayerObj({ name: 'L', variables: {} }, 'S', nc).netcdfRgb).toBeNull()
+    })
+
+    test('the tile URL has rgb_nm / rgb_bands and gamma instead of bidx @unit', () => {
+        const preset = buildTileUrl(sceneLayerObj({ name: 'L', variables: { stacColour: 'true', stacGamma: 1.5 } }, 'S', nc), nc, env).url
+        expect(preset).toContain('&rgb_nm=650,560,470')
+        expect(preset).toContain('&gamma=1.5')
+        expect(preset).not.toContain('bidx')
+        const custom = buildTileUrl(
+            sceneLayerObj({ name: 'L', variables: { stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: 12 } }, 'S', nc),
+            nc,
+            env
+        ).url
+        expect(custom).toContain('&rgb_bands=36,24,12')
+        expect(custom).not.toContain('rgb_nm')
+        expect(custom).not.toContain('gamma')
+    })
+
+    test('a single-band tile URL is exactly as before: bidx and no rgb or gamma @unit', () => {
+        const url = buildTileUrl(sceneLayerObj({ name: 'L', variables: { stacBand: 50 } }, 'S', nc), nc, env).url
+        expect(url).toContain('&bidx=50')
+        expect(url).not.toMatch(/rgb|gamma/)
+    })
+
+    test('rgbParam ignores anything that is not three numbers @unit', () => {
+        expect(rgbParam(null)).toBe('')
+        expect(rgbParam({ bands: [1, 2] })).toBe('')
+        expect(rgbParam({ bands: [1, 2, 'x'] })).toBe('')
+        expect(rgbParam({ nm: [650, 560, 470] })).toBe('&rgb_nm=650,560,470')
+        expect(rgbParam({ bands: [1, 2, 3], nm: [650, 560, 470] })).toBe('&rgb_bands=1,2,3')
+        expect(rgbParam({ bands: [1, 2, 3] }, 0)).toBe('&rgb_bands=1,2,3')
+        expect(rgbParam({ bands: [1, 2, 3] }, 1)).toBe('&rgb_bands=1,2,3')
+    })
+
+    test('the manifest offers the colour choices and they match the presets @unit', () => {
+        const root = path.resolve(__dirname, '..', '..', '..')
+        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Stac/plugin.json'), 'utf8'))
+        const all = m.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
+        const by = Object.fromEntries(all.map((c) => [c.field, c]))
+        expect(by['variables.stacColour'].options).toEqual(SCENE_COLOUR)
+        for (const f of ['stacBandR', 'stacBandG', 'stacBandB', 'stacGamma'])
+            expect(by[`variables.${f}`].type).toBe('number')
+        expect(by['variables.stacGamma'].min).toBe(0.2)
+        expect(by['variables.stacGamma'].max).toBe(3)
     })
 })
 

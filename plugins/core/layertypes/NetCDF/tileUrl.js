@@ -14,6 +14,27 @@ function defaultEnv() {
 }
 
 /**
+ * The RGB part of an emit-endpoint tile URL, or '' for a single band.
+ * `rgb` is `{ bands: [r, g, b] }` (band indices) or `{ nm: [r, g, b] }`
+ * (wavelengths, resolved to the nearest good band by the server). Only for
+ * regular lat/lon files such as EMIT L3; the server refuses it for others.
+ */
+export function rgbParam(rgb, gamma) {
+    const three = (list) =>
+        Array.isArray(list) && list.length === 3 && list.every((v) => Number.isFinite(Number(v)))
+            ? list.map(Number).join(',')
+            : null
+    const bands = three(rgb?.bands)
+    const nm = bands == null ? three(rgb?.nm) : null
+    if (bands == null && nm == null) return ''
+    const g = Number(gamma)
+    return (
+        (bands != null ? `&rgb_bands=${bands}` : `&rgb_nm=${nm}`) +
+        (Number.isFinite(g) && g !== 1 && g > 0 ? `&gamma=${g}` : '')
+    )
+}
+
+/**
  * The tile URL template for a NetCDF layer-like object, and whether it uses
  * the 'emit' (/netcdf/tiles) endpoint rather than the generic xarray one.
  *
@@ -57,10 +78,10 @@ export function buildTileUrl(layerObj, fileUrl, env = defaultEnv()) {
                 'NetCDF band math is not supported by the emit endpoint; the expression is ignored.'
             )
         }
-        const bandParam =
-            layerObj.netcdfBands && layerObj.netcdfBands[0] != null
+        const bandParam = rgbParam(layerObj.netcdfRgb, layerObj.netcdfGamma) ||
+            (layerObj.netcdfBands && layerObj.netcdfBands[0] != null
                 ? `&bidx=${layerObj.netcdfBands[0]}`
-                : '&bidx=0'
+                : '&bidx=0')
         url = `${origin}${basePath}/titilerxarray/netcdf/tiles/${tms}/{z}/{x}/{y}.png?url=${encodedFileUrl}${variableParam}${bandParam}`
     } else {
         let selParams = ''
