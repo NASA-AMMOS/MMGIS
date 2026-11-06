@@ -535,6 +535,39 @@ test.describe('RGB scene colour @unit', () => {
     })
 })
 
+test.describe('Info tool on stacked footprints @unit', () => {
+    const root = path.resolve(__dirname, '..', '..', '..')
+    const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
+    const manifest = (p) => JSON.parse(read(p))
+
+    test('stac inherits feature picking from vector instead of declaring its own @unit', () => {
+        const stac = manifest('layertypes/Stac/plugin.json')
+        const vector = manifest('layertypes/Vector/plugin.json')
+        expect(stac.extends).toBe('vector')
+        expect(vector.capabilities.map.picking).toBe(true)
+        expect(stac.capabilities.map?.picking).toBeUndefined()
+    })
+
+    for (const dir of ['InfoOpen', 'InfoSilent']) {
+        test(`${dir} gathers every picking layer, not a hard-coded list of types @unit`, () => {
+            const src = read(`interactions/${dir}/FeatureGatherer.js`)
+            expect(src).toContain('LayerTypeRegistry.hasFeaturePicking(')
+            expect(src).not.toMatch(/\.type\s*===\s*'(vector|query)'/)
+        })
+    }
+
+    test('both Info interactions use the same gatherer @unit', () => {
+        expect(read('interactions/InfoOpen/FeatureGatherer.js')).toBe(read('interactions/InfoSilent/FeatureGatherer.js'))
+    })
+
+    test('the standard Info step is applicable to stac through its vector parent @unit', () => {
+        const silent = manifest('interactions/InfoSilent/plugin.json')
+        const open = manifest('interactions/InfoOpen/plugin.json')
+        for (const m of [silent, open]) expect(m.applicableLayerTypes).toContain('vector')
+        expect(manifest('layertypes/Stac/plugin.json').extends).toBe('vector')
+    })
+})
+
 test.describe('collection url and CMR concept id @unit', () => {
     test('read from the collection links @unit', () => {
         const collection = {
