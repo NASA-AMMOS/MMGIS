@@ -7,6 +7,8 @@
  * drawn on top and the first to go when the cap is reached.
  */
 
+import { DEFAULT_RANGE, gammaForLayer, rgbForLayer } from './presets'
+
 // Every open scene keeps issuing tile requests; the streamer caps spectra at 8.
 export const MAX_SCENES = 8
 
@@ -113,6 +115,8 @@ export function spectralLayerConfig(scene) {
 export function sceneLayerObj(stacLayer, id, dataUrl) {
     const v = stacLayer.variables || {}
     const band = Number.isFinite(Number(v.stacBand)) ? Number(v.stacBand) : 50
+    const rgb = rgbForLayer(v)
+    const [defaultMin, defaultMax] = rgb ? DEFAULT_RANGE.rgb : DEFAULT_RANGE.single
     return {
         name: `${stacLayer.name} scene ${id}`,
         type: 'netcdf',
@@ -120,9 +124,12 @@ export function sceneLayerObj(stacLayer, id, dataUrl) {
         netcdfEndpoint: 'emit',
         netcdfVariable: v.stacVariable || 'reflectance',
         netcdfBands: [band],
+        // null for one grey band; otherwise how the server picks red, green and blue
+        netcdfRgb: rgb,
+        netcdfGamma: gammaForLayer(v),
         netcdfRescale: true,
-        netcdfRescaleMin: Number.isFinite(Number(v.stacRescaleMin)) ? Number(v.stacRescaleMin) : 0,
-        netcdfRescaleMax: Number.isFinite(Number(v.stacRescaleMax)) ? Number(v.stacRescaleMax) : 0.4,
+        netcdfRescaleMin: Number.isFinite(Number(v.stacRescaleMin)) ? Number(v.stacRescaleMin) : defaultMin,
+        netcdfRescaleMax: Number.isFinite(Number(v.stacRescaleMax)) ? Number(v.stacRescaleMax) : defaultMax,
         minZoom: stacLayer.minZoom,
         maxZoom: stacLayer.maxZoom,
         maxNativeZoom: stacLayer.maxNativeZoom,

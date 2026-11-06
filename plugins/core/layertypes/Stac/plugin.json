@@ -184,7 +184,7 @@
           },
           {
             "name": "Scene tiles",
-            "subdescription": "Clicking a scene footprint loads that scene's tiles through the titiler-xarray server. Scenes you open stay on the map (up to 8) until the layer is switched off.",
+            "subdescription": "Clicking a scene footprint loads that scene's tiles through the titiler-xarray server. Scenes you open stay on the map (up to 8) until the layer is switched off. Scene Colour applies to scenes opened after it is changed.",
             "components": [
               {
                 "field": "variables.stacTileAccess",
@@ -207,7 +207,66 @@
               {
                 "field": "variables.stacBand",
                 "name": "Band",
-                "description": "0-based band index to display. Defaults to 50.",
+                "description": "0-based band index to display in grey when Scene Colour is Single band. Defaults to 50.",
+                "type": "number",
+                "width": 4,
+                "min": 0,
+                "step": 1
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "variables.stacColour",
+                "name": "Scene Colour",
+                "description": "How a scene is drawn. 'Single band' shows the Band below in grey. The presets draw red, green and blue from the band nearest to 650/560/470 nm (true colour), 860/650/560 nm (colour infrared) or 2200/1650/860 nm (SWIR), skipping bands the file flags as bad. 'Custom bands' uses the three band numbers below. Colour needs a regular lat/lon product such as EMIT L3.",
+                "type": "dropdown",
+                "width": 4,
+                "options": [
+                  "single",
+                  "true",
+                  "cir",
+                  "swir",
+                  "custom"
+                ]
+              },
+              {
+                "field": "variables.stacGamma",
+                "name": "Gamma",
+                "description": "Brightness curve for colour scenes, 0.2 to 3. Above 1 lightens the mid-tones; 1 (default) is linear.",
+                "type": "number",
+                "width": 4,
+                "min": 0.2,
+                "max": 3,
+                "step": 0.05
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "variables.stacBandR",
+                "name": "Red Band",
+                "description": "0-based band number for red when Scene Colour is Custom bands.",
+                "type": "number",
+                "width": 4,
+                "min": 0,
+                "step": 1
+              },
+              {
+                "field": "variables.stacBandG",
+                "name": "Green Band",
+                "description": "0-based band number for green when Scene Colour is Custom bands.",
+                "type": "number",
+                "width": 4,
+                "min": 0,
+                "step": 1
+              },
+              {
+                "field": "variables.stacBandB",
+                "name": "Blue Band",
+                "description": "0-based band number for blue when Scene Colour is Custom bands.",
                 "type": "number",
                 "width": 4,
                 "min": 0,
@@ -220,14 +279,14 @@
               {
                 "field": "variables.stacRescaleMin",
                 "name": "Minimum Value",
-                "description": "Value mapped to the bottom of the range. Defaults to 0.",
+                "description": "Value mapped to the bottom of the range, for every colour channel too. Defaults to 0.",
                 "type": "number",
                 "width": 4
               },
               {
                 "field": "variables.stacRescaleMax",
                 "name": "Maximum Value",
-                "description": "Value mapped to the top of the range. Defaults to 0.4 (reflectance).",
+                "description": "Value mapped to the top of the range, for every colour channel too. Defaults to 0.4 for a single band and 0.3 for colour.",
                 "type": "number",
                 "width": 4
               }
@@ -256,7 +315,7 @@
               {
                 "field": "style.weight",
                 "name": "Stroke Weight",
-                "description": "Footprint outline width in pixels, 0 for no outline. Default 1.5.",
+                "description": "Footprint outline width in whole pixels, 0 for no outline. Default 2.",
                 "type": "slider",
                 "default": 2,
                 "min": 0,
