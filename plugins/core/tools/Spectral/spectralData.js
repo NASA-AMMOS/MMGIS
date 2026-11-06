@@ -37,6 +37,65 @@ export function cleanValue(v) {
     return Math.abs(v - NO_DATA) < 1 ? null : v
 }
 
+// Bands the product flags as unusable (water-vapour absorption). Same shade as
+// the emit-data-streamer's plot, where they are a faint grey behind the lines.
+export const BAD_BAND_COLOR = 'rgba(157, 170, 178, 0.12)'
+
+/**
+ * Wavelength ranges [from, to] (nm) to shade for the bands a point's
+ * `goodWavelengths` flags as bad (0). A run of consecutive bad bands is one
+ * range, reaching halfway to the neighbouring good bands (the streamer's rule),
+ * or 4 nm past the first/last band of the spectrum.
+ *
+ * Several plotted points can come from files with different flags, so a band is
+ * shaded when ANY plotted point flags it; overlapping ranges are merged.
+ */
+export function badBandRanges(queries) {
+    const ranges = []
+    for (const q of queries || []) {
+        const wl = q?.wavelengths
+        const good = q?.goodWavelengths
+        if (!Array.isArray(wl) || !Array.isArray(good) || good.length !== wl.length) continue
+        for (let i = 0; i < wl.length; i++) {
+            if (good[i] !== 0) continue
+            let j = i
+            while (j + 1 < wl.length && good[j + 1] === 0) j++
+            ranges.push([
+                i > 0 ? (wl[i - 1] + wl[i]) / 2 : wl[i] - 4,
+                j < wl.length - 1 ? (wl[j] + wl[j + 1]) / 2 : wl[j] + 4,
+            ])
+            i = j
+        }
+    }
+    ranges.sort((a, b) => a[0] - b[0])
+    const merged = []
+    for (const r of ranges) {
+        const last = merged[merged.length - 1]
+        if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1])
+        else merged.push([r[0], r[1]])
+    }
+    return merged
+}
+
+/**
+ * One plotted point's chart data, one entry per band: `[wavelength, plotted,
+ * value, bad]`.
+ *
+ * `plotted` is what the line is drawn from: null for a band the product flags
+ * as bad (so the line breaks there and the y-axis ignores it, as in the
+ * emit-data-streamer) and for no-data. `value` is the reading itself, kept so
+ * the tooltip can still show it, labelled as a bad band.
+ */
+export function plotPoints(q) {
+    const flags = q?.goodWavelengths
+    const flagged = Array.isArray(flags) && flags.length === q.wavelengths.length
+    return q.wavelengths.map((wl, i) => {
+        const bad = flagged && flags[i] === 0
+        const value = q.values[i] ?? null
+        return [wl, bad ? null : value, value, bad]
+    })
+}
+
 /** First palette colour not already used by a plotted point. */
 export function pickColor(queries) {
     const used = new Set(queries.map((q) => q.color))
