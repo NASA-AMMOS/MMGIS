@@ -1,0 +1,237 @@
+{
+  "_source": "CMR granules.json for collection C4284742737-LPCLOUD (EMITL3RFL_002), point=-76.82,-6.38 (Peru), sort_key=-start_date, page_size=5, captured 2026-11-06. Trimmed to the fields cmrGranuleToFeature reads; every .nc / .sidecar.json link is kept.",
+  "feed": {
+    "entry": [
+      {
+        "id": "G4324977822-LPCLOUD",
+        "title": "EMIT_L3_RFL_002_20260924T154525",
+        "time_start": "2026-09-24T15:45:25.000Z",
+        "time_end": "2026-09-24T15:45:37.000Z",
+        "cloud_cover": "10",
+        "polygons": [
+          [
+            "-6.2483392 -76.5767452 -5.8200091 -77.1908575 -6.4166026 -77.6168209 -6.8443611 -77.0041527 -6.2483392 -76.5767452"
+          ]
+        ],
+        "links": [
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_RFL_002_20260924T154525.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_RFLUNCERT_002_20260924T154525.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_OBS_002_20260924T154525.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_RFL_002_20260924T154525.sidecar.json"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_RFL_002_20260924T154525.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_RFLUNCERT_002_20260924T154525.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_OBS_002_20260924T154525.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260924T154525/EMIT_L3_RFL_002_20260924T154525.sidecar.json"
+          }
+        ]
+      },
+      {
+        "id": "G4319438420-LPCLOUD",
+        "title": "EMIT_L3_RFL_002_20260920T171913",
+        "time_start": "2026-09-20T17:19:13.000Z",
+        "time_end": "2026-09-20T17:19:25.000Z",
+        "cloud_cover": "60",
+        "polygons": [
+          [
+            "-6.3349523 -76.7502744 -5.9082822 -77.3650968 -6.5065148 -77.7914628 -6.9362847 -77.179969 -6.3349523 -76.7502744"
+          ]
+        ],
+        "links": [
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_RFL_002_20260920T171913.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_RFLUNCERT_002_20260920T171913.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_OBS_002_20260920T171913.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_RFL_002_20260920T171913.sidecar.json"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_RFL_002_20260920T171913.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_RFLUNCERT_002_20260920T171913.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_OBS_002_20260920T171913.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260920T171913/EMIT_L3_RFL_002_20260920T171913.sidecar.json"
+          }
+        ]
+      },
+      {
+        "id": "G4314619524-LPCLOUD",
+        "title": "EMIT_L3_RFL_002_20260830T141912",
+        "time_start": "2026-08-30T14:19:12.000Z",
+        "time_end": "2026-08-30T14:19:24.000Z",
+        "cloud_cover": "88",
+        "polygons": [
+          [
+            "-6.8675472 -76.8466489 -6.3631939 -76.2952428 -5.7651934 -76.7251234 -6.2683835 -77.2743803 -6.8675472 -76.8466489"
+          ]
+        ],
+        "links": [
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_RFL_002_20260830T141912.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_RFLUNCERT_002_20260830T141912.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_OBS_002_20260830T141912.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_RFL_002_20260830T141912.sidecar.json"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_RFL_002_20260830T141912.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_RFLUNCERT_002_20260830T141912.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_OBS_002_20260830T141912.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260830T141912/EMIT_L3_RFL_002_20260830T141912.sidecar.json"
+          }
+        ]
+      },
+      {
+        "id": "G4314606393-LPCLOUD",
+        "title": "EMIT_L3_RFL_002_20260826T155240",
+        "time_start": "2026-08-26T15:52:40.000Z",
+        "time_end": "2026-08-26T15:52:52.000Z",
+        "cloud_cover": "17",
+        "polygons": [
+          [
+            "-7.0271767 -76.7284191 -6.5249661 -76.1783739 -5.9254005 -76.6090351 -6.4282876 -77.1556954 -7.0271767 -76.7284191"
+          ]
+        ],
+        "links": [
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_RFL_002_20260826T155240.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_RFLUNCERT_002_20260826T155240.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_OBS_002_20260826T155240.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_RFL_002_20260826T155240.sidecar.json"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_RFL_002_20260826T155240.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_RFLUNCERT_002_20260826T155240.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_OBS_002_20260826T155240.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20260826T155240/EMIT_L3_RFL_002_20260826T155240.sidecar.json"
+          }
+        ]
+      },
+      {
+        "id": "G4382759522-LPCLOUD",
+        "title": "EMIT_L3_RFL_002_20240104T135703",
+        "time_start": "2024-01-04T13:57:03.000Z",
+        "time_end": "2024-01-04T13:57:23.000Z",
+        "cloud_cover": "96",
+        "polygons": [
+          [
+            "-7.1100008 -76.8979501 -6.6091484 -76.3517561 -5.5907502 -77.0833844 -6.0897479 -77.6256336 -7.1100008 -76.8979501"
+          ]
+        ],
+        "links": [
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_RFL_002_20240104T135703.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_RFLUNCERT_002_20240104T135703.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_OBS_002_20240104T135703.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/data#",
+            "href": "https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_RFL_002_20240104T135703.sidecar.json"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_RFL_002_20240104T135703.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_RFLUNCERT_002_20240104T135703.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_OBS_002_20240104T135703.nc"
+          },
+          {
+            "rel": "http://esipfed.org/ns/fedsearch/1.1/s3#",
+            "href": "s3://lp-prod-protected/EMITL3RFL.002/EMIT_L3_RFL_002_20240104T135703/EMIT_L3_RFL_002_20240104T135703.sidecar.json"
+          }
+        ]
+      }
+    ]
+  }
+}

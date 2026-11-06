@@ -916,19 +916,27 @@ test.describe('manifests @unit', () => {
     })
 })
 
-// Against the real CMR responses captured while building this (optional).
-const CMR_SAMPLE = '/tmp/lat_cmr-granules.json.out'
+// Against a real CMR response for a point in Peru, captured and trimmed to the
+// fields the parser reads (see `_source` in the file). Kept in the repo so the
+// test runs on any machine.
+const CMR_SAMPLE = path.join(__dirname, 'fixtures', 'cmr-granules-peru.json')
 test('real CMR response -> five scenes with usable footprints and links @unit', () => {
-    test.skip(!fs.existsSync(CMR_SAMPLE), 'no captured CMR response on this machine')
     const fc = cmrToFeatureCollection(JSON.parse(fs.readFileSync(CMR_SAMPLE, 'utf8')))
-    expect(fc.features.length).toBeGreaterThan(0)
+    expect(fc.features.length).toBe(5)
     for (const f of fc.features) {
         expect(f.geometry.coordinates[0].length).toBeGreaterThanOrEqual(4)
         expect(f.properties.asset_url).toMatch(/^https:\/\/.*\.nc$/)
         expect(f.properties.asset_s3).toMatch(/^s3:\/\/.*\.nc$/)
         // longitude of a Peru scene is negative; a swapped pair would put it near -6
         expect(f.geometry.coordinates[0][0][0]).toBeLessThan(-70)
+        // the reflectance file, not the uncertainty / observation files or the sidecar
+        expect(f.properties.asset_url).toMatch(/\/EMIT_L3_RFL_002_\d{8}T\d{6}\.nc$/)
+        expect(f.properties.asset_s3).toMatch(/\/EMIT_L3_RFL_002_\d{8}T\d{6}\.nc$/)
+        // every scene was found by searching this point, so its footprint contains it
+        expect(pointInGeometry(f.geometry, -76.82, -6.38)).toBe(true)
     }
+    // clearest scene drawn last, so it is on top for hover and click
+    expect(fc.features.at(-1).properties.cloud_cover).toBe('10%')
 })
 
 // How the click / hover pipelines come out for a stac layer, through the real

@@ -333,12 +333,12 @@ test.describe('csv and tsv', () => {
     })
 })
 
-// The reference export the format was modelled on (optional: only checked when
-// the file is present on this machine).
-const REFERENCE = '/Users/achung/Downloads/EMIT_L3_RFL_002_20230115T175342_spectra.csv'
+// The reference export the format was modelled on: an emit-data-streamer
+// spectra export for 8 points of EMIT_L3_RFL_002_20230115T175342. Kept in the
+// repo so the test runs on any machine.
+const REFERENCE = path.join(__dirname, '..', 'fixtures', 'EMIT_L3_RFL_002_20230115T175342_spectra.csv')
 
 test('matches the structure of the reference export file', () => {
-    test.skip(!fs.existsSync(REFERENCE), 'reference CSV not on this machine')
     const lines = fs.readFileSync(REFERENCE, 'utf8').trimEnd().split('\n')
     const cells = lines.map((l) => l.split(','))
 
