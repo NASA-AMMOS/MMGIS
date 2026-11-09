@@ -3674,6 +3674,8 @@ function interfaceWithMMGIS(fromInit) {
                 ? layerData._stacPanSearch !== false
                 : layerData.variables?.stacSearchOnPan !== false
 
+        const clicking =
+            (layerData._stacSearchMode ?? layerData.variables?.stacSearchMode) === 'click'
         const keeping =
             layerData._stacKeepFootprints != null
                 ? layerData._stacKeepFootprints === true
@@ -3684,8 +3686,15 @@ function interfaceWithMMGIS(fromInit) {
                 : layerData.variables?.stacHideFootprints === true
 
         // prettier-ignore
+        const panOnly = clicking ? ' style="display:none"' : ''
         return [
             '<li>',
+                '<div>',
+                    '<div title="When on, a click on the map searches the point you clicked and moving the map does not search. A click on a footprint opens that scene instead.">Search by click</div>',
+                    '<div class="checkbox small stacclicksearch ' + (clicking ? 'on' : 'off') + '" layername="' + escapedLayerName + '"></div>',
+                '</div>',
+            '</li>',
+            '<li class="stacpanonly"' + panOnly + '>',
                 '<div>',
                     '<div title="When off, the footprints on the map stay put as you pan. Use Search here to search the centre of the map.">Search while panning</div>',
                     '<div class="checkbox small stacpansearch ' + (panning ? 'on' : 'off') + '" layername="' + escapedLayerName + '"></div>',
@@ -3709,7 +3718,7 @@ function interfaceWithMMGIS(fromInit) {
                     '<div class="checkbox small stachidefootprints ' + (hidden ? 'off' : 'on') + '" layername="' + escapedLayerName + '"></div>',
                 '</div>',
             '</li>',
-            '<li>',
+            '<li class="stacpanonly"' + panOnly + '>',
                 '<div>',
                     '<div>Search here</div>',
                     '<div class="stacIcon stacsearchhere" layername="' + escapedLayerName + '" title="Search for the scenes under the centre of the map now"><i class="mdi mdi-magnify mdi-18px"></i></div>',
@@ -3860,6 +3869,22 @@ function interfaceWithMMGIS(fromInit) {
             $(this).toggleClass('on', on).toggleClass('off', !on)
             // Catch up: the map may have moved while it was paused.
             if (on) Map_.refreshLayer(layerData)
+        })
+
+        $('.stacclicksearch').off('click')
+        $('.stacclicksearch').on('click', function () {
+            const layerData = L_.layers.data[L_.asLayerUUID($(this).attr('layername'))]
+            if (layerData == null) return
+            const on = !$(this).hasClass('on')
+            layerData._stacSearchMode = on ? 'click' : 'pan'
+            $(this).toggleClass('on', on).toggleClass('off', !on)
+            // "Search while panning" and "Search here" only mean something in pan mode.
+            $(this).closest('ul').find('.stacpanonly').toggle(!on)
+            // Back to panning: search the centre of the map now, so it is not left stale.
+            if (!on) {
+                layerData._stacSearchOnce = true
+                Map_.refreshLayer(layerData)
+            }
         })
 
         $('.stackeepfootprints').off('click')

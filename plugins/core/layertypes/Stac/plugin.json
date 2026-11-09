@@ -10,7 +10,7 @@
   "overridable": false,
   "color": "#2f7d8c",
   "defaultIcon": "TravelExplore",
-  "description": "Footprints of the scenes in a STAC collection that touch the centre of the map, redrawn as the map is panned. Click a scene to load its tiles through titiler-xarray.",
+  "description": "Footprints of the scenes in a STAC collection that touch the centre of the map, redrawn as the map is panned (or, with Search Mode set to click, the point the user clicks). Click a scene to load its tiles through titiler-xarray.",
   "capabilities": {
     "renderers": {
       "map": {
@@ -154,6 +154,17 @@
                 "min": 1,
                 "max": 200,
                 "step": 1
+              },
+              {
+                "field": "variables.stacSearchMode",
+                "name": "Search Mode",
+                "description": "Where the layer looks for scenes. 'pan' searches the point at the centre of the map each time the map is moved. 'click' searches only the point the user clicks on the map: nothing is drawn until the first click, and moving the map does not search. A click on a footprint (or on another layer's feature) opens that instead of searching, and clicks are ignored while the Spectral tool is open. Users can switch per session in the Layers tool. Default 'pan'.",
+                "type": "dropdown",
+                "width": 4,
+                "options": [
+                  "pan",
+                  "click"
+                ]
               }
             ]
           },
@@ -163,7 +174,7 @@
               {
                 "field": "variables.stacSearchOnPan",
                 "name": "Search While Panning",
-                "description": "Whether the layer starts out searching each time the map is panned. Users can turn this on and off per session in the Layers tool; while off, the footprints already on the map stay and a 'Search here' button searches the map centre once. Default on.",
+                "description": "Pan mode only: whether the layer starts out searching each time the map is panned. Users can turn this on and off per session in the Layers tool; while off, the footprints already on the map stay and a 'Search here' button searches the map centre once. Default on.",
                 "type": "checkbox",
                 "width": 4,
                 "defaultChecked": true

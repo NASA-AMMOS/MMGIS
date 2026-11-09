@@ -25,7 +25,7 @@ import L_ from '@basics/Layers_/Layers_'
 import TimeUI from '@basics/TimeControl_/TimeUI'
 import map from './map'
 import { SearchCache } from './searchCache'
-import { keepFootprints, shouldSearch } from './panSearch'
+import { keepFootprints, normalisePoint, searchMode, searchPoint } from './panSearch'
 import { availability } from './time'
 
 // collection url -> CMR concept id (or '' when the collection has none)
@@ -144,19 +144,15 @@ async function fetch(layerObj, ctx) {
     const collectionUrl = normalizeCollectionUrl(layerObj.url || ctx.url)
     if (!collectionUrl) return null
 
-    // No view means the layer was not set up as dynamic extent; nothing to centre on.
-    const centre = ctx.view?.center
-    if (!centre || !Number.isFinite(centre.lng) || !Number.isFinite(centre.lat))
-        return { type: 'FeatureCollection', features: [] }
-
     // Paused from the Layers tool: keep the footprints already on the map.
     // Asked of the live layer, since core also clears it (e.g. out of zoom range).
     const onMap = L_.layers.layer[layerObj.name]?.getLayers?.().length > 0
-    if (!shouldSearch(layerObj, onMap)) return null
-
-    // Leaflet can report a longitude outside -180..180 after panning around the world.
-    const lng = ((((centre.lng + 180) % 360) + 360) % 360) - 180
-    const lat = Math.max(-90, Math.min(90, centre.lat))
+    // The map centre, or - in click mode - the point the user last clicked.
+    const target = searchPoint(layerObj, ctx.view?.center, ctx.trigger, onMap)
+    // No view means the layer was not set up as dynamic extent; nothing to centre on.
+    if (target.empty) return { type: 'FeatureCollection', features: [] }
+    if (target.keep) return null
+    const { lng, lat } = target.point
 
     // The time bar's window, only for a time-enabled layer that asks for it
     // (time type 'requery'); an empty or unusable window is no filter.
@@ -213,12 +209,10 @@ function expand(layerObj) {
 // The pieces `time.availability` shares with the search: the map centre it
 // asks about, the CMR concept id, and the same JSON request.
 const availabilitySearch = {
-    centre: () => {
-        const c = L_.Map_?.map?.getCenter?.()
-        return c && Number.isFinite(c.lng) && Number.isFinite(c.lat)
-            ? { lng: ((((c.lng + 180) % 360) + 360) % 360) - 180, lat: Math.max(-90, Math.min(90, c.lat)) }
-            : null
-    },
+    centre: (layerObj) =>
+        normalisePoint(
+            searchMode(layerObj) === 'click' ? layerObj._stacClickPoint : L_.Map_?.map?.getCenter?.()
+        ),
     conceptId: (collectionUrl) => resolveConceptId(collectionUrl),
     getJson: (url) => getJson(url),
     // scenes a footprint search already holds for this point and window, or null
