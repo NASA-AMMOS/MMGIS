@@ -86,41 +86,112 @@ export function normalizeCollectionUrl(url) {
 // ---------------------------------------------------------------------------
 // Requests
 // ---------------------------------------------------------------------------
-export function clampScenes(n) {
+export function clampScenes(n, limit = MAX_SCENES_LIMIT) {
     const v = Math.floor(Number(n))
     if (!Number.isFinite(v) || v < 1) return DEFAULT_MAX_SCENES
-    return Math.min(v, MAX_SCENES_LIMIT)
+    return Math.min(v, limit)
 }
 
 const round5 = (v) => Math.round(v * 1e5) / 1e5
 
+/**
+ * A time window as the search wants it: both ends valid dates, start no later
+ * than end, written as UTC ISO-8601 to the second. Core hands a time-enabled
+ * layer `''` for both ends until the time bar sets them, and an unusable pair
+ * must mean "no time filter" rather than an error. Returns null for no filter.
+ *
+ * @param {{start?: *, end?: *}|null} time
+ * @returns {{start: string, end: string}|null}
+ */
+export function normalizeTimeWindow(time) {
+    if (time == null) return null
+    const iso = (v) => {
+        if (v == null || v === '') return null
+        const d = v instanceof Date ? v : new Date(v)
+        return Number.isFinite(d.getTime())
+            ? d.toISOString().replace(/\.\d{3}Z$/, 'Z')
+            : null
+    }
+    const start = iso(time.start)
+    const end = iso(time.end)
+    if (start == null || end == null || start > end) return null
+    return { start, end }
+}
+
 /** CMR granule search at a point (longitude first, as CMR wants). */
-export function cmrSearchUrl(conceptId, lng, lat, maxScenes) {
+export function cmrSearchUrl(conceptId, lng, lat, maxScenes, time = null, sort = '-start_date', limit = MAX_SCENES_LIMIT) {
     const q = new URLSearchParams({
         collection_concept_id: conceptId,
         point: `${round5(lng)},${round5(lat)}`,
-        sort_key: '-start_date',
-        page_size: String(clampScenes(maxScenes)),
+        sort_key: sort,
+        page_size: String(clampScenes(maxScenes, limit)),
     })
+    const window = normalizeTimeWindow(time)
+    if (window) q.set('temporal[]', `${window.start},${window.end}`)
     return `${CMR_GRANULES}?${q}`
 }
 
 /** STAC API search at a point; the fallback when no CMR id is available. */
-export function stacItemsUrl(collectionUrl, lng, lat, maxScenes) {
+export function stacItemsUrl(collectionUrl, lng, lat, maxScenes, time = null, limit = MAX_SCENES_LIMIT) {
     const point = JSON.stringify({
         type: 'Point',
         coordinates: [round5(lng), round5(lat)],
     })
     const q = new URLSearchParams({
-        limit: String(clampScenes(maxScenes)),
+        limit: String(clampScenes(maxScenes, limit)),
         intersects: point,
     })
+    const window = normalizeTimeWindow(time)
+    if (window) q.set('datetime', `${window.start}/${window.end}`)
     return `${normalizeCollectionUrl(collectionUrl)}/items?${q}`
 }
 
-/** Cache key: the search point rounded to ~1 m, plus what was asked for. */
-export function cacheKey(source, lng, lat, maxScenes) {
+/** The part of a search's identity that is not its time window. */
+export function baseKey(source, lng, lat, maxScenes) {
     return `${source}|${round5(lng)},${round5(lat)}|${clampScenes(maxScenes)}`
+}
+
+/** Cache key: the search point rounded to ~1 m, plus what was asked for. */
+export function cacheKey(source, lng, lat, maxScenes, time = null) {
+    const window = normalizeTimeWindow(time)
+    return baseKey(source, lng, lat, maxScenes) + (window ? `|${window.start}/${window.end}` : '')
+}
+
+/**
+ * Whether a search made for `outer` already holds every scene a search for
+ * `inner` would find. No window means no filter, which covers everything; a
+ * windowed search never covers an unfiltered one.
+ */
+export function covers(outer, inner) {
+    const o = normalizeTimeWindow(outer)
+    if (o == null) return true
+    const i = normalizeTimeWindow(inner)
+    if (i == null) return false
+    return o.start <= i.start && i.end <= o.end
+}
+
+/**
+ * The scenes of `fc` that a search for `window` would return. CMR (and STAC)
+ * match a time window by overlap with the scene's own span, so a scene counts
+ * if it starts before the window ends and ends after the window starts. A scene
+ * with no end is a point at its start; one with no start cannot be placed and
+ * is left out. Returns a new collection; `fc` is the cached result and is never
+ * changed.
+ */
+export function scenesInWindow(fc, window) {
+    const w = normalizeTimeWindow(window)
+    if (w == null) return fc
+    const ws = Date.parse(w.start)
+    const we = Date.parse(w.end)
+    return {
+        ...fc,
+        features: fc.features.filter((f) => {
+            const start = Date.parse(f.properties?.start)
+            if (!Number.isFinite(start)) return false
+            const end = Date.parse(f.properties?.end)
+            return start <= we && (Number.isFinite(end) ? end : start) >= ws
+        }),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -288,6 +359,7 @@ export function cmrGranuleToFeature(entry) {
             // data for the click action; not shown on hover
             cloud: cloud,
             start: entry.time_start || null,
+            end: entry.time_end || null,
             asset_url: https,
             asset_s3: s3,
             style: featureStyle(cloud),
@@ -305,6 +377,7 @@ export function stacItemToFeature(item) {
         assets.find((a) => re.test(a?.href || '') && isReflectanceNc(a.href))?.href ||
         null
     const start = item.properties?.datetime || item.properties?.start_datetime || null
+    const end = item.properties?.end_datetime || start
     return {
         type: 'Feature',
         id: item.id,
@@ -315,11 +388,30 @@ export function stacItemToFeature(item) {
             cloud_cover: cloud == null ? 'unknown' : `${Math.round(cloud)}%`,
             cloud,
             start,
+            end,
             asset_url: find(/^https:\/\//i),
             asset_s3: find(/^s3:\/\//i),
             style: featureStyle(cloud),
         },
     }
+}
+
+/** Most scenes one availability request asks for; CMR's own page limit (2000). */
+export const AVAILABILITY_LIMIT = 2000
+
+/**
+ * The times the time bar draws, from a CMR granule response or a STAC /items
+ * response: one `{ t }` per scene, the scene's start time. A scene with no
+ * usable time is left out rather than drawn at the wrong place.
+ */
+export function availabilityTimes(body) {
+    const starts = (body?.feed?.entry || []).map((e) => e?.time_start)
+    const items = (body?.features || []).map(
+        (f) => f?.properties?.datetime || f?.properties?.start_datetime
+    )
+    return [...starts, ...items]
+        .filter((t) => t && Number.isFinite(new Date(t).getTime()))
+        .map((t) => ({ t }))
 }
 
 /** '2024-01-04T13:57:03.000Z' -> '2024-01-04 13:57 UTC' */

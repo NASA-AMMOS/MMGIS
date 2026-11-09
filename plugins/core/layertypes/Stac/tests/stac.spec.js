@@ -28,11 +28,19 @@ import {
     normalizeCollectionUrl,
     parseCloud,
     sceneId,
+    stacItemToFeature,
     stacItemsUrl,
     stacToFeatureCollection,
     styleOverrides,
     UNKNOWN_CLOUD_COLOR,
+    AVAILABILITY_LIMIT,
+    availabilityTimes,
+    normalizeTimeWindow,
+    covers,
+    scenesInWindow,
 } from './../search'
+import { SearchCache } from './../searchCache'
+import { availability } from './../time'
 import { MAX_SCENES, SceneSet, pointInGeometry, sceneAt, sceneLayerObj, spectralLayerConfig } from './../scenes'
 import { footprintsHidden, keepFootprints, panSearchOn, shouldSearch } from './../panSearch'
 import { DEFAULT_RANGE, RGB_PRESETS, SCENE_COLOUR, gammaForLayer, rgbForLayer } from './../presets'
@@ -565,6 +573,267 @@ test.describe('Info tool on stacked footprints @unit', () => {
         const open = manifest('interactions/InfoOpen/plugin.json')
         for (const m of [silent, open]) expect(m.applicableLayerTypes).toContain('vector')
         expect(manifest('layertypes/Stac/plugin.json').extends).toBe('vector')
+    })
+})
+
+test.describe('time window for the search @unit', () => {
+    const W = { start: '2024-01-01T00:00:00Z', end: '2024-12-31T23:59:59Z' }
+
+    test('a valid window is written as UTC ISO to the second @unit', () => {
+        expect(normalizeTimeWindow(W)).toEqual(W)
+        expect(normalizeTimeWindow({ start: '2024-01-01T00:00:00.000Z', end: '2024-06-01T12:30:45.678Z' })).toEqual({
+            start: '2024-01-01T00:00:00Z',
+            end: '2024-06-01T12:30:45Z',
+        })
+        expect(normalizeTimeWindow({ start: new Date(Date.UTC(2024, 0, 1)), end: Date.UTC(2024, 5, 1) })).toEqual({
+            start: '2024-01-01T00:00:00Z',
+            end: '2024-06-01T00:00:00Z',
+        })
+    })
+
+    test('core hands a time-enabled layer empty strings until the bar sets a window: that is no filter @unit', () => {
+        expect(normalizeTimeWindow({ start: '', end: '' })).toBeNull()
+        expect(normalizeTimeWindow({ start: W.start, end: '' })).toBeNull()
+        expect(normalizeTimeWindow({ start: '', end: W.end })).toBeNull()
+        expect(normalizeTimeWindow(null)).toBeNull()
+        expect(normalizeTimeWindow(undefined)).toBeNull()
+        expect(normalizeTimeWindow({})).toBeNull()
+    })
+
+    test('junk and reversed windows are no filter, never an error @unit', () => {
+        expect(normalizeTimeWindow({ start: 'soon', end: W.end })).toBeNull()
+        expect(normalizeTimeWindow({ start: W.start, end: 'later' })).toBeNull()
+        expect(normalizeTimeWindow({ start: W.end, end: W.start })).toBeNull()
+    })
+
+    test('a zero-length window is allowed @unit', () => {
+        expect(normalizeTimeWindow({ start: W.start, end: W.start })).toEqual({ start: W.start, end: W.start })
+    })
+
+    test('the CMR search asks for the window with temporal[] @unit', () => {
+        const u = new URL(cmrSearchUrl('C1-X', -76.82, -6.38, 50, W))
+        expect(u.searchParams.get('temporal[]')).toBe(`${W.start},${W.end}`)
+        expect(u.searchParams.get('point')).toBe('-76.82,-6.38')
+    })
+
+    test('without a usable window the CMR search is exactly as before @unit', () => {
+        const before = cmrSearchUrl('C1-X', -76.82, -6.38, 50)
+        expect(cmrSearchUrl('C1-X', -76.82, -6.38, 50, null)).toBe(before)
+        expect(cmrSearchUrl('C1-X', -76.82, -6.38, 50, { start: '', end: '' })).toBe(before)
+        expect(new URL(before).searchParams.has('temporal[]')).toBe(false)
+    })
+
+    test('the STAC /items search asks for the window with datetime @unit', () => {
+        const u = new URL(stacItemsUrl('https://h/collections/C/', -76.82, -6.38, 10, W))
+        expect(u.searchParams.get('datetime')).toBe(`${W.start}/${W.end}`)
+        expect(new URL(stacItemsUrl('https://h/collections/C/', -76.82, -6.38, 10)).searchParams.has('datetime')).toBe(false)
+    })
+
+    test('searches in different windows are cached apart, the same window together @unit', () => {
+        const other = { start: '2023-01-01T00:00:00Z', end: '2023-12-31T23:59:59Z' }
+        expect(cacheKey('C1', -76.8, -6.3, 50, W)).not.toBe(cacheKey('C1', -76.8, -6.3, 50, other))
+        expect(cacheKey('C1', -76.8, -6.3, 50, W)).not.toBe(cacheKey('C1', -76.8, -6.3, 50))
+        expect(cacheKey('C1', -76.8, -6.3, 50, W)).toBe(cacheKey('C1', -76.8, -6.3, 50, { ...W }))
+        // no window, or one that means no filter, keys as it always did
+        expect(cacheKey('C1', -76.8, -6.3, 50, { start: '', end: '' })).toBe(cacheKey('C1', -76.8, -6.3, 50))
+    })
+
+    test('the search keeps its own cap of 200 scenes, availability may ask for 2000 @unit', () => {
+        expect(new URL(cmrSearchUrl('C1-X', 0, 0, 5000, null)).searchParams.get('page_size')).toBe('200')
+        expect(new URL(cmrSearchUrl('C1-X', 0, 0, AVAILABILITY_LIMIT, W, 'start_date', AVAILABILITY_LIMIT)).searchParams.get('page_size')).toBe('2000')
+        expect(AVAILABILITY_LIMIT).toBe(2000)
+        expect(new URL(stacItemsUrl('https://h/c', 0, 0, 9999, null, 2000)).searchParams.get('limit')).toBe('2000')
+    })
+})
+
+test.describe('time bar availability @unit', () => {
+    test('a CMR response gives one time per scene, its start @unit', () => {
+        const fc = JSON.parse(fs.readFileSync(CMR_SAMPLE, 'utf8'))
+        const t = availabilityTimes(fc)
+        expect(t).toHaveLength(5)
+        expect(t.map((x) => x.t)).toEqual(fc.feed.entry.map((e) => e.time_start))
+        for (const x of t) expect(Number.isFinite(new Date(x.t).getTime())).toBe(true)
+    })
+
+    test('a STAC /items response gives each item\'s datetime, or its start_datetime @unit', () => {
+        const body = { features: [
+            { properties: { datetime: '2024-01-04T13:57:03Z' } },
+            { properties: { datetime: null, start_datetime: '2024-02-01T00:00:00Z' } },
+        ] }
+        expect(availabilityTimes(body)).toEqual([{ t: '2024-01-04T13:57:03Z' }, { t: '2024-02-01T00:00:00Z' }])
+    })
+
+    test('scenes with a missing or unusable time are left out, not drawn in the wrong place @unit', () => {
+        const body = { feed: { entry: [{ time_start: '2024-01-04T13:57:03Z' }, { time_start: null }, { time_start: 'n/a' }, {}] } }
+        expect(availabilityTimes(body)).toEqual([{ t: '2024-01-04T13:57:03Z' }])
+    })
+
+    test('an empty or malformed response is an empty list @unit', () => {
+        expect(availabilityTimes({ feed: { entry: [] } })).toEqual([])
+        expect(availabilityTimes({})).toEqual([])
+        expect(availabilityTimes(null)).toEqual([])
+        expect(availabilityTimes(undefined)).toEqual([])
+    })
+})
+
+test.describe('reusing a search for a narrower time window @unit', () => {
+    const feature = (start, end, extra = {}) => ({
+        type: 'Feature',
+        geometry: null,
+        properties: { scene: `S${start}`, start, end, cloud: 10, ...extra },
+    })
+    // 4 scenes of 12 s each
+    const fc = {
+        type: 'FeatureCollection',
+        features: [
+            feature('2024-01-10T10:00:00Z', '2024-01-10T10:00:12Z'),
+            feature('2024-03-10T10:00:00Z', '2024-03-10T10:00:12Z'),
+            feature('2024-06-10T10:00:00Z', '2024-06-10T10:00:12Z'),
+            feature('2024-09-10T10:00:00Z', '2024-09-10T10:00:12Z'),
+        ],
+    }
+    const win = (start, end) => ({ start, end })
+    const YEAR = win('2024-01-01T00:00:00Z', '2024-12-31T23:59:59Z')
+
+    test('covers: no filter covers everything, a window covers what is inside it @unit', () => {
+        expect(covers(null, YEAR)).toBe(true)
+        expect(covers(null, null)).toBe(true)
+        expect(covers({ start: '', end: '' }, YEAR)).toBe(true)
+        expect(covers(YEAR, null)).toBe(false)
+        expect(covers(YEAR, YEAR)).toBe(true)
+        expect(covers(YEAR, win('2024-03-01T00:00:00Z', '2024-04-01T00:00:00Z'))).toBe(true)
+        expect(covers(YEAR, win('2023-12-31T00:00:00Z', '2024-04-01T00:00:00Z'))).toBe(false)
+        expect(covers(YEAR, win('2024-03-01T00:00:00Z', '2025-01-01T00:00:00Z'))).toBe(false)
+        expect(covers(YEAR, win('2025-03-01T00:00:00Z', '2025-04-01T00:00:00Z'))).toBe(false)
+    })
+
+    test('scenesInWindow keeps scenes inside the window and drops the rest @unit', () => {
+        const out = scenesInWindow(fc, win('2024-02-01T00:00:00Z', '2024-07-01T00:00:00Z'))
+        expect(out.features.map((f) => f.properties.start)).toEqual(['2024-03-10T10:00:00Z', '2024-06-10T10:00:00Z'])
+        expect(out.type).toBe('FeatureCollection')
+        expect(fc.features).toHaveLength(4) // the cached collection is not changed
+    })
+
+    test('a scene overlapping the window edge counts, as CMR counts it @unit', () => {
+        // window starts 5 s into a 12 s scene, and another ends 5 s before the scene starts
+        expect(scenesInWindow(fc, win('2024-03-10T10:00:05Z', '2024-03-10T11:00:00Z')).features).toHaveLength(1)
+        expect(scenesInWindow(fc, win('2024-03-10T10:00:13Z', '2024-03-10T11:00:00Z')).features).toHaveLength(0)
+        expect(scenesInWindow(fc, win('2024-03-09T00:00:00Z', '2024-03-10T09:59:59Z')).features).toHaveLength(0)
+        // the window ends exactly as the scene starts
+        expect(scenesInWindow(fc, win('2024-03-09T00:00:00Z', '2024-03-10T10:00:00Z')).features).toHaveLength(1)
+    })
+
+    test('a scene with no end is a point at its start; one with no start is left out @unit', () => {
+        const odd = { type: 'FeatureCollection', features: [feature('2024-03-10T10:00:00Z', null), feature(null, null)] }
+        expect(scenesInWindow(odd, win('2024-03-10T00:00:00Z', '2024-03-11T00:00:00Z')).features).toHaveLength(1)
+        expect(scenesInWindow(odd, win('2024-03-11T00:00:00Z', '2024-03-12T00:00:00Z')).features).toHaveLength(0)
+    })
+
+    test('no window means no filter: the same collection comes back @unit', () => {
+        expect(scenesInWindow(fc, null)).toBe(fc)
+        expect(scenesInWindow(fc, { start: '', end: '' })).toBe(fc)
+    })
+
+    test('features carry their end time from CMR and from STAC @unit', () => {
+        const f = cmrGranuleToFeature(cmrEntry({ time_end: '2024-01-04T13:57:15.000Z' }))
+        expect(f.properties.end).toBe('2024-01-04T13:57:15.000Z')
+        expect(cmrGranuleToFeature(cmrEntry()).properties.end).toBeNull()
+        const item = { id: 'i', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { datetime: '2024-01-01T00:00:00Z', end_datetime: '2024-01-01T00:00:12Z' }, assets: {} }
+        expect(stacItemToFeature(item).properties.end).toBe('2024-01-01T00:00:12Z')
+        item.properties.end_datetime = undefined
+        expect(stacItemToFeature(item).properties.end).toBe('2024-01-01T00:00:00Z')
+    })
+
+    test('a narrower window is answered from a complete wider one, with no request @unit', () => {
+        const cache = new SearchCache()
+        cache.set('C1', -76.8, -6.3, 50, YEAR, fc, true)
+        const narrow = win('2024-02-01T00:00:00Z', '2024-07-01T00:00:00Z')
+        const got = cache.get('C1', -76.8, -6.3, 50, narrow)
+        expect(got.features.map((f) => f.properties.start)).toEqual(['2024-03-10T10:00:00Z', '2024-06-10T10:00:00Z'])
+        // and that answer is remembered, so a third ask is the same collection
+        expect(cache.get('C1', -76.8, -6.3, 50, narrow)).toBe(got)
+    })
+
+    test('an incomplete (full page) result is not used for a narrower window @unit', () => {
+        const cache = new SearchCache()
+        cache.set('C1', -76.8, -6.3, 50, YEAR, fc, false)
+        expect(cache.get('C1', -76.8, -6.3, 50, win('2024-02-01T00:00:00Z', '2024-07-01T00:00:00Z'))).toBeNull()
+        // the exact same search still hits
+        expect(cache.get('C1', -76.8, -6.3, 50, YEAR)).toBe(fc)
+    })
+
+    test('a wider window, an overlapping one, another point or another cap each ask again @unit', () => {
+        const cache = new SearchCache()
+        cache.set('C1', -76.8, -6.3, 50, YEAR, fc, true)
+        expect(cache.get('C1', -76.8, -6.3, 50, win('2023-06-01T00:00:00Z', '2024-06-01T00:00:00Z'))).toBeNull()
+        expect(cache.get('C1', -76.8, -6.3, 50, win('2023-01-01T00:00:00Z', '2025-12-31T00:00:00Z'))).toBeNull()
+        expect(cache.get('C1', -76.8, -6.3, 50, null)).toBeNull()
+        expect(cache.get('C1', 10, -6.3, 50, win('2024-02-01T00:00:00Z', '2024-03-01T00:00:00Z'))).toBeNull()
+        expect(cache.get('C1', -76.8, -6.3, 20, win('2024-02-01T00:00:00Z', '2024-03-01T00:00:00Z'))).toBeNull()
+        expect(cache.get('C2', -76.8, -6.3, 50, win('2024-02-01T00:00:00Z', '2024-03-01T00:00:00Z'))).toBeNull()
+    })
+
+    test('a complete result with no window covers every window @unit', () => {
+        const cache = new SearchCache()
+        cache.set('C1', 0, 0, 50, null, fc, true)
+        expect(cache.get('C1', 0, 0, 50, win('2024-02-01T00:00:00Z', '2024-07-01T00:00:00Z')).features).toHaveLength(2)
+    })
+
+    test('onlyComplete skips a result the server may have cut short @unit', () => {
+        const cache = new SearchCache()
+        cache.set('C1', 0, 0, 50, YEAR, fc, false)
+        expect(cache.get('C1', 0, 0, 50, YEAR, true)).toBeNull()
+        cache.set('C1', 0, 0, 50, YEAR, fc, true)
+        expect(cache.get('C1', 0, 0, 50, YEAR, true)).toBe(fc)
+    })
+
+    test('clear forgets everything @unit', () => {
+        const cache = new SearchCache()
+        cache.set('C1', 0, 0, 50, YEAR, fc, true)
+        cache.clear()
+        expect(cache.get('C1', 0, 0, 50, YEAR)).toBeNull()
+        expect(cache.get('C1', 0, 0, 50, win('2024-02-01T00:00:00Z', '2024-03-01T00:00:00Z'))).toBeNull()
+    })
+
+    test('the time bar uses scenes already held and makes no request of its own @unit', async () => {
+        let requests = 0
+        const search = {
+            centre: () => ({ lng: -76.8, lat: -6.3 }),
+            conceptId: async () => 'C1-X',
+            getJson: async () => { requests++; return { feed: { entry: [] } } },
+            held: async () => scenesInWindow(fc, win('2024-02-01T00:00:00Z', '2024-07-01T00:00:00Z')),
+        }
+        const t = await availability({ url: 'https://h/c', variables: {} }, { startTime: '2024-02-01T00:00:00Z', endTime: '2024-07-01T00:00:00Z' }, search)
+        expect(t).toEqual([{ t: '2024-03-10T10:00:00Z' }, { t: '2024-06-10T10:00:00Z' }])
+        expect(requests).toBe(0)
+    })
+
+    test('the time bar asks the server when nothing is held @unit', async () => {
+        const urls = []
+        const search = {
+            centre: () => ({ lng: -76.8, lat: -6.3 }),
+            conceptId: async () => 'C1-X',
+            getJson: async (u) => { urls.push(u); return { feed: { entry: [{ time_start: '2024-03-10T10:00:00Z' }] } } },
+            held: async () => null,
+        }
+        const t = await availability({ url: 'https://h/c' }, { startTime: '2024-02-01T00:00:00Z', endTime: '2024-07-01T00:00:00Z' }, search)
+        expect(t).toEqual([{ t: '2024-03-10T10:00:00Z' }])
+        expect(urls).toHaveLength(1)
+        expect(new URL(urls[0]).searchParams.get('page_size')).toBe('2000')
+    })
+
+    test('the time bar asks the layer for its own scene cap when looking for held scenes @unit', async () => {
+        const seen = []
+        const search = {
+            centre: () => ({ lng: 1, lat: 2 }),
+            conceptId: async () => 'C1-X',
+            getJson: async () => ({ feed: { entry: [] } }),
+            held: async (...args) => { seen.push(args); return null },
+        }
+        await availability({ url: 'https://h/c', variables: { stacMaxScenes: 20 } }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
+        expect(seen[0][3]).toBe(20)
+        await availability({ url: 'https://h/c' }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
+        expect(seen[1][3]).toBe(50)
     })
 })
 

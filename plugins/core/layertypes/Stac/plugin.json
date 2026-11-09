@@ -23,6 +23,10 @@
       "click": {
         "stac:add_scene": {}
       }
+    },
+    "time": {
+      "enabled": true,
+      "histogram": true
     }
   },
   "fileTypes": [
@@ -289,6 +293,57 @@
                 "description": "Value mapped to the top of the range, for every colour channel too. Defaults to 0.4 for a single band and 0.3 for colour.",
                 "type": "number",
                 "width": 4
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Time",
+        "rows": [
+          {
+            "name": "Time",
+            "components": [
+              {
+                "field": "time.enabled",
+                "name": "Time Enabled",
+                "description": "True if the layer is time enabled. The scenes searched for at the centre of the map are then limited to those acquired inside the time bar's window, and the time bar shows when scenes were acquired at that point.",
+                "type": "switch",
+                "width": 3,
+                "defaultChecked": false
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "time.type",
+                "name": "Time Type",
+                "description": "How time filtering is performed. 'requery' searches the STAC collection again, with the time bar's window, every time the window or the map centre changes.",
+                "type": "dropdown",
+                "width": 3,
+                "options": [
+                  "requery"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Data Time Extent",
+            "components": [
+              {
+                "field": "time.dataStartTime",
+                "name": "Data Start Time",
+                "description": "The earliest time for which data is available in this layer. This is for display purposes only and does not constrain queries. Format: ISO 8601 datetime string (e.g., 2020-01-01T00:00:00Z).",
+                "type": "text",
+                "width": 6
+              },
+              {
+                "field": "time.dataEndTime",
+                "name": "Data End Time",
+                "description": "The latest time for which data is available in this layer. This is for display purposes only and does not constrain queries. Format: ISO 8601 datetime string (e.g., 2025-12-31T23:59:59Z).",
+                "type": "text",
+                "width": 6
               }
             ]
           }
