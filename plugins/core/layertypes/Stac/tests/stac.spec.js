@@ -42,7 +42,7 @@ import {
 import { SearchCache } from './../searchCache'
 import { availability } from './../time'
 import { MAX_SCENES, SceneSet, pointInGeometry, sceneAt, sceneLayerObj, spectralLayerConfig } from './../scenes'
-import { footprintsHidden, keepFootprints, panSearchOn, shouldSearch } from './../panSearch'
+import { footprintsHidden, keepFootprints, normalisePoint, onInteractiveFeature, panSearchOn, searchMode, searchPoint, shouldSearch, shouldSearchOnClick } from './../panSearch'
 import { DEFAULT_RANGE, RGB_PRESETS, SCENE_COLOUR, gammaForLayer, rgbForLayer } from './../presets'
 import { buildTileUrl, rgbParam } from '../../NetCDF/tileUrl'
 import { opensScene, sceneFromFeature } from '../../../interactions/StacAddScene/logic'
@@ -573,6 +573,120 @@ test.describe('Info tool on stacked footprints @unit', () => {
         const open = manifest('interactions/InfoOpen/plugin.json')
         for (const m of [silent, open]) expect(m.applicableLayerTypes).toContain('vector')
         expect(manifest('layertypes/Stac/plugin.json').extends).toBe('vector')
+    })
+})
+
+test.describe('search mode: map centre or where the user clicks @unit', () => {
+    const centre = { lng: -76.8, lat: -6.3 }
+    const click = (over = {}) => ({ variables: { stacSearchMode: 'click' }, ...over })
+
+    test('the mode is pan unless the layer (or the Layers tool) says click @unit', () => {
+        expect(searchMode({})).toBe('pan')
+        expect(searchMode({ variables: {} })).toBe('pan')
+        expect(searchMode({ variables: { stacSearchMode: 'click' } })).toBe('click')
+        expect(searchMode({ variables: { stacSearchMode: 'pan' } })).toBe('pan')
+        expect(searchMode({ variables: { stacSearchMode: 'nonsense' } })).toBe('pan')
+        expect(searchMode({ variables: { stacSearchMode: 'click' }, _stacSearchMode: 'pan' })).toBe('pan')
+        expect(searchMode({ variables: { stacSearchMode: 'pan' }, _stacSearchMode: 'click' })).toBe('click')
+    })
+
+    test('pan mode searches the map centre exactly as before @unit', () => {
+        expect(searchPoint({}, centre, 'view', true)).toEqual({ point: centre })
+        expect(searchPoint({ _stacPanSearch: false }, centre, 'view', true)).toEqual({ keep: true })
+        expect(searchPoint({ _stacPanSearch: false }, centre, 'view', false)).toEqual({ point: centre })
+        const once = { _stacPanSearch: false, _stacSearchOnce: true }
+        expect(searchPoint(once, centre, 'view', true)).toEqual({ point: centre })
+        expect(searchPoint(once, centre, 'view', true)).toEqual({ keep: true })
+    })
+
+    test('pan mode with no usable view has nothing to search around @unit', () => {
+        expect(searchPoint({}, undefined, 'view', false)).toEqual({ empty: true })
+        expect(searchPoint({}, { lng: NaN, lat: 1 }, 'view', false)).toEqual({ empty: true })
+    })
+
+    test('pan mode wraps a longitude past the antimeridian and clamps the latitude @unit', () => {
+        expect(searchPoint({}, { lng: 190, lat: 95 }, 'view', false)).toEqual({ point: { lng: -170, lat: 90 } })
+        expect(normalisePoint({ lng: -540, lat: -100 })).toEqual({ lng: -180, lat: -90 })
+        expect(normalisePoint(null)).toBeNull()
+        expect(normalisePoint({ lng: 1 })).toBeNull()
+    })
+
+    test('click mode draws nothing until the first click, however the map moves @unit', () => {
+        const layer = click()
+        expect(searchPoint(layer, centre, 'view', false)).toEqual({ keep: true })
+        expect(searchPoint(layer, centre, 'time', false)).toEqual({ keep: true })
+        expect(searchPoint(layer, undefined, 'view', false)).toEqual({ keep: true })
+    })
+
+    test('a click searches the clicked point once, not the map centre @unit', () => {
+        const layer = click({ _stacClickPoint: { lng: 10, lat: 20 }, _stacSearchOnce: true })
+        expect(searchPoint(layer, centre, 'view', false)).toEqual({ point: { lng: 10, lat: 20 } })
+        // the same flag is not searched again by the next pan
+        expect(searchPoint(layer, centre, 'view', true)).toEqual({ keep: true })
+        expect(layer._stacSearchOnce).toBe(false)
+    })
+
+    test('after a click a pan keeps the footprints and a time change searches the clicked point again @unit', () => {
+        const layer = click({ _stacClickPoint: { lng: 10, lat: 20 }, _stacSearchOnce: false })
+        expect(searchPoint(layer, centre, 'view', true)).toEqual({ keep: true })
+        expect(searchPoint(layer, centre, 'time', true)).toEqual({ point: { lng: 10, lat: 20 } })
+    })
+
+    test('a clicked layer that lost its footprints gets them back @unit', () => {
+        const layer = click({ _stacClickPoint: { lng: 10, lat: 20 } })
+        expect(searchPoint(layer, centre, 'view', false)).toEqual({ point: { lng: 10, lat: 20 } })
+    })
+
+    test('the Search While Panning switch does not change click mode @unit', () => {
+        const layer = click({ _stacPanSearch: true, _stacClickPoint: { lng: 10, lat: 20 } })
+        expect(searchPoint(layer, centre, 'view', true)).toEqual({ keep: true })
+    })
+
+    test('a click is a search only on a layer that is on, and not on a footprint, the Spectral tool or a blocking tool @unit', () => {
+        const ok = { layerOn: true, spectralOpen: false, fromFootprint: false, toolBlocks: false }
+        expect(shouldSearchOnClick(ok)).toBe(true)
+        expect(shouldSearchOnClick({ ...ok, layerOn: false })).toBe(false)
+        expect(shouldSearchOnClick({ ...ok, spectralOpen: true })).toBe(false)
+        expect(shouldSearchOnClick({ ...ok, fromFootprint: true })).toBe(false)
+        expect(shouldSearchOnClick({ ...ok, toolBlocks: true })).toBe(false)
+        expect(shouldSearchOnClick({})).toBe(false)
+    })
+
+    test('a click on a feature is told from a click on empty map @unit', () => {
+        const target = (hit) => ({ closest: (sel) => (hit && sel === '.leaflet-interactive' ? {} : null) })
+        expect(onInteractiveFeature({ originalEvent: { target: target(true) } })).toBe(true)
+        expect(onInteractiveFeature({ originalEvent: { target: target(false) } })).toBe(false)
+        expect(onInteractiveFeature({})).toBe(false)
+        expect(onInteractiveFeature(undefined)).toBe(false)
+    })
+
+    test('the manifest offers a Search Mode dropdown of pan and click @unit', () => {
+        const m = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'plugin.json'), 'utf8'))
+        const find = (o) => {
+            if (Array.isArray(o)) return o.map(find).find(Boolean)
+            if (o && typeof o === 'object') {
+                if (o.field === 'variables.stacSearchMode') return o
+                return Object.values(o).map(find).find(Boolean)
+            }
+        }
+        const c = find(m)
+        expect(c.type).toBe('dropdown')
+        expect(c.options).toEqual(['pan', 'click'])
+    })
+
+    test('the time bar asks about the clicked point in click mode @unit', async () => {
+        const seen = []
+        const search = {
+            centre: (layer) => (layer._stacClickPoint ? normalisePoint(layer._stacClickPoint) : null),
+            conceptId: async () => 'C1-X',
+            getJson: async (u) => { seen.push(u); return { feed: { entry: [] } } },
+            held: async () => null,
+        }
+        const win = { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }
+        expect(await availability({ url: 'https://h/c' }, win, search)).toEqual([])
+        expect(seen).toHaveLength(0) // nothing clicked yet: no request
+        await availability({ url: 'https://h/c', _stacClickPoint: { lng: 10, lat: 20 } }, win, search)
+        expect(new URL(seen[0]).searchParams.get('point')).toBe('10,20')
     })
 })
 
