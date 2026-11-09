@@ -660,6 +660,26 @@ test.describe('search mode: map centre or where the user clicks @unit', () => {
         expect(onInteractiveFeature(undefined)).toBe(false)
     })
 
+    test('after Clear footprints a click-mode layer stays empty until the next click @unit', () => {
+        // what the Layers tool's Clear sets: the kept set dropped, no pending search, no clicked point
+        const cleared = click({ _stacClearKept: true, _stacSearchOnce: false, _stacClickPoint: null })
+        expect(searchPoint(cleared, centre, 'view', false)).toEqual({ keep: true })
+        expect(searchPoint(cleared, centre, 'time', false)).toEqual({ keep: true })
+        // the next click searches again
+        cleared._stacClickPoint = { lng: 10, lat: 20 }
+        cleared._stacSearchOnce = true
+        expect(searchPoint(cleared, centre, 'view', false)).toEqual({ point: { lng: 10, lat: 20 } })
+    })
+
+    test('after Clear footprints a pan-mode layer searches on the next pan, even with panning paused @unit', () => {
+        const cleared = { _stacClearKept: true, _stacSearchOnce: false }
+        expect(searchPoint(cleared, centre, 'view', false)).toEqual({ point: centre })
+        const paused = { _stacPanSearch: false, _stacClearKept: true, _stacSearchOnce: false }
+        expect(searchPoint(paused, centre, 'view', false)).toEqual({ point: centre })
+        // and does not search again by itself while footprints are on the map
+        expect(searchPoint(paused, centre, 'view', true)).toEqual({ keep: true })
+    })
+
     test('the manifest offers a Search Mode dropdown of pan and click @unit', () => {
         const m = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'plugin.json'), 'utf8'))
         const find = (o) => {

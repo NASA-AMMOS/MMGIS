@@ -3709,7 +3709,7 @@ function interfaceWithMMGIS(fromInit) {
             '<li>',
                 '<div>',
                     '<div>Clear footprints</div>',
-                    '<div class="stacIcon stacclearfootprints" layername="' + escapedLayerName + '" title="Remove the footprints on the map and search the centre of the map again"><i class="mdi mdi-eraser mdi-18px"></i></div>',
+                    '<div class="stacIcon stacclearfootprints" layername="' + escapedLayerName + '" title="Remove all the footprints from the map. The next search fills it again."><i class="mdi mdi-eraser mdi-18px"></i></div>',
                 '</div>',
             '</li>',
             '<li>',
@@ -3905,9 +3905,12 @@ function interfaceWithMMGIS(fromInit) {
         $('.stacclearfootprints').on('click', function () {
             const layerData = L_.layers.data[L_.asLayerUUID($(this).attr('layername'))]
             if (layerData == null) return
+            // Empty the map and forget what was kept. Nothing is searched here: the
+            // next pan (or, in click mode, the next click) fills it again.
             layerData._stacClearKept = true
-            layerData._stacSearchOnce = true
-            Map_.refreshLayer(layerData)
+            layerData._stacSearchOnce = false
+            layerData._stacClickPoint = null
+            L_.clearVectorLayer(layerData.name)
         })
 
         $('.stachidefootprints').off('click')
