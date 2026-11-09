@@ -9,35 +9,40 @@
 import {
     DEFAULT_MAX_SCENES,
     KEEP_LIMIT,
-    Lru,
     applyStyle,
     featureCollection,
     mergeKept,
-    cacheKey,
     clampScenes,
     cmrSearchUrl,
     cmrToFeatureCollection,
     conceptIdFromCollection,
     normalizeCollectionUrl,
+    normalizeTimeWindow,
     stacItemsUrl,
     stacToFeatureCollection,
 } from './search'
 import L_ from '@basics/Layers_/Layers_'
+import TimeUI from '@basics/TimeControl_/TimeUI'
 import map from './map'
+import { SearchCache } from './searchCache'
 import { keepFootprints, shouldSearch } from './panSearch'
+import { availability } from './time'
 
 // collection url -> CMR concept id (or '' when the collection has none)
 const conceptIds = new Map()
-// searches already made, so panning back over an area does not repeat them
-const results = new Lru(100)
+// searches already made, so panning back over an area or narrowing the time window does not repeat them
+const results = new SearchCache(100)
 // layer name -> scene id -> footprint, for layers that keep footprints while panning
 const kept = new Map()
+// layer name -> the time window its kept footprints were found in (see withKept)
+const keptWindow = new Map()
 
 /** Test hook: forget everything cached. */
 export function resetCaches() {
     conceptIds.clear()
     results.clear()
     kept.clear()
+    keptWindow.clear()
 }
 
 async function getJson(url, signal) {
@@ -64,22 +69,27 @@ async function resolveConceptId(collectionUrl, signal) {
     return id
 }
 
-/** Scenes touching one point, newest per the server's order. */
-async function searchAt(collectionUrl, lng, lat, maxScenes, signal) {
+/** Scenes touching one point, newest per the server's order, inside `time` if given. */
+async function searchAt(collectionUrl, lng, lat, maxScenes, signal, time = null) {
     const conceptId = await resolveConceptId(collectionUrl, signal)
     const source = conceptId || collectionUrl
-    const key = cacheKey(source, lng, lat, maxScenes)
-    const hit = results.get(key)
+    const hit = results.get(source, lng, lat, maxScenes, time)
     if (hit) return hit
 
-    const fc = conceptId
-        ? cmrToFeatureCollection(
-              await getJson(cmrSearchUrl(conceptId, lng, lat, maxScenes), signal)
-          )
-        : stacToFeatureCollection(
-              await getJson(stacItemsUrl(collectionUrl, lng, lat, maxScenes), signal)
-          )
-    results.set(key, fc)
+    let fc
+    let complete = false
+    if (conceptId) {
+        const body = await getJson(cmrSearchUrl(conceptId, lng, lat, maxScenes, time), signal)
+        fc = cmrToFeatureCollection(body)
+        // A page that is not full means CMR had no more scenes for this window.
+        complete = (body?.feed?.entry || []).length < clampScenes(maxScenes)
+    } else {
+        // A STAC server may cap `limit` below what was asked, so a short page proves nothing.
+        fc = stacToFeatureCollection(
+            await getJson(stacItemsUrl(collectionUrl, lng, lat, maxScenes, time), signal)
+        )
+    }
+    results.set(source, lng, lat, maxScenes, time, fc, complete)
     return fc
 }
 
@@ -89,12 +99,20 @@ async function searchAt(collectionUrl, lng, lat, maxScenes, signal) {
  * them, so the next search replaces the map as usual. The first search after
  * turning it on starts from what is on the map now.
  */
-function withKept(layerObj, scenes) {
+function withKept(layerObj, scenes, time = null) {
     const name = layerObj.name
     if (!keepFootprints(layerObj)) {
         kept.delete(name)
+        keptWindow.delete(name)
         layerObj._stacClearKept = false
         return scenes
+    }
+    // The kept set is "scenes found so far in this time window": a different
+    // window starts it again, or footprints from the old window would linger.
+    const windowKey = time ? `${time.start}/${time.end}` : ''
+    if (keptWindow.get(name) !== windowKey) {
+        keptWindow.set(name, windowKey)
+        kept.delete(name)
     }
     // "Clear footprints" in the Layers tool: start the set afresh from this search.
     if (layerObj._stacClearKept === true) {
@@ -106,6 +124,19 @@ function withKept(layerObj, scenes) {
     }
     mergeKept(kept.get(name), scenes.features, KEEP_LIMIT)
     return featureCollection([...kept.get(name).values()])
+}
+
+// The time bar's histogram is of the scenes at the map centre, so it is stale
+// once the map has moved; core only redraws it when the time window changes.
+// Ask for one redraw after the search a move caused has settled (the bar
+// debounces further, so a run of pans is one request).
+function refreshTimeBar(layerObj, time) {
+    if (layerObj.time?.enabled !== true || time == null) return
+    try {
+        TimeUI._refreshHistogramDebounced(1500)
+    } catch (e) {
+        console.warn('stac layer: could not refresh the time bar', e)
+    }
 }
 
 /** `source.fetch`: the scenes at the centre of the map. */
@@ -127,15 +158,24 @@ async function fetch(layerObj, ctx) {
     const lng = ((((centre.lng + 180) % 360) + 360) % 360) - 180
     const lat = Math.max(-90, Math.min(90, centre.lat))
 
+    // The time bar's window, only for a time-enabled layer that asks for it
+    // (time type 'requery'); an empty or unusable window is no filter.
+    const time = ctx.time?.requery ? normalizeTimeWindow(ctx.time) : null
+
     try {
         const scenes = await searchAt(
             collectionUrl,
             lng,
             lat,
             clampScenes(layerObj.variables?.stacMaxScenes ?? DEFAULT_MAX_SCENES),
-            ctx.signal
+            ctx.signal,
+            time
         )
-        return applyStyle(withKept(layerObj, scenes), layerObj.style)
+        const drawn = applyStyle(withKept(layerObj, scenes, time), layerObj.style)
+        // Only a pan changes what the histogram would show; a time change already
+        // makes the bar redraw itself.
+        if (ctx.trigger !== 'time') refreshTimeBar(layerObj, time)
+        return drawn
     } catch (e) {
         if (e?.name === 'AbortError') throw e
         console.error('stac layer: search failed', e)
@@ -170,8 +210,27 @@ function expand(layerObj) {
     return layerObj
 }
 
+// The pieces `time.availability` shares with the search: the map centre it
+// asks about, the CMR concept id, and the same JSON request.
+const availabilitySearch = {
+    centre: () => {
+        const c = L_.Map_?.map?.getCenter?.()
+        return c && Number.isFinite(c.lng) && Number.isFinite(c.lat)
+            ? { lng: ((((c.lng + 180) % 360) + 360) % 360) - 180, lat: Math.max(-90, Math.min(90, c.lat)) }
+            : null
+    },
+    conceptId: (collectionUrl) => resolveConceptId(collectionUrl),
+    getJson: (url) => getJson(url),
+    // scenes a footprint search already holds for this point and window, or null
+    held: async (collectionUrl, lng, lat, maxScenes, window) => {
+        const conceptId = await resolveConceptId(collectionUrl)
+        return results.get(conceptId || collectionUrl, lng, lat, maxScenes, window, true)
+    },
+}
+
 export default {
     config: { normalize, expand },
     source: { fetch },
+    time: { availability: (layerObj, ctx) => availability(layerObj, ctx, availabilitySearch) },
     map,
 }

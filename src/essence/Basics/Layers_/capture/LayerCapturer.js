@@ -333,16 +333,19 @@ const _captureFromSource = (
             .then((data) => {
                 loaded()
                 if (data == null) return
-                const accepted = painted
-                    ? isCurrent()
-                    : acceptsDynamicResult(
-                          layerObj,
-                          layerData,
-                          view,
-                          dateNow,
-                          _layerRequestLastTimestamp,
-                          _layerRequestLastLoc
-                      )
+                // A time change is not a move: the view being where it was is
+                // no reason to drop the answer for the new window.
+                const accepted =
+                    painted || isTimeChange
+                        ? isCurrent()
+                        : acceptsDynamicResult(
+                              layerObj,
+                              layerData,
+                              view,
+                              dateNow,
+                              _layerRequestLastTimestamp,
+                              _layerRequestLastLoc
+                          )
                 if (accepted)
                     _commitDynamicGeoJSON(
                         layerObj,
