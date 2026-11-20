@@ -40,20 +40,14 @@ export function rgbParam(rgb, gamma) {
  *
  * @param {object} layerObj  netcdfVariable, netcdfBands, netcdfEndpoint, ...
  * @param {string} fileUrl   absolute http(s):// or s3:// url, or a Missions path
+ *   ("../../Missions/..." in dev, "/Missions/..." in docker), sent to the tile
+ *   server exactly as given, like a COG layer's `url`
  * @param {{origin: string, basePath: string}} [env]
  */
 export function buildTileUrl(layerObj, fileUrl, env = defaultEnv()) {
     const { origin, basePath } = env
 
-    // titiler-xarray needs an absolute URL; local Missions paths arrive as
-    // "../../Missions/..." (dev) or "/Missions/..." (docker).
-    let netcdfFileUrl = fileUrl
-    if (netcdfFileUrl.startsWith('../../')) {
-        netcdfFileUrl = `${origin}${basePath}/${netcdfFileUrl.substring(6)}`
-    } else if (netcdfFileUrl.startsWith('/')) {
-        netcdfFileUrl = `${origin}${basePath}${netcdfFileUrl}`
-    }
-    const encodedFileUrl = encodeURIComponent(netcdfFileUrl)
+    const encodedFileUrl = encodeURIComponent(fileUrl)
 
     let variableParam = ''
     if (layerObj.netcdfVariable) {
@@ -100,7 +94,7 @@ export function buildTileUrl(layerObj, fileUrl, env = defaultEnv()) {
         const resamplingParam = layerObj.cogResampling
             ? `&reproject=${layerObj.cogResampling}`
             : ''
-        url = `${origin}${basePath}/titilerxarray/xarray/tiles/${tms}/{z}/{x}/{y}.png?url=${encodedFileUrl}${variableParam}${selParams}${bandsParam}${resamplingParam}`
+        url = `${origin}${basePath}/titilerxarray/tiles/${tms}/{z}/{x}/{y}.png?url=${encodedFileUrl}${variableParam}${selParams}${bandsParam}${resamplingParam}`
     }
 
     return { url, useNetCDFEndpoint }

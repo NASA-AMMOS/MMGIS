@@ -4,7 +4,7 @@
  * Renders a NetCDF file as raster tiles served on the fly by the titiler-xarray
  * adjacent server (proxied at `{ROOT_PATH}/titilerxarray`). Two server
  * endpoints are supported, chosen by the layer's `netcdfEndpoint`:
- *   - 'standard': CF-compliant NetCDF via /xarray/tiles (variable/sel/bidx,
+ *   - 'standard': CF-compliant NetCDF via /tiles (variable/sel/bidx,
  *                 band-math expressions)
  *   - 'emit':     curvilinear / regular / regular lat-lon grids via
  *                 /netcdf/tiles (GLT orthorectification, bidx only)
