@@ -123,13 +123,10 @@ const SpectralTool = {
         const origin = window.location.origin
         const basePath = window.mmgisglobal.ROOT_PATH || ''
 
-        // Resolve the NetCDF file path to an absolute URL for titiler-xarray
-        let netcdfFileUrl = url
-        if (netcdfFileUrl.startsWith('../../')) {
-            netcdfFileUrl = `${origin}${basePath}/${netcdfFileUrl.substring(6)}`
-        } else if (netcdfFileUrl.startsWith('/')) {
-            netcdfFileUrl = `${origin}${basePath}${netcdfFileUrl}`
-        }
+        // Sent to titiler-xarray as given, like the tiles and a COG layer's url:
+        // a local Missions file is "../../Missions/..." (dev) or "/Missions/..."
+        // (docker), which the tile server opens relative to its own directory.
+        const netcdfFileUrl = url
 
         let apiUrl = `${origin}${basePath}/titilerxarray/netcdf/point?url=${encodeURIComponent(
             netcdfFileUrl
