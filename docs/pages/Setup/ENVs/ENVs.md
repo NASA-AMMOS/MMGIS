@@ -385,6 +385,7 @@ A JSON array of regular expression patterns that define allowed URLs for TiTiler
    - Allows local `/Missions` directory files as relative paths (e.g., `/Missions/Test/data.tif`)
    - Blocks path traversal (`..`) in both remote and local paths
    - Blocks null byte injection
+   - In **development** (not Docker), layers send local Missions files as `../../Missions/...` instead of `/Missions/...`, so a non-empty list also needs `"^\\.\\./\\.\\./Missions/(?!.*\\.\\.).*$"`. Under Docker the `/Missions/...` pattern above is the one that matches.
 
 2. **Specific Trusted Domains**:
    ```bash
@@ -398,7 +399,15 @@ A JSON array of regular expression patterns that define allowed URLs for TiTiler
    ```
    - Allows any S3 bucket URL
 
-4. **Multiple Patterns** (OR logic):
+4. **NetCDF files in any S3 bucket** (for the `stac` layer's `s3` tile access, or `s3://` NetCDF layers):
+   ```bash
+   TITILER_ALLOWED_URL_PATTERNS='["^https://(?!.*\\.\\.)(?!.*\\x00).*$", "^/Missions/(?!.*\\.\\.).*$", "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/(?!.*\\.\\.)[A-Za-z0-9_./-]+\\.nc$"]'
+   ```
+   - Allows `s3://<bucket>/<path>.nc` for any bucket name and any path, but only `.nc` files and never a path containing `..`.
+   - This lets any user make the server read any `.nc` object in any bucket its AWS credentials can reach. If those credentials can see buckets that should stay private, name the bucket instead, e.g. `^s3://my-bucket/(?!.*\\.\\.)[A-Za-z0-9_./-]+\\.nc$`, or NASA's EMIT archive only: `^s3://lp-prod-protected/EMITL3RFL\\.002/(?!.*\\.\\.)[A-Za-z0-9_./-]+\\.nc$`.
+   - Reading from S3 needs AWS credentials in the titiler-xarray server's environment. NASA's `lp-prod-protected` bucket additionally only works from a host inside AWS `us-west-2`.
+
+5. **Multiple Patterns** (OR logic):
    ```bash
    TITILER_ALLOWED_URL_PATTERNS='["^https://tiles\\.example\\.com/.*", "^https://.*\\.s3\\.amazonaws\\.com/.*", "^https://data\\.nasa\\.gov/.*", "^/Missions/.*"]'
    ```

@@ -543,6 +543,48 @@ test.describe('RGB scene colour @unit', () => {
     })
 })
 
+test.describe('NetCDF tile url for a local Missions file @unit', () => {
+    const env = { origin: 'http://localhost:8889', basePath: '' }
+    const layer = { name: 'N', netcdfVariable: 'reflectance', netcdfEndpoint: 'emit' }
+    const fileParam = (url) => new URL(url.replace('{z}/{x}/{y}', '1/1/1')).searchParams.get('url')
+
+    test('a dev Missions path is sent as it is, like a COG layer, not as a localhost url @unit', () => {
+        const f = '../../Missions/EMIT/EMIT_netcdf_samples/EMIT_L2A_RFL_001_20260129T190920_2602912_006.nc'
+        const { url } = buildTileUrl(layer, f, env)
+        expect(fileParam(url)).toBe(f)
+        expect(url).toContain(`?url=${encodeURIComponent(f)}`)
+        expect(url).not.toContain('localhost%3A8889')
+    })
+
+    test('a docker Missions path is sent as it is @unit', () => {
+        const f = '/Missions/EMIT/a.nc'
+        expect(fileParam(buildTileUrl(layer, f, env).url)).toBe(f)
+    })
+
+    test('the generic xarray endpoint sends it the same way @unit', () => {
+        const f = '../../Missions/EMIT/a.nc'
+        const { url } = buildTileUrl({ ...layer, netcdfEndpoint: 'standard' }, f, env)
+        expect(url).toContain('/titilerxarray/tiles/')
+        expect(fileParam(url)).toBe(f)
+    })
+
+    test('https and s3 sources are unchanged @unit', () => {
+        for (const f of ['https://h.example/a.nc', 's3://bucket/a.nc'])
+            expect(fileParam(buildTileUrl(layer, f, env).url)).toBe(f)
+    })
+
+    test('the tile endpoint itself still uses the origin and the base path @unit', () => {
+        const { url } = buildTileUrl(layer, '../../Missions/EMIT/a.nc', { origin: 'https://mmgis.example', basePath: '/mmgis' })
+        expect(url.startsWith('https://mmgis.example/mmgis/titilerxarray/netcdf/tiles/')).toBe(true)
+    })
+
+    test('the Spectral tool no longer rewrites the file url @unit', () => {
+        const src = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', 'tools/Spectral/SpectralTool.js'), 'utf8')
+        expect(src).not.toMatch(/substring\(6\)/)
+        expect(src).toContain('const netcdfFileUrl = url')
+    })
+})
+
 test.describe('Info tool on stacked footprints @unit', () => {
     const root = path.resolve(__dirname, '..', '..', '..')
     const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
