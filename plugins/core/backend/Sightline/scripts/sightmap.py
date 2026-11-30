@@ -728,6 +728,7 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
         else:
             r = march_step
         last_r = r
+        edge_fine = False
         blocked = False
         cleared = False
 
@@ -742,6 +743,7 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
                 # last stride skipped before the edge is still sampled.
                 if cell_el <= 0.0 and r > last_r + 1.0:
                     r = last_r + 1.0
+                    edge_fine = True
                     continue
                 break
             last_r = r
@@ -838,7 +840,7 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             if cur_step > max_step:
                 cur_step = max_step
 
-            r += cur_step
+            r += 1.0 if edge_fine else cur_step
 
         # A below-horizontal ray that leaves the DEM unresolved is lit only
         # if terrain as high as dem_max_h past the edge could not block it;
