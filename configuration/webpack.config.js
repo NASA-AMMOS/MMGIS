@@ -343,6 +343,11 @@ module.exports = function (webpackEnv) {
         },
         */
         {
+          // react-pdf 9+ is "type": "module"; allow extensionless imports like react/jsx-runtime
+          test: /\.m?js$/,
+          resolve: { fullySpecified: false },
+        },
+        {
           // "oneOf" will traverse all following loaders until one will
           // match the requirements. When no loader matches it will fall
           // back to the "file" loader at the end of the loader list.
