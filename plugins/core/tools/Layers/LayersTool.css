@@ -1,5 +1,7 @@
 .lt-root {
     --lt-indent: 10px;
+    --lt-group-hover: #6a8caf;
+    --lt-group-hover-edge: #6a8caf;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -11,6 +13,11 @@
     position: relative;
     overflow: hidden;
     overflow: clip;
+}
+
+:root[data-theme-tone='light'] .lt-root {
+    --lt-group-hover: var(--color-c2);
+    --lt-group-hover-edge: var(--color-c);
 }
 
 .lt-root,
@@ -356,7 +363,7 @@
     .lt-virtualRow.lt-groupMember .lt-row {
         background-color: color-mix(
             in srgb,
-            var(--color-c2) 10%,
+            var(--lt-group-hover) 10%,
             var(--color-a)
         );
     }
@@ -364,7 +371,7 @@
     .lt-virtualRow.lt-groupHead .lt-row {
         background-color: color-mix(
             in srgb,
-            var(--color-c2) 20%,
+            var(--lt-group-hover) 20%,
             var(--color-a)
         );
     }
@@ -372,16 +379,16 @@
     .lt-virtualRow.lt-groupHover .lt-row {
         background-color: color-mix(
             in srgb,
-            var(--color-c2) 18%,
+            var(--lt-group-hover) 18%,
             var(--color-a)
         );
-        box-shadow: inset 2px 0 0 var(--color-c);
+        box-shadow: inset 2px 0 0 var(--lt-group-hover-edge);
     }
 
     .lt-virtualRow.lt-groupHover .lt-row.lt-selected {
         box-shadow:
             inset 0 0 0 1px color-mix(in srgb, var(--color-f) 35%, transparent),
-            inset 2px 0 0 var(--color-c);
+            inset 2px 0 0 var(--lt-group-hover-edge);
     }
 
     .lt-virtualRow.lt-dropGroupTarget .lt-row {
