@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Button, Slider } from '@design/components'
 import { LayerSettingsSlider } from '@basics/UserInterface_/LayerSettings/LayerSettings'
 import L_ from '@basics/Layers_/Layers_'
+import { safeLinkUrl } from '@essence/services/Sanitize'
 import './settings.css'
 
 function VideoSettings({ layer, api }) {
@@ -9,6 +10,7 @@ function VideoSettings({ layer, api }) {
     const [muted, setMuted] = useState(false)
     const [currentTime, setCurrentTime] = useState(0)
     const [duration, setDuration] = useState(0)
+    const scrubWasPlaying = useRef(null)
     const video = L_.layers.layer[layer.name]?.getElement?.()
     const filters = L_.layers.filters?.[layer.name] || {}
     useEffect(() => {
@@ -34,7 +36,20 @@ function VideoSettings({ layer, api }) {
         }
     }, [video])
     if (!video) return <div>Turn on the video layer to load playback controls.</div>
-    const download = layer.variables?.downloadURL || layer.url
+    const download = safeLinkUrl(
+        layer.variables?.downloadURL || layer.url
+    )
+    const beginScrub = () => {
+        if (scrubWasPlaying.current !== null) return
+        scrubWasPlaying.current = !video.paused
+        if (scrubWasPlaying.current) video.pause()
+    }
+    const endScrub = () => {
+        const wasPlaying = scrubWasPlaying.current
+        if (wasPlaying === null) return
+        scrubWasPlaying.current = null
+        if (wasPlaying) video.play().catch(() => {})
+    }
     return (
         <div className="lt-videoSettings">
             <div className="lt-videoControls">
@@ -77,7 +92,13 @@ function VideoSettings({ layer, api }) {
                     <i className={`mdi mdi-volume-${muted ? 'off' : 'high'} mdi-16px`} />
                 </Button>
             </div>
-            <div className="lt-videoScrub">
+            <div
+                className="lt-videoScrub"
+                onPointerDownCapture={beginScrub}
+                onPointerUpCapture={endScrub}
+                onPointerCancelCapture={endScrub}
+                onLostPointerCapture={endScrub}
+            >
                 <span>{Math.floor(currentTime)}s</span>
                 <Slider
                     aria-label="Video playback position"
@@ -137,9 +158,8 @@ function VideoSettings({ layer, api }) {
 export default {
     download(layer) {
         const url = layer.variables?.downloadURL || layer.url
-        return typeof url === 'string' && !/\{[zxy]\}/i.test(url)
-            ? url
-            : null
+        if (typeof url !== 'string' || /\{[zxy]\}/i.test(url)) return null
+        return safeLinkUrl(url)
     },
     sections: () => [
         {

@@ -39,6 +39,9 @@ const LIGHT_DEFAULT_THEME = {
 }
 
 async function openLayers(page) {
+    await page.addInitScript(() => {
+        window.__layersToolTestMode = true
+    })
     await page.goto('/?mission=Reference-Mission')
     await page.waitForLoadState('networkidle', { timeout: 60000 })
     await page.waitForFunction(

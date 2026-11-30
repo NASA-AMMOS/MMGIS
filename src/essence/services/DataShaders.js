@@ -103,14 +103,18 @@ let DataShaders = {
     },
     colorize: {
         getHTML: function (name, shaderObj) {
-            //const df = shaderObj.defaults || {}
-            const cname = name.replace(/ /g, '_')
+        //const df = shaderObj.defaults || {}
+            const cname = F_.escapeHtml(name.replace(/ /g, '_'))
+            const layerName = F_.escapeHtml(String(name))
+            const units = shaderObj.units
+                ? ` (${F_.escapeHtml(String(shaderObj.units))})`
+                : ''
             // prettier-ignore
             return [
                 `<li class="dataShader_${cname}_colorize">`,
                     '<div>',
                         '<div title="Whether to animate range changes.">Animated</div>',
-                        `<select class="dropdown" parameter="animated" layername="${name}">`,
+                        `<select class="dropdown" parameter="animated" layername="${layerName}">`,
                             '<option value="true" selected>On</option>',
                             '<option value="false">Off</option>',
                         '</select>',
@@ -119,7 +123,7 @@ let DataShaders = {
                 `<li class="dataShader_${cname}_colorize">`,
                     '<div>',
                         '<div>Mode</div>',
-                        `<select class="dropdown" parameter="discrete" layername="${name}">`,
+                        `<select class="dropdown" parameter="discrete" layername="${layerName}">`,
                             '<option value="continuous" selected>Continuous</option>',
                             '<option value="discrete">Discrete</option>',
                         '</select>',
@@ -128,7 +132,7 @@ let DataShaders = {
                 `<li class="dataShader_${cname}_colorize">`,
                     '<div>',
                         '<div title="Whether to refit the minmax range when the viewport changes.">Dynamic</div>',
-                        `<select class="dropdown" parameter="dynamic" layername="${name}">`,
+                        `<select class="dropdown" parameter="dynamic" layername="${layerName}">`,
                             '<option value="true" selected>On</option>',
                             '<option value="false">Off</option>',
                         '</select>',
@@ -137,13 +141,13 @@ let DataShaders = {
                 `<li class="dataShader_${cname}_colorize_minValue">`,
                     '<div>',
                         '<div>Min Value</div>',
-                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${name}" parameter="min" type="number" value="0" default="0">`,
+                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${layerName}" parameter="min" type="number" value="0" default="0">`,
                     '</div>',
                 '</li>',
                 `<li class="dataShader_${cname}_colorize_maxValue">`,
                     '<div>',
                         '<div>Max Value</div>',
-                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${name}" parameter="max" type="number" value="0" default="0">`,
+                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${layerName}" parameter="max" type="number" value="0" default="0">`,
                     '</div>',
                 '</li>',
                 `<li class="dataShader dataShader_${cname}_colorize">`,
@@ -153,7 +157,7 @@ let DataShaders = {
                 '</li>',
                 `<li class="dataShader_${cname}_colorize" style="height: auto; min-height: 120px; padding: 4px 0px;">`,
                     '<div style="display: block;">',
-                        `<div style="display: flex; justify-content: space-between; font-weight: bold;"><div>Value ${shaderObj.units ? ` (${shaderObj.units})`: ''}</div><div>Color</div></div>`,
+                        `<div style="display: flex; justify-content: space-between; font-weight: bold;"><div>Value${units}</div><div>Color</div></div>`,
                         `<ul id="dataShader_${cname}_colorize_legend" style="position: relative;"></ul>`,
                     '</div>',
                 '</li>',

@@ -15,6 +15,7 @@ import {
     useSensor,
     useSensors,
 } from '@dnd-kit/core'
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import {
     SortableContext,
     sortableKeyboardCoordinates,
@@ -33,6 +34,7 @@ import Modal from '@basics/UserInterface_/components/Modal/Modal'
 import DataShaders from '@essence/services/DataShaders'
 import LayerInfoModal from '@basics/UserInterface_/LayerSettings/LayerInfoModal/LayerInfoModal'
 import Toast from '@design/components/Toast/Toast'
+import { safeLinkUrl } from '@essence/services/Sanitize'
 import calls from '@pre/calls'
 import * as tokml from '@maphubs/tokml'
 import shpwrite from '@mapbox/shp-write'
@@ -152,10 +154,30 @@ function layerDownloadUrl(layer) {
     if (!layer) return null
     try {
         const url = LayerTypeRegistry.settings(layer.type)?.download?.(layer)
-        return typeof url === 'string' && url.length > 0 ? url : null
+        return safeLinkUrl(url)
     } catch (error) {
         return null
     }
+}
+
+async function setLayerVisibility(layer, visible) {
+    const previous = layerIsOn(layer)
+    if (previous === visible) return false
+    await L_.toggleLayer(layer)
+    const committed = layerIsOn(layer)
+    if (committed !== previous) {
+        document.dispatchEvent(
+            new CustomEvent('layerVisibilityChange', {
+                detail: {
+                    layer: L_.layers.data[layer.name] || layer,
+                    layerName: layer.name,
+                    visible: committed,
+                },
+            })
+        )
+        return true
+    }
+    return false
 }
 
 function layerShortcut(layer) {
@@ -264,19 +286,26 @@ function emitHeaderStateChange(header, onState) {
     store.dispatchHeaderStateChange(header.name, onState)
 }
 
+function matchesSearchTerm(value, pattern) {
+    try {
+        return new RegExp(pattern, 'i').test(String(value))
+    } catch (error) {
+        return String(value).toLowerCase().includes(pattern.toLowerCase())
+    }
+}
+
 function searchMatches(layer, query) {
     if (!query) return true
-    const q = query.toLowerCase()
     const tags = query
         .split(' ')
         .filter((word) => word.startsWith('#'))
-        .map((word) => word.slice(1).toLowerCase())
+        .map((word) => word.slice(1))
     const textMatches = [layerName(layer), layer.description]
         .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(q))
+        .some((value) => matchesSearchTerm(value, query))
     const tagMatches = tags.some((tag) =>
         (layer.tags || []).some((value) =>
-            String(value).toLowerCase().includes(tag)
+            matchesSearchTerm(value, tag)
         )
     )
     return textMatches || tagMatches
@@ -345,10 +374,8 @@ function buildRows(flat, current, query, expandedMap) {
             descriptionOnly:
                 !!query &&
                 !query.startsWith('#') &&
-                !layerName(node).toLowerCase().includes(query) &&
-                String(node.description || '')
-                    .toLowerCase()
-                    .includes(query),
+                !matchesSearchTerm(layerName(node), query) &&
+                matchesSearchTerm(node.description || '', query),
         })
     })
 
@@ -372,13 +399,22 @@ function buildRows(flat, current, query, expandedMap) {
 
 function highlightText(text, query) {
     if (!query || query.startsWith('#')) return text
-    const index = text.toLowerCase().indexOf(query)
-    if (index < 0) return text
+    let match
+    try {
+        match = new RegExp(query, 'i').exec(text)
+    } catch (error) {
+        const index = text.toLowerCase().indexOf(query.toLowerCase())
+        if (index >= 0)
+            match = [text.slice(index, index + query.length)]
+        if (match) match.index = index
+    }
+    if (!match) return text
+    const index = match.index
     return (
         <>
             {text.slice(0, index)}
-            <mark>{text.slice(index, index + query.length)}</mark>
-            {text.slice(index + query.length)}
+            <mark>{match[0]}</mark>
+            {text.slice(index + match[0].length)}
         </>
     )
 }
@@ -613,6 +649,7 @@ function ToolTip({ label, children }) {
 function SearchBox({ value, onChange, tags }) {
     const [query, setQuery] = useState(value)
     const [showTags, setShowTags] = useState(false)
+    const [activeTag, setActiveTag] = useState(0)
     const timer = useRef(null)
     useEffect(() => setQuery(value), [value])
     useEffect(
@@ -629,6 +666,7 @@ function SearchBox({ value, onChange, tags }) {
                   .slice(0, 8)
             : []
     }, [query, tags])
+    useEffect(() => setActiveTag(0), [matchingTags])
     const change = (next) => {
         setQuery(next)
         setShowTags(next.includes('#'))
@@ -641,13 +679,42 @@ function SearchBox({ value, onChange, tags }) {
                 <i className="mdi mdi-magnify mdi-18px" aria-hidden="true" />
                 <input
                     aria-label="Search layers"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={showTags && matchingTags.length > 0}
+                    aria-controls="lt-tag-options"
+                    aria-activedescendant={
+                        showTags && matchingTags[activeTag]
+                            ? `lt-tag-option-${activeTag}`
+                            : undefined
+                    }
                     placeholder="Search layers, #tags"
                     value={query}
                     onChange={(event) => change(event.target.value)}
                     onKeyDown={(event) => {
-                        if (event.key === 'Enter' && matchingTags[0]) {
+                        if (event.key === 'ArrowDown' && matchingTags.length) {
                             event.preventDefault()
-                            change(`#${matchingTags[0]}`)
+                            setShowTags(true)
+                            setActiveTag((index) =>
+                                Math.min(index + 1, matchingTags.length - 1)
+                            )
+                        } else if (
+                            event.key === 'ArrowUp' &&
+                            matchingTags.length
+                        ) {
+                            event.preventDefault()
+                            setShowTags(true)
+                            setActiveTag((index) => Math.max(index - 1, 0))
+                        } else if (
+                            event.key === 'Enter' &&
+                            showTags &&
+                            matchingTags[activeTag]
+                        ) {
+                            event.preventDefault()
+                            change(`#${matchingTags[activeTag]}`)
+                            setShowTags(false)
+                        } else if (event.key === 'Escape' && showTags) {
+                            event.preventDefault()
                             setShowTags(false)
                         }
                     }}
@@ -667,13 +734,21 @@ function SearchBox({ value, onChange, tags }) {
                 )}
             </div>
             {showTags && matchingTags.length > 0 && (
-                <div className="lt-tagPopup" role="listbox" aria-label="Layer tags">
-                    {matchingTags.map((tag) => (
+                <div
+                    className="lt-tagPopup"
+                    id="lt-tag-options"
+                    role="listbox"
+                    aria-label="Layer tags"
+                >
+                    {matchingTags.map((tag, index) => (
                         <button
                             type="button"
                             key={tag}
+                            id={`lt-tag-option-${index}`}
                             role="option"
+                            aria-selected={index === activeTag}
                             onMouseDown={(event) => event.preventDefault()}
+                            onMouseEnter={() => setActiveTag(index)}
                             onClick={() => {
                                 change(`#${tag}`)
                                 setShowTags(false)
@@ -688,7 +763,7 @@ function SearchBox({ value, onChange, tags }) {
     )
 }
 
-function StatusSlot({ layer, onOpen, api, rowId }) {
+function StatusSlot({ layer, onOpen, api, rowId, timeStatus }) {
     const error = activeError(layer)
     const warning = refreshWarning(layer)
     const timeEnabled = layer.time?.enabled === true
@@ -735,7 +810,10 @@ function StatusSlot({ layer, onOpen, api, rowId }) {
                 {timeEnabled && (
                     <ToolTip label="Time-enabled layer settings">
                         <button className="lt-status" aria-label={`Time settings for ${layerName(layer)}`} tabIndex={-1} onClick={() => onOpen(rowId)}>
-                            <i className="mdi mdi-clock-outline mdi-16px" />
+                            <i
+                                className="mdi mdi-clock-outline mdi-16px"
+                                style={{ color: timeStatus || undefined }}
+                            />
                         </button>
                     </ToolTip>
                 )}
@@ -861,6 +939,7 @@ function LayerRow({
     depthOverride,
     api,
     isOn: isOnProp,
+    timeStatus,
 }) {
     const layer = row.node
     const isOn = isOnProp ?? layerIsOn(layer)
@@ -914,7 +993,13 @@ function LayerRow({
                     version={store.getState().previewVersions[layer.name] || 0}
                 />
             )}
-            <StatusSlot layer={layer} onOpen={onOpen} rowId={row.id} api={api} />
+            <StatusSlot
+                layer={layer}
+                onOpen={onOpen}
+                rowId={row.id}
+                api={api}
+                timeStatus={timeStatus}
+            />
         </div>
     )
 }
@@ -929,7 +1014,24 @@ function SortableRow(props) {
     }
     const rowProps = {
         ...props,
-        dragHandle: { ...attributes, ...listeners },
+        dragHandle: {
+            ...attributes,
+            ...listeners,
+            onKeyDown: (event) => {
+                listeners.onKeyDown?.(event)
+                if (
+                    [
+                        ' ',
+                        'Enter',
+                        'ArrowUp',
+                        'ArrowDown',
+                        'ArrowLeft',
+                        'ArrowRight',
+                    ].includes(event.key)
+                )
+                    event.stopPropagation()
+            },
+        },
     }
     return (
         <div ref={setNodeRef} style={style} className="lt-sortable">
@@ -982,6 +1084,11 @@ function CoreSettings({ layer, api }) {
         () => layerStatusContext(layer, api),
         [layer, api]
     )
+    const hasDataExtent =
+        layer.time?.dataStartTime != null &&
+        layer.time.dataStartTime !== '' &&
+        layer.time?.dataEndTime != null &&
+        layer.time.dataEndTime !== ''
     useEffect(() => {
         setExportFormat('geojson')
         setExportCoordinates('source')
@@ -990,7 +1097,10 @@ function CoreSettings({ layer, api }) {
         setExportError('')
     }, [layer.name, exportResetToken])
     const plugin = LayerTypeRegistry.settings(layer.type)
-    const testPlugin = window.__layersToolTestPluginRegistry?.[layer.type]
+    const testPlugin =
+        window.__layersToolTestMode === true
+            ? window.__layersToolTestPluginRegistry?.[layer.type]
+            : undefined
     const exportSurface = plugin?.export ?? testPlugin?.export
     const downloadUrl = layerDownloadUrl(layer)
     let exportExtents = []
@@ -1218,7 +1328,7 @@ function CoreSettings({ layer, api }) {
                     value={opacity}
                     min={0}
                     max={1}
-                    step={0.05}
+                step={0.01}
                     defaultValue={1}
                     onChange={(value) => api.setOpacity(value)}
                 />
@@ -1272,36 +1382,43 @@ function CoreSettings({ layer, api }) {
                     icon="clock-outline"
                     onReset={() => api.reset('time')}
                 >
-                    <div className="lt-timeField">
-                        <span>Data start</span>
-                        <TextInput
-                            aria-label="Data start"
-                            readOnly
-                            value={layer.time.dataStartTime || layer.time.start || ''}
-                        />
-                    </div>
-                    <div className="lt-timeField">
-                        <span>Data end</span>
-                        <TextInput
-                            aria-label="Data end"
-                            readOnly
-                            value={layer.time.dataEndTime || layer.time.end || ''}
-                        />
-                    </div>
+                    {hasDataExtent && (
+                        <>
+                            <div className="lt-timeExtentLabel">Data extent</div>
+                            <div className="lt-timeField">
+                                <span>Data start</span>
+                                <TextInput
+                                    aria-label="Data start"
+                                    readOnly
+                                    value={layer.time.dataStartTime}
+                                />
+                            </div>
+                            <div className="lt-timeField">
+                                <span>Data end</span>
+                                <TextInput
+                                    aria-label="Data end"
+                                    readOnly
+                                    value={layer.time.dataEndTime}
+                                />
+                            </div>
+                        </>
+                    )}
                     {layer.time.refreshIntervalEnabled === true && (
                         <div className="lt-field">
                             <span>Auto-refreshes every</span>
                             <span>{layer.time.refreshIntervalAmount || 60} seconds</span>
                         </div>
                     )}
-                    <Button
-                        className="lt-secondaryButton"
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => api.setGlobalTimeToExtent()}
-                    >
-                        Set global time to data extent
-                    </Button>
+                    {hasDataExtent && (
+                        <Button
+                            className="lt-secondaryButton"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => api.setGlobalTimeToExtent()}
+                        >
+                            Set global time to data extent
+                        </Button>
+                    )}
                 </SettingSection>
             )}
             {pluginSections
@@ -1580,6 +1697,21 @@ function LayersToolApp({ vars }) {
     const state = useSyncExternalStore(store.subscribe, store.getState)
     useEffect(() => {
         Help.finalize(HELP_KEY)
+    }, [])
+    useEffect(() => {
+        const refreshTimeStatus = () =>
+            store.updateState({
+                layerVersion: store.getState().layerVersion + 1,
+            })
+        document.addEventListener(
+            'layersToolTimeStatusChange',
+            refreshTimeStatus
+        )
+        return () =>
+            document.removeEventListener(
+                'layersToolTimeStatusChange',
+                refreshTimeStatus
+            )
     }, [])
     const tree = L_.configData?.layers || []
     const [query, setQuery] = useState(state.search)
@@ -1874,6 +2006,11 @@ function LayersToolApp({ vars }) {
             reload: async (layerName = state.openLayer) => {
                 const layer = L_.layers.data[layerName]
                 if (!layer) return
+                if (
+                    L_.layers.layer[layerName] === null ||
+                    layer.controlled === true
+                )
+                    return
                 const refresh = LayerTypeRegistry.get(layer.type)?.map?.refresh
                 if (typeof refresh === 'function') await refresh(layer, {})
                 else await Map_.refreshLayer(layer)
@@ -1884,26 +2021,75 @@ function LayersToolApp({ vars }) {
             zoomTo: (layerName = state.openLayer) => {
                 const rendered = L_.layers.layer[layerName]
                 const layer = L_.layers.data[layerName]
-                if (rendered?.getBounds && Map_.map)
-                    Map_.map.fitBounds(rendered.getBounds())
-                else if (layer?.boundingBox && Map_.map)
-                    Map_.map.fitBounds([
-                        [layer.boundingBox[1], layer.boundingBox[0]],
-                        [layer.boundingBox[3], layer.boundingBox[2]],
-                    ])
-                else if (rendered?.getLatLng && Map_.map)
-                    Map_.map.setView(rendered.getLatLng())
+                if (!layer || !rendered || !layerIsOn(layer)) {
+                    Toast.warning('Unable to locate layer.', 4000)
+                    return false
+                }
+                const validBounds = (bounds) =>
+                    Boolean(
+                        bounds &&
+                            (typeof bounds.isValid !== 'function' ||
+                                bounds.isValid()) &&
+                            Number.isFinite(bounds.getSouth?.()) &&
+                            Number.isFinite(bounds.getWest?.()) &&
+                            Number.isFinite(bounds.getNorth?.()) &&
+                            Number.isFinite(bounds.getEast?.()) &&
+                            bounds.getSouth() <= bounds.getNorth() &&
+                            bounds.getWest() <= bounds.getEast()
+                    )
+                const candidates = []
+                if (rendered?.getBounds) candidates.push(rendered.getBounds)
+                if (Array.isArray(layer?.boundingBox))
+                    candidates.push(() => {
+                        const [west, south, east, north] = layer.boundingBox
+                        if (
+                            ![west, south, east, north].every(Number.isFinite) ||
+                            south > north ||
+                            west > east
+                        )
+                            return null
+                        return window.L.latLngBounds(
+                            [south, west],
+                            [north, east]
+                        )
+                    })
+                if (rendered?.getLatLng)
+                    candidates.push(() => {
+                        const point = rendered.getLatLng()
+                        return Number.isFinite(point?.lat) &&
+                            Number.isFinite(point?.lng)
+                            ? point
+                            : null
+                    })
+                for (const getCandidate of candidates) {
+                    try {
+                        const candidate = getCandidate()
+                        if (!candidate) continue
+                        if (
+                            Number.isFinite(candidate.lat) &&
+                            Number.isFinite(candidate.lng)
+                        ) {
+                            Map_.map?.setView(candidate)
+                            return true
+                        }
+                        if (!validBounds(candidate) || !Map_.map) continue
+                        Map_.map.fitBounds(candidate)
+                        return true
+                    } catch (error) {}
+                }
+                Toast.warning('Unable to locate layer.', 4000)
+                return false
             },
             download: (layerName = state.openLayer) => {
                 const layer = L_.layers.data[layerName]
                 const url = layerDownloadUrl(layer)
-                if (url) window.open(url, '_blank', 'noopener')
+                if (url) window.open(url, '_blank', 'noopener,noreferrer')
             },
             refresh: (layerName = state.openLayer) => {
                 store.bumpLayerPreview(layerName)
                 store.updateState({ layerVersion: store.getState().layerVersion + 1 })
             },
-            reset: (sectionId, layerName = state.openLayer) => {
+            reset: async (sectionId, layerName = state.openLayer) => {
                 const name = layerName
                 const layer =
                     L_.layers.data[name] || findLayer(L_.configData?.layers, name)
@@ -1911,13 +2097,7 @@ function LayersToolApp({ vars }) {
                 if (sectionId === 'tile-display')
                     L_.setLayerFilter(name, 'clear')
                 if (sectionId === 'filter') {
-                    Filtering.filters[name] = {
-                        spatial: { center: null, radius: 0 },
-                        values: [],
-                        geojson: null,
-                    }
-                    Filtering.applyFilter(name)
-                    Filtering.refresh()
+                    await Filtering.clearFilter(name)
                 }
                 const ctx = layer ? layerStatusContext(layer, api) : null
                 const section = layer
@@ -1931,20 +2111,14 @@ function LayersToolApp({ vars }) {
                 section?.reset?.(layerScopedApi(api, layer), layer)
                 store.resetLayerSection(name, sectionId)
             },
-            resetAll: (layerName = state.openLayer) => {
+            resetAll: async (layerName = state.openLayer) => {
                 const name = layerName
                 const layer =
                     L_.layers.data[name] || findLayer(L_.configData?.layers, name)
                 L_.setLayerOpacity(name, 1)
                 L_.setLayerFilter(name, 'clear')
                 if (Filtering.isFilterable(name)) {
-                    Filtering.filters[name] = {
-                        spatial: { center: null, radius: 0 },
-                        values: [],
-                        geojson: null,
-                    }
-                    Filtering.applyFilter(name)
-                    Filtering.refresh()
+                    await Filtering.clearFilter(name)
                 }
                 const settings = LayerTypeRegistry.settings(layer?.type)
                 let sectionIds = []
@@ -1967,12 +2141,10 @@ function LayersToolApp({ vars }) {
                     findLayer(L_.configData?.layers, name)
                 if (!layer) return
                 const on = layerIsOn(layer)
-                if (target === undefined || target !== on) {
-                    if (target === undefined) await L_.toggleLayer(layer)
-                    else {
-                        await L_.toggleLayerHelper(layer, !target)
-                        if (target) dispatchLayerDataLoaded(name)
-                    }
+                const visible = target === undefined ? !on : target
+                if (visible !== on) {
+                    await setLayerVisibility(layer, visible)
+                    if (visible) dispatchLayerDataLoaded(name)
                 }
                 store.bumpLayerPreview(name)
                 store.updateState({ layerVersion: store.getState().layerVersion + 1 })
@@ -1981,7 +2153,12 @@ function LayersToolApp({ vars }) {
                 const layer = L_.layers.data[layerName]
                 const start = layer?.time?.dataStartTime
                 const end = layer?.time?.dataEndTime
-                if (start && end) {
+                if (
+                    start != null &&
+                    start !== '' &&
+                    end != null &&
+                    end !== ''
+                ) {
                     const startTime = new Date(start).getTime()
                     const endTime = new Date(end).getTime()
                     TimeUI.updateTimes(startTime, endTime, endTime)
@@ -2111,10 +2288,31 @@ function LayersToolApp({ vars }) {
     const setLayerToggle = useCallback(async (layer, checked) => {
         const currentOn = layerIsOn(layer)
         if (currentOn !== checked) {
-            if (checked) await L_.toggleLayer(layer)
-            else await L_.toggleLayer(layer)
+            await setLayerVisibility(layer, checked)
         }
-        store.updateState({ layerVersion: store.getState().layerVersion + 1 })
+        let nextMuted = store.getState().muted
+        const changedHeaders = []
+        if (checked) {
+            const flat = replay(
+                flatten(L_.configData?.layers),
+                store.getState().orderingHistory
+            ).flat
+            let index = flat.findIndex((entry) => entry.name === layer.name)
+            let ancestorIndex = parentOf(flat, index)
+            while (ancestorIndex != null) {
+                const ancestor = flat[ancestorIndex]
+                if (Array.isArray(nextMuted[ancestor.name])) {
+                    nextMuted = { ...nextMuted, [ancestor.name]: null }
+                    changedHeaders.push(ancestor.node)
+                }
+                ancestorIndex = parentOf(flat, ancestorIndex)
+            }
+        }
+        store.updateState({
+            muted: nextMuted,
+            layerVersion: store.getState().layerVersion + 1,
+        })
+        changedHeaders.forEach((header) => emitHeaderStateChange(header, true))
     }, [])
 
     const muteHeader = useCallback(
@@ -2133,10 +2331,11 @@ function LayersToolApp({ vars }) {
                     ? []
                     : leafLayerDescendants(flat, headerIndex)
             const remembered = current.muted[header.name]
-            if (Array.isArray(remembered)) {
+            if (Array.isArray(remembered) && remembered.length > 0) {
                 for (const name of remembered) {
                     const layer = L_.layers.data[name]
-                    if (layer && !layerIsOn(layer)) await L_.toggleLayer(layer)
+                    if (layer && !layerIsOn(layer))
+                        await setLayerVisibility(layer, true)
                 }
                 const muted = store.getState().muted
                 store.updateState({
@@ -2146,7 +2345,8 @@ function LayersToolApp({ vars }) {
                 emitHeaderStateChange(header, true)
             } else {
                 const onLayers = descendants.filter(layerIsOn)
-                for (const layer of onLayers) await L_.toggleLayer(layer)
+                for (const layer of onLayers)
+                    await setLayerVisibility(layer, false)
                 const muted = store.getState().muted
                 store.updateState({
                     muted: {
@@ -2246,12 +2446,9 @@ function LayersToolApp({ vars }) {
     const warnOwnSubtreeDrop = () => {
         setDropBlocked(false)
         setDropBlockedStatus(OWN_SUBTREE_BLOCKED_MESSAGE)
-        setToast(OWN_SUBTREE_BLOCKED_MESSAGE)
-        setToastUndoAvailable(false)
         setReorderAnnouncement(OWN_SUBTREE_BLOCKED_MESSAGE)
         if (toastTimer.current) clearTimeout(toastTimer.current)
         toastTimer.current = setTimeout(() => {
-            setToast(null)
             setDropBlockedStatus('')
         }, 3000)
     }
@@ -2383,6 +2580,8 @@ function LayersToolApp({ vars }) {
         )
         setDragPreview({
             id: active.id,
+            overId: over.id,
+            insertAfter: oldIndex < newIndex,
             depth:
                 preview.flat.find((entry) => entry.key === active.id)?.depth ??
                 flat[oldIndex].depth,
@@ -2484,6 +2683,19 @@ function LayersToolApp({ vars }) {
 
     const onTreeKeyDown = (event) => {
         if (store.getState().openLayer) return
+        if (
+            event.target.closest?.('.lt-drag') ||
+            (activeDragId &&
+                [
+                    ' ',
+                    'Enter',
+                    'ArrowUp',
+                    'ArrowDown',
+                    'ArrowLeft',
+                    'ArrowRight',
+                ].includes(event.key))
+        )
+            return
         if (
             (event.ctrlKey || event.metaKey) &&
             event.key.toLowerCase() === 'z'
@@ -2705,6 +2917,7 @@ function LayersToolApp({ vars }) {
                 ) : (
                     <DndContext
                         sensors={sensors}
+                        modifiers={[restrictToVerticalAxis]}
                         collisionDetection={closestCenter}
                         accessibility={{ announcements: dragAnnouncements }}
                         onDragStart={({ active }) => {
@@ -2807,10 +3020,23 @@ function LayersToolApp({ vars }) {
                                                         : undefined
                                                 }
                                                 data-index={item.index}
-                                                className="lt-virtualRow"
+                                                className={`lt-virtualRow ${
+                                                    dragPreview?.overId === row.id
+                                                        ? dragPreview.insertAfter
+                                                            ? 'lt-dropAfter'
+                                                            : 'lt-dropBefore'
+                                                        : ''
+                                                } ${
+                                                    dragPreview?.overId === row.id &&
+                                                    row.isHeader
+                                                        ? 'lt-dropGroupTarget'
+                                                        : ''
+                                                }`}
                                                 style={{
                                                     height: rowHeight,
                                                     transform: `translateY(${item.start}px)`,
+                                                    '--lt-drop-depth':
+                                                        dragPreview?.depth ?? 0,
                                                 }}
                                             >
                                                 <MemoSortableRow
@@ -2818,6 +3044,7 @@ function LayersToolApp({ vars }) {
                                                     rowState={rowState}
                                                     api={api}
                                                     isOn={row.isHeader ? undefined : layerIsOn(row.node)}
+                                                    timeStatus={row.node.time?.status}
                                                     query={query}
                                                     previews={vars.previews !== false}
                                                     depthOverride={

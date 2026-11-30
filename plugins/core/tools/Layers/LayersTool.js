@@ -16,7 +16,48 @@ let vars = {}
 
 setLayersToolStore(store)
 
+const testHooks =
+    typeof window !== 'undefined' &&
+    window.__layersToolTestMode === true
+        ? {
+              _debugFlat(history = store.getState().orderingHistory) {
+                  return replay(flatten(L_.configData?.layers), history).flat.map(
+                      ({ key, name, type, depth, node }) => ({
+                          key,
+                          name,
+                          displayName: node.display_name || name,
+                          type,
+                          depth,
+                      })
+                  )
+              },
+              _debugApplyLiveMove(flat, oldIndex, newIndex, expandedMap) {
+                  const result = applyLiveMove(
+                      flat,
+                      oldIndex,
+                      newIndex,
+                      expandedMap
+                  )
+                  return {
+                      entry: result.entry,
+                      flat: result.flat.map(
+                          ({ key, name, type, depth, on, height, childrenon }) => ({
+                              key,
+                              name,
+                              type,
+                              depth,
+                              on,
+                              height,
+                              childrenon,
+                          })
+                      ),
+                  }
+              },
+          }
+        : {}
+
 const LayersTool = {
+    ...testHooks,
     initialize() {
         vars = L_.getToolVars('layers') || {}
         this.width = vars.width || 350
@@ -64,34 +105,6 @@ const LayersTool = {
             }
         }
         Filtering.initialize()
-    },
-    _debugFlat(history = store.getState().orderingHistory) {
-        return replay(flatten(L_.configData?.layers), history).flat.map(
-            ({ key, name, type, depth, node }) => ({
-                key,
-                name,
-                displayName: node.display_name || name,
-                type,
-                depth,
-            })
-        )
-    },
-    _debugApplyLiveMove(flat, oldIndex, newIndex, expandedMap) {
-        const result = applyLiveMove(flat, oldIndex, newIndex, expandedMap)
-        return {
-            entry: result.entry,
-            flat: result.flat.map(
-                ({ key, name, type, depth, on, height, childrenon }) => ({
-                key,
-                name,
-                type,
-                depth,
-                on,
-                height,
-                childrenon,
-                })
-            ),
-        }
     },
     make(targetId) {
         void targetId

@@ -21,10 +21,17 @@ const LayerInfo = {
                 layerType: layer.type,
             }) || {}
         const numberOfFeatures =
-            layerInfo.featureCount == null
-                ? ''
-                : ` (${layerInfo.featureCount} Features)`
-        const type = layerInfo.typeLabel || layer.type
+            Number.isFinite(layerInfo.featureCount) &&
+            layerInfo.featureCount >= 0
+                ? ` (${layerInfo.featureCount} Features)`
+                : ''
+        const type = F_.escapeHtml(
+            String(layerInfo.typeLabel || layer.type || '')
+        )
+        const typeColor = String(layer.type || '').replace(
+            /[^a-zA-Z0-9_-]/g,
+            ''
+        )
 
         let attribution = ''
         if (layer.attribution != null && layer.attribution !== '') {
@@ -39,7 +46,7 @@ const LayerInfo = {
         Modal.set(
             [
                 `<div id='LayerInfoModal'>`,
-                    `<div id='LayerInfoModalTitle' style='background: var(--color-${layer.type});'>`,
+                    `<div id='LayerInfoModalTitle' style='background: var(--color-${typeColor});'>`,
                         `<div><i class='mdi mdi-information-outline mdi-18px'></i><div>Information</div></div>`,
                         `<div id='LayerInfoModalClose'><i class='mmgisHoverBlue mdi mdi-close mdi-18px'></i></div>`,
                     `</div>`,
@@ -54,14 +61,16 @@ const LayerInfo = {
                                             layer.tags.map((tag) => {
                                                 if( typeof tag === 'string' && tag.length > 0) {
                                                     let catname, tagname
-                                                    if( tag.indexOf(':') > -1)
-                                                        [catname, ...tagname] = tag.split(":");
-                                                    else tagname = tag
+                                                    if( tag.indexOf(':') > -1) {
+                                                        const parts = tag.split(":")
+                                                        catname = parts.shift()
+                                                        tagname = parts.join(':')
+                                                    } else tagname = tag
 
                                                     return [
                                                         `<div class='LayerInfoModalTag'>`,
-                                                            catname != null ? `<div class='LayerInfoModalTagCat'>${catname}</div>` : '',
-                                                            `<div class='LayerInfoModalTagName'>${tagname}</div>`,
+                                                            catname != null ? `<div class='LayerInfoModalTagCat'>${F_.escapeHtml(catname)}</div>` : '',
+                                                            `<div class='LayerInfoModalTagName'>${F_.escapeHtml(tagname)}</div>`,
                                                         `</div>`
                                                     ].join('\n')
                                                 }
@@ -77,7 +86,7 @@ const LayerInfo = {
                         `</div>`,
                         `<div id='LayerInfoModalFooter'>`,
                             `<div id='LayerInfoModalAttribution'>${attribution ? `\u00a9 ${attribution}` : ''}</div>`,
-                            `<div id='LayerInfoModalInnerUUID'>${layer.uuid}</div>`,
+                            `<div id='LayerInfoModalInnerUUID'>${F_.escapeHtml(layer.uuid || '')}</div>`,
                         `</div>`,
                     `</div>`,
                 `</div>`

@@ -77,9 +77,13 @@ function FilterSettings({ layer, api }) {
             requestAnimationFrame(() => api.refresh())
         const onFilterStateChange = (event) => {
             if (event.detail?.layerName !== layer.name) return
+            const filter = Filtering.filters[layer.name]
             const total =
-                Filtering.filters[layer.name]?.geojson?.features?.length || 0
+                filter?.lastTotalCount ??
+                filter?.geojson?.features?.length ??
+                0
             const filtered =
+                filter?.lastMatchedCount ??
                 L_.layers.layer[layer.name]?.toGeoJSON?.()?.features?.length ??
                 total
             Filtering.updateCountText(filtered, total)
@@ -381,8 +385,14 @@ function StatisticsSettings({ layer }) {
         dynamicStyle.showStats === false
     )
         return null
-    const rules = getViewedRules(layer)
-    const rows = rules
+    const rows = Array.from(
+        new Map(
+            getViewedRules(layer).map((rule) => [
+                rulePropertyPath(rule),
+                rule,
+            ])
+        ).values()
+    )
         .map((rule) => {
             const stats = propertyStats(layer, rulePropertyPath(rule))
             return stats ? { rule, stats } : null
@@ -400,7 +410,9 @@ function StatisticsSettings({ layer }) {
                     <div className="lt-typeSettingsStatsScope">
                         {stats.scope === 'dataset'
                             ? 'Whole dataset'
-                            : 'Current view'}
+                            : stats.scope === 'view'
+                              ? 'Current view'
+                              : 'Loaded'}
                     </div>
                     <div className="lt-typeSettingsStats">
                         <span>Min {formatValue(stats.min)}</span>

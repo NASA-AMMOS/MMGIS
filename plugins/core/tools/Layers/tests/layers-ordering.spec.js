@@ -19,6 +19,9 @@ const LIGHT_BLOCKED_STATE_THEME = {
 }
 
 async function loadMission(page) {
+    await page.addInitScript(() => {
+        window.__layersToolTestMode = true
+    })
     await page.goto('/?mission=Reference-Mission')
     await page.waitForLoadState('networkidle', { timeout: 60000 })
     await page.waitForFunction(

@@ -18,6 +18,15 @@ import Sortable from 'sortablejs'
 import './Filtering.css'
 
 const helpKey = 'LayersTool-Filtering'
+const ALLOWED_GROUP_OPERATORS = ['AND', 'OR', 'NOT_AND', 'NOT_OR']
+
+function normalizeGroupOperator(operator) {
+    return ALLOWED_GROUP_OPERATORS.includes(operator) ? operator : 'AND'
+}
+
+function escapedLayerId(layerName) {
+    return F_.escapeHtml(F_.getSafeName(layerName))
+}
 
 /**
  * Which types can be filtered, and how, is the layer type's business: a type
@@ -62,6 +71,18 @@ const Filtering = {
                 ctx,
             ]
         )
+        const filter = Filtering.filters[layerName]
+        const renderedFeatures =
+            L_.layers.layer?.[layerName]?.toGeoJSON?.()?.features
+        const sourceCount =
+            filter?.geojson?.features?.length ??
+            filter?.lastTotalCount ??
+            L_.layers.data?.[layerName]?.features?.length
+        if (filter && Number.isFinite(sourceCount)) {
+            filter.lastTotalCount = sourceCount
+            if (Array.isArray(renderedFeatures))
+                filter.lastMatchedCount = renderedFeatures.length
+        }
         document.dispatchEvent(
             new CustomEvent('layersToolFilterStateChange', {
                 detail: { layerName },
@@ -87,7 +108,8 @@ const Filtering = {
                 initialFilterValues.forEach((f, idx) => {
                     f.id = idx
                     if (f.isGroup === true) {
-                        if (f.groupOp != null) f.op = f.groupOp
+                        f.op = normalizeGroupOperator(f.groupOp ?? f.op)
+                        if (f.groupOp != null) delete f.groupOp
                         if (f.key != null) delete f.key
                         if (f.value != null) delete f.value
                         if (f.type != null) delete f.type
@@ -108,6 +130,14 @@ const Filtering = {
                 // Note: Initial filters will be applied when the layer is first turned on
                 // See L_.toggleLayer() for the application logic
             }
+            Filtering.filters[layerName]?.values?.forEach((value) => {
+                if (value?.isGroup === true) {
+                    value.op = normalizeGroupOperator(
+                        value.op ?? value.groupOp
+                    )
+                    if (value.groupOp != null) delete value.groupOp
+                }
+            })
         })
     },
     make: async function (container, layerName) {
@@ -186,7 +216,7 @@ const Filtering = {
                             `<button type='button' id='layerTool_filtering_filters_spatial_draw' class='mmgisButton5' title='Place a point on the map to enable a spatial filter.'><i class='mdi mdi-pencil'></i><div>${spatialActive ? 'Active' : 'Place Point'}</div></button>`,
                             "<div id='layerTool_filtering_filters_spatial_radius_wrapper' title='Radius\n= 0: Queries for features that contain this point.\n> 0: Queries for features intersecting this circle.'>",
                                 "<span>R:</span>",
-                                `<input id='layerTool_filtering_filters_spatial_radius' type='number' aria-label='Spatial filter radius in meters' placeholder='Radius' value='${Filtering.filters[layerName].spatial.radius || 0}' min='0'></input>`,
+                                `<input id='layerTool_filtering_filters_spatial_radius' type='number' aria-label='Spatial filter radius in meters' placeholder='Radius' value='${F_.escapeHtml(String(Filtering.filters[layerName].spatial.radius || 0))}' min='0'></input>`,
                                 "<span>m</span>",
                                 "<i class='mdi mdi-help-circle-outline layersTool_filtering_radius_help' title='Radius\n= 0: Queries for features that contain this point.\n> 0: Queries for features intersecting this circle.' aria-label='Radius help'></i>",
                             "</div>",
@@ -206,15 +236,29 @@ const Filtering = {
 
         Filtering.currentContainer = container
         container.append(markup)
+        const savedCount = Filtering.filters[layerName]
         Filtering.updateCountText(
-            initialFeatures.length,
-            initialFeatures.length
+            savedCount.lastMatchedCount ?? initialFeatures.length,
+            savedCount.lastTotalCount ??
+                savedCount.geojson?.features?.length ??
+                initialFeatures.length
         )
 
         // In case of reopening the tool, recreate state
         let values = JSON.parse(
             JSON.stringify(Filtering.filters[layerName])
         ).values.filter(Boolean)
+        values.forEach((value, index) => {
+            if (value.isGroup === true) {
+                value.id = Number.isSafeInteger(value.id) ? value.id : index
+                value.op = normalizeGroupOperator(
+                    value.op ?? value.groupOp
+                )
+                if (value.groupOp != null) delete value.groupOp
+            } else if (!Number.isSafeInteger(value.id)) {
+                value.id = index
+            }
+        })
         const valuesOrder = Filtering.filters[layerName].valuesOrder
 
         if (valuesOrder && valuesOrder.length > 0) {
@@ -274,24 +318,24 @@ const Filtering = {
     addGroup: function (layerName, group) {
         let id, op
         if (group) {
-            id = group.id
-            op = group.op || 'OR'
-            if (group.op == null) {
-                const existingGroup = Filtering.filters[
-                    layerName
-                ].values.find((value) => value?.id === id && value.isGroup)
-                if (existingGroup) existingGroup.op = op
-            }
+            id =
+                Number.isSafeInteger(group.id) && group.id >= 0
+                    ? group.id
+                    : Filtering.filters[layerName].values.length
+            op = normalizeGroupOperator(group.op)
+            const existingGroup = Filtering.filters[
+                layerName
+            ].values.find((value) => value?.id === id && value.isGroup)
+            if (existingGroup) existingGroup.op = op
         } else {
             id = Filtering.filters[layerName].values.length
             op = 'OR' // Default to OR since AND is already the higher level op
         }
+        const safeLayerId = escapedLayerId(layerName)
 
         // prettier-ignore
         const groupMarkup = [
-            `<li class='layersTool_filtering_group' id='layersTool_filtering_group_${F_.getSafeName(
-                layerName
-            )}_${id}' idx='${id}'>`,
+            `<li class='layersTool_filtering_group' id='layersTool_filtering_group_${safeLayerId}_${id}' idx='${id}'>`,
                 `<div class='filterDragHandle' title='Drag to reorder group'><i class="mdi mdi-drag-vertical mdi-16px"></i></div>`,
                 "<div class='layersTool_filtering_group_content'>",
                     "<div class='layersTool_filtering_group_key'>",
@@ -299,18 +343,14 @@ const Filtering = {
                         `<span class='layersTool_filtering_group_subtitle'>${Filtering.getGroupOperatorName(op)}</span>`,
                     "</div>",
                     "<div class='layersTool_filtering_group_operator'>",
-                        `<div id='layersTool_filtering_group_operator_${F_.getSafeName(
-                            layerName
-                        )}_${id}' class='layersTool_filtering_group_operator_select op_${op.toLowerCase()}' role='group' aria-label='Group operator'>`,
+                        `<div id='layersTool_filtering_group_operator_${safeLayerId}_${id}' class='layersTool_filtering_group_operator_select op_${op.toLowerCase()}' role='group' aria-label='Group operator'>`,
                             ...Filtering.groupOperators.map((operator) =>
                                 `<button type='button' class='layersTool_filtering_group_option${operator === op ? ' active' : ''}' data-op='${operator}' aria-pressed='${operator === op}' title='${Filtering.groupOperatorTitles[operator]}'>${Filtering.groupOperatorLabels[operator]}</button>`
                             ),
                         "</div>",
                     '</div>',
                 "</div>",
-                `<button type='button' id='layersTool_filtering_group_clear_${F_.getSafeName(
-                    layerName
-                )}_${id}' class='layerTool_filtering_filters_clear' aria-label='Remove group' title='Remove group'>×</button>`,
+                `<button type='button' id='layersTool_filtering_group_clear_${safeLayerId}_${id}' class='layerTool_filtering_filters_clear' aria-label='Remove group' title='Remove group'>×</button>`,
             '</li>',
         ].join('\n')
 
@@ -333,33 +373,43 @@ const Filtering = {
     addValue: function (layerName, value) {
         let id, key, op, val
         if (value) {
-            id = value.id
-            key = value.key != null ? ` value='${String(value.key).replace(/'/g, "&apos;")}'` : ''
+            id =
+                Number.isSafeInteger(value.id) && value.id >= 0
+                    ? value.id
+                    : Filtering.filters[layerName].values.length
+            key =
+                value.key != null
+                    ? ` value="${F_.escapeHtml(String(value.key))}"`
+                    : ''
             op = value.op
-            val = value.value != null ? ` value='${String(value.value).replace(/'/g, "&apos;")}'` : ''
+            val =
+                value.value != null
+                    ? ` value="${F_.escapeHtml(String(value.value))}"`
+                    : ''
         } else id = Filtering.filters[layerName].values.length
+        const safeLayerId = escapedLayerId(layerName)
 
         // prettier-ignore
         const valueMarkup = [
-            `<li class='layersTool_filtering_value' id='layersTool_filtering_value_${F_.getSafeName(layerName)}_${id}' idx='${id}'>`,
+            `<li class='layersTool_filtering_value' id='layersTool_filtering_value_${safeLayerId}_${id}' idx='${id}'>`,
                 `<div class='filterDragHandle' title='Drag to reorder rule'><i class="mdi mdi-drag-vertical mdi-16px"></i></div>`,
                 "<div class='layersTool_filtering_value_content'>",
                     "<div class='layersTool_filtering_value_key'>",
-                        `<input id='layersTool_filtering_value_key_input_${F_.getSafeName(layerName)}_${id}' class='layersTool_filtering_value_key_input' spellcheck='false' type='text'${key} placeholder='Property...' aria-label='Property'></input>`,
+                        `<input id='layersTool_filtering_value_key_input_${safeLayerId}_${id}' class='layersTool_filtering_value_key_input' spellcheck='false' type='text'${key} placeholder='Property...' aria-label='Property'></input>`,
                         "<span class='layersTool_filtering_value_key_error'>Unknown property</span>",
                     "</div>",
                     "<div class='layersTool_filtering_value_operator'>",
-                        `<div id='layersTool_filtering_value_operator_${F_.getSafeName(layerName)}_${id}' class='layersTool_filtering_value_operator_select' aria-label='Operator'></div>`,
+                        `<div id='layersTool_filtering_value_operator_${safeLayerId}_${id}' class='layersTool_filtering_value_operator_select' aria-label='Operator'></div>`,
                     "</div>",
                     "<div class='layersTool_filtering_value_value'>",
-                        `<input id='layersTool_filtering_value_value_input_${F_.getSafeName(layerName)}_${id}' class='layersTool_filtering_value_value_input' spellcheck='false' type='text'${val} placeholder='Value...' aria-label='Value'></input>`,
+                        `<input id='layersTool_filtering_value_value_input_${safeLayerId}_${id}' class='layersTool_filtering_value_value_input' spellcheck='false' type='text'${val} placeholder='Value...' aria-label='Value'></input>`,
                         `<div class='layersTool_filtering_value_value_type'>`,
-                            `<i id='layersTool_filtering_value_value_type_number_${F_.getSafeName(layerName)}_${id}' style='display: none;' class='mdi mdi-numeric mdi-18px'></i>`,
-                            `<i id='layersTool_filtering_value_value_type_string_${F_.getSafeName(layerName)}_${id}' style='display: none;' class='mdi mdi-alphabetical-variant mdi-18px'></i>`,
+                            `<i id='layersTool_filtering_value_value_type_number_${safeLayerId}_${id}' style='display: none;' class='mdi mdi-numeric mdi-18px'></i>`,
+                            `<i id='layersTool_filtering_value_value_type_string_${safeLayerId}_${id}' style='display: none;' class='mdi mdi-alphabetical-variant mdi-18px'></i>`,
                         `</div>`,
                     "</div>",
                 "</div>",
-                `<button type='button' id='layersTool_filtering_value_clear_${F_.getSafeName(layerName)}_${id}' class='layerTool_filtering_filters_clear' aria-label='Remove rule' title='Remove rule'>×</button>`,
+                `<button type='button' id='layersTool_filtering_value_clear_${safeLayerId}_${id}' class='layerTool_filtering_filters_clear' aria-label='Remove rule' title='Remove rule'>×</button>`,
             "</li>",
         ].join('\n')
 
@@ -381,7 +431,7 @@ const Filtering = {
         Filtering.makeFilterListSortable()
         Filtering.updateEmptyState(layerName)
     },
-    groupOperators: ['AND', 'OR', 'NOT_AND', 'NOT_OR'],
+    groupOperators: ALLOWED_GROUP_OPERATORS,
     groupOperatorLabels: {
         AND: 'All',
         OR: 'Any',
@@ -400,7 +450,7 @@ const Filtering = {
             OR: 'Any May Match',
             NOT_AND: 'Not All May Match',
             NOT_OR: 'None Must Match',
-        }[operator]
+        }[normalizeGroupOperator(operator)]
     },
     updateCountText: function (filtered, total) {
         const countText = `${filtered} of ${total} features`
@@ -422,6 +472,40 @@ const Filtering = {
             'collapsed',
             !hasValues && !spatialActive
         )
+    },
+    clearFilter: async function (layerName) {
+        const filter = Filtering.filters[layerName]
+        if (!filter) return
+
+        filter.spatial = { ...filter.spatial, center: null, radius: 0 }
+        if (Filtering.spatialOnClick)
+            Map_.map?.off('click', Filtering.spatialOnClick)
+        $('#map').css('cursor', 'grab')
+        $('#layerTool_filtering_filters_spatial_draw > div').text('Place Point')
+        $('#layerTool_filtering_filters_spatial')
+            .removeClass('drawn')
+            .removeClass('drawing')
+        Filtering.drawSpatialLayer(layerName, null, 0)
+
+        const layerId = F_.getSafeName(layerName)
+        filter.values.forEach((value) => {
+            if (!value) return
+            const type = value.isGroup === true ? 'group' : 'value'
+            document
+                .getElementById(
+                    `layersTool_filtering_${type}_${layerId}_${value.id}`
+                )
+                ?.remove()
+        })
+        filter.values = []
+        filter.valuesOrder = []
+
+        await Filtering.applyFilter(layerName)
+        Filtering.updateEmptyState(layerName)
+        Filtering.setSubmitButtonState(false)
+        $('#layersTool_filtering_submit_loading').removeClass('active')
+        if (Filtering.mapSpatialLayer)
+            Filtering.mapSpatialLayer.bringToFront()
     },
     updatePropertyValidity: function (input, layerName) {
         const $input = $(input)
@@ -551,6 +635,7 @@ const Filtering = {
             Filtering.updateEmptyState(layerName)
             Filtering.setSubmitButtonState(true)
         }
+        Filtering.spatialOnClick = spatialOnClick
         // Draw - Radius
         $('#layerTool_filtering_filters_spatial_radius').on(
             'input',
@@ -596,41 +681,8 @@ const Filtering = {
 
         // Clear
         $(`#layersTool_filtering_clear`).on('click', async () => {
-            // Clear Spatial Filter
-            $('#layerTool_filtering_filters_spatial_clear').click()
             $(`#layersTool_filtering_submit_loading`).addClass('active')
-
-            // Clear value filter elements
-            Filtering.filters[layerName].values = Filtering.filters[
-                layerName
-            ].values.filter((v) => {
-                if (v) {
-                    if (v.isGroup === true)
-                        $(
-                            `#layersTool_filtering_group_${F_.getSafeName(
-                                layerName
-                            )}_${v.id}`
-                        ).remove()
-                    else
-                        $(
-                            `#layersTool_filtering_value_${F_.getSafeName(
-                                layerName
-                            )}_${v.id}`
-                        ).remove()
-                }
-                return false
-            })
-
-            // Refilter to show all
-            await Filtering.applyFilter(layerName)
-
-            Filtering.updateEmptyState(layerName)
-            Filtering.setSubmitButtonState(false)
-
-            $(`#layersTool_filtering_submit_loading`).removeClass('active')
-
-            if (Filtering.mapSpatialLayer)
-                Filtering.mapSpatialLayer.bringToFront()
+            await Filtering.clearFilter(layerName)
         })
     },
     attachGroupEvents: function (id, layerName, options) {
@@ -675,7 +727,7 @@ const Filtering = {
             'click',
             '.layersTool_filtering_group_option',
             function () {
-                const newOp = $(this).data('op')
+                const newOp = normalizeGroupOperator($(this).data('op'))
                 const value = Filtering.filters[layerName].values[id]
                 if (!value || value.isGroup !== true) return
 

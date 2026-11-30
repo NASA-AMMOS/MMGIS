@@ -5,6 +5,7 @@ import {
 } from '@basics/UserInterface_/LayerSettings/LayerSettings'
 import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
+import { safeLinkUrl } from '@essence/services/Sanitize'
 import { populateCogScale } from './cogLegend'
 import {
     data as colormapData,
@@ -51,7 +52,10 @@ function isCog(layer) {
     if (layer.type === 'velocity') return layer.kind === 'streamlines'
     return (
         layer.type === 'tile' &&
-        layer.cogTransform === true &&
+        (layer.cogTransform === true ||
+            (layer.cogExpressionEditable === true &&
+                (layer.url?.startsWith('COG:') ||
+                    layer.url?.startsWith('stac-collection:')))) &&
         (layer.url?.startsWith('COG:') ||
             layer.url?.startsWith('stac-collection:'))
     )
@@ -166,6 +170,11 @@ function refreshCog(layer) {
         cogColormap: layer.cogColormap,
     })
     populateCogScale(layer.name)
+    document.dispatchEvent(
+        new CustomEvent('layersToolCogChanged', {
+            detail: { layerName: layer.name },
+        })
+    )
 }
 
 function DisplaySettings({ layer, api }) {
@@ -224,6 +233,7 @@ function CogSettings({ layer, resetToken }) {
     const [expression, setExpression] = useState(
         layer.currentCogExpression || layer.cogExpression || ''
     )
+    const [stacBands, setStacBands] = useState([])
     const reset = useRef(resetToken)
     useEffect(() => {
         if (reset.current !== resetToken) {
@@ -238,6 +248,53 @@ function CogSettings({ layer, resetToken }) {
         }
         setExpression(layer.currentCogExpression || layer.cogExpression || '')
     }, [layer, resetToken, initial])
+    useEffect(() => {
+        if (
+            !layer.url?.startsWith('stac-collection:') ||
+            layer.cogExpressionEditable !== true
+        ) {
+            setStacBands([])
+            return
+        }
+        let cancelled = false
+        const collection = layer.url
+            .slice('stac-collection:'.length)
+            .split('?')[0]
+        const missionPath = (window.location.pathname || '').replace(/\/$/g, '')
+        fetch(
+            `${window.location.origin}${missionPath}/stac/collections/${encodeURIComponent(collection)}/items?limit=1`
+        )
+            .then((response) => {
+                if (!response.ok) throw new Error('STAC lookup failed')
+                return response.json()
+            })
+            .then((data) => {
+                const assets = data.features?.[0]?.assets || {}
+                const available = Object.entries(assets).flatMap(
+                    ([assetName, asset]) => {
+                        const bands = asset?.['eo:bands']
+                        return Array.isArray(bands) && bands.length
+                            ? bands.map((band) => ({
+                                  token: `${assetName}_${band.name}`,
+                                  description: band.description || '',
+                              }))
+                            : [
+                                  {
+                                      token: assetName,
+                                      description: 'No band metadata',
+                                  },
+                              ]
+                    }
+                )
+                if (!cancelled) setStacBands(available)
+            })
+            .catch(() => {
+                if (!cancelled) setStacBands([])
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [layer.url, layer.cogExpressionEditable])
 
     const minimum =
         layer.currentCogMin ??
@@ -265,8 +322,22 @@ function CogSettings({ layer, resetToken }) {
             ? layer.cogColormap
             : 'viridis'
     const colorTable = colorTableEntries(layer.cogColormapJson)
+    const titilerPaletteUrl =
+        layer.type === 'tile' &&
+        window.mmgisglobal?.WITH_TITILER === 'true'
+            ? `${window.location.origin}${(window.location.pathname || '').replace(/\/$/g, '')}/titiler/colorMaps/${encodeURIComponent(layer.cogColormap?.toLowerCase() || 'viridis')}?f=png`
+            : null
     return (
         <div className="lt-typeSettingsList lt-cogSettings">
+            {titilerPaletteUrl && (
+                <img
+                    id={`titlerCogColormapImage_${L_.asLayerUUID(layer.name)}`}
+                    src={titilerPaletteUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="lt-liveRegion"
+                />
+            )}
             <div className="lt-typeSettingsCogLegend">
                 <div>Applied rescale: {minimum} — {maximum} {layer.cogUnits || ''}</div>
                 {colorTable.length > 0 ? (
@@ -377,6 +448,23 @@ function CogSettings({ layer, resetToken }) {
                             Reset expression
                         </Button>
                     </div>
+                    {stacBands.length > 0 && (
+                        <div className="lt-typeSettingsStacInfo">
+                            <strong>Available assets and bands</strong>
+                            <ul>
+                                {stacBands.map(({ token, description }) => (
+                                    <li key={token}>
+                                        <code>{token}</code>
+                                        {description && ` — ${description}`}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    <div className="lt-typeSettingsSyntaxHelp">
+                        Use <code>bX</code> for bands (for example, <code>b1</code>, <code>b2</code>).
+                        Supports <code>+ − × ÷</code>, parentheses, and semicolon-separated RGB output.
+                    </div>
                 </div>
             )}
         </div>
@@ -384,13 +472,13 @@ function CogSettings({ layer, resetToken }) {
 }
 
 export default {
-    info: () => ({ typeLabel: 'raster' }),
+    info: (layer) =>
+        layer.type === 'tile' ? { typeLabel: 'raster' } : {},
     download(layer) {
         if (layer.type !== 'tile' && layer.type !== 'data') return null
         const url = layer.variables?.downloadURL
-        return typeof url === 'string' && !/\{[zxy]\}/i.test(url)
-            ? url
-            : null
+        if (typeof url !== 'string' || /\{[zxy]\}/i.test(url)) return null
+        return safeLinkUrl(url)
     },
     sections(layer) {
         const sections = []
