@@ -1738,6 +1738,7 @@ function LayersToolApp({ vars }) {
     const [reorderAnnouncement, setReorderAnnouncement] = useState('')
     const [dragPreview, setDragPreview] = useState(null)
     const [activeDragId, setActiveDragId] = useState(null)
+    const [groupHoverId, setGroupHoverId] = useState(null)
     const [dropBlocked, setDropBlocked] = useState(false)
     const [dropBlockedStatus, setDropBlockedStatus] = useState('')
     const [drawerClosing, setDrawerClosing] = useState(false)
@@ -1912,6 +1913,40 @@ function LayersToolApp({ vars }) {
         ]
     )
     const rows = rowModel.rows
+    const groupHover = useMemo(() => {
+        if (activeDragId || !groupHoverId) return null
+        const hoveredRow = rows.find((row) => row.id === groupHoverId)
+        if (!hoveredRow) return null
+        const groupId = hoveredRow.isHeader
+            ? hoveredRow.id
+            : hoveredRow.parentId
+        if (!groupId) return null
+        const headerIndex = rows.findIndex(
+            (row) => row.id === groupId && row.isHeader
+        )
+        if (headerIndex < 0) return null
+        const header = rows[headerIndex]
+        const memberIds = new Set()
+        for (
+            let index = headerIndex + 1;
+            index < rows.length && rows[index].depth > header.depth;
+            index++
+        )
+            memberIds.add(rows[index].id)
+        const rowsById = new Map(rows.map((row) => [row.id, row]))
+        const ancestorIds = new Set()
+        let ancestorId = header.parentId
+        while (ancestorId) {
+            ancestorIds.add(ancestorId)
+            ancestorId = rowsById.get(ancestorId)?.parentId
+        }
+        return {
+            headerId: header.id,
+            memberIds,
+            ancestorIds,
+            hoveredId: hoveredRow.id,
+        }
+    }, [rows, groupHoverId, activeDragId])
     const rowStates = useMemo(
         () =>
             new Map(
@@ -3011,9 +3046,32 @@ function LayersToolApp({ vars }) {
                                     className="lt-virtualContent"
                                     role="group"
                                     style={{ height: virtualizer.getTotalSize() }}
+                                    onPointerLeave={() => setGroupHoverId(null)}
                                 >
                                     {virtualItems.map((item) => {
                                         const row = rows[item.index]
+                                        const isGroupHead =
+                                            groupHover?.headerId === row.id
+                                        const isGroupMember =
+                                            groupHover?.memberIds.has(row.id)
+                                        const isGroupHovered =
+                                            groupHover?.hoveredId === row.id
+                                        const isGroupAncestor =
+                                            groupHover?.ancestorIds.has(row.id)
+                                        const groupClasses = groupHover
+                                            ? [
+                                                  isGroupHead && 'lt-groupHead',
+                                                  isGroupMember && 'lt-groupMember',
+                                                  isGroupHovered && 'lt-groupHover',
+                                                  !isGroupHead &&
+                                                      !isGroupMember &&
+                                                      !isGroupHovered &&
+                                                      !isGroupAncestor &&
+                                                      'lt-groupDim',
+                                              ]
+                                                  .filter(Boolean)
+                                                  .join(' ')
+                                            : ''
                                         const expanded =
                                             effectiveExpandedMap[
                                                 row.node.name
@@ -3058,12 +3116,19 @@ function LayersToolApp({ vars }) {
                                                     row.isHeader
                                                         ? 'lt-dropGroupTarget'
                                                         : ''
-                                                }`}
+                                                } ${groupClasses}`}
                                                 style={{
                                                     height: rowHeight,
                                                     transform: `translateY(${item.start}px)`,
                                                     '--lt-drop-depth':
                                                         dragPreview?.depth ?? 0,
+                                                }}
+                                                onPointerEnter={(event) => {
+                                                    if (
+                                                        event.pointerType !==
+                                                        'touch'
+                                                    )
+                                                        setGroupHoverId(row.id)
                                                 }}
                                             >
                                                 <MemoSortableRow
