@@ -865,7 +865,7 @@ test.describe('LayersTool', () => {
         ).toBe('rgb(36, 89, 128)')
     })
 
-    test('headers use expansion folders and off-layer badges are dimmed', async ({
+    test('headers expand and collapse and off-layer badges are dimmed', async ({
         page,
     }) => {
         await openLayers(page)
@@ -874,21 +874,16 @@ test.describe('LayersTool', () => {
             .getByRole('treeitem')
             .filter({ hasText: 'Geometry Types' })
             .first()
-        const folderIcon = header.locator('.lt-folderIcon')
         await expect(header).toHaveAttribute('aria-expanded', 'true')
-        await expect(folderIcon).toHaveClass(/mdi-folder-open-outline/)
 
         await header.locator('.lt-chevron').click()
         await expect(header).toHaveAttribute('aria-expanded', 'false')
-        await expect(folderIcon).toHaveClass(/mdi-folder-outline/)
 
         const search = page.getByRole('textbox', { name: 'Search layers' })
         await search.fill('Points Basic')
         await expect(header).toHaveAttribute('aria-expanded', 'true')
-        await expect(folderIcon).toHaveClass(/mdi-folder-open-outline/)
         await search.fill('')
         await expect(header).toHaveAttribute('aria-expanded', 'false')
-        await expect(folderIcon).toHaveClass(/mdi-folder-outline/)
 
         await search.fill('Points Styled')
         const offRow = page

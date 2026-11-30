@@ -868,7 +868,6 @@ function HeaderRow({
             }}
             data-row-id={row.id}
         >
-            <span className="lt-indentGuides" aria-hidden="true" />
             <button className="lt-drag" aria-label={`Drag ${row.label} to reorder`} {...dragHandle} tabIndex={-1}>
                 <i className="mdi mdi-drag-vertical mdi-16px" />
             </button>
@@ -876,10 +875,6 @@ function HeaderRow({
                 <i className={`mdi mdi-chevron-right mdi-18px ${expanded ? 'lt-open' : ''}`} />
             </button>
             <button className="lt-title lt-headerTitle" title={row.label} tabIndex={-1} onClick={() => onTitle(row.id)}>
-                <i
-                    className={`mdi mdi-${expanded ? 'folder-open-outline' : 'folder-outline'} lt-folderIcon`}
-                    aria-hidden="true"
-                />
                 <span className="lt-name">
                     {highlightText(row.label, query, searchMatchers)}
                 </span>
@@ -976,7 +971,6 @@ function LayerRow({
             }}
             data-row-id={row.id}
         >
-            <span className="lt-indentGuides" aria-hidden="true" />
             <button className="lt-drag" aria-label={`Drag ${row.label} to reorder`} {...dragHandle} tabIndex={-1}>
                 <i className="mdi mdi-drag-vertical mdi-16px" />
             </button>

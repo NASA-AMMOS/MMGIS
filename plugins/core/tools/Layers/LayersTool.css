@@ -348,19 +348,6 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-f) 35%, transparent);
 }
 
-.lt-indentGuides {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 21px;
-    width: calc(var(--depth, 0) * var(--lt-indent));
-    background: repeating-linear-gradient(
-        90deg,
-        color-mix(in srgb, var(--color-f) 13%, transparent) 0 1px,
-        transparent 1px var(--lt-indent)
-    );
-    pointer-events: none;
-}
 
 .lt-drag,
 .lt-chevron,
@@ -500,12 +487,6 @@
     font-weight: 500;
 }
 
-.lt-folderIcon {
-    flex: 0 0 18px;
-    width: 18px;
-    color: var(--color-a5);
-    font-size: 16px;
-}
 
 .lt-name {
     display: block;
