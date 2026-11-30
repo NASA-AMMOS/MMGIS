@@ -224,7 +224,12 @@ services:
 
   titiler-xarray:
     platform: linux/amd64
-    image: ghcr.io/developmentseed/titiler-xarray:0.2.0
+    # titiler-multidim (NetCDF/EMIT tiles), built from the clone described in
+    # adjacent-servers/titiler-xarray/README.md. Clone it there before `docker compose build`.
+    build:
+      context: ./adjacent-servers/titiler-xarray/titiler-multidim
+      dockerfile: Dockerfile
+    image: mmgis-titiler-multidim:local
     ports:
       - 8885
     restart: on-failure
@@ -232,8 +237,6 @@ services:
       # Application
       - HOST=0.0.0.0
       - PORT=8885
-      # Uvicorn
-      - WEB_CONCURRENCY=1
       # GDAL config
       - CPL_TMPDIR=/tmp
       - GDAL_CACHEMAX=75%
@@ -249,6 +252,10 @@ services:
       # AWS S3 endpoint config
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      # NASA Earthdata https links (for example EMIT scenes from CMR)
+      - EARTHDATA_TOKEN=${EARTHDATA_TOKEN:-}
+      # Opened NetCDF files kept in memory (default 32)
+      # - NETCDF_TILER_CACHE_SIZE=32
     deploy:
       resources:
         limits:

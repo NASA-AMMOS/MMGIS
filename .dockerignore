@@ -76,3 +76,7 @@ yarn-error.log*
 .terraform/
 .terraform.lock.hcl
 sessions
+
+# titiler-multidim is cloned here for the titiler-xarray adjacent server; it is
+# built as its own image (docker-compose.sample.yml), not shipped inside this one
+adjacent-servers/titiler-xarray/titiler-multidim/
