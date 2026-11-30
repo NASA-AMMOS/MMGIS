@@ -1933,17 +1933,9 @@ function LayersToolApp({ vars }) {
             index++
         )
             memberIds.add(rows[index].id)
-        const rowsById = new Map(rows.map((row) => [row.id, row]))
-        const ancestorIds = new Set()
-        let ancestorId = header.parentId
-        while (ancestorId) {
-            ancestorIds.add(ancestorId)
-            ancestorId = rowsById.get(ancestorId)?.parentId
-        }
         return {
             headerId: header.id,
             memberIds,
-            ancestorIds,
             hoveredId: hoveredRow.id,
         }
     }, [rows, groupHoverId, activeDragId])
@@ -3056,18 +3048,11 @@ function LayersToolApp({ vars }) {
                                             groupHover?.memberIds.has(row.id)
                                         const isGroupHovered =
                                             groupHover?.hoveredId === row.id
-                                        const isGroupAncestor =
-                                            groupHover?.ancestorIds.has(row.id)
                                         const groupClasses = groupHover
                                             ? [
                                                   isGroupHead && 'lt-groupHead',
                                                   isGroupMember && 'lt-groupMember',
                                                   isGroupHovered && 'lt-groupHover',
-                                                  !isGroupHead &&
-                                                      !isGroupMember &&
-                                                      !isGroupHovered &&
-                                                      !isGroupAncestor &&
-                                                      'lt-groupDim',
                                               ]
                                                   .filter(Boolean)
                                                   .join(' ')

@@ -350,7 +350,7 @@
 
 @media (hover: hover) {
     .lt-row {
-        transition: opacity 120ms, background-color 120ms;
+        transition: background-color 120ms;
     }
 
     .lt-virtualRow.lt-groupMember .lt-row {
@@ -382,15 +382,6 @@
         box-shadow:
             inset 0 0 0 1px color-mix(in srgb, var(--color-f) 35%, transparent),
             inset 2px 0 0 var(--color-c);
-    }
-
-    .lt-virtualRow.lt-groupDim .lt-row {
-        opacity: 0.45;
-    }
-
-    .lt-virtualRow.lt-groupDim .lt-row.lt-focused,
-    .lt-virtualRow.lt-groupDim .lt-row.lt-selected {
-        opacity: 1;
     }
 
     .lt-virtualRow.lt-dropGroupTarget .lt-row {
