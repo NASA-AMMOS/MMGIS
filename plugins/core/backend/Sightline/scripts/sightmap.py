@@ -720,7 +720,13 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
                 cutoff = curv_cutoff
 
         max_el_angle = -90.0
-        r = max(march_step, min_march_px) if min_march_px > 0.0 else march_step
+        if min_march_px > 0.0:
+            r = max(march_step, min_march_px)
+        elif cell_el <= 0.0:
+            # Any higher neighbour blocks a below-horizontal source.
+            r = 1.0
+        else:
+            r = march_step
         blocked = False
         cleared = False
 
