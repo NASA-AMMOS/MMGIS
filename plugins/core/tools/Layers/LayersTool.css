@@ -282,6 +282,12 @@
     overflow: visible;
 }
 
+@media (hover: hover) {
+    .lt-scroll[data-scrolling='true'][data-active-drag-id=''] .lt-virtualRow {
+        pointer-events: none;
+    }
+}
+
 .lt-virtualRow.lt-dropBefore::before,
 .lt-virtualRow.lt-dropAfter::before {
     position: absolute;

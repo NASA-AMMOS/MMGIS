@@ -79,6 +79,13 @@ const TYPE_ICONS = {
 }
 const QUASI_LAYERS = new Set(['model', 'query', '3dtiles'])
 const OWN_SUBTREE_BLOCKED_MESSAGE = "You can't drag a group into itself"
+const MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } }
+const TOUCH_SENSOR_OPTIONS = {
+    activationConstraint: { delay: 200, tolerance: 5 },
+}
+const KEYBOARD_SENSOR_OPTIONS = {
+    coordinateGetter: sortableKeyboardCoordinates,
+}
 
 function isOwnSubtreeTarget(activeId, overId, flat) {
     const activeIndex = flat.findIndex((entry) => entry.key === activeId)
@@ -1062,6 +1069,90 @@ const MemoHeaderRow = React.memo(HeaderRow)
 const MemoLayerRow = React.memo(LayerRow)
 const MemoSortableRow = React.memo(SortableRow)
 
+function VirtualRow({
+    row,
+    rowState,
+    rowElements,
+    index,
+    start,
+    rowHeight,
+    expanded,
+    dropClass,
+    groupClass,
+    dropDepth,
+    depthOverride,
+    selected,
+    focused,
+    isOn,
+    muted,
+    timeStatus,
+    query,
+    searchMatchers,
+    previews,
+    api,
+    onExpand,
+    onTitle,
+    onOpen,
+    onMute,
+    onToggle,
+}) {
+    const registerRowElement = useCallback(
+        (element) => {
+            if (element) rowElements.current[row.id] = element
+            else delete rowElements.current[row.id]
+        },
+        [row.id, rowElements]
+    )
+    return (
+        <div
+            ref={registerRowElement}
+            id={`lt-row-${row.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}
+            tabIndex={-1}
+            role="treeitem"
+            aria-label={`${row.label}, ${rowState.label}`}
+            aria-level={row.depth + 1}
+            aria-selected={
+                !row.isHeader && selected ? true : undefined
+            }
+            aria-checked={rowState.ariaChecked}
+            aria-setsize={row.setSize}
+            aria-posinset={row.posInSet}
+            aria-expanded={row.isHeader ? !!expanded : undefined}
+            data-index={index}
+            data-virtual-row-id={row.id}
+            className={`lt-virtualRow ${dropClass} ${groupClass}`}
+            style={{
+                height: rowHeight,
+                transform: `translateY(${start}px)`,
+                '--lt-drop-depth': dropDepth,
+            }}
+        >
+            <MemoSortableRow
+                row={row}
+                rowState={rowState}
+                api={api}
+                isOn={isOn}
+                timeStatus={timeStatus}
+                query={query}
+                searchMatchers={searchMatchers}
+                previews={previews}
+                depthOverride={depthOverride}
+                expanded={expanded}
+                muted={muted}
+                selected={selected}
+                focused={focused}
+                onExpand={onExpand}
+                onTitle={onTitle}
+                onOpen={onOpen}
+                onMute={onMute}
+                onToggle={onToggle}
+            />
+        </div>
+    )
+}
+
+const MemoVirtualRow = React.memo(VirtualRow)
+
 class PluginSectionBoundary extends React.Component {
     state = { error: null }
 
@@ -1751,6 +1842,9 @@ function LayersToolApp({ vars }) {
     const drawerClosingRef = useRef(false)
     const drawerCloseTimerRef = useRef(null)
     const rowElements = useRef({})
+    const groupHoverIdRef = useRef(null)
+    const scrollingRef = useRef(false)
+    const scrollResetTimer = useRef(null)
     const orderedFlatRef = useRef([])
     const rowsRef = useRef([])
     const expandedMapRef = useRef({})
@@ -1913,19 +2007,24 @@ function LayersToolApp({ vars }) {
         ]
     )
     const rows = rowModel.rows
+    const rowIndexById = useMemo(
+        () => new Map(rows.map((row, index) => [row.id, index])),
+        [rows]
+    )
     const groupHover = useMemo(() => {
         if (activeDragId || !groupHoverId) return null
-        const hoveredRow = rows.find((row) => row.id === groupHoverId)
+        const hoveredIndex = rowIndexById.get(groupHoverId)
+        if (hoveredIndex == null) return null
+        const hoveredRow = rows[hoveredIndex]
         if (!hoveredRow) return null
         const groupId = hoveredRow.isHeader
             ? hoveredRow.id
             : hoveredRow.parentId
         if (!groupId) return null
-        const headerIndex = rows.findIndex(
-            (row) => row.id === groupId && row.isHeader
-        )
-        if (headerIndex < 0) return null
+        const headerIndex = rowIndexById.get(groupId)
+        if (headerIndex == null) return null
         const header = rows[headerIndex]
+        if (!header.isHeader) return null
         const memberIds = new Set()
         for (
             let index = headerIndex + 1;
@@ -1938,7 +2037,7 @@ function LayersToolApp({ vars }) {
             memberIds,
             hoveredId: hoveredRow.id,
         }
-    }, [rows, groupHoverId, activeDragId])
+    }, [rows, rowIndexById, groupHoverId, activeDragId])
     const rowStates = useMemo(
         () =>
             new Map(
@@ -2016,16 +2115,66 @@ function LayersToolApp({ vars }) {
         [allLayerNodes]
     )
     const sensors = useSensors(
-        useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-        useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
-        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+        useSensor(MouseSensor, MOUSE_SENSOR_OPTIONS),
+        useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS),
+        useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
     )
     const virtualizer = useVirtualizer({
         count: rows.length,
         getScrollElement: () => scrollElement.current,
         estimateSize: () => rowHeight,
         overscan: 12,
+        useFlushSync: false,
     })
+    const clearGroupHover = useCallback(() => {
+        if (groupHoverIdRef.current == null) return
+        groupHoverIdRef.current = null
+        setGroupHoverId(null)
+    }, [])
+    const markListScrolling = useCallback(() => {
+        scrollingRef.current = true
+        scrollElement.current?.setAttribute('data-scrolling', 'true')
+        clearGroupHover()
+        if (scrollResetTimer.current != null)
+            window.clearTimeout(scrollResetTimer.current)
+        scrollResetTimer.current = window.setTimeout(() => {
+            scrollingRef.current = false
+            scrollResetTimer.current = null
+            scrollElement.current?.removeAttribute('data-scrolling')
+        }, 150)
+    }, [clearGroupHover])
+    const handleVirtualPointerOver = useCallback(
+        (event) => {
+            if (
+                event.pointerType === 'touch' ||
+                scrollingRef.current ||
+                virtualizer.isScrolling
+            )
+                return
+            const rowElement =
+                event.target instanceof Element
+                    ? event.target.closest('[data-virtual-row-id]')
+                    : null
+            const rowId = rowElement?.getAttribute('data-virtual-row-id')
+            if (!rowId || groupHoverIdRef.current === rowId) return
+            groupHoverIdRef.current = rowId
+            setGroupHoverId(rowId)
+        },
+        [virtualizer.isScrolling]
+    )
+    useEffect(() => {
+        if (virtualizer.isScrolling) {
+            scrollingRef.current = true
+            clearGroupHover()
+        }
+    }, [virtualizer.isScrolling, clearGroupHover])
+    useEffect(
+        () => () => {
+            if (scrollResetTimer.current != null)
+                window.clearTimeout(scrollResetTimer.current)
+        },
+        []
+    )
     const sortableItems = useMemo(() => rows.map((row) => row.id), [rows])
     const [liveCount, setLiveCount] = useState('')
     useEffect(() => {
@@ -2075,8 +2224,12 @@ function LayersToolApp({ vars }) {
             zoomTo: (layerName = state.openLayer) => {
                 const rendered = L_.layers.layer[layerName]
                 const layer = L_.layers.data[layerName]
-                if (!layer || !rendered || !layerIsOn(layer)) {
+                if (!layer) {
                     Toast.warning('Unable to locate layer.', 4000)
+                    return false
+                }
+                if (!layerIsOn(layer)) {
+                    Toast.warning('Please turn the layer on before locating.', 4000)
                     return false
                 }
                 const validBounds = (bounds) =>
@@ -2092,7 +2245,8 @@ function LayersToolApp({ vars }) {
                             bounds.getWest() <= bounds.getEast()
                     )
                 const candidates = []
-                if (rendered?.getBounds) candidates.push(rendered.getBounds)
+                if (typeof rendered?.getBounds === 'function')
+                    candidates.push(() => rendered.getBounds())
                 if (Array.isArray(layer?.boundingBox))
                     candidates.push(() => {
                         const [west, south, east, north] = layer.boundingBox
@@ -2107,7 +2261,7 @@ function LayersToolApp({ vars }) {
                             [north, east]
                         )
                     })
-                if (rendered?.getLatLng)
+                if (typeof rendered?.getLatLng === 'function')
                     candidates.push(() => {
                         const point = rendered.getLatLng()
                         return Number.isFinite(point?.lat) &&
@@ -2497,7 +2651,7 @@ function LayersToolApp({ vars }) {
             effectiveExpandedMap[row.node.name] === true
     )
 
-    const warnOwnSubtreeDrop = () => {
+    const warnOwnSubtreeDrop = useCallback(() => {
         setDropBlocked(false)
         setDropBlockedStatus(OWN_SUBTREE_BLOCKED_MESSAGE)
         setReorderAnnouncement(OWN_SUBTREE_BLOCKED_MESSAGE)
@@ -2505,9 +2659,9 @@ function LayersToolApp({ vars }) {
         toastTimer.current = setTimeout(() => {
             setDropBlockedStatus('')
         }, 3000)
-    }
+    }, [setDropBlocked, setDropBlockedStatus, setReorderAnnouncement])
 
-    const reorderRows = (activeId, overId) => {
+    const reorderRows = useCallback((activeId, overId) => {
         if (!overId || activeId === overId) return false
         const currentRows = rowsRef.current
         const active = currentRows.find((row) => row.id === activeId)
@@ -2585,7 +2739,12 @@ function LayersToolApp({ vars }) {
                 requestAnimationFrame(() => scrollElement.current?.focus())
         }, 5000)
         return true
-    }
+    }, [
+        setReorderAnnouncement,
+        setToast,
+        setToastUndoAvailable,
+        warnOwnSubtreeDrop,
+    ])
 
     const undoReorder = () => {
         const currentState = store.getState()
@@ -2598,7 +2757,7 @@ function LayersToolApp({ vars }) {
         setToastUndoAvailable(history.length > 0)
     }
 
-    const previewReorder = ({ active, over }) => {
+    const previewReorder = useCallback(({ active, over }) => {
         if (!over || active.id === over.id) {
             setDragPreview(null)
             setDropBlocked(false)
@@ -2640,7 +2799,7 @@ function LayersToolApp({ vars }) {
                 preview.flat.find((entry) => entry.key === active.id)?.depth ??
                 flat[oldIndex].depth,
         })
-    }
+    }, [setDragPreview, setDropBlocked, setDropBlockedStatus])
 
     const moveFocus = (row, key) => {
         const currentRows = rowsRef.current
@@ -2772,9 +2931,13 @@ function LayersToolApp({ vars }) {
     }
 
     const virtualItems = virtualizer.getVirtualItems()
-    const rowLabel = (id) =>
-        rowsRef.current.find((candidate) => candidate.id === id)?.label || 'layer'
-    const dragAnnouncements = {
+    const rowLabel = useCallback(
+        (id) =>
+            rowsRef.current.find((candidate) => candidate.id === id)?.label ||
+            'layer',
+        []
+    )
+    const dragAnnouncements = useMemo(() => ({
         onDragStart: ({ active }) => `Picked up ${rowLabel(active.id)}.`,
         onDragOver: ({ active, over }) => {
             if (
@@ -2810,7 +2973,54 @@ function LayersToolApp({ vars }) {
         },
         onDragCancel: ({ active }) =>
             `Reorder cancelled for ${rowLabel(active.id)}.`,
-    }
+    }), [rowLabel])
+    const dragModifiers = useMemo(() => [restrictToVerticalAxis], [])
+    const dragAccessibility = useMemo(
+        () => ({ announcements: dragAnnouncements }),
+        [dragAnnouncements]
+    )
+    const handleDragStart = useCallback(({ active }) => {
+        setDropBlocked(false)
+        setDropBlockedStatus('')
+        setActiveDragId(String(active.id))
+    }, [setActiveDragId, setDropBlocked, setDropBlockedStatus])
+    const handleDragEnd = useCallback(
+        ({ active, over }) => {
+            const blocked =
+                over &&
+                isOwnSubtreeTarget(
+                    active.id,
+                    over.id,
+                    orderedFlatRef.current
+                )
+            try {
+                reorderRows(active.id, over?.id)
+            } catch (error) {
+                console.error(
+                    'LayersTool failed to apply a reorder.',
+                    error
+                )
+            } finally {
+                setDragPreview(null)
+                setDropBlocked(false)
+                if (!blocked) setDropBlockedStatus('')
+                setActiveDragId(null)
+            }
+        },
+        [
+            reorderRows,
+            setActiveDragId,
+            setDragPreview,
+            setDropBlocked,
+            setDropBlockedStatus,
+        ]
+    )
+    const handleDragCancel = useCallback(() => {
+        setDragPreview(null)
+        setDropBlocked(false)
+        setDropBlockedStatus('')
+        setActiveDragId(null)
+    }, [setActiveDragId, setDragPreview, setDropBlocked, setDropBlockedStatus])
 
     return (
         <div className={`lt-root ${mobile ? 'lt-mobile' : ''}`}>
@@ -2971,43 +3181,13 @@ function LayersToolApp({ vars }) {
                 ) : (
                     <DndContext
                         sensors={sensors}
-                        modifiers={[restrictToVerticalAxis]}
+                        modifiers={dragModifiers}
                         collisionDetection={closestCenter}
-                        accessibility={{ announcements: dragAnnouncements }}
-                        onDragStart={({ active }) => {
-                            setDropBlocked(false)
-                            setDropBlockedStatus('')
-                            setActiveDragId(String(active.id))
-                        }}
+                        accessibility={dragAccessibility}
+                        onDragStart={handleDragStart}
                         onDragOver={previewReorder}
-                        onDragEnd={({ active, over }) => {
-                            const blocked =
-                                over &&
-                                isOwnSubtreeTarget(
-                                    active.id,
-                                    over.id,
-                                    orderedFlatRef.current
-                                )
-                            try {
-                                reorderRows(active.id, over?.id)
-                            } catch (error) {
-                                console.error(
-                                    'LayersTool failed to apply a reorder.',
-                                    error
-                                )
-                            } finally {
-                                setDragPreview(null)
-                                setDropBlocked(false)
-                                if (!blocked) setDropBlockedStatus('')
-                                setActiveDragId(null)
-                            }
-                        }}
-                        onDragCancel={() => {
-                            setDragPreview(null)
-                            setDropBlocked(false)
-                            setDropBlockedStatus('')
-                            setActiveDragId(null)
-                        }}
+                        onDragEnd={handleDragEnd}
+                        onDragCancel={handleDragCancel}
                     >
                         <SortableContext items={sortableItems} strategy={verticalListSortingStrategy}>
                             <div
@@ -3022,6 +3202,7 @@ function LayersToolApp({ vars }) {
                                         : undefined
                                 }
                                 tabIndex={0}
+                                onScroll={markListScrolling}
                                 onKeyDown={onTreeKeyDown}
                             >
                                 {dropBlockedStatus && (
@@ -3038,7 +3219,8 @@ function LayersToolApp({ vars }) {
                                     className="lt-virtualContent"
                                     role="group"
                                     style={{ height: virtualizer.getTotalSize() }}
-                                    onPointerLeave={() => setGroupHoverId(null)}
+                                    onPointerOver={handleVirtualPointerOver}
+                                    onPointerLeave={clearGroupHover}
                                 >
                                     {virtualItems.map((item) => {
                                         const row = rows[item.index]
@@ -3061,86 +3243,58 @@ function LayersToolApp({ vars }) {
                                             effectiveExpandedMap[
                                                 row.node.name
                                             ] === true
-                                        const rowState = rowStates.get(row.id)
+                                        const dropClass = [
+                                            dragPreview?.overId === row.id
+                                                ? dragPreview.insertAfter
+                                                    ? 'lt-dropAfter'
+                                                    : 'lt-dropBefore'
+                                                : '',
+                                            dragPreview?.overId === row.id &&
+                                            row.isHeader
+                                                ? 'lt-dropGroupTarget'
+                                                : '',
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' ')
                                         return (
-                                            <div
+                                            <MemoVirtualRow
                                                 key={row.id}
-                                                ref={(element) => {
-                                                    rowElements.current[row.id] = element
-                                                }}
-                                                id={`lt-row-${row.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}
-                                                tabIndex={-1}
-                                                role="treeitem"
-                                                aria-label={`${row.label}, ${rowState.label}`}
-                                                aria-level={row.depth + 1}
-                                                aria-selected={
-                                                    !row.isHeader &&
+                                                row={row}
+                                                rowState={rowStates.get(row.id)}
+                                                rowElements={rowElements}
+                                                index={item.index}
+                                                start={item.start}
+                                                rowHeight={rowHeight}
+                                                expanded={!!expanded}
+                                                dropClass={dropClass}
+                                                groupClass={groupClasses}
+                                                dropDepth={dragPreview?.depth ?? 0}
+                                                depthOverride={
+                                                    dragPreview?.id === row.id
+                                                        ? dragPreview.depth
+                                                        : undefined
+                                                }
+                                                selected={
                                                     state.openLayer === row.node.name
-                                                        ? true
-                                                        : undefined
                                                 }
-                                                aria-checked={
-                                                    rowState.ariaChecked
-                                                }
-                                                aria-setsize={row.setSize}
-                                                aria-posinset={row.posInSet}
-                                                aria-expanded={
+                                                focused={focused === row.id}
+                                                isOn={
                                                     row.isHeader
-                                                        ? !!expanded
-                                                        : undefined
+                                                        ? undefined
+                                                        : layerIsOn(row.node)
                                                 }
-                                                data-index={item.index}
-                                                className={`lt-virtualRow ${
-                                                    dragPreview?.overId === row.id
-                                                        ? dragPreview.insertAfter
-                                                            ? 'lt-dropAfter'
-                                                            : 'lt-dropBefore'
-                                                        : ''
-                                                } ${
-                                                    dragPreview?.overId === row.id &&
-                                                    row.isHeader
-                                                        ? 'lt-dropGroupTarget'
-                                                        : ''
-                                                } ${groupClasses}`}
-                                                style={{
-                                                    height: rowHeight,
-                                                    transform: `translateY(${item.start}px)`,
-                                                    '--lt-drop-depth':
-                                                        dragPreview?.depth ?? 0,
-                                                }}
-                                                onPointerEnter={(event) => {
-                                                    if (
-                                                        event.pointerType !==
-                                                        'touch'
-                                                    )
-                                                        setGroupHoverId(row.id)
-                                                }}
-                                            >
-                                                <MemoSortableRow
-                                                    row={row}
-                                                    rowState={rowState}
-                                                    api={api}
-                                                    isOn={row.isHeader ? undefined : layerIsOn(row.node)}
-                                                    timeStatus={row.node.time?.status}
-                                                    query={query}
-                                                    searchMatchers={searchMatchers}
-                                                    previews={vars.previews !== false}
-                                                    depthOverride={
-                                                        dragPreview?.id === row.id
-                                                            ? dragPreview.depth
-                                                            : undefined
-                                                    }
-                                                    expanded={!!expanded}
-                                                    muted={state.muted[row.node.name]}
-                                                    selected={state.openLayer === row.node.name}
-                                                    focused={focused === row.id}
-                                                    onExpand={openRow}
-                                                    onTitle={openRow}
-                                                    onOpen={openRow}
-                                                    onMute={muteRow}
-                                                    onToggle={toggleRow}
-                                                />
-                                            </div>
+                                                muted={state.muted[row.node.name]}
+                                                timeStatus={row.node.time?.status}
+                                                query={query}
+                                                searchMatchers={searchMatchers}
+                                                previews={vars.previews !== false}
+                                                api={api}
+                                                onExpand={openRow}
+                                                onTitle={openRow}
+                                                onOpen={openRow}
+                                                onMute={muteRow}
+                                                onToggle={toggleRow}
+                                            />
                                         )
                                     })}
                                 </div>
