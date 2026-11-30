@@ -738,6 +738,11 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             iy = int(sy + 0.5) if sy >= 0 else int(sy - 0.5)
 
             if ix < 0 or ix >= dem_cols or iy < 0 or iy >= dem_rows:
+                # Below-horizontal rays step back to 1 px so terrain the
+                # last stride skipped before the edge is still sampled.
+                if cell_el <= 0.0 and r > last_r + 1.0:
+                    r = last_r + 1.0
+                    continue
                 break
             last_r = r
 
@@ -839,7 +844,7 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
         # if terrain as high as dem_max_h past the edge could not block it;
         # otherwise every cell near a sun-facing viewport edge would light up.
         if not blocked and not cleared and cell_el <= 0.0:
-            if _peak_el_beyond(max(last_r, 1.0) * pixel_scale,
+            if _peak_el_beyond(max(r, 1.0) * pixel_scale,
                                dem_max_h - cell_h, planet_radius) >= cell_el:
                 blocked = True
 
