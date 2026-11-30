@@ -490,7 +490,6 @@
     flex-basis: 20px;
 }
 
-.lt-chevron i,
 .lt-sectionToggle i {
     transition: transform 0.14s ease;
 }
@@ -527,7 +526,7 @@
     position: relative;
     z-index: 1;
     justify-content: flex-start;
-    flex: 1 1 auto;
+    flex: 1;
     min-width: 0;
     gap: 4px;
     font: inherit;
@@ -604,8 +603,27 @@
     line-height: 1;
 }
 
+.lt-openButton {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 24px;
+    width: 24px;
+    min-width: 24px;
+    height: 100%;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-a5);
+    cursor: pointer;
+}
+
 .lt-layerRow:hover .lt-openIndicator,
-.lt-scroll:focus-within .lt-layerRow.lt-focused .lt-openIndicator {
+.lt-scroll:focus-within .lt-layerRow.lt-focused .lt-openIndicator,
+.lt-openButton:focus-visible .lt-openIndicator {
     opacity: 1;
 }
 
@@ -799,6 +817,32 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    .lt-chevron i {
+        transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .lt-scroll[data-row-motion='true'][data-active-drag-id=''] .lt-virtualRow {
+        transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .lt-scroll[data-row-motion='true'][data-active-drag-id='']
+        .lt-virtualRow.lt-rowEnter
+        .lt-row {
+        animation: lt-rowEnter 180ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+
+    @keyframes lt-rowEnter {
+        from {
+            opacity: 0;
+            transform: translateY(-6px);
+        }
+
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
     .lt-settings {
         animation: lt-drawerIn 180ms ease-out;
     }

@@ -998,10 +998,6 @@ function LayerRow({
                 <span className="lt-name">
                     {highlightText(row.label, query, searchMatchers)}
                 </span>
-                <i
-                    className="mdi mdi-tune mdi-16px lt-openIndicator"
-                    aria-hidden="true"
-                />
                 {row.descriptionOnly && (
                     <span className="lt-descriptionHit">in description</span>
                 )}
@@ -1021,6 +1017,18 @@ function LayerRow({
                 api={api}
                 timeStatus={timeStatus}
             />
+            <button
+                type="button"
+                className="lt-openButton"
+                aria-label={`Open settings for ${row.label}`}
+                tabIndex={-1}
+                onClick={() => onOpen(row.id)}
+            >
+                <i
+                    className="mdi mdi-tune mdi-16px lt-openIndicator"
+                    aria-hidden="true"
+                />
+            </button>
         </div>
     )
 }
@@ -1079,6 +1087,7 @@ function VirtualRow({
     expanded,
     dropClass,
     groupClass,
+    entering,
     dropDepth,
     depthOverride,
     selected,
@@ -1120,7 +1129,7 @@ function VirtualRow({
             aria-expanded={row.isHeader ? !!expanded : undefined}
             data-index={index}
             data-virtual-row-id={row.id}
-            className={`lt-virtualRow ${dropClass} ${groupClass}`}
+            className={`lt-virtualRow ${dropClass} ${groupClass} ${entering ? 'lt-rowEnter' : ''}`}
             style={{
                 height: rowHeight,
                 transform: `translateY(${start}px)`,
@@ -1830,6 +1839,7 @@ function LayersToolApp({ vars }) {
     const [dragPreview, setDragPreview] = useState(null)
     const [activeDragId, setActiveDragId] = useState(null)
     const [groupHoverId, setGroupHoverId] = useState(null)
+    const [rowMotion, setRowMotion] = useState(null)
     const [dropBlocked, setDropBlocked] = useState(false)
     const [dropBlockedStatus, setDropBlockedStatus] = useState('')
     const [drawerClosing, setDrawerClosing] = useState(false)
@@ -1845,11 +1855,25 @@ function LayersToolApp({ vars }) {
     const groupHoverIdRef = useRef(null)
     const scrollingRef = useRef(false)
     const scrollResetTimer = useRef(null)
+    const rowMotionTimerRef = useRef(null)
     const orderedFlatRef = useRef([])
     const rowsRef = useRef([])
     const expandedMapRef = useRef({})
     const toastTimer = useRef(null)
     const rowHeight = mobile ? 44 : 31
+    const startRowMotion = useCallback(() => {
+        if (activeDragId) return
+        setRowMotion({
+            prevIds: new Set(rowsRef.current.map((row) => row.id)),
+            token: Date.now(),
+        })
+        if (rowMotionTimerRef.current != null)
+            window.clearTimeout(rowMotionTimerRef.current)
+        rowMotionTimerRef.current = window.setTimeout(() => {
+            rowMotionTimerRef.current = null
+            setRowMotion(null)
+        }, 220)
+    }, [activeDragId])
     const closeSettings = useCallback(() => {
         if (!store.getState().openLayer || drawerClosingRef.current) return
         drawerClosingRef.current = true
@@ -2007,6 +2031,17 @@ function LayersToolApp({ vars }) {
         ]
     )
     const rows = rowModel.rows
+    const enteringIds = useMemo(
+        () =>
+            rowMotion
+                ? new Set(
+                      rows
+                          .filter((row) => !rowMotion.prevIds.has(row.id))
+                          .map((row) => row.id)
+                  )
+                : null,
+        [rows, rowMotion]
+    )
     const rowIndexById = useMemo(
         () => new Map(rows.map((row, index) => [row.id, index])),
         [rows]
@@ -2172,6 +2207,8 @@ function LayersToolApp({ vars }) {
         () => () => {
             if (scrollResetTimer.current != null)
                 window.clearTimeout(scrollResetTimer.current)
+            if (rowMotionTimerRef.current != null)
+                window.clearTimeout(rowMotionTimerRef.current)
         },
         []
     )
@@ -2465,6 +2502,7 @@ function LayersToolApp({ vars }) {
         (header, onState) => {
             const expanded = expandedMapRef.current[header.name] ?? false
             if (expanded === onState) return
+            startRowMotion()
             if (isFiltering) {
                 store.updateState((currentState) => ({
                     searchExpanded: {
@@ -2475,7 +2513,7 @@ function LayersToolApp({ vars }) {
             } else store.setExpanded(header.name, onState)
             emitHeaderStateChange(header, onState)
         },
-        [isFiltering]
+        [isFiltering, startRowMotion]
     )
 
     const setActiveLayer = useCallback(
@@ -2601,6 +2639,14 @@ function LayersToolApp({ vars }) {
                   ])
               )
             : current.expanded
+        const hasExpansionChanges = allHeaderNodes.some((header) => {
+            const wasExpanded =
+                previous[header.name] ??
+                expandedMapRef.current[header.name] ??
+                false
+            return wasExpanded !== (nextExpanded[header.name] ?? false)
+        })
+        if (hasExpansionChanges) startRowMotion()
         if (isFiltering)
             store.updateState({ searchExpanded: nextExpanded })
         else store.updateState({ expanded: nextExpanded })
@@ -3195,6 +3241,7 @@ function LayersToolApp({ vars }) {
                                 className={`lt-scroll ${dropBlocked && activeDragId ? 'lt-dropBlocked' : ''}`}
                                 role="tree"
                                 aria-label="Layers"
+                                data-row-motion={rowMotion ? 'true' : undefined}
                                 data-active-drag-id={activeDragId || ''}
                                 aria-activedescendant={
                                     focused
@@ -3268,6 +3315,7 @@ function LayersToolApp({ vars }) {
                                                 expanded={!!expanded}
                                                 dropClass={dropClass}
                                                 groupClass={groupClasses}
+                                                entering={!!enteringIds?.has(row.id)}
                                                 dropDepth={dragPreview?.depth ?? 0}
                                                 depthOverride={
                                                     dragPreview?.id === row.id
