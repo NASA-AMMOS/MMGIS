@@ -798,20 +798,23 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             # Early termination: if no terrain beyond this distance
             # could possibly reach the source elevation, cell is lit.
             # Best-case angle from distance r: atan2(MAX_H - curv_drop, dist)
-            if planet_radius > 0.0:
-                curv_drop = (dist_m * dist_m) / (2.0 * planet_radius)
-                best_h = MAX_TERRAIN_H - curv_drop
-            else:
-                best_h = MAX_TERRAIN_H
-            if best_h > 0.0:
-                best_angle = math.atan2(best_h - cell_h, dist_m) * RAD2DEG
-                if best_angle < cell_el:
+            # Below-horizontal rays use the exact DEM maximum instead.
+            if cell_el <= 0.0:
+                if _peak_el_beyond(dist_m, dem_max_h - cell_h,
+                                   planet_radius) < cell_el:
                     cleared = True
                     break
-            if cell_el <= 0.0 and _peak_el_beyond(
-                    dist_m, dem_max_h - cell_h, planet_radius) < cell_el:
-                cleared = True
-                break
+            else:
+                if planet_radius > 0.0:
+                    curv_drop = (dist_m * dist_m) / (2.0 * planet_radius)
+                    best_h = MAX_TERRAIN_H - curv_drop
+                else:
+                    best_h = MAX_TERRAIN_H
+                if best_h > 0.0:
+                    best_angle = math.atan2(best_h - cell_h, dist_m) * RAD2DEG
+                    if best_angle < cell_el:
+                        cleared = True
+                        break
 
             # Progressive step: combine distance-based log scaling with
             # margin-based acceleration.  Near the observer every pixel
