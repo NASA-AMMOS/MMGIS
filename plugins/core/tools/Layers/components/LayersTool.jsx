@@ -286,32 +286,54 @@ function emitHeaderStateChange(header, onState) {
     store.dispatchHeaderStateChange(header.name, onState)
 }
 
-function matchesSearchTerm(value, pattern) {
+function compileSearchMatcher(pattern) {
     try {
-        return new RegExp(pattern, 'i').test(String(value))
+        const expression = new RegExp(pattern, 'i')
+        return {
+            test: (value) => expression.test(value),
+            match: (value) => expression.exec(value),
+        }
     } catch (error) {
-        return String(value).toLowerCase().includes(pattern.toLowerCase())
+        const literal = pattern.toLowerCase()
+        return {
+            test: (value) => value.toLowerCase().includes(literal),
+            match: (value) => {
+                const index = value.toLowerCase().indexOf(literal)
+                return index < 0
+                    ? null
+                    : { index, 0: value.slice(index, index + literal.length) }
+            },
+        }
     }
 }
 
-function searchMatches(layer, query) {
-    if (!query) return true
+function matchesSearchTerm(value, matcher) {
+    return matcher?.test(String(value)) || false
+}
+
+function createSearchMatchers(query) {
+    if (!query) return { text: null, tags: [] }
     const tags = query
         .split(' ')
         .filter((word) => word.startsWith('#'))
-        .map((word) => word.slice(1))
+        .map((word) => compileSearchMatcher(word.slice(1)))
+    return { text: compileSearchMatcher(query), tags }
+}
+
+function searchMatches(layer, query, matchers) {
+    if (!query) return true
     const textMatches = [layerName(layer), layer.description]
         .filter(Boolean)
-        .some((value) => matchesSearchTerm(value, query))
-    const tagMatches = tags.some((tag) =>
+        .some((value) => matchesSearchTerm(value, matchers.text))
+    const tagMatches = matchers.tags.some((matcher) =>
         (layer.tags || []).some((value) =>
-            matchesSearchTerm(value, tag)
+            matchesSearchTerm(value, matcher)
         )
     )
     return textMatches || tagMatches
 }
 
-function buildRows(flat, current, query, expandedMap) {
+function buildRows(flat, current, query, expandedMap, matchers) {
     const rows = []
     const filtering = !!(
         current.onlyVisible ||
@@ -328,7 +350,7 @@ function buildRows(flat, current, query, expandedMap) {
         const matches =
             (!current.onlyVisible || layerIsOn(node)) &&
             (!current.onlyFiltered || layerIsFiltered(node)) &&
-            searchMatches(node, query)
+            searchMatches(node, query, matchers)
         if (!matches) {
             hiddenByFilter.add(entry.key)
             return
@@ -374,8 +396,8 @@ function buildRows(flat, current, query, expandedMap) {
             descriptionOnly:
                 !!query &&
                 !query.startsWith('#') &&
-                !matchesSearchTerm(layerName(node), query) &&
-                matchesSearchTerm(node.description || '', query),
+                !matchesSearchTerm(layerName(node), matchers.text) &&
+                matchesSearchTerm(node.description || '', matchers.text),
         })
     })
 
@@ -397,17 +419,9 @@ function buildRows(flat, current, query, expandedMap) {
     }
 }
 
-function highlightText(text, query) {
+function highlightText(text, query, matchers) {
     if (!query || query.startsWith('#')) return text
-    let match
-    try {
-        match = new RegExp(query, 'i').exec(text)
-    } catch (error) {
-        const index = text.toLowerCase().indexOf(query.toLowerCase())
-        if (index >= 0)
-            match = [text.slice(index, index + query.length)]
-        if (match) match.index = index
-    }
+    const match = matchers.text.match(String(text))
     if (!match) return text
     const index = match.index
     return (
@@ -838,6 +852,7 @@ function HeaderRow({
     onMute,
     muted,
     query,
+    searchMatchers,
     selected,
     focused,
     dragHandle,
@@ -865,7 +880,9 @@ function HeaderRow({
                     className={`mdi mdi-${expanded ? 'folder-open-outline' : 'folder-outline'} lt-folderIcon`}
                     aria-hidden="true"
                 />
-                <span className="lt-name">{highlightText(row.label, query)}</span>
+                <span className="lt-name">
+                    {highlightText(row.label, query, searchMatchers)}
+                </span>
             </button>
             <ToolTip label="Information">
                 <button
@@ -930,6 +947,7 @@ function HeaderRow({
 function LayerRow({
     row,
     query,
+    searchMatchers,
     previews,
     onOpen,
     onToggle,
@@ -976,7 +994,9 @@ function LayerRow({
                 <span className="lt-typeBadge" aria-hidden="true">
                     <i className={`mdi mdi-${TYPE_ICONS[layer.type] || 'layers'}`} />
                 </span>
-                <span className="lt-name">{highlightText(row.label, query)}</span>
+                <span className="lt-name">
+                    {highlightText(row.label, query, searchMatchers)}
+                </span>
                 <i
                     className="mdi mdi-tune mdi-16px lt-openIndicator"
                     aria-hidden="true"
@@ -1328,7 +1348,7 @@ function CoreSettings({ layer, api }) {
                     value={opacity}
                     min={0}
                     max={1}
-                step={0.01}
+                    step={0.01}
                     defaultValue={1}
                     onChange={(value) => api.setOpacity(value)}
                 />
@@ -1715,6 +1735,10 @@ function LayersToolApp({ vars }) {
     }, [])
     const tree = L_.configData?.layers || []
     const [query, setQuery] = useState(state.search)
+    const searchMatchers = useMemo(
+        () => createSearchMatchers(query),
+        [query]
+    )
     const [toast, setToast] = useState(null)
     const [toastUndoAvailable, setToastUndoAvailable] = useState(false)
     const [reorderAnnouncement, setReorderAnnouncement] = useState('')
@@ -1825,7 +1849,8 @@ function LayersToolApp({ vars }) {
                 orderedFlat,
                 { onlyVisible: false, onlyFiltered: false },
                 '',
-                expanded
+                expanded,
+                createSearchMatchers('')
             ).rows.map((row) => [row.node.name, row])
         )
     }, [orderedFlat, allHeaderNodes])
@@ -1874,7 +1899,14 @@ function LayersToolApp({ vars }) {
         store.updateState({ searchExpanded: null })
     }, [allHeaderNodes, expandedMap, isFiltering])
     const rowModel = useMemo(
-        () => buildRows(orderedFlat, current, query, effectiveExpandedMap),
+        () =>
+            buildRows(
+                orderedFlat,
+                current,
+                query,
+                effectiveExpandedMap,
+                searchMatchers
+            ),
         [
             orderedFlat,
             effectiveExpandedMap,
@@ -1882,6 +1914,7 @@ function LayersToolApp({ vars }) {
             state.onlyFiltered,
             isFiltering ? state.layerVersion : 0,
             query,
+            searchMatchers,
         ]
     )
     const rows = rowModel.rows
@@ -3046,6 +3079,7 @@ function LayersToolApp({ vars }) {
                                                     isOn={row.isHeader ? undefined : layerIsOn(row.node)}
                                                     timeStatus={row.node.time?.status}
                                                     query={query}
+                                                    searchMatchers={searchMatchers}
                                                     previews={vars.previews !== false}
                                                     depthOverride={
                                                         dragPreview?.id === row.id

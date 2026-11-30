@@ -103,7 +103,7 @@ let DataShaders = {
     },
     colorize: {
         getHTML: function (name, shaderObj) {
-        //const df = shaderObj.defaults || {}
+            //const df = shaderObj.defaults || {}
             const cname = F_.escapeHtml(name.replace(/ /g, '_'))
             const layerName = F_.escapeHtml(String(name))
             const units = shaderObj.units
