@@ -1241,7 +1241,9 @@ function CoreSettings({ layer, api }) {
                     feature.properties = feature.properties || {}
                 })
             else if (Array.isArray(geojson.features))
-                geojson.features.forEach((feature) => delete feature.properties)
+                geojson.features.forEach((feature) => {
+                    feature.properties = {}
+                })
             if (exportCoordinates !== 'source')
                 geojson = L_.convertGeoJSONLngLatsToPrimaryCoordinates(geojson)
             let body
