@@ -218,7 +218,6 @@ const Filtering = {
                                 "<span>R:</span>",
                                 `<input id='layerTool_filtering_filters_spatial_radius' type='number' aria-label='Spatial filter radius in meters' placeholder='Radius' value='${F_.escapeHtml(String(Filtering.filters[layerName].spatial.radius || 0))}' min='0'></input>`,
                                 "<span>m</span>",
-                                "<i class='mdi mdi-help-circle-outline layersTool_filtering_radius_help' title='Radius\n= 0: Queries for features that contain this point.\n> 0: Queries for features intersecting this circle.' aria-label='Radius help'></i>",
                             "</div>",
                         "</div>",
                         "<div class='layersTool_filtering_spatial_hint'>0 = features containing the point · &gt;0 = features intersecting the circle</div>",
@@ -452,6 +451,42 @@ const Filtering = {
             NOT_OR: 'None Must Match',
         }[normalizeGroupOperator(operator)]
     },
+    updateGroupMembership: function () {
+        const list = document.getElementById(
+            'layerTool_filtering_filters_list'
+        )
+        if (!list) return
+
+        const membershipClasses = [
+            'layersTool_filtering_inGroup',
+            'layersTool_filtering_groupColor0',
+            'layersTool_filtering_groupColor1',
+            'layersTool_filtering_groupColor2',
+        ]
+        const items = Array.from(list.children).filter(
+            (item) => item.tagName === 'LI'
+        )
+        items.forEach((item) => item.classList.remove(...membershipClasses))
+
+        let groupIndex = -1
+        items.forEach((item) => {
+            if (item.classList.contains('layersTool_filtering_group')) {
+                groupIndex++
+                item.classList.add(
+                    'layersTool_filtering_inGroup',
+                    `layersTool_filtering_groupColor${groupIndex % 3}`
+                )
+            } else if (
+                item.classList.contains('layersTool_filtering_value') &&
+                groupIndex >= 0
+            ) {
+                item.classList.add(
+                    'layersTool_filtering_inGroup',
+                    `layersTool_filtering_groupColor${groupIndex % 3}`
+                )
+            }
+        })
+    },
     updateCountText: function (filtered, total) {
         const countText = `${filtered} of ${total} features`
         $('#layersTool_filtering_count').text(countText)
@@ -472,6 +507,7 @@ const Filtering = {
             'collapsed',
             !hasValues && !spatialActive
         )
+        Filtering.updateGroupMembership()
     },
     clearFilter: async function (layerName) {
         const filter = Filtering.filters[layerName]
@@ -969,7 +1005,10 @@ const Filtering = {
             handle: '.filterDragHandle',
             onStart: () => {},
             onChange: () => {},
-            onEnd: () => Filtering.setSubmitButtonState(true),
+            onEnd: () => {
+                Filtering.updateGroupMembership()
+                Filtering.setSubmitButtonState(true)
+            },
         })
     },
     /**

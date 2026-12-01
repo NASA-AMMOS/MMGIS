@@ -158,6 +158,44 @@
     background: color-mix(in srgb, var(--color-c2) 10%, transparent);
 }
 
+#layersTool_filtering .layersTool_filtering_groupColor0 {
+    --lt-filter-group-color: #8f9f5a;
+}
+
+#layersTool_filtering .layersTool_filtering_groupColor1 {
+    --lt-filter-group-color: #c0714f;
+}
+
+#layersTool_filtering .layersTool_filtering_groupColor2 {
+    --lt-filter-group-color: #b39867;
+}
+
+#layersTool_filtering
+    .layersTool_filtering_group.layersTool_filtering_inGroup {
+    background: color-mix(
+        in srgb,
+        var(--lt-filter-group-color) 14%,
+        transparent
+    );
+}
+
+#layersTool_filtering .layersTool_filtering_inGroup {
+    box-shadow: inset 3px 0 0 var(--lt-filter-group-color);
+    border-top-left-radius: 2px;
+    border-bottom-left-radius: 2px;
+}
+
+#layersTool_filtering
+    .layersTool_filtering_value.layersTool_filtering_inGroup::before {
+    position: absolute;
+    top: -6px;
+    left: 0;
+    width: 3px;
+    height: 6px;
+    background: var(--lt-filter-group-color);
+    content: '';
+}
+
 .filterDragHandle {
     display: flex;
     flex: 0 0 14px;
@@ -188,13 +226,14 @@
     grid-template-rows: auto auto;
     gap: 4px;
     min-width: 0;
-    padding-right: 24px;
+    padding-right: 0;
 }
 
 .layersTool_filtering_value_key {
     position: relative;
     grid-column: 1 / -1;
     min-width: 0;
+    margin-right: 26px;
 }
 
 #layersTool_filtering input {
@@ -345,8 +384,8 @@
 .layersTool_filtering_value > .layerTool_filtering_filters_clear,
 .layersTool_filtering_group > .layerTool_filtering_filters_clear {
     position: absolute;
-    top: 3px;
-    right: 3px;
+    top: 5px;
+    right: 5px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -362,6 +401,10 @@
     line-height: 1;
 }
 
+.layersTool_filtering_value > .layerTool_filtering_filters_clear {
+    top: 7px;
+}
+
 .layersTool_filtering_value > .layerTool_filtering_filters_clear:hover,
 .layersTool_filtering_group > .layerTool_filtering_filters_clear:hover {
     background: var(--color-a1);
@@ -375,7 +418,7 @@
     justify-content: center;
     gap: 3px;
     min-width: 0;
-    padding-right: 24px;
+    padding-right: 0;
 }
 
 .layersTool_filtering_group_key {
@@ -388,6 +431,7 @@
     font-weight: 700;
     letter-spacing: 0.5px;
     line-height: normal;
+    margin-right: 26px;
     text-transform: uppercase;
 }
 
@@ -448,6 +492,12 @@
     color: var(--color-f);
 }
 
+#layersTool_filtering
+    .layersTool_filtering_group.layersTool_filtering_inGroup
+    .layersTool_filtering_group_option.active {
+    background: var(--lt-filter-group-color);
+}
+
 #layerTool_filtering_filters_spatial {
     position: relative;
     display: flex;
@@ -474,6 +524,8 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
+    min-height: 24px;
+    margin: -2px 0 2px;
     color: var(--color-h);
     font-size: 11px;
     font-weight: 700;
@@ -576,21 +628,13 @@
     font-variant-numeric: tabular-nums;
 }
 
-.layersTool_filtering_radius_help {
-    flex: 0 0 auto;
-    color: var(--color-a5);
-    font-size: 14px;
-}
-
 .layersTool_filtering_spatial_hint {
     color: var(--color-a5);
     font-size: 10px;
 }
 
 #layerTool_filtering_filters_spatial_clear {
-    position: absolute;
-    top: 3px;
-    right: 3px;
+    position: static;
     display: flex;
     align-items: center;
     justify-content: center;
