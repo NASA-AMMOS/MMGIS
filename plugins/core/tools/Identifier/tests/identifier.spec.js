@@ -274,6 +274,35 @@ test.describe('Identifier time series', () => {
     expect(requests.pointIds).toHaveLength(0);
   });
 
+  test('expanded desktop timeline does not hide the focused chart shortcut', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const expand = page.locator('#mmgisTimeUIExpand');
+    await expect(expand).toBeVisible();
+    if (!(await page.locator('#timeUI').evaluate((el) => el.classList.contains('expanded'))))
+      await expand.click();
+    await expect(page.locator('#timeUI')).toHaveClass(/expanded/);
+    const button = page.locator('#identifierTimeSeriesCentreButton');
+    // Reach it by keyboard, rather than using a synthetic focus event.
+    await page.evaluate(() => document.activeElement?.blur());
+    let reached = false;
+    for (let i = 0; i < 150 && !reached; i++) {
+      await page.keyboard.press('Tab');
+      reached = await button.evaluate((b) => document.activeElement === b);
+    }
+    expect(reached).toBe(true);
+    await expect.poll(() => button.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const dock = document.getElementById('bottomFloatingBar').getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {
+        withinViewport: r.top >= 0 && r.bottom <= innerHeight &&
+          r.left >= 0 && r.right <= innerWidth,
+        aboveDock: r.bottom + 8 <= dock.top,
+        topmost: at === b || b.contains(at),
+      };
+    })).toEqual({ withinViewport: true, aboveDock: true, topmost: true });
+  });
+
   test('a click marks the point and charts the whole history', async ({ page }) => {
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));

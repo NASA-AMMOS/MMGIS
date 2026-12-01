@@ -17,15 +17,19 @@ import {
 
 const pad = (n) => String(n).padStart(2, '0')
 
-/** UTC, to the second: what STAC datetimes are given in. */
-export function formatUtc(ms) {
+/** UTC to the second, optionally showing nonzero milliseconds for ranges. */
+export function formatUtc(ms, includeMilliseconds = false) {
     const d = new Date(ms)
     if (!Number.isFinite(d.getTime())) return ''
+    const millis =
+        includeMilliseconds && d.getUTCMilliseconds() !== 0
+            ? `.${String(d.getUTCMilliseconds()).padStart(3, '0')}`
+            : ''
     return (
         `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
         `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(
             d.getUTCSeconds()
-        )} UTC`
+        )}${millis} UTC`
     )
 }
 
@@ -77,7 +81,7 @@ const unitLabel = (units) => (units || '').trim()
  */
 export function describeWhen(point) {
     return point.range
-        ? `${formatUtc(point.range[0])} – ${formatUtc(point.range[1])}`
+        ? `${formatUtc(point.range[0], true)} – ${formatUtc(point.range[1], true)}`
         : formatUtc(point.time)
 }
 

@@ -515,6 +515,49 @@ test.describe('acquisition timestamps', () => {
         ).toBe('2024-03-01 06:00:00 UTC')
     })
 
+    test('subsecond range endpoints stay distinct in the table and tooltip', () => {
+        const acquisition = parseStacItemTime(
+            item('short', null, {
+                start_datetime: '2024-03-01T12:00:00.200+02:00',
+                end_datetime: '2024-03-01T12:00:00.900+02:00',
+            })
+        )
+        const when =
+            '2024-03-01 10:00:00.200 UTC – 2024-03-01 10:00:00.900 UTC'
+        expect(describeWhen(acquisition)).toBe(when)
+        // A single instant and a range on exact seconds keep the old format.
+        expect(formatUtc(acquisition.time)).toBe('2024-03-01 10:00:00 UTC')
+        expect(formatUtc(Date.UTC(2024, 2, 1, 10), true)).toBe(
+            '2024-03-01 10:00:00 UTC'
+        )
+        const series = [
+            {
+                name: 'b1',
+                units: 'ppm',
+                points: [
+                    {
+                        ...acquisition,
+                        itemId: acquisition.id,
+                        value: 1.5,
+                        status: 'ok',
+                    },
+                ],
+            },
+        ]
+        expect(buildReadingsTable(series).rows[0][0]).toBe(when)
+        const option = buildChartOption(series)
+        expect(
+            option.tooltip.formatter([
+                {
+                    seriesIndex: 0,
+                    seriesName: 'b1',
+                    data: option.series[0].data[0],
+                    marker: '',
+                },
+            ])
+        ).toContain(when)
+    })
+
     test('finding C: an unusable range end leaves the start as the time, with no range', () => {
         const ranged = (start, end) =>
             parseStacItemTime(

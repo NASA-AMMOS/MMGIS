@@ -254,7 +254,11 @@ details.identifierTimeSeriesPanel_unsupported > summary {
 .identifierTimeSeriesCentre button {
     position: absolute;
     left: 50%;
-    bottom: 72px;
+    /* Clear the desktop floating dock even when its timeline is expanded. */
+    bottom: max(
+        72px,
+        calc(var(--mmgis-bottom-floating-bar-offset, 0px) + 12px)
+    );
     transform: translateX(-50%);
     z-index: 1003;
     padding: 6px 10px;
