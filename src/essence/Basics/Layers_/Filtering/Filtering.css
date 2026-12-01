@@ -120,7 +120,7 @@
     padding: 0 2px;
     border: 0;
     background: transparent;
-    color: var(--color-c2);
+    color: color-mix(in srgb, var(--color-c2) 65%, var(--color-f));
     font-size: 12px;
     font-weight: 700;
 }
@@ -129,7 +129,7 @@
 #layersTool_filtering_add_group:hover,
 .layersTool_filtering_empty_add:hover {
     background: transparent;
-    color: var(--color-c);
+    color: color-mix(in srgb, var(--color-c2) 45%, var(--color-f));
 }
 
 #layersTool_filtering_add_value > i,
@@ -496,6 +496,7 @@
     .layersTool_filtering_group.layersTool_filtering_inGroup
     .layersTool_filtering_group_option.active {
     background: var(--lt-filter-group-color);
+    color: #1a1a1a;
 }
 
 #layerTool_filtering_filters_spatial {
@@ -743,9 +744,17 @@
 }
 
 #layersTool_filtering_submit.active {
-    border-color: var(--color-c2);
-    background: var(--color-c2);
-    color: var(--color-f);
+    border-color: transparent;
+    background: color-mix(in srgb, var(--color-c2) 60%, black);
+    background: color-mix(
+        in srgb,
+        var(--color-c2) 60%,
+        rgb(
+            from var(--color-c2-text) calc(255 - r) calc(255 - g)
+                calc(255 - b)
+        )
+    );
+    color: var(--color-c2-text);
 }
 
 #layersTool_filtering_submit.active:hover {
