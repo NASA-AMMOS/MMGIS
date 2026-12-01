@@ -167,8 +167,16 @@
     align-items: center;
     min-width: 0;
     gap: 6px;
+    overflow: hidden;
     color: var(--color-a5);
     font-size: 12px;
+    white-space: nowrap;
+}
+
+.lt-viewSummary > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .lt-viewSummary button,
