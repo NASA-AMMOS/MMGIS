@@ -39,6 +39,13 @@ function normalizeBlendMode(value) {
 const RAMP_NAMES = Object.keys(colormapData)
     .filter((name) => /^[a-z]/i.test(name))
     .sort()
+const colormapNames = new Map(
+    Object.keys(colormapData).map((name) => [name.toLowerCase(), name])
+)
+
+function resolveColormapName(name) {
+    return colormapNames.get(String(name || '').toLowerCase()) || 'viridis'
+}
 
 function isCog(layer) {
     const renderer = L_.layers.layer?.[layer.name]
@@ -109,8 +116,9 @@ function colorTableEntries(table) {
 }
 
 function rampGradient(name) {
-    const reverse = name.endsWith('_r') || name.endsWith('-r')
-    const mapName = reverse ? name.slice(0, -2) : name
+    const reverse = /[_-]r$/i.test(name)
+    const baseMapName = reverse ? name.slice(0, -2) : name
+    const mapName = resolveColormapName(baseMapName)
     const colors = Array.from({ length: 17 }, (_, index) => {
         const position = (reverse ? 16 - index : index) / 16
         const [r, g, b] = evaluate_cmap(position, mapName, false)
@@ -126,11 +134,11 @@ function refreshCog(layer) {
         const minimum = layer.currentCogMin ?? layer.cogMin ?? 0
         const maximum = layer.currentCogMax ?? layer.cogMax ?? 255
         const configuredMap = layer.cogColormap || 'binary'
-        const reverse =
-            configuredMap.endsWith('_r') || configuredMap.endsWith('-r')
-        const colorMap = reverse
+        const reverse = /[_-]r$/i.test(configuredMap)
+        const baseMapName = reverse
             ? configuredMap.slice(0, -2)
             : configuredMap
+        const colorMap = resolveColormapName(baseMapName)
         const noData = renderer.options?.georaster?.noDataValue
         const fillMinMax = layer.variables?.image?.fillMinMax === true
         renderer.clearCache?.()

@@ -1,8 +1,18 @@
 import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
-import { evaluate_cmap } from '@external/js-colormaps/js-colormaps.js'
+import {
+    data as colormapData,
+    evaluate_cmap,
+} from '@external/js-colormaps/js-colormaps.js'
 
 let layersToolStore = null
+const colormapNames = new Map(
+    Object.keys(colormapData).map((name) => [name.toLowerCase(), name])
+)
+
+function resolveColormapName(name) {
+    return colormapNames.get(String(name || '').toLowerCase()) || 'viridis'
+}
 
 export function setLayersToolStore(store) {
     layersToolStore = store
@@ -121,10 +131,12 @@ export default function buildCogLegend(layer) {
         layer.type === 'velocity'
             ? layer.variables?.streamlines?.colorScale
             : layer.cogColormap || 'viridis'
-    const reverse = /[_-]r$/.test(configuredMap || '')
-    const colorMap = reverse
-        ? configuredMap.slice(0, -2)
-        : configuredMap || 'viridis'
+    const configuredName = configuredMap || 'viridis'
+    const reverse = /[_-]r$/i.test(configuredName)
+    const baseMapName = reverse
+        ? configuredName.slice(0, -2)
+        : configuredName
+    const colorMap = resolveColormapName(baseMapName)
 
     const legend = Array.from({ length: 9 }, (_, index) => {
         const value =
