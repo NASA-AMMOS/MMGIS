@@ -56,10 +56,9 @@
 
 .lt-toolbarTitle {
     justify-content: space-between;
-    min-height: 40px;
-    line-height: 40px;
+    min-height: 36px;
+    line-height: 36px;
     color: var(--color-f, #ccc);
-    border-bottom: 1px solid var(--color-a1);
 }
 
 .lt-toolbarTitle > .left,
@@ -74,6 +73,7 @@
 
 .lt-searchWrap {
     position: relative;
+    margin-top: 2px;
 }
 
 .lt-search {
@@ -1216,12 +1216,6 @@
 .lt-root,
 .lt-root * {
     box-sizing: border-box;
-}
-
-.lt-toolbarTitle {
-    min-height: 40px;
-    line-height: 40px;
-    border-bottom: 1px solid var(--color-a1);
 }
 
 .lt-toolbarTitle > .left {
