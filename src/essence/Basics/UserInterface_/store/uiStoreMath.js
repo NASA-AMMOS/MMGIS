@@ -211,6 +211,32 @@ export function computeToolViewerExclusion(state, newPxIsTools) {
     return null
 }
 
+/**
+ * The whole state change for a new tool height, for every path that sets one:
+ * setToolHeight, opening a tool at a detent, and snapping to a detent on drag
+ * release.
+ *
+ * Stacked, a horizontal tool and the viewer are mutually exclusive (see
+ * computeToolViewerExclusion), worked out from the PRE-change state because it
+ * needs the viewer size the tool is about to displace. Without an exclusion, a
+ * viewer still open was sized against an extent the tool just moved, so it is
+ * reflowed against the state as it will be.
+ *
+ * WHAT IT LOOKS LIKE WHEN A PATH SKIPS THIS: on a phone with the viewer open,
+ * opening Layers, Legend or Info (all of which open at a detent) leaves both
+ * bottom panels up, with the tool painting over the viewer.
+ */
+export function computeToolHeightChange(state, newPxIsTools, nativeHeight) {
+    const patch = { pxIsTools: newPxIsTools }
+    if (nativeHeight !== undefined) patch.toolNativeHeight = nativeHeight
+
+    const exclusion = computeToolViewerExclusion(state, newPxIsTools)
+    if (exclusion) return { ...patch, ...exclusion }
+
+    const reflow = computeStackedReflow(state, { ...state, ...patch })
+    return reflow ? { ...patch, ...reflow } : patch
+}
+
 export function computeStackedSplitMove(state, y) {
     const bottom = stackedBottom(state)
     let pxIsViewer = bottom - y - state.splitterSize / 2

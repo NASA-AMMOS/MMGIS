@@ -27,6 +27,8 @@ import {
     computePanelPixelsFromPercents,
     computeStackedReflow,
     computeToolViewerExclusion,
+    computeToolHeightChange,
+    computeDetentPx,
     isStacked,
     panelTotal,
     stackedBottom,
@@ -210,4 +212,42 @@ test('a reflow against an unchanged extent is skipped, not recomputed', () => {
     // must report "nothing to do" rather than a no-op set.
     const state = mobileState({ pxIsViewer: 380, pxIsMap: 380 })
     expect(computeStackedReflow(state, { ...state })).toBeNull()
+})
+
+test.describe('computeToolHeightChange — every tool-height path, detents included', () => {
+    // Layers, Legend and Info open at a detent on mobile, through a path that
+    // used to set pxIsTools directly and skip the exclusion. This pins that the
+    // detent height goes through the same change as setToolHeight.
+    test('opening a tool at a detent displaces the stacked viewer', () => {
+        const state = mobileState({
+            pxIsViewer: 380,
+            pxIsMap: 380,
+            toolDetentFractions: [0.25, 0.5, 0.85],
+            toolHeightReserve: 40,
+        })
+        const detentPx = computeDetentPx(state)
+        expect(detentPx.length).toBe(3)
+        expect(detentPx.every((px) => Number.isFinite(px) && px > 0)).toBe(true)
+
+        const out = computeToolHeightChange(state, detentPx[1], detentPx[1])
+        expect(out.pxIsTools).toBe(detentPx[1])
+        expect(out.toolNativeHeight).toBe(detentPx[1])
+        expect(out.pxIsViewer).toBe(0)
+        expect(out.stackedViewerRestore).toBeGreaterThan(0)
+    })
+
+    test('a snap leaves toolNativeHeight alone', () => {
+        const state = mobileState({ pxIsTools: 300 })
+        const out = computeToolHeightChange(state, 320)
+        expect(out.pxIsTools).toBe(320)
+        expect('toolNativeHeight' in out).toBe(false)
+    })
+
+    test('desktop is just the height', () => {
+        const state = desktopState({ pxIsViewer: 200, pxIsMap: 240 })
+        expect(computeToolHeightChange(state, 300, 300)).toEqual({
+            pxIsTools: 300,
+            toolNativeHeight: 300,
+        })
+    })
 })

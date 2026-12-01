@@ -12,7 +12,7 @@ import {
     clampToolsPx,
     computeStackedSplitMove,
     computeStackedReflow,
-    computeToolViewerExclusion,
+    computeToolHeightChange,
     isStacked,
 } from './uiStoreMath'
 import { applyTheme } from '../../../../design-system/applyTheme'
@@ -308,39 +308,9 @@ const useUIStore = create((set, get) => ({
         const h = computeToolHeight(state, pxHeight)
         const nativeH = typeof pxHeight === 'number' ? pxHeight : h
 
-        // Stacked, a horizontal tool and the viewer are mutually exclusive —
-        // they are both bottom-anchored and both want half the screen. Computed
-        // from the PRE-change state (it needs the viewer size the tool is about
-        // to displace), applied together with it.
-        const exclusion = computeToolViewerExclusion(state, h)
-
-        get()._applyToolHeight(state, h, nativeH, exclusion)
+        set(computeToolHeightChange(state, h, nativeH))
     },
 
-    // The one place a tool height lands, so the detent paths below get the
-    // same stacked-viewer exclusion and reflow as setToolHeight. Without it,
-    // opening Layers/Legend/Info at a detent with the stacked viewer open
-    // leaves both bottom panels on screen and the tool painting over the viewer.
-    _applyToolHeight: (state, h, nativeH, exclusion) => {
-        const ex =
-            exclusion !== undefined
-                ? exclusion
-                : computeToolViewerExclusion(state, h)
-        const patch = { pxIsTools: h, ...(ex || {}) }
-        if (nativeH !== undefined) patch.toolNativeHeight = nativeH
-        set(patch)
-
-        // The tool just moved stackedBottom, so any viewer still open was sized
-        // against an extent that no longer exists. Skipped when the exclusion
-        // above already set the viewer, which is the common case.
-        if (!ex) {
-            const reflow = computeStackedReflow(state, get())
-            if (reflow) set(reflow)
-        }
-    },
-
-    // Set the active mobile tool's detent fractions (from small to large)
-    // Pass [] to clear (e.g. desktop / tools without detents)
     setToolDetents: (fractions) => {
         set({
             toolDetentFractions: Array.isArray(fractions) ? fractions : [],
@@ -355,7 +325,7 @@ const useUIStore = create((set, get) => ({
         const detentPx = computeDetentPx(state)
         if (detentPx.length === 0 || index < 0 || index >= detentPx.length)
             return false
-        get()._applyToolHeight(state, detentPx[index], detentPx[index])
+        set(computeToolHeightChange(state, detentPx[index], detentPx[index]))
         return true
     },
 
@@ -366,7 +336,7 @@ const useUIStore = create((set, get) => ({
         const idx = nearestDetentIndex(state, state.pxIsTools)
         if (idx < 0) return
         const detentPx = computeDetentPx(state)
-        get()._applyToolHeight(state, detentPx[idx])
+        set(computeToolHeightChange(state, detentPx[idx]))
         writeSavedDetentIndex(state.activeToolName, idx)
     },
 
