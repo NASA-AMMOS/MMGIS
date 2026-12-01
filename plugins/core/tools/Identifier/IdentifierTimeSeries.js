@@ -476,7 +476,8 @@ export async function fetchStacItems({
                 )
             break
         }
-        if (json.features.length === 0) break
+        // Empty STAC pages can still carry a usable continuation token.
+        // The token-repetition and page limits below keep this bounded.
         if (items.length >= limits.maxItems) {
             truncatedBy = 'items'
             break
@@ -1195,6 +1196,7 @@ export async function fetchLayerTimeSeries({
             series: built.series,
             message:
                 built.nodata > 0 &&
+                built.unresolved === 0 &&
                 built.missing + built.missingBands + built.invalidValues === 0
                     ? 'Every acquisition here is nodata.'
                     : 'No usable values could be read at this point.',

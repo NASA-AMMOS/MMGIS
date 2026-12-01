@@ -187,6 +187,98 @@ function fakeServers({
     return { fetchFn, calls }
 }
 
+// Regression tests for Devin review of 6561228f (2026-11-30).
+test.describe('Devin review: empty STAC pages and unresolved acquisitions', () => {
+    const nextLink = (token) => [
+        { rel: 'next', href: `http://localhost:8881/search?token=next:${token}` },
+    ]
+
+    test('empty STAC page follows its next token', async () => {
+        const pages = [
+            {
+                features: [item('A', '2024-02-01T00:00:00Z')],
+                links: nextLink('empty'),
+            },
+            { features: [], links: nextLink('last') },
+            {
+                features: [item('B', '2024-03-01T00:00:00Z')],
+                links: [],
+            },
+        ]
+        const tokens = []
+        const result = await fetchStacItems({
+            fetchFn: async (url) => {
+                const token = new URL(url).searchParams.get('token')
+                tokens.push(token)
+                return jsonResponse(pages[tokens.length - 1])
+            },
+            stacBase: STAC_BASE,
+            collection: COLLECTION,
+            lng: 0,
+            lat: 0,
+        })
+        expect(tokens).toEqual([null, 'next:empty', 'next:last'])
+        expect(result.items.map((it) => it.id)).toEqual(['A', 'B'])
+        expect(result.incomplete).toEqual([])
+        expect(result.truncated).toBe(false)
+    })
+
+    test('empty STAC page with repeated token stays incomplete', async () => {
+        let requests = 0
+        const result = await fetchStacItems({
+            fetchFn: async () => {
+                requests++
+                return jsonResponse(
+                    requests === 1
+                        ? {
+                              features: [item('A', '2024-02-01T00:00:00Z')],
+                              links: nextLink('repeat'),
+                          }
+                        : { features: [], links: nextLink('repeat') }
+                )
+            },
+            stacBase: STAC_BASE,
+            collection: COLLECTION,
+            lng: 0,
+            lat: 0,
+        })
+        expect(requests).toBe(2)
+        expect(result.items.map((it) => it.id)).toEqual(['A'])
+        expect(result.incomplete).toContain('the STAC API repeated a page token')
+    })
+
+    test('nodata plus unresolved singleton 204 is not all nodata', async () => {
+        const { fetchFn } = fakeServers({
+            items: [
+                item('A', '2024-02-01T00:00:00Z'),
+                item('B', '2024-03-01T00:00:00Z'),
+            ],
+            values: { A: [null] },
+            emptyAnswer: 'noAssets',
+        })
+        const result = await fetchLayerTimeSeries({
+            layer: stacLayer(),
+            lng: 0,
+            lat: 0,
+            fetchFn,
+            location: LOCATION,
+        })
+        expect(result).toMatchObject({
+            status: 'empty',
+            kind: 'all-gaps',
+            cacheable: false,
+            message: 'No usable values could be read at this point.',
+        })
+        expect(result.series[0].points.map((p) => [p.itemId, p.status])).toEqual([
+            ['A', 'nodata'],
+            ['B', 'unresolved'],
+        ])
+        expect(
+            result.incomplete.some((reason) => /could not be read/.test(reason))
+        ).toBe(true)
+    })
+})
+
 // -------------------------------------------------------------------------
 test.describe('classifyLayer - eligibility', () => {
     test('a time-enabled STAC collection tile layer can be charted', () => {
