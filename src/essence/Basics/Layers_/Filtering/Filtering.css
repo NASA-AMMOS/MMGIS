@@ -1,7 +1,7 @@
 #layersTool_filtering {
     display: none;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
     overflow: visible;
     color: var(--color-f);
@@ -48,7 +48,7 @@
 #layerTool_filtering_filters {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
     overflow: visible;
 }
@@ -64,7 +64,7 @@
 #layerTool_filtering_filters_list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
     min-width: 0;
     margin: 0;
@@ -144,20 +144,18 @@
     box-sizing: border-box;
     display: flex;
     align-items: stretch;
-    gap: 6px;
+    gap: 4px;
     width: 100%;
     min-width: 0;
     height: auto;
-    min-height: 52px;
-    padding: 7px;
-    border: 1px solid var(--color-a1);
+    padding: 5px 5px 5px 3px;
+    border: 0;
     border-radius: 6px;
-    background: var(--color-d);
+    background: color-mix(in srgb, var(--color-f) 5%, transparent);
 }
 
 .layersTool_filtering_group {
-    border-top: 2px solid
-        color-mix(in srgb, var(--color-c2) 55%, var(--color-a1));
+    background: color-mix(in srgb, var(--color-c2) 10%, transparent);
 }
 
 .filterDragHandle {
@@ -188,9 +186,9 @@
     flex: 1 1 auto;
     grid-template-columns: 72px minmax(0, 1fr);
     grid-template-rows: auto auto;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
-    padding-right: 26px;
+    padding-right: 24px;
 }
 
 .layersTool_filtering_value_key {
@@ -205,9 +203,9 @@
     min-width: 0;
     height: 28px;
     padding: 0 8px;
-    border: 1px solid var(--color-a1);
+    border: 1px solid transparent;
     border-radius: 4px;
-    background: var(--color-a1-5);
+    background: color-mix(in srgb, var(--color-a) 70%, transparent);
     color: var(--color-f);
     font: inherit;
     font-size: 13px;
@@ -261,9 +259,9 @@
     width: 72px;
     height: 28px;
     overflow: visible;
-    border: 1px solid var(--color-a1);
+    border: 1px solid transparent;
     border-radius: 4px;
-    background: var(--color-a1-5);
+    background: color-mix(in srgb, var(--color-a) 70%, transparent);
     color: var(--color-f);
 }
 
@@ -352,15 +350,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    min-height: 28px;
+    width: 24px;
+    height: 24px;
+    min-height: 24px;
     padding: 0;
     border: 0;
     border-radius: 4px;
     background: transparent;
     color: var(--color-a4);
-    font-size: 18px;
+    font-size: 16px;
     line-height: 1;
 }
 
@@ -375,9 +373,9 @@
     flex: 1 1 auto;
     flex-direction: column;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     min-width: 0;
-    padding-right: 26px;
+    padding-right: 24px;
 }
 
 .layersTool_filtering_group_key {
@@ -416,9 +414,9 @@
     margin: 0;
     padding: 2px;
     overflow: visible;
-    border: 1px solid var(--color-a1);
+    border: 1px solid transparent;
     border-radius: 5px;
-    background: var(--color-a1-5);
+    background: color-mix(in srgb, var(--color-a) 70%, transparent);
 }
 
 .layersTool_filtering_group_option {
@@ -454,15 +452,15 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
     margin: 0;
-    padding: 7px;
-    border: 1px solid var(--color-a1);
+    padding: 6px;
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: var(--color-d);
+    background: color-mix(in srgb, var(--color-f) 5%, transparent);
 }
 
 #layerTool_filtering_filters_spatial::before {
@@ -500,9 +498,9 @@
     height: 28px;
     margin: 0;
     padding: 0 8px;
-    border: 1px solid var(--color-a1);
+    border: 1px solid transparent;
     border-radius: 4px;
-    background: var(--color-a1-5);
+    background: color-mix(in srgb, var(--color-a) 70%, transparent);
     color: var(--color-f);
     font-size: 12px;
     font-weight: 600;
@@ -549,9 +547,9 @@
     min-width: 0;
     height: 28px;
     padding: 0 7px;
-    border: 1px solid var(--color-a1);
+    border: 1px solid transparent;
     border-radius: 4px;
-    background: var(--color-a1-5);
+    background: color-mix(in srgb, var(--color-a) 70%, transparent);
     color: var(--color-f);
 }
 
@@ -596,14 +594,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: 4px;
     background: transparent;
     color: var(--color-a4);
-    font-size: 18px;
+    font-size: 16px;
 }
 
 #layerTool_filtering_filters_spatial_clear:hover {
@@ -643,10 +641,10 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
+    gap: 4px;
     height: auto;
     min-width: 0;
-    padding: 8px 2px 0;
+    padding: 6px 2px 0;
     border-top: 1px solid var(--color-a1);
 }
 
@@ -688,9 +686,9 @@
     height: 28px;
     min-height: 28px;
     padding: 0 8px;
-    border: 1px solid var(--color-a1);
+    border: 1px solid transparent;
     border-radius: 4px;
-    background: var(--color-a1-5);
+    background: color-mix(in srgb, var(--color-a) 70%, transparent);
     color: var(--color-f);
     font-size: 12px;
     white-space: nowrap;
@@ -762,4 +760,8 @@
 
 .autocomplete-selected {
     background: color-mix(in srgb, var(--color-c2) 18%, var(--color-a));
+}
+
+.lt-settingsSections .layerSettingsSectionBody:has(#layersTool_filtering) {
+    padding: 6px 10px 10px;
 }
