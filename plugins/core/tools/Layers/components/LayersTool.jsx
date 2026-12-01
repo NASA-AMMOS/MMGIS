@@ -650,19 +650,6 @@ function useRasterSample(layer, enabled, version) {
     return { sample, markFailed }
 }
 
-function RasterPreview({ layer, enabled, version }) {
-    const { sample, markFailed } = useRasterSample(layer, enabled, version)
-    if (!enabled || !sample?.url) return null
-    return (
-        <img
-            className="lt-preview"
-            src={sample.url}
-            alt=""
-            onError={markFailed}
-        />
-    )
-}
-
 function ToolTip({ label, children }) {
     return <Tooltip content={label}>{children}</Tooltip>
 }
@@ -950,7 +937,6 @@ function LayerRow({
     row,
     query,
     searchMatchers,
-    previews,
     onOpen,
     onToggle,
     focused,
@@ -965,13 +951,12 @@ function LayerRow({
     const isOn = isOnProp ?? layerIsOn(layer)
     const failed = !!activeError(layer)
     const color = typeColor(layer.type)
-    const isRaster = LayerTypeRegistry.category(layer.type) === 'raster'
     const missing =
         !QUASI_LAYERS.has(layer.type) &&
         L_.layers?.layer?.[layer.name] == null
     return (
         <div
-            className={`lt-row lt-layerRow ${isRaster && previews ? 'lt-rasterRow' : ''} ${isOn ? 'lt-on' : ''} ${failed ? 'lt-failed' : ''} ${missing ? 'lt-layerNotFound' : ''} ${focused ? 'lt-focused' : ''} ${selected ? 'lt-selected' : ''}`}
+            className={`lt-row lt-layerRow ${isOn ? 'lt-on' : ''} ${failed ? 'lt-failed' : ''} ${missing ? 'lt-layerNotFound' : ''} ${focused ? 'lt-focused' : ''} ${selected ? 'lt-selected' : ''}`}
             style={{
                 '--depth': depthOverride ?? row.depth,
                 '--lt-color': color,
@@ -1002,14 +987,6 @@ function LayerRow({
                     <span className="lt-descriptionHit">in description</span>
                 )}
             </button>
-            {isRaster && (
-                <RasterPreview
-                    key={layer.name}
-                    layer={layer}
-                    enabled={previews}
-                    version={store.getState().previewVersions[layer.name] || 0}
-                />
-            )}
             <StatusSlot
                 layer={layer}
                 onOpen={onOpen}
@@ -1096,7 +1073,6 @@ function VirtualRow({
     timeStatus,
     query,
     searchMatchers,
-    previews,
     api,
     onExpand,
     onTitle,
@@ -1143,7 +1119,6 @@ function VirtualRow({
                 timeStatus={timeStatus}
                 query={query}
                 searchMatchers={searchMatchers}
-                previews={previews}
                 depthOverride={depthOverride}
                 expanded={expanded}
                 muted={muted}
@@ -3295,7 +3270,6 @@ function LayersToolApp({ vars }) {
                                                 timeStatus={row.node.time?.status}
                                                 query={query}
                                                 searchMatchers={searchMatchers}
-                                                previews={vars.previews !== false}
                                                 api={api}
                                                 onExpand={openRow}
                                                 onTitle={openRow}

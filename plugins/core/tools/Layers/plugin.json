@@ -11,7 +11,7 @@
         "title": "React-based layer browser with virtualized tree navigation and per-layer settings.",
         "example": {
             "expanded": "(bool) is initial state expanded [default false]",
-            "previews": "(bool) show raster sample-tile previews [default true]"
+            "previews": "(bool) show a raster sample tile in the settings header [default true]"
         }
     },
     "hasVars": true,
@@ -36,8 +36,8 @@
                     },
                     {
                         "field": "variables.previews",
-                        "name": "Show raster sample-tile previews",
-                        "description": "Show sample tiles on raster rows.",
+                        "name": "Show raster sample tile in settings",
+                        "description": "Show a sample tile in the header of raster layer settings.",
                         "type": "checkbox",
                         "width": 6,
                         "defaultChecked": true
