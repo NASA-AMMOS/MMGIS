@@ -67,7 +67,7 @@ function useRestyleRevision(layerName) {
     }, [layerName])
 }
 
-function FilterSettings({ layer, api }) {
+export function FilterSettings({ layer, api }) {
     const host = useRef(null)
     useEffect(() => {
         if (!host.current || !Filtering.isFilterable(layer.name)) return
