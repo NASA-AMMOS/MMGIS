@@ -16,6 +16,7 @@ const makeNewGeodatasetTable = geodatasets.makeNewGeodatasetTable;
 const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 
 const { jsonbAccessor } = require("../lib/jsonb");
+const { mvtTileBounds } = require("../lib/mvtTile");
 const {
   sanitizeStatFields,
   buildStatsSelect,
@@ -632,71 +633,44 @@ function get(reqtype, req, res, next, options) {
           xyz.y != null &&
           xyz.z != null
         ) {
-          let ne = {
-            lat: tile2Lat(xyz.y, xyz.z),
-            lng: tile2Lng(xyz.x + 1, xyz.z),
-          };
-          let sw = {
-            lat: tile2Lat(xyz.y + 1, xyz.z),
-            lng: tile2Lng(xyz.x, xyz.z),
-          };
-
-          //We make these slightly large bounds for our initial bounds of data,
-          //This lets ST_AsMvtGeom properly use its bounds ability
-          let oLat = Math.abs(ne.lat - sw.lat) / (4096 / 256);
-          let oLng = Math.abs(ne.lng - sw.lng) / (4096 / 256);
-          let ne2 = { lat: ne.lat + oLat, lng: ne.lng + oLng };
-          let sw2 = { lat: sw.lat - oLat, lng: sw.lng - oLng };
+          // Encoded against the tile's Web Mercator envelope, which is where
+          // vector tile clients place its rows (see lib/mvtTile.js).
+          const tile = [xyz.x, xyz.y, xyz.z].map((v) => parseInt(v, 10));
+          if (!tile.every(Number.isInteger)) {
+            res.send({ status: "failure", message: "Invalid tile x, y or z." });
+            return null;
+          }
+          const { mercator, clip } = mvtTileBounds(...tile);
 
           sequelize
             .query(
-              "SELECT ST_AsMVT(q, " +
-                ":layer" +
-                ", 4096, 'geommvt') " +
-                "FROM (" +
-                "SELECT " +
-                "id, " +
-                "properties, " +
-                "ST_AsMvtGeom(" +
-                "geom," +
-                "ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne.lat)) +
-                ", 4326)," +
-                "4096," +
-                "256," +
-                "true" +
+              "SELECT ST_AsMVT(q, :layer, 4096, 'geommvt') FROM (" +
+                "SELECT id, properties, " +
+                "ST_AsMVTGeom(" +
+                "ST_Transform(ST_ClipByBox2D(geom, " +
+                "ST_MakeEnvelope(:clipXmin, :clipYmin, :clipXmax, :clipYmax, 4326)" +
+                "), 3857), " +
+                "ST_MakeEnvelope(:xmin, :ymin, :xmax, :ymax, 3857), " +
+                "4096, 256, true" +
                 ") AS geommvt " +
                 "FROM " +
                 Utils.forceAlphaNumUnder(table) +
-                " " +
-                "WHERE geom && ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lat)) +
-                ", 4326) " +
-                "AND ST_Intersects(geom, ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lat)) +
-                ", 4326))" +
+                " WHERE geom && " +
+                "ST_MakeEnvelope(:clipXmin, :clipYmin, :clipXmax, :clipYmax, 4326) " +
+                "AND ST_Intersects(geom, " +
+                "ST_MakeEnvelope(:clipXmin, :clipYmin, :clipXmax, :clipYmax, 4326))" +
                 ") AS q;",
               {
                 replacements: {
                   layer: layer,
+                  xmin: mercator.xmin,
+                  ymin: mercator.ymin,
+                  xmax: mercator.xmax,
+                  ymax: mercator.ymax,
+                  clipXmin: clip.xmin,
+                  clipYmin: clip.ymin,
+                  clipXmax: clip.xmax,
+                  clipYmax: clip.ymax,
                 },
               }
             )
@@ -2385,14 +2359,6 @@ router.delete("/remove/:name", authorize("data.geodatasets.write"), function (re
       return null;
     });
 });
-
-function tile2Lng(x, z) {
-  return (x / Math.pow(2, z)) * 360 - 180;
-}
-function tile2Lat(y, z) {
-  let n = Math.PI - (2 * Math.PI * y) / Math.pow(2, z);
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
 
 module.exports = router;
 module.exports.populateGeodatasetTable = populateGeodatasetTable;
