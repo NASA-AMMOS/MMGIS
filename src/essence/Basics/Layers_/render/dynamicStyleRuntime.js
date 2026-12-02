@@ -192,6 +192,9 @@ function restyleGlobe(layerObj) {
     const globe = Layers.Globe_?.litho
     if (globe == null || typeof globe.hasLayer !== 'function') return
     if (!globe.hasLayer(layerObj.name)) return
+    // A layer switched off keeps its place on the globe, hidden. Adding it
+    // again would show it; switching it back on adds it with the new style.
+    if (Layers.layers?.on?.[layerObj.name] !== true) return
     // Adding a layer again reloads it in place under Cesium, so it is not
     // removed first - a rebuild that failed would leave the globe without it.
     if (globe.rendererType === 'lithosphere') globe.removeLayer(layerObj.name)

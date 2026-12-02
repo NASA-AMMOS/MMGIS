@@ -187,16 +187,26 @@ export function attachDynamicStyle(gridLayer, layerObj) {
 const DEFAULT_POINT_RADIUS = 10
 
 /**
+ * A point's radius: the style's own, zero included, else the default. Never
+ * negative.
+ */
+export function pointRadius(style) {
+    const radius = style?.radius
+    if (typeof radius !== 'number' || !Number.isFinite(radius))
+        return DEFAULT_POINT_RADIUS
+    return Math.max(0, radius)
+}
+
+/**
  * VectorGrid's point symbolizer takes a new radius in updateStyle but never
  * redraws its circle, and keeps the old radius when the new style has none.
- * Size it as a first draw does (the style's radius, else the default) and
- * redraw it.
+ * Size it as a first draw does and redraw it.
  */
 function redrawPoint(symbolizer) {
     if (symbolizer._point == null || typeof symbolizer._updatePath !== 'function')
         return
     if (symbolizer.options?.icon) return
-    symbolizer._radius = symbolizer.options?.radius || DEFAULT_POINT_RADIUS
+    symbolizer._radius = pointRadius(symbolizer.options)
     if (typeof symbolizer._updateBounds === 'function') symbolizer._updateBounds()
     symbolizer._updatePath()
 }
@@ -217,6 +227,7 @@ function forEachDrawnFeature(gridLayer, callback) {
 const VectorTileDynamicStyle = {
     attachDynamicStyle,
     hasDynamicStyle,
+    pointRadius,
     vectorTileStyles,
 }
 

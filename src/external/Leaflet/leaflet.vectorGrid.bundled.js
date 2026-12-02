@@ -2221,8 +2221,11 @@
 
             render: function (renderer, style) {
                 Symbolizer.prototype.render.call(this, renderer, style)
+                // MMGIS: a radius of 0 is a size, not a missing one
                 this._radius =
-                    style.radius || L.CircleMarker.prototype.options.radius
+                    typeof style.radius === 'number' && isFinite(style.radius)
+                        ? Math.max(0, style.radius)
+                        : L.CircleMarker.prototype.options.radius
                 this._updatePath()
             },
 

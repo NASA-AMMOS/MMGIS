@@ -14,7 +14,7 @@ import * as Cesium from 'cesium'
 import { VectorTile } from '@mapbox/vector-tile'
 import Pbf from 'pbf'
 import { restyleLayerWhenSettled } from '@basics/Layers_/render/dynamicStyleRuntime'
-import { vectorTileStyles } from '../dynamicStyle'
+import { pointRadius, vectorTileStyles } from '../dynamicStyle'
 import { featureProperties } from '../source'
 
 const TILE_SIZE = 256
@@ -72,12 +72,14 @@ function paintFeature(ctx, feature, style, toPixels) {
     const rings = feature.loadGeometry()
     ctx.beginPath()
     if (feature.type === 1) {
-        // Points: a circle each, as L.CircleMarker draws them.
+        // Points: a circle each, as L.CircleMarker draws them. The radius is
+        // never negative, which would make arc() throw and lose the tile.
+        const radius = pointRadius(style) * SCALE
         for (const ring of rings)
             for (const point of ring) {
                 const [px, py] = toPixels(point)
-                ctx.moveTo(px + style.radius * SCALE, py)
-                ctx.arc(px, py, style.radius * SCALE, 0, 2 * Math.PI)
+                ctx.moveTo(px + radius, py)
+                ctx.arc(px, py, radius, 0, 2 * Math.PI)
             }
     } else {
         for (const ring of rings) {

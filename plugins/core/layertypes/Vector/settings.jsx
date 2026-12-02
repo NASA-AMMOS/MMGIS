@@ -8,12 +8,13 @@ import {
     COLOR_ATTRIBUTES,
     DEFAULT_ATTRIBUTE,
     GROUP_STATS,
-    STYLE_ATTRIBUTES,
     attributeOf,
+    clampAttributeValue,
     formatValue,
     rulePropertyLabel,
     rulePropertyPath,
     ruleStatOf,
+    styleableAttributes,
 } from '@basics/Layers_/render/dynamicStyle'
 import {
     propertyStats,
@@ -36,6 +37,18 @@ const ATTRIBUTE_RANGES = {
     opacity: [0.1, 1],
     weight: [1, 8],
     radius: [3, 12],
+}
+
+/**
+ * A categorical rule whose configuration lists each category's output: its
+ * look comes from those, so a ramp or range would change nothing.
+ */
+function hasWrittenMappings(rule) {
+    return (
+        rule?.type === 'categorical' &&
+        Array.isArray(rule.mappings) &&
+        rule.mappings.length > 0
+    )
 }
 
 function rangeForRule(rule, attribute) {
@@ -304,7 +317,7 @@ function DynamicStyleSettings({ layer, api, resetToken }) {
                                     <span>Styles</span>
                                     <Select
                                         value={attribute}
-                                        options={STYLE_ATTRIBUTES.map((value) => ({
+                                        options={styleableAttributes(rule).map((value) => ({
                                             value,
                                             label: value,
                                         }))}
@@ -318,7 +331,12 @@ function DynamicStyleSettings({ layer, api, resetToken }) {
                                         }
                                     />
                                 </div>
-                                {COLOR_ATTRIBUTES.includes(attribute) ? (
+                                {hasWrittenMappings(rule) ? (
+                                    <div className="lt-typeSettingsStatsScope">
+                                        Each category's {attribute} is set in
+                                        the layer's configuration.
+                                    </div>
+                                ) : COLOR_ATTRIBUTES.includes(attribute) ? (
                                     <DynamicStyleRamp
                                         ramp={rule.ramp || 'viridis'}
                                         bins={rule.discrete ? rule.bins || 5 : 0}
@@ -339,11 +357,15 @@ function DynamicStyleSettings({ layer, api, resetToken }) {
                                             <TextInput
                                                 type="number"
                                                 step="any"
+                                                min={0}
                                                 value={range[0]}
                                                 onChange={(event) =>
                                                     setRule(index, {
                                                         range: [
-                                                            Number(event.target.value),
+                                                            clampAttributeValue(
+                                                                attribute,
+                                                                Number(event.target.value)
+                                                            ),
                                                             range[1],
                                                         ],
                                                     })
@@ -355,12 +377,16 @@ function DynamicStyleSettings({ layer, api, resetToken }) {
                                             <TextInput
                                                 type="number"
                                                 step="any"
+                                                min={0}
                                                 value={range[1]}
                                                 onChange={(event) =>
                                                     setRule(index, {
                                                         range: [
                                                             range[0],
-                                                            Number(event.target.value),
+                                                            clampAttributeValue(
+                                                                attribute,
+                                                                Number(event.target.value)
+                                                            ),
                                                         ],
                                                     })
                                                 }

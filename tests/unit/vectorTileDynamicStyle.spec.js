@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   attachDynamicStyle,
   hasDynamicStyle,
+  pointRadius,
   vectorTileStyles,
 } from "../../plugins/core/layertypes/VectorTile/dynamicStyle.js";
 import { dynamicStyleSignature } from "../../src/essence/Basics/Layers_/render/dynamicStyleRuntime.js";
@@ -246,4 +247,41 @@ test("a repaint redraws points at the new radius, and at the default once the ru
   radiusOf.value = null;
   grid.repaintDynamicStyle();
   expect(point.drawnRadius).toBe(10);
+});
+
+test("a radius of zero draws as zero on repaint, not as the default", () => {
+  const layerObj = layer({
+    style: { vtId: "GEOID" },
+    variables: {
+      dynamicStyle: {
+        enabled: true,
+        rules: [{ property: "population", attribute: "radius" }],
+      },
+    },
+    _dynamicStyleResolver: () => ({ radius: 0 }),
+  });
+  const styles = vectorTileStyles(layerObj);
+  const properties = { GEOID: "a", population: 1 };
+  styles.cities(properties, 5);
+  const point = fakePoint(properties, 4);
+  const grid = {
+    options: { vectorTileLayerStyles: styles },
+    _overriddenStyles: {},
+    _vectorTiles: { "0:0:5": { getCoord: () => ({ x: 0, y: 0, z: 5 }), _layers: { 0: point } } },
+    _updateStyles: (symbolizer, renderer, style) => {
+      symbolizer.options = style(symbolizer.properties, 5);
+    },
+  };
+  attachDynamicStyle(grid, layerObj);
+  grid.repaintDynamicStyle();
+  expect(point.drawnRadius).toBe(0);
+});
+
+test("a point's radius keeps zero, floors negatives at zero, and defaults only when absent", () => {
+  expect(pointRadius({ radius: 0 })).toBe(0);
+  expect(pointRadius({ radius: 6 })).toBe(6);
+  expect(pointRadius({ radius: -3 })).toBe(0);
+  expect(pointRadius({})).toBe(10);
+  expect(pointRadius({ radius: NaN })).toBe(10);
+  expect(pointRadius(null)).toBe(10);
 });
