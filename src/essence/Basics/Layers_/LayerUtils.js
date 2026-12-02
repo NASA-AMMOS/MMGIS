@@ -127,14 +127,18 @@ export function transformStacUrl(
 
     // Band selection (only if no expression exists). titiler>=2 ignores a
     // top-level bidx for STAC assets; bands go inline as assets=asset|bidx=1,2,3
-    let assetsParam = 'assets=asset'
+    let assetsValue = 'asset'
     if (
         layerData &&
         (!layerData.cogExpression || layerData.cogExpression.trim() === '')
     ) {
         const bands = formatStacBidx(layerData.cogBands)
-        if (bands) assetsParam += `|bidx=${bands}`
+        if (bands) assetsValue += `|bidx=${bands}`
     }
+    // Encoded so the value's own '=' survives Cesium, which re-parses tile URLs
+    // with queryToObject and keeps only the text between a param's first and
+    // second '=' (assets=asset|bidx=1 would reach TiTiler as asset|bidx)
+    const assetsParam = `assets=${encodeURIComponent(assetsValue)}`
 
     // Build resampling parameter
     let resamplingParam = ''
