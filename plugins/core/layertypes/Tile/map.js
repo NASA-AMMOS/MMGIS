@@ -199,4 +199,7 @@ function timeChange(layerObj, ctx = {}) {
 export default {
     make,
     timeChange,
+    refresh: (layerObj) => {
+        L_.layers.layer[layerObj.name]?.redraw?.()
+    },
 }
