@@ -1533,9 +1533,10 @@ class GlobeRenderer {
             }
         }
 
-        // Remove all tile layers from collection
+        // Remove all tile layers from collection. Cesium destroys a removed
+        // layer unless told not to, and these are added straight back.
         for (const { layerInfo } of visibleTileLayers) {
-            this.renderer.imageryLayers.remove(layerInfo.layer)
+            this.renderer.imageryLayers.remove(layerInfo.layer, false)
         }
 
         // Re-add in correct order (bottom to top)

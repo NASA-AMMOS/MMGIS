@@ -460,10 +460,10 @@ export default {
                 order: 20,
                 Component: CompositeSettings,
             })
-        if (
-            layer.type === 'vector' &&
-            layer.variables?.dynamicStyle?.enabled === true
-        )
+        // Any type that reuses these sections and enables a dynamic style
+        // gets its controls: VectorTile does, and the dynamic-style runtime
+        // measures a tiled layer's domain over its decoded features.
+        if (layer.variables?.dynamicStyle?.enabled === true)
             sections.push(
                 {
                     id: 'dynamic-style',

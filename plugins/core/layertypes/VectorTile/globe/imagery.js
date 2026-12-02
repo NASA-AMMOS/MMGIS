@@ -143,15 +143,21 @@ function remembered(layerObj) {
  * @returns {Cesium.UrlTemplateImageryProvider}
  */
 export function makeVectorTileImageryProvider(layerObj, options) {
+    // Minimum Zoom hides the layer below it, as on the map. It is not the
+    // provider's minimumLevel: Cesium raises every terrain tile's imagery to
+    // that level, so a world view at minimum 13 would enumerate millions of
+    // imagery tiles. The provider starts at 0 and those levels paint nothing.
+    const minZoom = options.minZoom || 0
     const provider = new Cesium.UrlTemplateImageryProvider({
         url: options.url,
-        minimumLevel: options.minZoom || 0,
+        minimumLevel: 0,
         maximumLevel: options.maxZoom || 14,
         tileWidth: TILE_SIZE,
         tileHeight: TILE_SIZE,
     })
     const styles = vectorTileStyles(layerObj)
     provider.requestImage = (x, y, level, request) => {
+        if (level < minZoom) return Promise.resolve(paintTile(null, styles, level))
         const resource = new Cesium.Resource({
             url: tileUrl(options.url, x, y, level),
             request: request,

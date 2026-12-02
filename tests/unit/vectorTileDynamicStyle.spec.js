@@ -166,3 +166,84 @@ test("the signature changes when a rule's scale does, and only then", () => {
   );
   expect(dynamicStyleSignature({})).toBe("[]");
 });
+
+test("a feature decoded again is remembered once, with or without an id", () => {
+  const counties = [
+    { GEOID: "a", population: 1 },
+    { GEOID: "b", population: 2 },
+    { GEOID: "c", population: 3 },
+  ];
+  for (const vtId of ["GEOID", undefined]) {
+    const layerObj = layer({ style: { vtId } });
+    const style = vectorTileStyles(layerObj).counties;
+    // A tile fetched twice decodes into new, equal properties objects; key
+    // order isn't guaranteed either.
+    counties.forEach((p) => style({ ...p }, 5));
+    counties.forEach((p) => style({ population: p.population, GEOID: p.GEOID }, 5));
+    expect(layerObj._vtRememberedFeatures.size).toBe(3);
+  }
+  // Without an id, features that differ in any property are still distinct.
+  const layerObj = layer({ style: {} });
+  const style = vectorTileStyles(layerObj).counties;
+  style({ GEOID: "a", population: 1 }, 5);
+  style({ GEOID: "a", population: 2 }, 5);
+  expect(layerObj._vtRememberedFeatures.size).toBe(2);
+});
+
+/**
+ * A drawn point as VectorGrid's PointSymbolizer behaves: updateStyle (through
+ * _updateStyles) takes the new options and radius but redraws nothing; only
+ * _updatePath redraws the circle.
+ */
+function fakePoint(properties, radius) {
+  const point = {
+    properties,
+    _point: { x: 0, y: 0 },
+    _radius: radius,
+    options: { radius },
+    drawnRadius: radius,
+    _updateBounds() {},
+    _updatePath() {
+      point.drawnRadius = point._radius;
+    },
+  };
+  return point;
+}
+
+test("a repaint redraws points at the new radius, and at the default once the rule lets go", () => {
+  const radiusOf = { value: 4 };
+  const layerObj = layer({
+    style: { vtId: "GEOID" },
+    variables: {
+      dynamicStyle: {
+        enabled: true,
+        rules: [{ property: "population", attribute: "radius" }],
+      },
+    },
+    _dynamicStyleResolver: () =>
+      radiusOf.value == null ? null : { radius: radiusOf.value },
+  });
+  const styles = vectorTileStyles(layerObj);
+  const properties = { GEOID: "a", population: 1 };
+  styles.cities(properties, 5);
+  const point = fakePoint(properties, 4);
+  const grid = {
+    options: { vectorTileLayerStyles: styles },
+    _overriddenStyles: {},
+    _vectorTiles: { "0:0:5": { getCoord: () => ({ x: 0, y: 0, z: 5 }), _layers: { 0: point } } },
+    _updateStyles: (symbolizer, renderer, style) => {
+      symbolizer.options = style(symbolizer.properties, 5);
+    },
+  };
+  attachDynamicStyle(grid, layerObj);
+
+  radiusOf.value = 12;
+  grid.repaintDynamicStyle();
+  expect(point.drawnRadius).toBe(12);
+
+  // No dynamic radius and none configured: L.CircleMarker's default, as when
+  // the point was first drawn.
+  radiusOf.value = null;
+  grid.repaintDynamicStyle();
+  expect(point.drawnRadius).toBe(10);
+});

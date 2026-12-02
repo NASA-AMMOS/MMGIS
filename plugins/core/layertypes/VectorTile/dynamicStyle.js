@@ -74,12 +74,26 @@ function remember(layerObj, properties) {
         layerObj._vtRememberedFeatures = new Map()
     const remembered = layerObj._vtRememberedFeatures
     if (remembered.size >= MAX_REMEMBERED_FEATURES) return
-    // A feature cut across several tiles arrives once per tile; with an id
-    // they are one feature, without one each piece counts.
+    // A feature cut across several tiles, or decoded again when a tile is
+    // fetched again, arrives each time as a new properties object. With an id
+    // those are one feature; without one, features whose properties are all
+    // the same are taken to be one.
     const vtId = layerObj.style?.vtId
     const key =
-        vtId != null && properties[vtId] != null ? properties[vtId] : properties
+        vtId != null && properties[vtId] != null
+            ? properties[vtId]
+            : propertiesKey(properties)
     if (!remembered.has(key)) remembered.set(key, { properties })
+}
+
+/** The same string for equal properties, whatever order their keys are in. */
+function propertiesKey(value) {
+    if (value == null || typeof value !== 'object') return JSON.stringify(value)
+    if (Array.isArray(value)) return `[${value.map(propertiesKey).join(',')}]`
+    return `{${Object.keys(value)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${propertiesKey(value[k])}`)
+        .join(',')}}`
 }
 
 /**
@@ -164,8 +178,27 @@ export function attachDynamicStyle(gridLayer, layerObj) {
                 renderer,
                 styles[sublayerOf.get(symbolizer.properties)]
             )
+            redrawPoint(symbolizer)
         })
     }
+}
+
+/** L.CircleMarker's radius, which VectorGrid draws a point with by default. */
+const DEFAULT_POINT_RADIUS = 10
+
+/**
+ * VectorGrid's point symbolizer takes a new radius in updateStyle but never
+ * redraws its circle, and keeps the old radius when the new style has none.
+ * Size it as a first draw does (the style's radius, else the default) and
+ * redraw it.
+ */
+function redrawPoint(symbolizer) {
+    if (symbolizer._point == null || typeof symbolizer._updatePath !== 'function')
+        return
+    if (symbolizer.options?.icon) return
+    symbolizer._radius = symbolizer.options?.radius || DEFAULT_POINT_RADIUS
+    if (typeof symbolizer._updateBounds === 'function') symbolizer._updateBounds()
+    symbolizer._updatePath()
 }
 
 /** Each drawn feature of a dynamically styled sublayer, with its tile. */
