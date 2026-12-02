@@ -30,7 +30,7 @@ COPY python-environment.yml ./
 # Node.js
 #############################
 
-RUN dnf module install -y nodejs:22
+RUN dnf module install -y nodejs:26/common
 
 #############################
 # Python (micromamba)
@@ -114,7 +114,7 @@ RUN dnf -y update && \
     dnf -y install ca-certificates curl && \
     update-ca-trust enable && \
     update-ca-trust extract && \
-    dnf module install -y nodejs:22 && \
+    dnf module install -y nodejs:26/common && \
     dnf clean all
 
 ARG PUBLIC_URL_ARG=
