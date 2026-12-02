@@ -64,6 +64,13 @@ var LegendTool = {
         // a current-view domain, and a geodataset's statistics arrive late.
         this._onRestyled = () => refreshLegends()
         document.addEventListener(RESTYLED_EVENT, this._onRestyled)
+        this._onCogChanged = () => {
+            if (this.made) refreshLegends()
+        }
+        document.addEventListener(
+            'layersToolCogChanged',
+            this._onCogChanged
+        )
 
         this.made = true
 
@@ -79,6 +86,10 @@ var LegendTool = {
         this.targetId = null
         L_.unsubscribeOnLayerToggle('LegendTool')
         document.removeEventListener(RESTYLED_EVENT, this._onRestyled)
+        document.removeEventListener(
+            'layersToolCogChanged',
+            this._onCogChanged
+        )
         this.made = false
     },
     refreshLegends: refreshLegends,
@@ -1268,4 +1279,3 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
 //Other functions
 
 export default LegendTool
-
