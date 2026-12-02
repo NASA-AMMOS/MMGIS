@@ -188,10 +188,12 @@ const DEFAULT_POINT_RADIUS = 10
 
 /**
  * A point's radius: the style's own, zero included, else the default. Never
- * negative.
+ * negative. Style JSON may quote it ("4"), which Leaflet draws as a number too.
  */
 export function pointRadius(style) {
-    const radius = style?.radius
+    let radius = style?.radius
+    if (typeof radius === 'string' && radius.trim() !== '')
+        radius = Number(radius)
     if (typeof radius !== 'number' || !Number.isFinite(radius))
         return DEFAULT_POINT_RADIUS
     return Math.max(0, radius)

@@ -285,3 +285,13 @@ test("a point's radius keeps zero, floors negatives at zero, and defaults only w
   expect(pointRadius({ radius: NaN })).toBe(10);
   expect(pointRadius(null)).toBe(10);
 });
+
+test("a quoted radius from style JSON is drawn at its number", () => {
+  expect(pointRadius({ radius: "4" })).toBe(4);
+  expect(pointRadius({ radius: " 2.5 " })).toBe(2.5);
+  expect(pointRadius({ radius: "0" })).toBe(0);
+  expect(pointRadius({ radius: "-3" })).toBe(0);
+  expect(pointRadius({ radius: "" })).toBe(10);
+  expect(pointRadius({ radius: "  " })).toBe(10);
+  expect(pointRadius({ radius: "big" })).toBe(10);
+});
