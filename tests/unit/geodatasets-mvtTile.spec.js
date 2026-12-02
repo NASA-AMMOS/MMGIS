@@ -4,6 +4,7 @@ const {
     mvtTileBounds,
     MERCATOR_HALF_EXTENT,
     MERCATOR_MAX_LAT,
+    MERCATOR_WORLD,
 } = require('../../plugins/core/backend/Geodatasets/lib/mvtTile.js')
 
 /**
@@ -32,23 +33,23 @@ test('tiles split the plane evenly, with y counted from the top', () => {
     near(mercator.ymin, 0)
 })
 
-test('the clip box is the tile plus its buffer, in degrees', () => {
+test('the selection box is the tile plus its buffer, in degrees', () => {
     // z1 x1 y0: the northeast quarter, 0-180 E and 0-85.05 N. A 256-unit
     // buffer on a 4096 extent is 1/16 of the tile's width each side.
-    const { clip } = mvtTileBounds(1, 0, 1)
-    near(clip.xmin, -180 / 16)
-    near(clip.xmax, 180 + 180 / 16)
+    const { select } = mvtTileBounds(1, 0, 1)
+    near(select.xmin, -180 / 16)
+    near(select.xmax, 180 + 180 / 16)
     // Below the equator by 1/16 of the tile's Mercator height.
     const expectedYmin =
         (Math.atan(Math.exp((-MERCATOR_HALF_EXTENT / 16 / MERCATOR_HALF_EXTENT) * Math.PI)) * 360) /
             Math.PI -
         90
-    near(clip.ymin, expectedYmin)
+    near(select.ymin, expectedYmin)
     // Its top would pass Web Mercator's limit, so it stops there.
-    expect(clip.ymax).toBe(MERCATOR_MAX_LAT)
+    expect(select.ymax).toBe(MERCATOR_MAX_LAT)
 })
 
-test('the clip box never reaches a pole, which the transform to 3857 cannot take', () => {
+test('the selection box never reaches past Web Mercator's latitudes', () => {
     for (const [x, y, z] of [
         [0, 0, 0],
         [0, 0, 1],
@@ -56,9 +57,9 @@ test('the clip box never reaches a pole, which the transform to 3857 cannot take
         [5, 0, 3],
         [5, 7, 3],
     ]) {
-        const { clip } = mvtTileBounds(x, y, z)
-        expect(clip.ymax).toBeLessThanOrEqual(MERCATOR_MAX_LAT)
-        expect(clip.ymin).toBeGreaterThanOrEqual(-MERCATOR_MAX_LAT)
+        const { select } = mvtTileBounds(x, y, z)
+        expect(select.ymax).toBeLessThanOrEqual(MERCATOR_MAX_LAT)
+        expect(select.ymin).toBeGreaterThanOrEqual(-MERCATOR_MAX_LAT)
     }
 })
 
@@ -70,8 +71,17 @@ test('a tile edge in degrees is where a Web Mercator client puts it', () => {
     }
     const z = 6
     const y = 20
-    // With no buffer, the clip box is exactly the tile.
-    const { clip } = mvtTileBounds(10, y, z, 4096, 0)
-    near(clip.ymax, tileTopLat(y, z), 9)
-    near(clip.ymin, tileTopLat(y + 1, z), 9)
+    // With no buffer, the selection box is exactly the tile.
+    const { select } = mvtTileBounds(10, y, z, 4096, 0)
+    near(select.ymax, tileTopLat(y, z), 9)
+    near(select.ymin, tileTopLat(y + 1, z), 9)
+})
+
+test('every tile clips geometry to the same box, inside the poles', () => {
+    expect(MERCATOR_WORLD).toEqual({
+        xmin: -180,
+        ymin: -MERCATOR_MAX_LAT,
+        xmax: 180,
+        ymax: MERCATOR_MAX_LAT,
+    })
 })

@@ -6,6 +6,12 @@
  * envelope (EPSG:3857) from geometry transformed to match. Encoding WGS84
  * geometry against a WGS84 envelope instead spaces the rows evenly in latitude,
  * and features land between the right tile edges at the wrong latitudes.
+ *
+ * Geometry is clipped to the same box for every tile, Web Mercator's latitudes,
+ * before it is transformed; ST_AsMVTGeom then cuts each tile from it in 3857.
+ * Clipping per tile in degrees instead would give a long edge different new
+ * endpoints in neighboring tiles, and after the transform the two pieces
+ * would cross their shared border at different places.
  */
 
 /** Half the width of the Web Mercator plane, in meters. */
@@ -15,6 +21,17 @@ const MERCATOR_HALF_EXTENT = 20037508.342789244
 const MERCATOR_MAX_LAT = 85.0511287798066
 
 /**
+ * The box every geometry is clipped to before the transform to 3857, which
+ * can't take a pole. The same for every tile, so tiles cut the same geometry.
+ */
+const MERCATOR_WORLD = {
+    xmin: -180,
+    ymin: -MERCATOR_MAX_LAT,
+    xmax: 180,
+    ymax: MERCATOR_MAX_LAT,
+}
+
+/**
  * Tile x/y/z to the envelopes its query uses.
  *
  * @param {number} x
@@ -22,11 +39,11 @@ const MERCATOR_MAX_LAT = 85.0511287798066
  * @param {number} z
  * @param {number} [extent=4096]  Tile extent in tile units.
  * @param {number} [buffer=256]   Buffer around the tile, in tile units.
- * @returns {{mercator: {xmin, ymin, xmax, ymax}, clip: {xmin, ymin, xmax, ymax}}}
+ * @returns {{mercator: {xmin, ymin, xmax, ymax}, select: {xmin, ymin, xmax, ymax}}}
  *   `mercator` is the tile's envelope in EPSG:3857, which ST_AsMVTGeom encodes
- *   against. `clip` is that envelope plus the buffer, in EPSG:4326 and inside
- *   Web Mercator's latitudes: it both selects the rows and clips their geometry
- *   before the transform, which can't take a pole.
+ *   and clips against. `select` is that envelope plus the buffer, in EPSG:4326
+ *   and inside Web Mercator's latitudes, for choosing rows by bounding box.
+ *   It does not cut geometry (see {@link MERCATOR_WORLD}).
  */
 function mvtTileBounds(x, y, z, extent = 4096, buffer = 256) {
     const size = (2 * MERCATOR_HALF_EXTENT) / 2 ** z
@@ -40,13 +57,13 @@ function mvtTileBounds(x, y, z, extent = 4096, buffer = 256) {
     const margin = (size * buffer) / extent
     const clampLat = (lat) =>
         Math.max(-MERCATOR_MAX_LAT, Math.min(MERCATOR_MAX_LAT, lat))
-    const clip = {
+    const select = {
         xmin: mercatorXToLng(mercator.xmin - margin),
         xmax: mercatorXToLng(mercator.xmax + margin),
         ymin: clampLat(mercatorYToLat(mercator.ymin - margin)),
         ymax: clampLat(mercatorYToLat(mercator.ymax + margin)),
     }
-    return { mercator, clip }
+    return { mercator, select }
 }
 
 function mercatorXToLng(mx) {
@@ -65,4 +82,5 @@ module.exports = {
     mvtTileBounds,
     MERCATOR_HALF_EXTENT,
     MERCATOR_MAX_LAT,
+    MERCATOR_WORLD,
 }

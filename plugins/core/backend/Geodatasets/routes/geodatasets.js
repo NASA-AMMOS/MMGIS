@@ -16,7 +16,7 @@ const makeNewGeodatasetTable = geodatasets.makeNewGeodatasetTable;
 const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 
 const { jsonbAccessor } = require("../lib/jsonb");
-const { mvtTileBounds } = require("../lib/mvtTile");
+const { mvtTileBounds, MERCATOR_WORLD } = require("../lib/mvtTile");
 const {
   sanitizeStatFields,
   buildStatsSelect,
@@ -634,13 +634,16 @@ function get(reqtype, req, res, next, options) {
           xyz.z != null
         ) {
           // Encoded against the tile's Web Mercator envelope, which is where
-          // vector tile clients place its rows (see lib/mvtTile.js).
+          // vector tile clients place its rows (see lib/mvtTile.js). Geometry
+          // is clipped to the same world box for every tile before the
+          // transform, so ST_AsMVTGeom cuts neighboring tiles from the same
+          // projected edges and they meet at their shared border.
           const tile = [xyz.x, xyz.y, xyz.z].map((v) => parseInt(v, 10));
           if (!tile.every(Number.isInteger)) {
             res.send({ status: "failure", message: "Invalid tile x, y or z." });
             return null;
           }
-          const { mercator, clip } = mvtTileBounds(...tile);
+          const { mercator, select } = mvtTileBounds(...tile);
 
           sequelize
             .query(
@@ -648,18 +651,19 @@ function get(reqtype, req, res, next, options) {
                 "SELECT id, properties, " +
                 "ST_AsMVTGeom(" +
                 "ST_Transform(ST_ClipByBox2D(geom, " +
-                "ST_MakeEnvelope(:clipXmin, :clipYmin, :clipXmax, :clipYmax, 4326)" +
+                "ST_MakeEnvelope(:worldXmin, :worldYmin, :worldXmax, :worldYmax, 4326)" +
                 "), 3857), " +
                 "ST_MakeEnvelope(:xmin, :ymin, :xmax, :ymax, 3857), " +
                 "4096, 256, true" +
                 ") AS geommvt " +
                 "FROM " +
                 Utils.forceAlphaNumUnder(table) +
+                // By bounding box only: an edge's projected path differs from
+                // its path in degrees, but never leaves its endpoints' box.
+                // ST_AsMVTGeom gives NULL for rows that miss the tile.
                 " WHERE geom && " +
-                "ST_MakeEnvelope(:clipXmin, :clipYmin, :clipXmax, :clipYmax, 4326) " +
-                "AND ST_Intersects(geom, " +
-                "ST_MakeEnvelope(:clipXmin, :clipYmin, :clipXmax, :clipYmax, 4326))" +
-                ") AS q;",
+                "ST_MakeEnvelope(:selXmin, :selYmin, :selXmax, :selYmax, 4326)" +
+                ") AS q WHERE geommvt IS NOT NULL;",
               {
                 replacements: {
                   layer: layer,
@@ -667,10 +671,14 @@ function get(reqtype, req, res, next, options) {
                   ymin: mercator.ymin,
                   xmax: mercator.xmax,
                   ymax: mercator.ymax,
-                  clipXmin: clip.xmin,
-                  clipYmin: clip.ymin,
-                  clipXmax: clip.xmax,
-                  clipYmax: clip.ymax,
+                  selXmin: select.xmin,
+                  selYmin: select.ymin,
+                  selXmax: select.xmax,
+                  selYmax: select.ymax,
+                  worldXmin: MERCATOR_WORLD.xmin,
+                  worldYmin: MERCATOR_WORLD.ymin,
+                  worldXmax: MERCATOR_WORLD.xmax,
+                  worldYmax: MERCATOR_WORLD.ymax,
                 },
               }
             )
