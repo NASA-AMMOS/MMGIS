@@ -16,7 +16,7 @@ Environment variables are set within `MMGIS/.env`. A sample file `MMGIS/sample.e
 
 The kind of server running (apache is deprecated) | string enum | default `''`
 
-- _node:_ A node express server running NodeJS v22.20.0+
+- _node:_ A node express server running NodeJS v26.12.1+
 - _apache (deprecated):_ Served through Apache. Some or all functionality may not work
 
 #### `SITE_ACCESS=`
@@ -160,6 +160,10 @@ How often MMGIS rereads a provider-linked account (for example LDAP) from its pr
 #### `AUTH_LOCAL_LOGIN=`
 
 Which local accounts may log in with a username and password. `all`: any local account. `admins`: only accounts holding an editing or admin role (Layer Editor, Mission Admin, Data Admin or SuperAdmin), for sites such as `AUTH_PROVIDERS=["proxy","local"]` where everyone else logs in through the external provider. `admins` also turns off visitor sign-up, whatever `AUTH_LOCAL_ALLOW_SIGNUP` says. Any other value stops startup | string | default `all`
+
+#### `AUTH_TOKENS=`
+
+Who may create API (long-term) tokens, from the account menu on the main site or Configure > API Tokens. `all`: any signed-in account. `admins`: only accounts holding an editing or admin role (Layer Editor, Mission Admin, Data Admin or SuperAdmin); other accounts' existing tokens stop working, without being deleted, until the setting allows them again. They can still see and revoke them from the account menu. Either way, an account without an admin role may hold one unexpired token lasting at most 90 days, while admins may hold any number of any length. A token never has more access than its owner has at the time it's used. Any other value stops startup | string | default `all`
 
 #### `SETUP_CODE=`
 
