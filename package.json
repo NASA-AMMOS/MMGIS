@@ -213,7 +213,7 @@
     "@babel/plugin-transform-nullish-coalescing-operator": "7.28.6",
     "@babel/plugin-transform-optional-chaining": "7.28.6",
     "@babel/plugin-transform-private-property-in-object": "7.28.6",
-    "@playwright/test": "1.59.1",
+    "@playwright/test": "1.61.1",
     "@svgr/webpack": "8.1.0",
     "@typescript-eslint/eslint-plugin": "5.62.0",
     "@typescript-eslint/parser": "5.62.0",
