@@ -611,7 +611,9 @@ test.describe('Sightmap API', () => {
       expect(visCount).toBeGreaterThan(flatGrid.length * 0.3);
     });
 
-    test('custom source at el=0 gives all shadow', async ({ request }) => {
+    test('custom source far below horizon gives all shadow', async ({
+      request,
+    }) => {
       const available = await requireLunarMission(request);
       if (!available) {
         test.skip(
@@ -634,7 +636,7 @@ test.describe('Sightmap API', () => {
         maxOutputDim: 20,
         isCustom: 'true',
         customAz: 0,
-        customEl: 0,
+        customEl: -20,
       });
       if (!body) {
         test.skip(true, 'SKIP: Non-JSON response — AUTH=local');
@@ -642,7 +644,7 @@ test.describe('Sightmap API', () => {
       }
 
       expect(response.ok()).toBeTruthy();
-      // At elevation exactly 0°, no terrain can be illuminated
+      // Lunar relief can't raise any cell enough to see 20° below its horizon
       const flatGrid = body.grid.flat();
       const visCount = flatGrid.filter((v) => v === 1).length;
       expect(visCount).toBe(0);
