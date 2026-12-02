@@ -49,7 +49,7 @@ test('the selection box is the tile plus its buffer, in degrees', () => {
     expect(select.ymax).toBe(MERCATOR_MAX_LAT)
 })
 
-test('the selection box never reaches past Web Mercator's latitudes', () => {
+test('the selection box stays within Web Mercator latitudes', () => {
     for (const [x, y, z] of [
         [0, 0, 0],
         [0, 0, 1],
