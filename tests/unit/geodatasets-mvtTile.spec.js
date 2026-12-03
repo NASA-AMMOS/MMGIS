@@ -78,10 +78,12 @@ test('a tile edge in degrees is where a Web Mercator client puts it', () => {
 })
 
 test('every tile clips geometry to the same box, inside the poles', () => {
-    expect(MERCATOR_WORLD).toEqual({
-        xmin: -180,
-        ymin: -MERCATOR_MAX_LAT,
-        xmax: 180,
-        ymax: MERCATOR_MAX_LAT,
-    })
+    expect(MERCATOR_WORLD.ymin).toBe(-MERCATOR_MAX_LAT)
+    expect(MERCATOR_WORLD.ymax).toBe(MERCATOR_MAX_LAT)
+})
+
+test('the clip box leaves the antimeridian inside it, not on its edge', () => {
+    // A segment on the clip box's edge is dropped, so ±180 must be interior.
+    expect(MERCATOR_WORLD.xmin).toBeLessThan(-180)
+    expect(MERCATOR_WORLD.xmax).toBeGreaterThan(180)
 })

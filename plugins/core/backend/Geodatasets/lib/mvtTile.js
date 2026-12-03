@@ -23,11 +23,15 @@ const MERCATOR_MAX_LAT = 85.0511287798066
 /**
  * The box every geometry is clipped to before the transform to 3857, which
  * can't take a pole. The same for every tile, so tiles cut the same geometry.
+ *
+ * Only latitude needs cutting. Longitude reaches well past ±180 because
+ * clipping drops a segment lying on the box's edge: a line along the
+ * antimeridian that runs past the cap would vanish entirely.
  */
 const MERCATOR_WORLD = {
-    xmin: -180,
+    xmin: -360,
     ymin: -MERCATOR_MAX_LAT,
-    xmax: 180,
+    xmax: 360,
     ymax: MERCATOR_MAX_LAT,
 }
 
