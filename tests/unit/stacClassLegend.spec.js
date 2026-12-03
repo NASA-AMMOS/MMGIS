@@ -5,6 +5,7 @@ import {
   stacCollectionUrl,
   findClasses,
   classesToLegend,
+  classLabel,
   loadStacClasses,
   clearStacClassCache,
 } from "../../src/essence/Basics/Layers_/legend/stacClassLegend.js";
@@ -249,5 +250,19 @@ test.describe("loadStacClasses", () => {
 
     expect(legendBand({})).toBe(1);
     expect(legendBand({ cogBands: [null, "3", 2] })).toBe(3);
+  });
+});
+
+test.describe("classLabel", () => {
+  test("names a pixel value the way a legend entry would", () => {
+    expect(classLabel(CLASSES, 1)).toBe("Water");
+    expect(classLabel(CLASSES, 2)).toBe("Forest");
+    expect(classLabel(CLASSES, "3")).toBe("urban");
+  });
+
+  test("is null for a value the collection does not list, or no classes", () => {
+    expect(classLabel(CLASSES, 9)).toBeNull();
+    expect(classLabel(CLASSES, null)).toBeNull();
+    expect(classLabel(null, 1)).toBeNull();
   });
 });

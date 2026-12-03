@@ -10,7 +10,14 @@ import ToolController_ from '@basics/ToolController_/ToolController_'
 import CursorInfo from '@basics/UserInterface_/components/CursorInfo/CursorInfo'
 import calls from '@pre/calls'
 import { resolveLegendLabel } from '../Legend/legendHighlight'
-import { legendBand } from '@basics/Layers_/legend/stacClassLegend'
+import {
+    legendBand,
+    wantsStacClassLegend,
+    loadStacClasses,
+    stacClassesUnread,
+    classLabel,
+} from '@basics/Layers_/legend/stacClassLegend'
+import { deriveLegend } from '@basics/Layers_/legend/LayerLegend'
 import {
     parseExternalStacUrl,
     formatStacBidx,
@@ -38,6 +45,33 @@ function queriedBandNumber(queried, idx) {
 function readsLegendBand(value, row, layerObj) {
     const band = value?.bandNumbers?.[row]
     return band == null || band === legendBand(layerObj)
+}
+
+// Read a `stac-collection:` layer's classes where its legend is not made of
+// them (it is drawn as a scale, or has a configured legend), so a reading can
+// still be named. `_stacClasses` is undefined until asked for, null while
+// waiting or when there are none; a collection that couldn't be read leaves it
+// undefined, so a later hover asks again.
+function readStacClasses(layerObj) {
+    if (layerObj == null || layerObj._stacClasses !== undefined) return
+    if (typeof layerObj.url !== 'string') return
+    if (!layerObj.url.toLowerCase().startsWith('stac-collection:')) return
+    layerObj._stacClasses = null
+    loadStacClasses(layerObj).then((classes) => {
+        layerObj._stacClasses =
+            classes == null && stacClassesUnread(layerObj) ? undefined : classes
+    })
+}
+
+// What a class id read off a layer is called: by its legend, else by its STAC
+// collection's classes.
+function nameReading(layerObj, raw) {
+    const named = resolveLegendLabel(layerObj?._legend, raw)
+    if (named != null) return named
+    const label = classLabel(layerObj?._stacClasses, raw)
+    return label == null || label === String(raw).trim()
+        ? null
+        : { label: label, color: null }
 }
 
 //Add the tool markup if you want to do it this way
@@ -419,6 +453,15 @@ var IdentifierTool = {
                     L_.layers.data[IdentifierTool.activeLayerNames[i]].type ===
                         'image')
             ) {
+                // A class layer's ids are named from its legend, which is
+                // otherwise only read once the Legend tool draws it. Ask for
+                // it here so a reading is named with the Legend closed too.
+                const hovered =
+                    L_.layers.data[IdentifierTool.activeLayerNames[i]]
+                if (wantsStacClassLegend(hovered)) {
+                    if (hovered._legend === undefined) deriveLegend(hovered)
+                } else readStacClasses(hovered)
+
                 IdentifierTool.vars.data[IdentifierTool.activeLayerNames[i]] =
                     IdentifierTool.vars.data[
                         IdentifierTool.activeLayerNames[i]
@@ -533,10 +576,10 @@ var IdentifierTool = {
                                                     L_.layers.data[layerUUID]
                                                 )
                                                     ? null
-                                                    : resolveLegendLabel(
+                                                    : nameReading(
                                                           L_.layers.data[
                                                               layerUUID
-                                                          ]?._legend,
+                                                          ],
                                                           raw
                                                       )
 

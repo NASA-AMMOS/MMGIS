@@ -219,6 +219,30 @@ export function classesToLegend(classes, cogColormapJson = null) {
 }
 
 /**
+ * What a collection calls a pixel value, or null if it lists no such class.
+ *
+ * For a reading off the map on a layer whose classes are not its legend: one
+ * drawn as a scale (thousands of ids over a colormap) still has names for
+ * them. Labelled as a legend entry would be: title, else description, else
+ * name.
+ *
+ * @param {Array<object>} classes - `classification:classes`
+ * @param {number} value - the pixel value
+ * @returns {string|null}
+ */
+export function classLabel(classes, value) {
+    if (!Array.isArray(classes)) return null
+    const number = typeof value === 'number' ? value : parseFloat(value)
+    if (!isFinite(number)) return null
+    const found = classes.find((c) => c != null && c.value === number)
+    if (found == null) return null
+    const label = [found.title, found.description, found.name].find(
+        (text) => typeof text === 'string' && text.trim() !== ''
+    )
+    return label != null ? label.trim() : null
+}
+
+/**
  * Fetch the classes of a layer's STAC collection. Resolves to null when the
  * layer has no collection, the collection can't be read, or it lists none - a
  * layer without classes is ordinary, so none of those is an error.
@@ -293,6 +317,7 @@ const StacClassLegend = {
     stacCollectionUrl,
     findClasses,
     classesToLegend,
+    classLabel,
     loadStacClasses,
     stacClassesUnread,
     legendBand,
