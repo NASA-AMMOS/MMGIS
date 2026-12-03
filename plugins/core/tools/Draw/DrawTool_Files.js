@@ -23,6 +23,10 @@ import calls from '@pre/calls'
 
 // For values written into single-quoted attributes
 const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/'/g, '&apos;').replace(/</g, '&lt;')
+// For untrusted values written as element text content (including inside
+// <textarea>, where DOMPurify is inappropriate because the content is literal)
+const escapeText = (v) =>
+    String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 var DrawTool = null
 var Files = {
@@ -1006,7 +1010,7 @@ var Files = {
                         "</div>",
                         "<div class='drawToolFileTemplate' id='drawToolFileTemplateEdit'>",
                             "<div>Template:</div>",
-                            `<div><div>${file.template?.name || 'NONE'}</div><i class='mdi mdi-pencil mdi-14px'></i></div>`,
+                            `<div><div>${safeHTML(file.template?.name || 'NONE')}</div><i class='mdi mdi-pencil mdi-14px'></i></div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates drawToolFileEditOnMission'>",
@@ -1016,7 +1020,7 @@ var Files = {
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDescription'>",
-                        "<textarea class='drawToolFileDesc' rows='9' placeholder='Description...'>" + DrawTool.stripTagsFromDescription(file.file_description) + "</textarea>",
+                        "<textarea class='drawToolFileDesc' rows='9' placeholder='Description...'>" + escapeText(DrawTool.stripTagsFromDescription(file.file_description)) + "</textarea>",
                     "</div>",
                     "<div id='drawToolFileEditOnTags'>",
 
@@ -1078,7 +1082,7 @@ var Files = {
                         "</div>",
                         "<div class='drawToolFileTemplate'>",
                             "<div>Template:</div>",
-                            `<div><div>${template?.name || 'NONE'}</div></div>`,
+                            `<div><div>${safeHTML(template?.name || 'NONE')}</div></div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates drawToolFileEditOnMission'>",
@@ -1088,7 +1092,7 @@ var Files = {
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDescription'>",
-                        "<textarea class='drawToolFileDesc' rows='9' placeholder='No description...' disabled>" + DrawTool.stripTagsFromDescription(file.file_description) + "</textarea>",
+                        "<textarea class='drawToolFileDesc' rows='9' placeholder='No description...' disabled>" + escapeText(DrawTool.stripTagsFromDescription(file.file_description)) + "</textarea>",
                     "</div>",
                     "<div id='drawToolFileEditOnTags' style='padding-top: 10px;'>",
                         "<div id='drawToolFileEditOnTagFolHead'><i class='mdi mdi-folder-upload mdi-14px'></i> Elevated Folders</div>",

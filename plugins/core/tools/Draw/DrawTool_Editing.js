@@ -8,6 +8,7 @@ import Viewer_ from '@basics/Viewer_/Viewer_'
 import CursorInfo from '@basics/UserInterface_/components/CursorInfo/CursorInfo'
 import Toast from '@design/components/Toast/Toast'
 import { bbox as turfBbox } from '@turf/turf'
+import { safeHTML } from '@essence/services/Sanitize'
 
 import DrawTool_Templater from './DrawTool_Templater'
 
@@ -691,7 +692,7 @@ var Editing = {
                     "<div class='drawToolContextMenuPropertiesCollapsible'>",
                         `<div class='drawToolContextMenuPropertiesTitle'>`,
                             `<div style='display: flex;'>`,
-                                `<div>Template (${file.template?.name})</div>`,
+                                `<div>Template (${safeHTML(file.template?.name || '')})</div>`,
                             `</div>`,
                             `<i class='mdi mdi-chevron-down mdi-24px'></i>`,
                         `</div>`,
