@@ -71,6 +71,12 @@
     letter-spacing: 0.05em;
 }
 
+.headerActions {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+}
+
 .headerClose {
     cursor: pointer;
     color: var(--color-a3);

@@ -3,6 +3,7 @@ import useUIStore from '../../store/uiStore'
 import { toolConfigs } from '../../../../../pre/tools'
 
 import {
+    PANEL_RESIZED_EVENT,
     clampPlacement,
     isFloating,
     loadPlacements,
@@ -13,8 +14,7 @@ import {
 
 import styles from './SeparatedTools.module.css'
 
-/** Fired on window when a panel has been resized, so its tool can redraw. */
-export const PANEL_RESIZED_EVENT = 'mmgis-separated-tool-resized'
+export { PANEL_RESIZED_EVENT }
 
 // How far the pointer travels before a press on a header becomes a drag.
 const DRAG_THRESHOLD = 4
@@ -141,24 +141,36 @@ function SeparatedTools() {
         [placements, updatePlacement]
     )
 
-    // A smaller window can leave a panel outside it.
+    // A smaller window can leave a panel outside it - while it is open, or
+    // since its place was remembered (a maximized window last time, a small
+    // one now), so remembered places are brought inside as soon as there is
+    // an area to bring them into.
+    const hasPanels = !!separatedToolsList?.length
     useEffect(() => {
-        const onResize = () =>
+        if (!hasPanels) return undefined
+        const clampAll = () =>
             setPlacements((current) => {
                 const area = floatArea()
                 const next = {}
+                let moved = false
                 Object.keys(current).forEach((name) => {
-                    next[name] = clampPlacement(
-                        current[name],
-                        area,
-                        panelRefs.current[name]?.getBoundingClientRect().width
+                    // A panel that isn't showing has no width to measure.
+                    const width =
+                        panelRefs.current[name]?.getBoundingClientRect().width ||
+                        panelRefs.current[`${name}:width`]
+                    next[name] = clampPlacement(current[name], area, width)
+                    if (
+                        next[name].x !== current[name].x ||
+                        next[name].y !== current[name].y
                     )
+                        moved = true
                 })
-                return next
+                return moved ? next : current
             })
-        window.addEventListener('resize', onResize)
-        return () => window.removeEventListener('resize', onResize)
-    }, [])
+        clampAll()
+        window.addEventListener('resize', clampAll)
+        return () => window.removeEventListener('resize', clampAll)
+    }, [hasPanels])
 
     // Sort: Legend first, then the rest in original order
     const sortedTools = useMemo(() => {
@@ -288,6 +300,13 @@ function SeparatedTools() {
                                 <span className={styles.headerTitle}>
                                     {tool.name}
                                 </span>
+                                {/* A tool's own header controls. Filled by
+                                    the tool, never by React. */}
+                                <div
+                                    id={`toolHeaderActionsSeparated_${tool.name}`}
+                                    className={styles.headerActions}
+                                    data-no-drag
+                                />
                                 <div
                                     className={styles.headerClose}
                                     data-no-drag

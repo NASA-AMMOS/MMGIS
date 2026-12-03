@@ -7,6 +7,9 @@
  * @module panelPlacement
  */
 
+/** Fired on window when a panel has been resized, so its tool can redraw. */
+export const PANEL_RESIZED_EVENT = 'mmgis-separated-tool-resized'
+
 /** localStorage key the placements are remembered under. */
 export const STORAGE_KEY = 'mmgis.separatedTools.placement'
 
@@ -125,6 +128,7 @@ export function savePlacements(placements, storage) {
 }
 
 const PanelPlacement = {
+    PANEL_RESIZED_EVENT,
     STORAGE_KEY,
     normalizePlacement,
     isFloating,
