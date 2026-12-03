@@ -18,8 +18,26 @@ const CLASSES = 'classification:classes'
 /** The asset key MMGIS requests from TiTiler-pgSTAC (`assets=asset`). */
 const DEFAULT_ASSET = 'asset'
 
-/** Collection url → Promise of its classes, so layers sharing one ask once. */
+/**
+ * Collection url → { promise, failedAt }, so layers sharing one ask once.
+ * `failedAt` is set when the collection couldn't be read.
+ */
 const requests = new Map()
+
+/** How long a collection that couldn't be read is left alone, in ms. */
+export const RETRY_AFTER_MS = 30000
+
+/**
+ * The 1-based band a layer's legend describes: the first one it renders.
+ *
+ * @param {object} layerObj
+ * @returns {number}
+ */
+export function legendBand(layerObj) {
+    return Array.isArray(layerObj?.cogBands)
+        ? parseInt(layerObj.cogBands.find((b) => b != null), 10) || 1
+        : 1
+}
 
 /**
  * True if a legend is configured for the layer - a file, or entries written
@@ -205,10 +223,16 @@ export function classesToLegend(classes, cogColormapJson = null) {
  * layer has no collection, the collection can't be read, or it lists none - a
  * layer without classes is ordinary, so none of those is an error.
  *
+ * A collection that was read is remembered. One that couldn't be (the
+ * network dropped, the server hiccuped) is asked for again by the next call
+ * that comes RETRY_AFTER_MS or more later; stacClassesUnread() says whether a
+ * null was that kind.
+ *
  * @param {object} layerObj
  * @param {object} [options]
  * @param {function} [options.fetch] - defaults to the global fetch
  * @param {object} [options.location] - defaults to window.location
+ * @param {function} [options.now] - defaults to Date.now
  * @returns {Promise<Array<object>|null>}
  */
 export function loadStacClasses(layerObj, options = {}) {
@@ -217,20 +241,45 @@ export function loadStacClasses(layerObj, options = {}) {
         options.fetch || (typeof fetch === 'function' ? fetch : null)
     if (url == null || doFetch == null) return Promise.resolve(null)
 
-    const band = Array.isArray(layerObj.cogBands)
-        ? parseInt(layerObj.cogBands.find((b) => b != null), 10) || 1
-        : 1
+    const band = legendBand(layerObj)
+    const now = options.now || Date.now
 
-    if (!requests.has(url)) {
-        requests.set(
-            url,
-            Promise.resolve()
-                .then(() => doFetch(url))
-                .then((response) => (response.ok ? response.json() : null))
-                .catch(() => null)
-        )
+    const known = requests.get(url)
+    if (
+        known == null ||
+        (known.failedAt != null && now() - known.failedAt >= RETRY_AFTER_MS)
+    ) {
+        const request = { failedAt: null }
+        request.promise = Promise.resolve()
+            .then(() => doFetch(url))
+            .then((response) => (response.ok ? response.json() : null))
+            .catch(() => null)
+            .then((collection) => {
+                if (collection == null) request.failedAt = now()
+                return collection
+            })
+        requests.set(url, request)
     }
-    return requests.get(url).then((collection) => findClasses(collection, band))
+    return requests
+        .get(url)
+        .promise.then((collection) => findClasses(collection, band))
+}
+
+/**
+ * True if the layer's collection has not been read: never asked for, or asked
+ * for and not got. A null from loadStacClasses() then means "ask again later"
+ * rather than "it lists no classes".
+ *
+ * @param {object} layerObj
+ * @param {object} [options]
+ * @param {object} [options.location] - defaults to window.location
+ * @returns {boolean}
+ */
+export function stacClassesUnread(layerObj, options = {}) {
+    const url = stacCollectionUrl(layerObj?.url, options.location)
+    if (url == null) return false
+    const known = requests.get(url)
+    return known == null || known.failedAt != null
 }
 
 /** Forget fetched collections (for tests). */
@@ -245,6 +294,8 @@ const StacClassLegend = {
     findClasses,
     classesToLegend,
     loadStacClasses,
+    stacClassesUnread,
+    legendBand,
     clearStacClassCache,
 }
 

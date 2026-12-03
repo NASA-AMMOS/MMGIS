@@ -209,4 +209,45 @@ test.describe("loadStacClasses", () => {
     ).toBeNull();
     expect(await loadStacClasses({ url: "COG:a.tif" }, options(async () => response(collection)))).toBeNull();
   });
+
+  test("a collection that couldn't be read is asked for again, but not at once", async () => {
+    const { stacClassesUnread, RETRY_AFTER_MS, legendBand } = require("../../src/essence/Basics/Layers_/legend/stacClassLegend.js");
+    clearStacClassCache();
+    const layer = { url: "stac-collection:flaky" };
+    let count = 0;
+    let clock = 1000;
+    const fetch = async () => {
+      count++;
+      if (count === 1) throw new Error("offline");
+      return response({ summaries: { "classification:classes": CLASSES } });
+    };
+    const options = { fetch, location: LOCATION, now: () => clock };
+
+    expect(stacClassesUnread(layer, options)).toBe(true);
+    expect(await loadStacClasses(layer, options)).toBeNull();
+    expect(stacClassesUnread(layer, options)).toBe(true);
+
+    // Straight away: left alone.
+    expect(await loadStacClasses(layer, options)).toBeNull();
+    expect(count).toBe(1);
+
+    clock += RETRY_AFTER_MS;
+    expect(await loadStacClasses(layer, options)).toBe(CLASSES);
+    expect(count).toBe(2);
+    expect(stacClassesUnread(layer, options)).toBe(false);
+
+    // Read: remembered for good.
+    clock += RETRY_AFTER_MS * 10;
+    expect(await loadStacClasses(layer, options)).toBe(CLASSES);
+    expect(count).toBe(2);
+
+    // A collection read and found to list no classes is not unread.
+    const none = { url: "stac-collection:plain" };
+    expect(await loadStacClasses(none, { fetch: async () => response({ id: "plain" }), location: LOCATION })).toBeNull();
+    expect(stacClassesUnread(none, { location: LOCATION })).toBe(false);
+    expect(stacClassesUnread({ url: "COG:a.tif" }, { location: LOCATION })).toBe(false);
+
+    expect(legendBand({})).toBe(1);
+    expect(legendBand({ cogBands: [null, "3", 2] })).toBe(3);
+  });
 });

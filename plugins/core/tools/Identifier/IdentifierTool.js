@@ -10,6 +10,7 @@ import ToolController_ from '@basics/ToolController_/ToolController_'
 import CursorInfo from '@basics/UserInterface_/components/CursorInfo/CursorInfo'
 import calls from '@pre/calls'
 import { resolveLegendLabel } from '../Legend/legendHighlight'
+import { legendBand } from '@basics/Layers_/legend/stacClassLegend'
 import {
     parseExternalStacUrl,
     formatStacBidx,
@@ -18,6 +19,26 @@ import {
 
 // Most STAC items listed for a point (the hover readout stays short)
 const STAC_POINT_MAX_ITEMS = 10
+
+// The 1-based band a reading's value at `idx` is of, given the bands that were
+// asked for: those bands in order, or every band when none were named. Null
+// when it can't be said (an expression's results are no band's values).
+function queriedBandNumber(queried, idx) {
+    if (queried == null) return null
+    const bands = queried
+        .filter((b) => b != null)
+        .map((b) => parseInt(b, 10))
+    if (bands.length === 0) return idx + 1
+    return isFinite(bands[idx]) ? bands[idx] : null
+}
+
+// True if a reading's row may be named from the layer's legend. The legend
+// describes the band that is drawn; Query Bands can ask for another, whose
+// values mean something else.
+function readsLegendBand(value, row, layerObj) {
+    const band = value?.bandNumbers?.[row]
+    return band == null || band === legendBand(layerObj)
+}
 
 //Add the tool markup if you want to do it this way
 var markup = [].join('\n')
@@ -504,7 +525,13 @@ var IdentifierTool = {
                                             // the layer's legend says what
                                             // that id is called.
                                             const named =
-                                                raw == null || Number.isNaN(raw)
+                                                raw == null ||
+                                                Number.isNaN(raw) ||
+                                                !readsLegendBand(
+                                                    value,
+                                                    v,
+                                                    L_.layers.data[layerUUID]
+                                                )
                                                     ? null
                                                     : resolveLegendLabel(
                                                           L_.layers.data[
@@ -570,14 +597,26 @@ var IdentifierTool = {
                                             `#identifierToolIdPixelCursorInfo_${i}_${j}`
                                         ).html(htmlValues)
 
-                                        if (cnt > 0 && value[0] != null) {
+                                        // The legend is lit by the first
+                                        // value read from the band it
+                                        // describes.
+                                        const lit = value.findIndex(
+                                            (row, r) =>
+                                                row != null &&
+                                                readsLegendBand(
+                                                    value,
+                                                    r,
+                                                    L_.layers.data[layerUUID]
+                                                )
+                                        )
+                                        if (cnt > 0 && lit >= 0) {
                                             // Nodata arrives as [null], which
                                             // coerces to 0 if left wrapped.
                                             const raw = Array.isArray(
-                                                value[0][1]
+                                                value[lit][1]
                                             )
-                                                ? value[0][1][0]
-                                                : value[0][1]
+                                                ? value[lit][1][0]
+                                                : value[lit][1]
                                             if (raw != null) {
                                                 const numeric = parseFloat(
                                                     parseValue(
@@ -886,6 +925,9 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         let expressionParam = ''
         let assetsParam = 'assets=asset'
         const layer = L_.layers.data[layerUUID]
+        // The bands asked for, or null when an expression is (its results
+        // are no band's values).
+        let queriedBands = null
 
         // Check currentCogExpression first (runtime value), then fall back to cogExpression (configured value)
         const expressionToUse =
@@ -896,6 +938,7 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         } else {
             const bands = formatStacBidx(layer.cogBandsQuery)
             if (bands) assetsParam += `|bidx=${bands}`
+            queriedBands = layer.cogBandsQuery || []
         }
 
         // Search the same items the map tiles mosaic, so the first item with
@@ -936,12 +979,16 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
                         (a.values || []).some(hasData)
                     )
                     const values = []
+                    values.bandNumbers = []
                     withData
                         .slice(0, STAC_POINT_MAX_ITEMS)
                         .forEach((asset, i) => {
                             const itemName = (asset.name || '').split('/').pop()
                             const shown = i === 0 ? ' (shown)' : ''
                             asset.band_names.forEach((bandName, idx) => {
+                                values.bandNumbers.push(
+                                    queriedBandNumber(queriedBands, idx)
+                                )
                                 values.push([
                                     `${itemName}${shown} - ${bandName}`,
                                     [asset.values[idx]],
@@ -976,6 +1023,7 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         let expressionParam = ''
         let bandsParam = ''
         const layer = L_.layers.data[layerUUID]
+        let cogQueriedBands = null
 
         // Check currentCogExpression first (runtime value), then fall back to cogExpression (configured value)
         const expressionToUse =
@@ -986,6 +1034,7 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         } else {
             // Fall back to bands if no expression
             let b = layer.cogBandsQuery || layer.cogBands
+            cogQueriedBands = b || []
             if (b != null) {
                 b.forEach((band) => {
                     if (band != null) bandsParam += `&bidx=${band}`
@@ -1019,7 +1068,11 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
             .then((json) => {
                 if (json?.values) {
                     const values = []
+                    values.bandNumbers = []
                     json.values.forEach((val, idx) => {
+                        values.bandNumbers.push(
+                            queriedBandNumber(cogQueriedBands, idx)
+                        )
                         values.push([json.band_names[idx], [val]])
                     })
                     respond(values)

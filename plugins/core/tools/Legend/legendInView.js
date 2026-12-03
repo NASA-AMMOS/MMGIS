@@ -10,6 +10,10 @@
  * vector layer's features are already
  * here, so the ones in view are simply asked what they are.
  *
+ * A view is not always one lon/lat box: it can cross the antimeridian (two
+ * boxes), and on a projected map (a polar one, say) its corners don't bound it
+ * at all. viewBoxes() and boundsOfPoints() turn either into boxes to read.
+ *
  * Kept free of the map and the DOM so it can be unit tested.
  *
  * @module legendInView
@@ -140,6 +144,30 @@ export function entriesInView(entries, values) {
 }
 
 /**
+ * Which of a vector legend's entries stand for a value features in view hold.
+ *
+ * Every entry is asked on its own, so two rules on one property (a color and
+ * a radius, say) each keep their row for a category. A category is its
+ * recorded value exactly: no ranges, and no falling back to the label.
+ *
+ * @param {Array<{propertyValue: *}>} entries
+ * @param {Set<*>} values - what the features in view hold for the property
+ * @returns {Set<number>} indexes into `entries`
+ */
+export function categoriesInView(entries, values) {
+    const inView = new Set()
+    if (!Array.isArray(entries) || values == null) return inView
+    const held = new Set()
+    values.forEach((value) => held.add(String(value)))
+    entries.forEach((entry, i) => {
+        const recorded = entry?.propertyValue
+        if (recorded == null || recorded === '') return
+        if (held.has(String(recorded))) inView.add(i)
+    })
+    return inView
+}
+
+/**
  * The distinct values a set of features holds for each of some properties.
  *
  * @param {Array<object>} features - GeoJSON features
@@ -162,7 +190,80 @@ export function distinctPropertyValues(features, properties) {
     return valuesByProperty
 }
 
-// Leaflet bounds run past the antimeridian and the poles on a wide view.
+/**
+ * A view as the lon/lat boxes that cover it: one, or two when it crosses the
+ * antimeridian. Leaflet's bounds run past ±180 on a wrapped map (a view of
+ * 175 to 185 shows -179 at 181), so the part past the seam is read where the
+ * data actually is. A view a whole world wide or more is the world once.
+ *
+ * @param {{west: number, south: number, east: number, north: number}} bounds
+ * @returns {Array<{west: number, south: number, east: number, north: number}>}
+ */
+export function viewBoxes(bounds) {
+    if (bounds == null) return []
+    const { west, east } = bounds
+    const south = Math.max(-90, Math.min(90, bounds.south))
+    const north = Math.max(-90, Math.min(90, bounds.north))
+    if (![west, east, south, north].every((n) => isFinite(n))) return []
+    const span = east - west
+    if (span <= 0 || north <= south) return []
+    if (span >= 360) return [{ west: -180, south, east: 180, north }]
+
+    // A view already inside the world is left exactly as it is.
+    const inside = west >= -180 && west < 180
+    const start = inside ? west : ((((west + 180) % 360) + 360) % 360) - 180
+    const end = inside ? east : start + span
+    if (end <= 180) return [{ west: start, south, east: end, north }]
+    return [
+        { west: start, south, east: 180, north },
+        { west: -180, south, east: end - 360, north },
+    ].filter((box) => box.east > box.west)
+}
+
+/**
+ * The lon/lat bounds of points spread over a view, for a map whose projection
+ * makes its corners useless as bounds (a polar stereographic view's corners
+ * can all sit at one latitude with the pole in the middle).
+ *
+ * Longitudes are bounded by the shortest arc holding them all, so a view over
+ * the antimeridian comes back with `east` past 180 for viewBoxes() to split.
+ * With a pole on screen every longitude is in view, down or up to that pole.
+ *
+ * @param {Array<{lat: number, lng: number}>} points
+ * @param {'north'|'south'|null} [pole] - the pole inside the view, if one is
+ * @returns {{west: number, south: number, east: number, north: number}|null}
+ */
+export function boundsOfPoints(points, pole = null) {
+    const usable = (Array.isArray(points) ? points : []).filter(
+        (p) => p != null && isFinite(p.lat) && isFinite(p.lng)
+    )
+    if (usable.length === 0) return null
+    let south = Math.min(...usable.map((p) => p.lat))
+    let north = Math.max(...usable.map((p) => p.lat))
+    if (pole === 'north') north = 90
+    if (pole === 'south') south = -90
+    if (pole === 'north' || pole === 'south')
+        return { west: -180, south, east: 180, north }
+
+    const lngs = [
+        ...new Set(usable.map((p) => ((((p.lng + 180) % 360) + 360) % 360) - 180)),
+    ].sort((a, b) => a - b)
+    // The widest empty stretch of longitude is what the view leaves out.
+    let widest = lngs[0] + 360 - lngs[lngs.length - 1]
+    let west = lngs[0]
+    let east = lngs[lngs.length - 1]
+    for (let i = 1; i < lngs.length; i++) {
+        const gap = lngs[i] - lngs[i - 1]
+        if (gap > widest) {
+            widest = gap
+            west = lngs[i]
+            east = lngs[i - 1] + 360
+        }
+    }
+    return { west, south, east, north }
+}
+
+// A box as TiTiler can be asked for it, or null if it isn't one.
 function clampBounds(bounds) {
     if (bounds == null) return null
     const west = Math.max(-180, Math.min(180, bounds.west))
@@ -258,7 +359,9 @@ export function viewValuesUrl(layerObj, bounds, options = {}) {
             }/${layerObj.time.end}`
         )
 
-    return `${baseUrl}/collections/${collectionName}/bbox/${round(
+    return `${baseUrl}/collections/${encodeURIComponent(
+        collectionName
+    )}/bbox/${round(
         box.west
     )},${round(box.south)},${round(box.east)},${round(
         box.north
@@ -279,8 +382,15 @@ export function viewValuesUrl(layerObj, bounds, options = {}) {
  * @returns {string|null} JSON for TiTiler's `colormap` parameter
  */
 export function entryIndexColormap(entries) {
-    if (!Array.isArray(entries)) return null
+    const intervals = entryIndexIntervals(entries)
+    if (intervals.length === 0) return null
+    return JSON.stringify(paintOrder(intervals))
+}
+
+// One [[min, max], rgba] per entry that names a number, in entry order.
+function entryIndexIntervals(entries) {
     const intervals = []
+    if (!Array.isArray(entries)) return intervals
     entries.forEach((entry, i) => {
         if (i + 1 > 0xffff) return
         const recorded =
@@ -300,10 +410,59 @@ export function entryIndexColormap(entries) {
             [(i + 1) >> 8, (i + 1) & 0xff, 0, 255],
         ])
     })
-    if (intervals.length === 0) return null
-    // A later interval paints over an earlier one, and a value on a seam
-    // belongs to the first entry that holds it.
-    return JSON.stringify(intervals.reverse())
+    return intervals
+}
+
+// A later interval paints over an earlier one, and a value on a seam belongs
+// to the first entry that holds it.
+function paintOrder(intervals) {
+    return intervals.slice().reverse()
+}
+
+/**
+ * Longest url a view read may be. A color table rides in the query string,
+ * and a proxy in front of TiTiler refuses a request line much past 8 KB
+ * (nginx's default), so a long legend is asked about in several reads.
+ */
+export const MAX_URL_LENGTH = 6000
+
+// Split intervals into color tables that each fit `budget` characters once
+// url-encoded. An entry in an earlier table that overlaps one in a later
+// table is repeated there as transparent, so a value on their seam is still
+// only ever counted for the first of them.
+function colormapsWithin(intervals, budget) {
+    const cost = (interval) =>
+        encodeURIComponent(JSON.stringify(interval)).length + 3
+    const overlaps = (a, b) => a[0][0] < b[0][1] && b[0][0] < a[0][1]
+    const tables = []
+    let start = 0
+    while (start < intervals.length) {
+        const chunk = []
+        const masks = []
+        let length = 6
+        for (let i = start; i < intervals.length; i++) {
+            const added = [intervals[i]]
+            for (let j = 0; j < start; j++) {
+                if (
+                    overlaps(intervals[j], intervals[i]) &&
+                    !masks.includes(j) &&
+                    !added.includes(intervals[j])
+                )
+                    added.push(intervals[j])
+            }
+            const more = added.reduce((sum, a) => sum + cost(a), 0)
+            if (chunk.length > 0 && length + more > budget) break
+            length += more
+            chunk.push(intervals[i])
+            added.slice(1).forEach((a) => masks.push(intervals.indexOf(a)))
+        }
+        const masked = masks
+            .sort((a, b) => a - b)
+            .map((j) => [intervals[j][0], [0, 0, 0, 0]])
+        tables.push(JSON.stringify(paintOrder(masked.concat(chunk))))
+        start += chunk.length
+    }
+    return tables
 }
 
 /**
@@ -349,19 +508,51 @@ export function cogViewEntriesUrl(
     entries,
     options = {}
 ) {
-    if (typeof tileUrl !== 'string') return null
-    if (layerObj?.cogTransform === true) return null
+    const urls = cogViewEntriesUrls(
+        tileUrl,
+        layerObj,
+        bounds,
+        entries,
+        Object.assign({}, options, { maxUrlLength: Infinity })
+    )
+    return urls.length > 0 ? urls[0] : null
+}
+
+/**
+ * cogViewEntriesUrl(), as however many requests keep each url under
+ * MAX_URL_LENGTH: a legend of a few hundred classes makes a color table too
+ * long for one. Every response is read with distinctEntryIndexes(), and the
+ * entries in view are all of theirs together.
+ *
+ * @param {string} tileUrl
+ * @param {object} layerObj
+ * @param {{west: number, south: number, east: number, north: number}} bounds
+ * @param {Array<{label: string, propertyValue: *}>} entries
+ * @param {object} [options]
+ * @param {{x: number, y: number}} [options.mapSize]
+ * @param {number} [options.maxUrlLength] - defaults to MAX_URL_LENGTH
+ * @returns {Array<string>} empty if the layer isn't one this can narrow
+ */
+export function cogViewEntriesUrls(
+    tileUrl,
+    layerObj,
+    bounds,
+    entries,
+    options = {}
+) {
+    if (typeof tileUrl !== 'string') return []
+    if (layerObj?.cogTransform === true) return []
     const expression = layerObj?.currentCogExpression || layerObj?.cogExpression
-    if (typeof expression === 'string' && expression.trim() !== '') return null
+    if (typeof expression === 'string' && expression.trim() !== '') return []
 
     const match = tileUrl.match(
         /^(.*\/cog)\/tiles\/[^/?]+\/\{z\}\/\{x\}\/\{y\}(?:\.[a-z0-9]+)?\?(.*)$/i
     )
-    if (match == null) return null
+    if (match == null) return []
     const box = clampBounds(bounds)
-    if (box == null) return null
-    const colormap = entryIndexColormap(entries)
-    if (colormap == null) return null
+    if (box == null) return []
+    const intervals = entryIndexIntervals(entries)
+    if (intervals.length === 0) return []
 
     // The tiles' own resampling may blend classes; a read must not.
     const query = match[2]
@@ -373,31 +564,36 @@ export function cogViewEntriesUrl(
                     param
                 )
         )
-    if (!query.some((param) => param.startsWith('url='))) return null
-    query.push(
-        'resampling=nearest',
-        'reproject=nearest',
-        `colormap=${encodeURIComponent(colormap)}`
-    )
+    if (!query.some((param) => param.startsWith('url='))) return []
+    query.push('resampling=nearest', 'reproject=nearest')
 
     const { width, height } = sampleSize(options.mapSize)
     const round = (n) => Math.round(n * 1e6) / 1e6
-    return `${match[1]}/bbox/${round(box.west)},${round(box.south)},${round(
+    const base = `${match[1]}/bbox/${round(box.west)},${round(box.south)},${round(
         box.east
-    )},${round(box.north)}/${width}x${height}.npy?${query.join('&')}`
+    )},${round(box.north)}/${width}x${height}.npy?${query.join('&')}&colormap=`
+    const limit = options.maxUrlLength ?? MAX_URL_LENGTH
+    return colormapsWithin(intervals, limit - base.length).map(
+        (colormap) => `${base}${encodeURIComponent(colormap)}`
+    )
 }
 
 const LegendInView = {
     SAMPLE_SIZE,
+    MAX_URL_LENGTH,
     parseNpy,
     distinctValues,
     entriesInView,
+    categoriesInView,
     distinctPropertyValues,
+    viewBoxes,
+    boundsOfPoints,
     sampleSize,
     viewValuesUrl,
     entryIndexColormap,
     distinctEntryIndexes,
     cogViewEntriesUrl,
+    cogViewEntriesUrls,
 }
 
 export default LegendInView

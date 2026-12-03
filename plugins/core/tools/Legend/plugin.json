@@ -44,7 +44,7 @@
                     {
                         "field": "variables.filterInView",
                         "name": "Filter to View",
-                        "description": "If true, class legends of stac-collection Tile layers start narrowed to the classes in the current map view. Users can turn this on or off from the legend's header.",
+                        "description": "If true, class legends start narrowed to the classes in the current map view: stac-collection and COG Tile layers, and vector layers styled by a categorical Dynamic Style. Users can turn this on or off with the In view switch in the legend panel's header, which is offered whenever such a legend is showing.",
                         "type": "checkbox",
                         "width": 3,
                         "defaultChecked": false

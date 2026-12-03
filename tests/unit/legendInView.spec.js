@@ -231,3 +231,133 @@ test.describe("a COG and a vector layer", () => {
     expect([...entriesInView(rows, new Set(["basalt", 7]))].sort()).toEqual([0, 2]);
   });
 });
+
+test.describe("views that are not one box", () => {
+  const {
+    viewBoxes,
+    boundsOfPoints,
+    categoriesInView,
+    cogViewEntriesUrls,
+    distinctEntryIndexes,
+    MAX_URL_LENGTH,
+  } = require("../../plugins/core/tools/Legend/legendInView.js");
+
+  test("a view inside the world is itself", () => {
+    expect(viewBoxes(BOUNDS)).toEqual([BOUNDS]);
+    expect(viewBoxes({ west: -200, south: -100, east: 200, north: 100 })).toEqual([
+      { west: -180, south: -90, east: 180, north: 90 },
+    ]);
+  });
+
+  test("a view over the antimeridian is read on both sides of it", () => {
+    expect(viewBoxes({ west: 175, south: -10, east: 185, north: 10 })).toEqual([
+      { west: 175, south: -10, east: 180, north: 10 },
+      { west: -180, south: -10, east: -175, north: 10 },
+    ]);
+    // A map panned a world over is where it is drawn, not where Leaflet counts it.
+    expect(viewBoxes({ west: 370, south: 0, east: 380, north: 5 })).toEqual([
+      { west: 10, south: 0, east: 20, north: 5 },
+    ]);
+    expect(viewBoxes({ west: -190, south: 0, east: -170, north: 5 })).toEqual([
+      { west: 170, south: 0, east: 180, north: 5 },
+      { west: -180, south: 0, east: -170, north: 5 },
+    ]);
+  });
+
+  test("nothing for a view that has no area", () => {
+    expect(viewBoxes(null)).toEqual([]);
+    expect(viewBoxes({ west: 10, south: 0, east: 10, north: 5 })).toEqual([]);
+    expect(viewBoxes({ west: 0, south: 95, east: 10, north: 99 })).toEqual([]);
+    expect(viewBoxes({ west: NaN, south: 0, east: 10, north: 5 })).toEqual([]);
+  });
+
+  test("a projected view is bounded by the points across it", () => {
+    const points = [
+      { lat: -80, lng: 10 },
+      { lat: -70, lng: 40 },
+      { lat: -75, lng: 25 },
+      { lat: NaN, lng: 0 },
+    ];
+    expect(boundsOfPoints(points)).toEqual({ west: 10, south: -80, east: 40, north: -70 });
+    expect(boundsOfPoints([])).toBeNull();
+  });
+
+  test("longitudes are bounded by the shortest arc, over the antimeridian if need be", () => {
+    const bounds = boundsOfPoints([
+      { lat: -80, lng: 170 },
+      { lat: -70, lng: -170 },
+      { lat: -75, lng: 179 },
+    ]);
+    expect(bounds).toEqual({ west: 170, south: -80, east: 190, north: -70 });
+    expect(viewBoxes(bounds).map((b) => [b.west, b.east])).toEqual([
+      [170, 180],
+      [-180, -170],
+    ]);
+  });
+
+  test("with a pole on screen every longitude is in view", () => {
+    const corners = [
+      { lat: -85, lng: 45 },
+      { lat: -85, lng: 135 },
+      { lat: -85, lng: -135 },
+      { lat: -85, lng: -45 },
+    ];
+    expect(boundsOfPoints(corners, "south")).toEqual({ west: -180, south: -90, east: 180, north: -85 });
+    expect(boundsOfPoints(corners, "north")).toEqual({ west: -180, south: -85, east: 180, north: 90 });
+  });
+
+  test("two rules on one property each keep their row for a category", () => {
+    const rows = [
+      { label: "Basalt", propertyValue: "basalt" },
+      { label: "Sandstone", propertyValue: "sandstone" },
+      { label: "Basalt", propertyValue: "basalt" },
+      { label: "basalt", propertyValue: "" },
+      { label: "10 - 20", propertyValue: "10 - 20" },
+    ];
+    expect([...categoriesInView(rows, new Set(["basalt", 15]))]).toEqual([0, 2]);
+    expect(categoriesInView(rows, null).size).toBe(0);
+    expect(categoriesInView(null, new Set(["basalt"])).size).toBe(0);
+  });
+
+  const TILES =
+    "http://localhost:8888/titiler/cog/tiles/WebMercatorQuad/{z}/{x}/{y}.webp?url=%2FMissions%2FA%2Fclasses.tif&bidx=1";
+  const colormaps = (urls) => urls.map((url) => JSON.parse(decodeURIComponent(url.split("&colormap=")[1])));
+
+  test("a long legend is asked about in several requests, none too long", () => {
+    const many = Array.from({ length: 295 }, (_, i) => ({ label: `Class ${i}`, propertyValue: String(i) }));
+    const urls = cogViewEntriesUrls(TILES, {}, BOUNDS, many, { mapSize: { x: 1600, y: 900 } });
+    expect(urls.length).toBeGreaterThan(1);
+    urls.forEach((url) => expect(url.length).toBeLessThanOrEqual(MAX_URL_LENGTH));
+    // Every entry is in exactly one of them, under its own index.
+    const painted = colormaps(urls).flat().map(([, rgba]) => rgba[0] * 256 + rgba[1] - 1);
+    expect(painted.sort((a, b) => a - b)).toEqual(many.map((_, i) => i));
+    expect(new Set(urls.map((url) => url.split("&colormap=")[0])).size).toBe(1);
+  });
+
+  test("a short legend is still one request", () => {
+    const few = [{ label: "a", propertyValue: "1" }, { label: "b", propertyValue: "2" }];
+    expect(cogViewEntriesUrls(TILES, {}, BOUNDS, few, {})).toHaveLength(1);
+    expect(cogViewEntriesUrls(TILES, { cogTransform: true }, BOUNDS, few, {})).toEqual([]);
+    expect(cogViewEntriesUrls(TILES, {}, BOUNDS, [{ label: "words" }], {})).toEqual([]);
+  });
+
+  test("a value on a seam between two requests still belongs to the first entry only", () => {
+    const ranges = [
+      { label: "low", propertyValue: "0 - 10" },
+      { label: "mid", propertyValue: "10 - 20" },
+      { label: "high", propertyValue: "30 - 40" },
+    ];
+    // Room for one entry a request.
+    const one = cogViewEntriesUrls(TILES, {}, BOUNDS, ranges, { maxUrlLength: 1 });
+    expect(one).toHaveLength(3);
+    const second = colormaps(one)[1];
+    // "mid" is painted, then "low" over it as nothing: 10 is low's alone.
+    expect(second).toEqual([
+      [[10, 20.000001], [0, 2, 0, 255]],
+      [[0, 10.000001], [0, 0, 0, 0]],
+    ]);
+    expect(colormaps(one)[2]).toEqual([[[30, 40.000001], [0, 3, 0, 255]]]);
+    // A transparent pixel is no entry.
+    expect(distinctEntryIndexes({ shape: [4, 1, 2], data: [0, 0, 1, 2, 0, 0, 0, 255] })).toEqual(new Set([1]));
+  });
+});

@@ -23,15 +23,17 @@ On the Configure page, under Tools, you can specify additional options:
 
 ### Moving and resizing
 
-On desktop the Legend's panel, like the other floating tool panels, can be dragged by its header and resized from its bottom-right corner. Double-click the header to put it back. Its position and size are remembered in the browser.
+On desktop the Legend's panel, like the other floating tool panels, can be dragged by its header and resized from its bottom-right corner. Double-click the header to put it back. Its position and size are remembered in the browser, for every mission opened in it: a panel moved in one mission opens in the same place in the next. A remembered position that no longer fits the window is brought back inside it.
 
 ### Filtering to the current view
 
-The **In view only** button at the top of the Legend narrows class legends to the entries present in the current map view, and notes how many that is ("12 of 52 in view"). It is re-read when the map stops moving.
+The **In view** switch in the Legend's header narrows class legends to the entries present in the current map view, and notes how many that is ("12 of 52 in view"). The switch is offered only while a legend that can be narrowed is showing; a color scale has no entries to leave out, so a Legend of scales alone has no switch. The view is re-read when the map stops moving and when the time changes.
 
-- **`stac-collection:` and `COG:` Tile layers**: one small request per layer reads the view from TiTiler. The legend's entries must name the pixel value or range they stand for, in a `propertyValue` column (`7`, or `10 - 20`) or as the `value` itself. Layers drawn through a Single Data Band COG Transformation or an expression are not narrowed.
+- **`stac-collection:` and `COG:` Tile layers**: the view is read from TiTiler in a small request per layer. The legend's entries must name the pixel value or range they stand for, in a `propertyValue` column (`7`, or `10 - 20`) or as the `value` itself. Layers drawn through a Single Data Band COG Transformation or an expression are not narrowed.
 - **Vector layers**: narrowed when the legend comes from a categorical Dynamic Style rule, from the features in view. A legend written by hand has no tie to the features and is left as it is.
-- The view is sampled, so a class covering only a few pixels can be missed. Hovering it with the Identifier Tool shows its entry.
+- The view is sampled, so a class covering only a few pixels can be missed. Hovering it with the Identifier Tool shows its entry while the cursor is on it.
+- A view across the antimeridian is read on both sides of it. On a projected map (a polar stereographic one, for example) the view is bounded from points sampled across it, and takes in every longitude when the pole is on screen.
+- A `COG:` layer is asked with a color table built from its legend, sent in the request's URL. A legend of more than about a hundred entries is asked about in several requests so that no URL outgrows what a proxy in front of TiTiler accepts.
 
 ### Legends from STAC classes
 

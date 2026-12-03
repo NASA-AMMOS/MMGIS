@@ -9,6 +9,7 @@ import {
     hasConfiguredLegend,
     wantsStacClassLegend,
     loadStacClasses,
+    stacClassesUnread,
     classesToLegend,
 } from '@basics/Layers_/legend/stacClassLegend'
 
@@ -33,7 +34,9 @@ function derive(layerObj) {
 
 // The collection is asked once per layer, the first time its legend is wanted.
 // `_stacClasses` is undefined before that, null while waiting or when the
-// collection lists none, and the classes once they are known.
+// collection lists none, and the classes once they are known. A collection
+// that couldn't be read leaves it undefined again, so a later draw of the
+// legend asks once more.
 function deriveStacClasses(layerObj) {
     if (!wantsStacClassLegend(layerObj)) return false
     if (layerObj._stacClasses !== undefined)
@@ -41,7 +44,10 @@ function deriveStacClasses(layerObj) {
 
     layerObj._stacClasses = null
     loadStacClasses(layerObj).then((classes) => {
-        if (classes == null) return
+        if (classes == null) {
+            if (stacClassesUnread(layerObj)) layerObj._stacClasses = undefined
+            return
+        }
         layerObj._stacClasses = classes
         // The color table's legend was built while these were on their way,
         // with bare values where the names now go.
