@@ -9,6 +9,7 @@
  * races) is testable on its own, and IdentifierTool only wires it up.
  */
 import {
+    buildBandParams,
     classifyLayer,
     createRequestGuard,
     cacheKey,
@@ -70,6 +71,7 @@ export function listActiveLayers(
 export function createTimeSeriesController(deps) {
     const guard = createRequestGuard(deps.AbortController)
     const cache = new Map()
+    const queries = new Map()
     let point = null
     let open = false
     let refreshQueued = false
@@ -88,6 +90,7 @@ export function createTimeSeriesController(deps) {
             deps.getLayers(),
             (uuid) => getConfig(uuid)?.url != null && getConfig(uuid).url !== ''
         )
+        queries.clear()
         deps.view.render(point, eligible, unsupported)
 
         // One concurrency budget for everything this selection asks for,
@@ -102,6 +105,7 @@ export function createTimeSeriesController(deps) {
                 // snapshot, never the live layer, which may change while the
                 // requests are out.
                 const query = snapshotLayerQuery(layer)
+                queries.set(uuid, query)
                 const key = cacheKey(uuid, query, lng, lat)
                 if (cache.has(key)) {
                     const hit = cache.get(key)
@@ -178,6 +182,20 @@ export function createTimeSeriesController(deps) {
         refresh() {
             if (open && point) load()
         },
+        bandParamsChanged(uuid) {
+            const query = queries.get(uuid)
+            if (!query) return
+            const layers = deps.getLayers()
+            const layer = layers?.data?.[uuid]
+            if (!layer || layers.on?.[uuid] !== true) return
+            const previous = buildBandParams(query)
+            const current = buildBandParams(layer)
+            if (
+                current.assets !== previous.assets ||
+                current.expression !== previous.expression
+            )
+                controller.queryChanged()
+        },
         /**
          * A layer's query inputs changed (expression, bands, time window).
          * Changes made together - in one task - re-chart once; the request
@@ -194,6 +212,7 @@ export function createTimeSeriesController(deps) {
         close() {
             guard.cancel()
             point = null
+            queries.clear()
             deps.marker.remove()
             if (open) deps.view.close()
             open = false

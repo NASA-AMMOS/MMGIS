@@ -719,7 +719,7 @@ test.describe('Identifier time series - real STAC and TiTiler', () => {
     }, uuid);
   }
 
-  test('applying and resetting a band expression in the Layers tool re-charts with it', async ({ page, request }) => {
+  test('COG settings re-chart after an expression change but not a display change', async ({ page, request }) => {
     const searches = [];
     page.on('request', (req) => { if (req.url().includes('/stac/search?')) searches.push(req.url()); });
     const uuid = await openApp(page);
@@ -734,15 +734,28 @@ test.describe('Identifier time series - real STAC and TiTiler', () => {
     for (const [id, v] of Object.entries(raw)) expect(plain[id]).toBe(v == null ? 'no data' : String(Number(v.toFixed(2))));
 
     // the real Layers tool: open the layer's settings, type, Apply
+    const layerLabel = await page.evaluate((u) => {
+      const layer = window.L_.layers.data[u];
+      return layer.display_name || layer.name;
+    }, uuid);
     await page.evaluate(() => window.ToolController_.openTool('Layers'));
-    const gears = page.locator(`.gears[layername="${uuid}"]`);
-    await expect(gears).toHaveCount(1, { timeout: 15000 });
-    await gears.click();
-    const input = page.locator(`input.tileexpression[layername="${uuid}"]`);
+    await page.getByRole('textbox', { name: 'Search layers' }).fill(layerLabel);
+    const settings = page.getByRole('button', { name: `Open settings for ${layerLabel}`, exact: true });
+    await expect(settings).toHaveCount(1, { timeout: 15000 });
+    await settings.click();
+    const cog = page.getByRole('region', { name: 'COG', exact: true });
+    const input = cog.getByLabel('Band math expression');
     await expect(input).toBeVisible({ timeout: 10000 });
+    const chart = page.locator(`#identifierTimeSeriesPanel [data-layer="${uuid}"] canvas`).first();
+    const canvas = await chart.elementHandle();
+    const maximum = cog.getByRole('spinbutton', { name: 'Maximum' });
+    const nextMaximum = String(Number(await maximum.inputValue()) + 1);
+    await maximum.fill(nextMaximum);
+    await expect(maximum).toHaveValue(nextMaximum);
+    expect(await canvas.evaluate((el) => el.isConnected)).toBe(true);
     const before = searches.length;
     await input.fill('b1*2');
-    await page.locator(`button.tileexpressionapply[layername="${uuid}"]`).click();
+    await cog.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect.poll(() => searches.length, { timeout: 15000 }).toBeGreaterThan(before);
     const withValue = Object.keys(raw).find((id) => raw[id] != null);
     expect(withValue).toBeTruthy();
@@ -757,7 +770,7 @@ test.describe('Identifier time series - real STAC and TiTiler', () => {
     // Reset: back to the raw band. Those inputs were charted first, so the
     // re-chart is served from the cache - no new request - with the same values.
     const beforeReset = searches.length;
-    await page.locator(`.tileexpressionreset[layername="${uuid}"]`).click();
+    await cog.getByRole('button', { name: 'Reset expression', exact: true }).click();
     await expect.poll(async () => JSON.stringify(await tableValues(page, uuid)), { timeout: 20000 }).toBe(JSON.stringify(plain));
     expect(await page.evaluate((u) => window.L_.layers.data[u].currentCogExpression, uuid)).toBeNull();
     expect(searches.length).toBe(beforeReset);

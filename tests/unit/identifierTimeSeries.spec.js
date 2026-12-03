@@ -3254,6 +3254,51 @@ test.describe('review 5 - failures stay retryable', () => {
 })
 
 test.describe('review 6 - re-chart when query inputs change', () => {
+    test('a COG change only re-charts when the effective expression or bands change', async () => {
+        const layer = stacLayer({ cogBandsQuery: [1] })
+        const layers = { data: { ch4: layer }, on: { ch4: true } }
+        const view = fakeView()
+        const c = createTimeSeriesController({
+            getLayers: () => layers,
+            fetchSeries: async ({ query }) => ({
+                status: 'ok',
+                series: [],
+                query,
+            }),
+            marker: fakeMarker(),
+            view,
+        })
+        c.selectPoint(1, 2)
+        await settle()
+        layer.currentCogMax = 500
+        c.bandParamsChanged('ch4')
+        await settle()
+        expect(view.results()).toHaveLength(1)
+
+        layer.currentCogExpression = 'b1*2'
+        c.bandParamsChanged('ch4')
+        await settle()
+        expect(view.results().at(-1)[2].query.currentCogExpression).toBe('b1*2')
+        expect(view.results()).toHaveLength(2)
+
+        layer.cogBandsQuery[0] = 2
+        c.bandParamsChanged('ch4')
+        await settle()
+        expect(view.results()).toHaveLength(2)
+
+        layer.currentCogExpression = null
+        c.bandParamsChanged('ch4')
+        await settle()
+        expect(view.results().at(-1)[2].query.cogBandsQuery).toEqual([2])
+        expect(view.results()).toHaveLength(3)
+
+        layer.cogBandsQuery[0] = 3
+        c.bandParamsChanged('ch4')
+        await settle()
+        expect(view.results().at(-1)[2].query.cogBandsQuery).toEqual([3])
+        expect(view.results()).toHaveLength(4)
+    })
+
     test('several changes in one task re-chart once; nothing while closed', async () => {
         let loads = 0
         const layers = { data: { ch4: stacLayer() }, on: { ch4: true } }

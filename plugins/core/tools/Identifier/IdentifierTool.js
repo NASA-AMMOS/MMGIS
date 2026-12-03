@@ -182,8 +182,11 @@ var IdentifierTool = {
                     document.getElementById(TIME_SERIES_CENTRE_BUTTON),
             }),
         })
-        // An expression applied or reset, or a layer's time window set
-        // directly: re-chart the pinned point with the new inputs.
+        document.addEventListener(
+            'layersToolCogChanged',
+            IdentifierTool.onTimeSeriesCogChanged
+        )
+        // A layer's time window set directly.
         L_.subscribeOnLayerQueryChange('IdentifierTimeSeries', (uuid) => {
             if (uuid == null || L_.layers.on?.[uuid] === true)
                 IdentifierTool.timeSeries?.queryChanged()
@@ -196,6 +199,9 @@ var IdentifierTool = {
                 500
             )
         })
+    },
+    onTimeSeriesCogChanged: function (event) {
+        IdentifierTool.timeSeries?.bandParamsChanged(event.detail?.layerName)
     },
     // Hover only says a click is available; it never queries history.
     hasTimeSeriesLayer: function () {
@@ -304,6 +310,10 @@ var IdentifierTool = {
     },
     destroy: function () {
         clearTimeout(IdentifierTool.timeSeriesTimeout)
+        document.removeEventListener(
+            'layersToolCogChanged',
+            IdentifierTool.onTimeSeriesCogChanged
+        )
         L_.unsubscribeTimeChange('IdentifierTimeSeries')
         L_.unsubscribeOnLayerQueryChange('IdentifierTimeSeries')
         IdentifierTool.timeSeries?.destroy()
