@@ -13,6 +13,12 @@ import {
 } from '@basics/Layers_/legend/LayerLegend'
 import { PANEL_RESIZED_EVENT } from '@basics/UserInterface_/components/Panels/panelPlacement'
 import Switch from '@design/components/Switch/Switch'
+import {
+    legendClassKeys,
+    setShownClasses,
+    shownClasses,
+    shownColorTable,
+} from '@basics/Layers_/legend/classFilter'
 import { dynamicStyleLegendEntries } from '@basics/Layers_/legend/dynamicStyleLegend'
 import { RESTYLED_EVENT } from '@basics/Layers_/render/dynamicStyleRuntime'
 import { getDynamicStyle } from '@basics/Layers_/render/layerDynamicStyle'
@@ -151,6 +157,7 @@ var LegendTool = {
         clearTimeout(this._inViewTimeout)
         abortInViewReads()
         unmountInViewSwitch()
+        this._editing = null
         document.removeEventListener(
             'layersToolCogChanged',
             this._onCogChanged
@@ -205,6 +212,13 @@ function interfaceWithMMWebGIS() {
 
 function refreshLegends() {
     legendPanel().empty()
+
+    // A layer turned off mid-edit comes back as it was, not still being edited.
+    if (
+        LegendTool._editing != null &&
+        L_.layers.on[LegendTool._editing.uuid] !== true
+    )
+        LegendTool._editing = null
 
     function _refreshLegends(node, parent, depth) {
         let shift = LegendTool.showHeadersInLegend === true ? depth : 0
@@ -668,6 +682,13 @@ function applyInView() {
         let note = container.children('.legendInViewNote')
         const entryOf = legendEntryOfRow
 
+        // Every class is offered while a layer's are being chosen.
+        if (LegendTool._editing?.uuid === uuid) {
+            allRows.forEach((row) => setRowInView(row, true))
+            note.remove()
+            return
+        }
+
         // A raster's values are read from TiTiler; a vector's rows say which
         // feature property they stand for, and the features are asked.
         let rows = allRows
@@ -973,6 +994,56 @@ function clearHighlightedEntries() {
     highlightEntries([])
 }
 
+// Start choosing which of a layer's classes are drawn. Nothing is ticked the
+// first time; after that it starts from the last choice.
+function startClassEdit(uuid) {
+    LegendTool._editing = {
+        uuid,
+        picked: new Set(shownClasses(L_.layers.data[uuid]) || []),
+    }
+    refreshLegends()
+}
+
+// Stop choosing. With `apply`, the layer's tiles are asked for again with only
+// the ticked classes in their color table; all of them, or none, is the whole
+// table.
+function finishClassEdit(apply, choosable) {
+    const editing = LegendTool._editing
+    LegendTool._editing = null
+    if (apply === true && editing != null) {
+        const keys = [...editing.picked]
+        showClasses(editing.uuid, keys.length >= choosable ? null : keys)
+    }
+    refreshLegends()
+}
+
+function showClasses(uuid, keys) {
+    const layerObj = L_.layers.data[uuid]
+    if (layerObj == null) return
+    setShownClasses(layerObj, keys)
+    L_.layers.layer[uuid]?.refresh?.(null, false, {
+        cogColormapJson: shownColorTable(layerObj),
+    })
+}
+
+// A small text button for a legend's title row.
+function legendAction(text, title, strong, onClick) {
+    return $('<div>')
+        .attr({ role: 'button', tabindex: '0', title })
+        .css({
+            'cursor': 'pointer',
+            'user-select': 'none',
+            'color': strong ? 'var(--color-mmgis)' : 'var(--color-a4)',
+        })
+        .text(text)
+        .on('click', onClick)
+        .on('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            onClick()
+        })
+}
+
 function drawLegendHeader() {
     //MMWebGIS should always have a div with id 'tools'
     let divID = '#toolPanel'
@@ -1082,6 +1153,71 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
 
     if (isHeader) return
 
+    // A classified raster's named classes can be narrowed to a chosen few:
+    // the layer is then drawn from a color table of only those.
+    const classKeys = legendClassKeys(_legend, layerConfig.cogColormapJson)
+    const choosable = new Set(classKeys.filter((key) => key != null)).size
+    const canChoose =
+        choosable >= 2 &&
+        typeof L_.layers.layer[layerUUID]?.refresh === 'function'
+    const editing =
+        canChoose && LegendTool._editing?.uuid === layerUUID
+            ? LegendTool._editing
+            : null
+    const shown = canChoose && editing == null ? shownClasses(layerConfig) : null
+
+    if (canChoose) {
+        rowDiv.css({ 'display': 'flex', 'align-items': 'flex-start' })
+        legendTitle.css({ 'flex': '1 1 auto', 'min-width': '0', 'margin-right': '8px' })
+        const actions = $('<div>')
+            .attr('class', 'legendClassActions')
+            .css({
+                'display': 'flex',
+                'gap': '10px',
+                'margin-left': 'auto',
+                'flex-shrink': '0',
+                'font-size': '12px',
+                'line-height': '19px',
+                'white-space': 'nowrap',
+            })
+        rowDiv.append(actions)
+        if (editing != null) {
+            // On a line of their own: a narrow panel has no room beside the
+            // layer's name for three of them.
+            rowDiv.css('flex-wrap', 'wrap')
+            actions.css({
+                'width': '100%',
+                'justify-content': 'flex-end',
+                'margin-bottom': '5px',
+            })
+            actions.append(
+                $('<div>')
+                    .attr('class', 'legendClassCount')
+                    .css({ 'color': 'var(--color-a4)', 'font-style': 'italic' })
+                    .text(`${editing.picked.size} chosen`),
+                legendAction('Cancel', 'Leave the layer as it was', false, () =>
+                    finishClassEdit(false)
+                ),
+                legendAction('Done', 'Show only the chosen classes on the map', true, () =>
+                    finishClassEdit(true, choosable)
+                )
+            )
+        } else {
+            if (shown != null)
+                actions.append(
+                    legendAction('Show all', 'Show every class on the map again', false, () => {
+                        showClasses(layerUUID, null)
+                        refreshLegends()
+                    })
+                )
+            actions.append(
+                legendAction('Edit', 'Choose which classes to show on the map', shown != null, () =>
+                    startClassEdit(layerUUID)
+                )
+            )
+        }
+    }
+
     let legendEntries = []
     let lastShape = ''
 
@@ -1142,6 +1278,10 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
         if (_legend[d].hideFromLegend === true) {
             continue
         }
+        // A class left out of the map is left out of its legend.
+        if (shown != null && classKeys[d] != null && !shown.has(classKeys[d])) {
+            continue
+        }
 
         var shape = _legend[d].shapeImage && _legend[d].shapeImage.trim()
             ? _legend[d].shapeImage : _legend[d].shapeIcon && _legend[d].shapeIcon.trim()
@@ -1182,6 +1322,30 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
                     'flex-direction': orientation === 'horizontal' ? 'row' : 'row'
                 })
             c.append(r)
+
+            if (editing != null && classKeys[d] != null) {
+                const key = classKeys[d]
+                const box = $('<input>')
+                    .attr({ 'type': 'checkbox', 'aria-label': `Show ${_legend[d].value}` })
+                    .prop('checked', editing.picked.has(key))
+                    .css({
+                        'margin': '3px 7px 0px 0px',
+                        'flex-shrink': '0',
+                        'cursor': 'pointer',
+                        'accent-color': 'var(--color-mmgis)',
+                    })
+                r.append(box)
+                r.css('cursor', 'pointer').on('click', (e) => {
+                    const on =
+                        e.target === box[0]
+                            ? box.prop('checked')
+                            : !editing.picked.has(key)
+                    if (on) editing.picked.add(key)
+                    else editing.picked.delete(key)
+                    box.prop('checked', on)
+                    c.find('.legendClassCount').text(`${editing.picked.size} chosen`)
+                })
+            }
 
             if (
                 shape == 'circle' ||

@@ -15,6 +15,7 @@ import L_ from '@basics/Layers_/Layers_'
 import MapRenderer from '@basics/Map_/MapRenderer'
 import TimeControl from '@basics/TimeControl_/TimeControl'
 import { transformStacUrl } from '@basics/Layers_/LayerUtils'
+import { shownColorTable } from '@basics/Layers_/legend/classFilter'
 
 import { applyTimeParams } from './time'
 
@@ -137,7 +138,8 @@ async function make(layerObj, ctx = {}) {
                 cogMax: layerObj.cogMax,
                 currentCogMax: layerObj.currentCogMax,
                 cogColormap: layerObj.cogColormap,
-                cogColormapJson: layerObj.cogColormapJson,
+                // Less any classes the Legend has been told to leave out.
+                cogColormapJson: shownColorTable(layerObj),
                 cogExpression: layerObj.cogExpression,
                 currentCogExpression: layerObj.currentCogExpression,
                 variables: layerObj.variables || {},

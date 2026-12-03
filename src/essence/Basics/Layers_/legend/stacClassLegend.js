@@ -161,7 +161,7 @@ export function findClasses(collection, band = 1, assetKey = DEFAULT_ASSET) {
 
 // A discrete GDAL color table, { "value": [r, g, b, a] }, or null. An interval
 // table has no single color per class value.
-function discreteColortable(cogColormapJson) {
+export function discreteColortable(cogColormapJson) {
     let table = cogColormapJson
     if (typeof table === 'string') {
         try {

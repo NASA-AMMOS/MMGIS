@@ -35,6 +35,14 @@ The **In view** switch in the Legend's header narrows class legends to the entri
 - A view across the antimeridian is read on both sides of it. On a projected map (a polar stereographic one, for example) the view is bounded from points sampled across it, and takes in every longitude when the pole is on screen.
 - A `COG:` layer is asked with a color table built from its legend, sent in the request's URL. A legend of more than about a hundred entries is asked about in several requests so that no URL outgrows what a proxy in front of TiTiler accepts.
 
+### Choosing which classes to show
+
+A Tile layer colored by a discrete Custom Color Table can be narrowed to a few of its named classes. Its legend has an **Edit** button: tick the classes to show (none are ticked the first time) and press **Done**. The map then draws only those classes and the legend lists only those. **Edit** again starts from the current choice, and **Show all** puts every class back. Choosing none, or all, is the same as **Show all**.
+
+- A class can be chosen when its legend entry names it and records its pixel value in `propertyValue`, and the color table draws that value. Legends from STAC classes do this on their own; a legend file needs a `propertyValue` column.
+- The layer's tiles are requested again with a color table of only the chosen classes, so nothing about the data changes and the request gets shorter, not longer.
+- The choice lasts for the session, including turning the layer off and on. It is not saved to the layer's configuration or to a shared link, and does not apply on the Globe.
+
 ### Legends from STAC classes
 
 A Tile layer served from a `stac-collection:` URL gets its legend from the collection when no Legend is configured for it. If the collection lists classes with the STAC [classification extension](https://github.com/stac-extensions/classification) (`classification:classes`), each class becomes a legend entry, and the Identifier Tool shows the class's name beside the pixel value.
