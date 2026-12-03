@@ -43,7 +43,10 @@ A Tile layer served from a `stac-collection:` URL gets its legend from the colle
 - An entry is labeled with the class's `title`, else its `description`, else its `name`.
 - An entry is colored by the layer's Custom Color Table when it has one, else by the class's `color_hint`. Classes marked `nodata` are left out. With a Custom Color Table, so are classes it doesn't list or makes fully transparent, since they aren't drawn: a collection can enumerate every possible class while the legend shows only the ones on the map.
 - A configured Legend (a file or a Raw Variables `legend`) takes precedence, as does the scale of a Single Data Band COG Transformation.
+- **Legend From STAC Classes**, in the layer's Legend tab (`variables.legendFromStac`), turns this off for a layer when unchecked: the collection's classes are then never read, for the legend or the Identifier Tool. It is on unless unchecked.
 - The collection is read once, when the layer's legend is first shown. Classes added to the collection later appear on the next page load.
+
+The Earth Reference Mission has both kinds of class legend under *Legend Tab > Legend Source Types*: **Legend from STAC Classes**, read from a collection, and **Legend for a Classified COG**, a `COG:` layer with a CSV legend that has a `propertyValue` column.
 
 ```json
 {

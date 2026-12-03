@@ -1,0 +1,6 @@
+color,strokecolor,shape,value,propertyValue
+#4682B4,,square,Shoreline (below 10 m),1
+#5AAA78,,square,Lowland (10 - 40 m),2
+#DCDC78,,square,Slopes (40 - 100 m),3
+#D2AA5A,,square,Hills (100 - 180 m),4
+#96643C,,square,Summits (above 180 m),5
