@@ -122,6 +122,13 @@ var LegendTool = {
                     })
             }, 0)
         })
+        this._onCogChanged = () => {
+            if (this.made) refreshLegends()
+        }
+        document.addEventListener(
+            'layersToolCogChanged',
+            this._onCogChanged
+        )
 
         this.made = true
 
@@ -144,6 +151,10 @@ var LegendTool = {
         clearTimeout(this._inViewTimeout)
         abortInViewReads()
         unmountInViewSwitch()
+        document.removeEventListener(
+            'layersToolCogChanged',
+            this._onCogChanged
+        )
         this.made = false
     },
     refreshLegends: refreshLegends,
@@ -1793,4 +1804,3 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
 //Other functions
 
 export default LegendTool
-

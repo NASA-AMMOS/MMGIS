@@ -12,6 +12,7 @@ import {
     stacClassesUnread,
     classesToLegend,
 } from '@basics/Layers_/legend/stacClassLegend'
+import { populateCogScale } from './cogLegend'
 
 // Build the layer's legend from its live render parameters. The scale itself is
 // drawn by the LayersTool, which owns the colormap/rescale UI it comes from.
@@ -28,7 +29,7 @@ function derive(layerObj) {
     if (layerObj.cogTransform !== true && layerObj.cogColormapJson == null)
         return hasClasses
 
-    ToolController_.getTool('LayersTool')?.populateCogScale(layerObj.name)
+    populateCogScale(layerObj.name)
     return true
 }
 
@@ -51,10 +52,7 @@ function deriveStacClasses(layerObj) {
         layerObj._stacClasses = classes
         // The color table's legend was built while these were on their way,
         // with bare values where the names now go.
-        if (layerObj.cogColormapJson != null)
-            ToolController_.getTool('LayersTool')?.populateCogScale(
-                layerObj.name
-            )
+        if (layerObj.cogColormapJson != null) populateCogScale(layerObj.name)
         if (!applyStacClasses(layerObj)) return
         // The legend was drawn without these; draw it again with them.
         const legendTool = ToolController_.getTool('LegendTool')
@@ -63,7 +61,7 @@ function deriveStacClasses(layerObj) {
     return false
 }
 
-// With a color table the LayersTool builds the legend, and names its entries
+// With a color table the COG legend builds it, and names its entries
 // from `_stacClasses`. Without one the classes are the whole legend.
 function applyStacClasses(layerObj) {
     if (layerObj._stacClasses == null) return false
