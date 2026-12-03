@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   asNumber,
   binEdges,
+  clampAttributeValue,
   collectCategories,
   collectValues,
   compileDynamicStyle,
@@ -804,4 +805,32 @@ test.describe("dynamicStyle - compileDynamicStyle, whole configurations", () => 
     expect(compileDynamicStyle({ enabled: true })).toBeNull();
     expect(compileDynamicStyle({ enabled: true, rules: [] })).toBeNull();
   });
+});
+
+test("sizes and opacities a range can't draw are held at their bounds", () => {
+  expect(clampAttributeValue("radius", -2)).toBe(0);
+  expect(clampAttributeValue("weight", -1)).toBe(0);
+  expect(clampAttributeValue("radius", 40)).toBe(40);
+  expect(clampAttributeValue("fillOpacity", 1.5)).toBe(1);
+  expect(clampAttributeValue("opacity", -0.2)).toBe(0);
+  expect(clampAttributeValue("fillColor", "#ff0000")).toBe("#ff0000");
+});
+
+test("a radius range that runs negative styles features at zero, not below", () => {
+  const resolve = compileDynamicStyle(
+    {
+      enabled: true,
+      rules: [
+        {
+          property: "population",
+          attribute: "radius",
+          range: [-2, -1],
+          domain: { source: "literal", min: 0, max: 10 },
+        },
+      ],
+    },
+    {}
+  );
+  expect(resolve({ population: 0 })).toEqual({ radius: 0 });
+  expect(resolve({ population: 10 })).toEqual({ radius: 0 });
 });

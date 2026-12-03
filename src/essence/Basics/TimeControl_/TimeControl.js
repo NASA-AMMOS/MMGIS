@@ -508,6 +508,11 @@ var TimeControl = {
                 'color',
                 layer.time.status
             )
+            document.dispatchEvent(
+                new CustomEvent('layersToolTimeStatusChange', {
+                    detail: { layerName: layer.name },
+                })
+            )
         }
         return true
     },
