@@ -539,7 +539,9 @@ var IdentifierTool = {
                                             ].join('')
                                         )
                                         let cnt = 0
-                                        for (let v in value) {
+                                        // By index: `value` may carry a `bandNumbers`
+                                        // property, which for...in would read as a row.
+                                        for (let v = 0; v < value.length; v++) {
                                             let unit = d2.units || ''
                                             if (
                                                 d2.units &&
