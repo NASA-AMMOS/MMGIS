@@ -12,6 +12,7 @@ import calls from '@pre/calls'
 import { resolveLegendLabel } from '../Legend/legendHighlight'
 import {
     legendBand,
+    stacClassesAllowed,
     wantsStacClassLegend,
     loadStacClasses,
     stacClassesUnread,
@@ -97,6 +98,7 @@ function readStacClasses(layerObj) {
     if (layerObj == null || layerObj._stacClasses !== undefined) return
     if (typeof layerObj.url !== 'string') return
     if (!layerObj.url.toLowerCase().startsWith('stac-collection:')) return
+    if (!stacClassesAllowed(layerObj)) return
     layerObj._stacClasses = null
     loadStacClasses(layerObj).then((classes) => {
         layerObj._stacClasses =

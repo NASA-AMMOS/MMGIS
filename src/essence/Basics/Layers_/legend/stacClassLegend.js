@@ -55,9 +55,22 @@ export function hasConfiguredLegend(layerObj) {
 }
 
 /**
+ * True unless the layer is configured not to read its collection's classes
+ * (the Legend tab's "Legend From STAC Classes", `variables.legendFromStac`).
+ * On when never set.
+ *
+ * @param {object} layerObj
+ * @returns {boolean}
+ */
+export function stacClassesAllowed(layerObj) {
+    return layerObj?.variables?.legendFromStac !== false
+}
+
+/**
  * True if this layer's legend should come from its STAC collection: it is
- * served from one, nothing else is configured as its legend, and it is not
- * rescaled over a colormap (which is a scale, not classes).
+ * served from one, that hasn't been turned off, nothing else is configured as
+ * its legend, and it is not rescaled over a colormap (which is a scale, not
+ * classes).
  *
  * @param {object} layerObj
  * @returns {boolean}
@@ -65,6 +78,7 @@ export function hasConfiguredLegend(layerObj) {
 export function wantsStacClassLegend(layerObj) {
     if (layerObj == null || typeof layerObj.url !== 'string') return false
     if (!layerObj.url.toLowerCase().startsWith('stac-collection:')) return false
+    if (!stacClassesAllowed(layerObj)) return false
     if (layerObj.cogTransform === true) return false
     return !hasConfiguredLegend(layerObj)
 }
@@ -313,6 +327,7 @@ export function clearStacClassCache() {
 
 const StacClassLegend = {
     hasConfiguredLegend,
+    stacClassesAllowed,
     wantsStacClassLegend,
     stacCollectionUrl,
     findClasses,

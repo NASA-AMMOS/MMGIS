@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   hasConfiguredLegend,
   wantsStacClassLegend,
+  stacClassesAllowed,
   stacCollectionUrl,
   findClasses,
   classesToLegend,
@@ -46,6 +47,15 @@ test.describe("wantsStacClassLegend", () => {
     expect(wantsStacClassLegend({ url, legend: "Layers/legend.csv" })).toBe(false);
     expect(wantsStacClassLegend({ url, variables: { legend: [{ value: "a" }] } })).toBe(false);
     expect(wantsStacClassLegend({ url, cogTransform: true })).toBe(false);
+  });
+
+  test("the Legend tab's checkbox turns it off; unset is on", () => {
+    const url = "stac-collection:lulc";
+    expect(wantsStacClassLegend({ url, variables: { legendFromStac: false } })).toBe(false);
+    expect(wantsStacClassLegend({ url, variables: { legendFromStac: true } })).toBe(true);
+    expect(wantsStacClassLegend({ url, variables: {} })).toBe(true);
+    expect(stacClassesAllowed({ variables: { legendFromStac: false } })).toBe(false);
+    expect(stacClassesAllowed(null)).toBe(true);
   });
 });
 
