@@ -404,6 +404,16 @@ function validateLongTermToken(token, successCallback, failureCallback) {
       } else {
         failureCallback();
       }
+    })
+    .catch((err) => {
+      logger(
+        "error",
+        "Failed to validate long term token.",
+        "validateLongTermToken",
+        null,
+        err,
+      );
+      failureCallback();
     });
 }
 
