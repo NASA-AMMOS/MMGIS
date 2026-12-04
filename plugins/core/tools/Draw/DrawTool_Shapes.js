@@ -106,7 +106,7 @@ var Shapes = {
                                     ? 'black'
                                     : 'white',
                         })
-                        .html(file.file_name)
+                        .text(file.file_name)
                     if (!skipDOMRebuild) {
                         $('#drawToolShapesFeaturesList').append(headerLi)
                     }
