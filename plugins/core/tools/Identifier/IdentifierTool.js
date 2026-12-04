@@ -645,6 +645,8 @@ var IdentifierTool = {
         var liEls = []
         var colorString
         let copyableValues = {}
+        // What the legend calls each copied value, where it names one.
+        let copyableNames = {}
         // Only a new hover starts a new set; the true-value pass refines it.
         if (startsNewHover) IdentifierTool.resetLegendMatches()
         const hoverGeneration = IdentifierTool.hoverGeneration
@@ -767,6 +769,7 @@ var IdentifierTool = {
                                             ].join('')
                                         )
                                         let cnt = 0
+                                        const rowNames = []
                                         // By index: `value` may carry a `bandNumbers`
                                         // property, which for...in would read as a row.
                                         for (let v = 0; v < value.length; v++) {
@@ -813,6 +816,9 @@ var IdentifierTool = {
                                                           value.computed === true
                                                       )
 
+                                            rowNames.push(
+                                                named != null ? named.label : null
+                                            )
                                             if (named != null) {
                                                 // The source (item and band)
                                                 // moves to the hover title.
@@ -858,13 +864,27 @@ var IdentifierTool = {
                                                     .display_name
                                             }`
                                         ] = value
+                                        // Row for row with `identified`; a
+                                        // layer with no named value is left out.
+                                        const copiedAs =
+                                            d.name ||
+                                            L_.layers.data[layerUUID].display_name
+                                        if (rowNames.some((name) => name != null))
+                                            copyableNames[copiedAs] = rowNames
+                                        else delete copyableNames[copiedAs]
                                         L_._toolCopyables.IdentifierTool = {
                                             title: 'Copy Last Identified Values',
-                                            copyable: {
-                                                lng: lnglatzoom[0],
-                                                lat: lnglatzoom[1],
-                                                identified: copyableValues,
-                                            },
+                                            copyable: Object.assign(
+                                                {
+                                                    lng: lnglatzoom[0],
+                                                    lat: lnglatzoom[1],
+                                                    identified: copyableValues,
+                                                },
+                                                Object.keys(copyableNames)
+                                                    .length > 0
+                                                    ? { names: copyableNames }
+                                                    : {}
+                                            ),
                                         }
                                         $(
                                             `#identifierToolIdPixelCursorInfo_${i}_${j}`
