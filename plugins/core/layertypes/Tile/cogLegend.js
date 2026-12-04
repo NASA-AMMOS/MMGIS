@@ -4,6 +4,10 @@ import {
     data as colormapData,
     evaluate_cmap,
 } from '@external/js-colormaps/js-colormaps.js'
+import {
+    classesToLegend,
+    hasConfiguredLegend,
+} from '@basics/Layers_/legend/stacClassLegend'
 
 let layersToolStore = null
 const colormapNames = new Map(
@@ -93,7 +97,12 @@ export default function buildCogLegend(layer) {
               : layer.cogUnits || ''
     const tableLegend = colorTableLegend(layer.cogColormapJson, units)
     if (tableLegend) {
-        layer._legend = tableLegend
+        // A configured legend is left alone: it already says what the values
+        // are. Otherwise a STAC collection's classes name the color table's.
+        if (!hasConfiguredLegend(layer))
+            layer._legend =
+                classesToLegend(layer._stacClasses, layer.cogColormapJson) ||
+                tableLegend
         return tableLegend
     }
 

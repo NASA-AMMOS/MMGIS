@@ -13,6 +13,9 @@
 import LayerTypeRegistry from '../registry/LayerTypeRegistry'
 import LayerInterface from '../interface/LayerInterface'
 
+/** Fired on document when a layer's legend file has loaded. */
+export const LEGEND_LOADED_EVENT = 'mmgis-legend-loaded'
+
 /**
  * Ask a layer's type to build `_legend` from its current render parameters.
  * A type with nothing to derive (its legend is configured or it has no scale)

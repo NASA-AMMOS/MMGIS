@@ -2536,6 +2536,84 @@
                       },
                       "description": "Legend test: legend auto-generated from a TiTiler color ramp (cogColormap). Requires WITH_STAC=true and WITH_TITILER_PGSTAC=true.",
                       "uuid": "fd7d0bec-834a-4acf-9f9d-b919d3dfbbbd"
+                    },
+                    {
+                      "name": "Legend from STAC Classes",
+                      "type": "tile",
+                      "visibility": false,
+                      "sourceType": "stac-collection",
+                      "url": "reference_mission_USGS_SF_Elevation_Zones",
+                      "tileformat": "tms",
+                      "controlled": false,
+                      "initialOpacity": 1,
+                      "minZoom": 0,
+                      "maxNativeZoom": 30,
+                      "maxZoom": 30,
+                      "demparser": "rgba",
+                      "throughTileServer": true,
+                      "cogResampling": "nearest",
+                      "cogBands": [
+                        1
+                      ],
+                      "cogExpressionEditable": false,
+                      "style": {
+                        "brightness": 1,
+                        "contrast": 1,
+                        "saturation": 1,
+                        "blend": "none"
+                      },
+                      "time": {
+                        "enabled": false,
+                        "type": "requery",
+                        "compositeTile": false,
+                        "refreshIntervalEnabled": false
+                      },
+                      "variables": {
+                        "legendOrientation": "vertical",
+                        "legendFromStac": true
+                      },
+                      "description": "Legend test: a classified raster whose legend is read from its STAC collection's classification:classes (variables.legendFromStac). The Identifier names each pixel's class, and the Legend's In view switch narrows the list to the classes on screen. Requires WITH_STAC=true and WITH_TITILER_PGSTAC=true.",
+                      "uuid": "211dda5f-b11a-4ef7-9162-7e20fa12e10e",
+                      "cogColormapJson": "{\"1\":[70,130,180,255],\"2\":[90,170,120,255],\"3\":[220,220,120,255],\"4\":[210,170,90,255],\"5\":[150,100,60,255]}"
+                    },
+                    {
+                      "name": "Legend for a Classified COG",
+                      "type": "tile",
+                      "visibility": false,
+                      "sourceType": "COG",
+                      "url": "STAC/USGS_SF_Elevation_Zones/USGS_13_n38w123_20250826_SFHill_Zones_COG.tif",
+                      "tileformat": "tms",
+                      "controlled": false,
+                      "initialOpacity": 1,
+                      "minZoom": 0,
+                      "maxNativeZoom": 30,
+                      "maxZoom": 30,
+                      "demparser": "rgba",
+                      "throughTileServer": true,
+                      "cogResampling": "nearest",
+                      "cogBands": [
+                        1
+                      ],
+                      "cogExpressionEditable": false,
+                      "style": {
+                        "brightness": 1,
+                        "contrast": 1,
+                        "saturation": 1,
+                        "blend": "none"
+                      },
+                      "time": {
+                        "enabled": false,
+                        "type": "requery",
+                        "compositeTile": false,
+                        "refreshIntervalEnabled": false
+                      },
+                      "variables": {
+                        "legendOrientation": "vertical"
+                      },
+                      "description": "Legend test: a classified COG drawn through a Custom Color Table, with a CSV legend whose propertyValue column says which pixel value each entry stands for. The Identifier names each pixel's class, and the Legend's In view switch narrows the list to the classes on screen. Requires WITH_TITILER=true only.",
+                      "uuid": "3dc3864b-8859-49ac-92da-a1a1c04726e6",
+                      "cogColormapJson": "{\"1\":[70,130,180,255],\"2\":[90,170,120,255],\"3\":[220,220,120,255],\"4\":[210,170,90,255],\"5\":[150,100,60,255]}",
+                      "legend": "Layers/Legends/legend-elevation-zones.csv"
                     }
                   ]
                 }
@@ -4180,7 +4258,12 @@
           "maxNativeZoom": 30,
           "maxZoom": 30,
           "visibility": false,
-          "boundingBox": [-122.45, 37.76, -122.35, 37.82],
+          "boundingBox": [
+            -122.45,
+            37.76,
+            -122.35,
+            37.82
+          ],
           "description": "Small local raster image fixture for Layers settings and preview testing.",
           "uuid": "622f2a59-8bda-4ff2-9b2d-d3d9562bd743"
         },
@@ -4188,7 +4271,12 @@
           "name": "Video - Layers2 sample",
           "type": "video",
           "url": "Data/videos/layers2-sample.mp4",
-          "boundingBox": [-122.45, 37.75, -122.35, 37.83],
+          "boundingBox": [
+            -122.45,
+            37.75,
+            -122.35,
+            37.83
+          ],
           "visibility": false,
           "variables": {
             "video": {
