@@ -45,6 +45,7 @@
     "noscalebar": false,
     "coordinates": true,
     "zoomcontrol": false,
+    "freeze": true,
     "graticule": true,
     "miscellaneous": true,
     "timestamp": false,

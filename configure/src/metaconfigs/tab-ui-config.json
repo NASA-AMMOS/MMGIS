@@ -352,6 +352,14 @@
           "defaultChecked": false
         },
         {
+          "field": "look.freeze",
+          "name": "Map Freeze",
+          "description": "Adds a lock button beside the map's zoom controls. While it is on, the map ignores drags, scroll zooms, pinches and the other gestures that move it.",
+          "type": "checkbox",
+          "width": 3,
+          "defaultChecked": false
+        },
+        {
           "field": "look.miscellaneous",
           "name": "Miscellaneous",
           "description": "",

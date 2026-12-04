@@ -10,6 +10,7 @@
 - The Identifier Tool names a class raster's pixel value from the layer's legend
 - Legend Tool: an "In view only" toggle (and `filterInView` variable) narrows class legends to the entries in the current map view, for `stac-collection:` and `COG:` Tile layers and for Vector layers with a categorical Dynamic Style
 - Legend Tool: an "Edit" button on a classified raster's legend chooses which named classes the map draws, by requesting the layer with a color table of only those
+- Map Freeze: an opt-in lock button with the map's zoom controls (`look.freeze`, Configure > User Interface > Interface); while on, the map ignores drags, scroll zooms, pinches and the other gestures that move it
 - Floating tool panels (Legend, Identifier, Info) can be dragged by their header and resized on desktop; double-click the header to put one back
 
 #### Fixed
