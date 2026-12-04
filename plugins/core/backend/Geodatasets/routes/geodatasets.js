@@ -17,6 +17,11 @@ const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 
 const { jsonbAccessor } = require("../lib/jsonb");
 const {
+  mvtTileBounds,
+  MERCATOR_PROJ,
+  MERCATOR_WORLD,
+} = require("../lib/mvtTile");
+const {
   sanitizeStatFields,
   buildStatsSelect,
   readRowStats,
@@ -632,71 +637,55 @@ function get(reqtype, req, res, next, options) {
           xyz.y != null &&
           xyz.z != null
         ) {
-          let ne = {
-            lat: tile2Lat(xyz.y, xyz.z),
-            lng: tile2Lng(xyz.x + 1, xyz.z),
-          };
-          let sw = {
-            lat: tile2Lat(xyz.y + 1, xyz.z),
-            lng: tile2Lng(xyz.x, xyz.z),
-          };
-
-          //We make these slightly large bounds for our initial bounds of data,
-          //This lets ST_AsMvtGeom properly use its bounds ability
-          let oLat = Math.abs(ne.lat - sw.lat) / (4096 / 256);
-          let oLng = Math.abs(ne.lng - sw.lng) / (4096 / 256);
-          let ne2 = { lat: ne.lat + oLat, lng: ne.lng + oLng };
-          let sw2 = { lat: sw.lat - oLat, lng: sw.lng - oLng };
+          // Encoded against the tile's Web Mercator envelope, which is where
+          // vector tile clients place its rows (see lib/mvtTile.js). Geometry
+          // is clipped to the same world box for every tile before the
+          // transform, so ST_AsMVTGeom cuts neighboring tiles from the same
+          // projected edges and they meet at their shared border.
+          const tile = [xyz.x, xyz.y, xyz.z].map((v) => parseInt(v, 10));
+          if (!tile.every(Number.isInteger)) {
+            res.send({ status: "failure", message: "Invalid tile x, y or z." });
+            return null;
+          }
+          const { mercator, select } = mvtTileBounds(...tile);
 
           sequelize
             .query(
-              "SELECT ST_AsMVT(q, " +
-                ":layer" +
-                ", 4096, 'geommvt') " +
-                "FROM (" +
-                "SELECT " +
-                "id, " +
-                "properties, " +
-                "ST_AsMvtGeom(" +
-                "geom," +
-                "ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne.lat)) +
-                ", 4326)," +
-                "4096," +
-                "256," +
-                "true" +
+              "SELECT ST_AsMVT(q, :layer, 4096, 'geommvt') FROM (" +
+                "SELECT id, properties, " +
+                "ST_AsMVTGeom(" +
+                // MERCATOR_PROJ is 3857 without wrapping longitude, so a line
+                // past the antimeridian isn't flung across the world.
+                "ST_SetSRID(ST_Transform(ST_ClipByBox2D(geom, " +
+                "ST_MakeEnvelope(:worldXmin, :worldYmin, :worldXmax, :worldYmax, 4326)" +
+                "), :mercatorProj), 3857), " +
+                "ST_MakeEnvelope(:xmin, :ymin, :xmax, :ymax, 3857), " +
+                "4096, 256, true" +
                 ") AS geommvt " +
                 "FROM " +
                 Utils.forceAlphaNumUnder(table) +
-                " " +
-                "WHERE geom && ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lat)) +
-                ", 4326) " +
-                "AND ST_Intersects(geom, ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lat)) +
-                ", 4326))" +
-                ") AS q;",
+                // By bounding box only: an edge's projected path differs from
+                // its path in degrees, but never leaves its endpoints' box.
+                // ST_AsMVTGeom gives NULL for rows that miss the tile.
+                " WHERE geom && " +
+                "ST_MakeEnvelope(:selXmin, :selYmin, :selXmax, :selYmax, 4326)" +
+                ") AS q WHERE geommvt IS NOT NULL;",
               {
                 replacements: {
                   layer: layer,
+                  xmin: mercator.xmin,
+                  ymin: mercator.ymin,
+                  xmax: mercator.xmax,
+                  ymax: mercator.ymax,
+                  selXmin: select.xmin,
+                  selYmin: select.ymin,
+                  selXmax: select.xmax,
+                  selYmax: select.ymax,
+                  worldXmin: MERCATOR_WORLD.xmin,
+                  worldYmin: MERCATOR_WORLD.ymin,
+                  worldXmax: MERCATOR_WORLD.xmax,
+                  worldYmax: MERCATOR_WORLD.ymax,
+                  mercatorProj: MERCATOR_PROJ,
                 },
               }
             )
@@ -2385,14 +2374,6 @@ router.delete("/remove/:name", authorize("data.geodatasets.write"), function (re
       return null;
     });
 });
-
-function tile2Lng(x, z) {
-  return (x / Math.pow(2, z)) * 360 - 180;
-}
-function tile2Lat(y, z) {
-  let n = Math.PI - (2 * Math.PI * y) / Math.pow(2, z);
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
 
 module.exports = router;
 module.exports.populateGeodatasetTable = populateGeodatasetTable;
