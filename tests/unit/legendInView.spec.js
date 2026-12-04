@@ -129,6 +129,21 @@ test.describe("viewValuesUrl", () => {
     expect(url).toContain("&datetime=2025-01-01/2026-01-01");
   });
 
+  test("a collection id that is already escaped is not escaped again", () => {
+    const external = viewValuesUrl(
+      { url: "stac-collection:https://b.org/titilerpgstac/collections/Land%20Cover" },
+      { west: -10, south: -10, east: 10, north: 10 },
+      { mapSize: { x: 800, y: 600 } }
+    );
+    expect(external).toContain("/collections/Land%20Cover/bbox/");
+    const local = viewValuesUrl(
+      { url: "stac-collection:Land Cover" },
+      { west: -10, south: -10, east: 10, north: 10 },
+      { mapSize: { x: 800, y: 600 }, location: { origin: "https://a.org", pathname: "/" } }
+    );
+    expect(local).toContain("/collections/Land%20Cover/bbox/");
+  });
+
   test("a view past the edge of the world is clamped to it", () => {
     const url = viewValuesUrl(
       { url: "stac-collection:minerals" },

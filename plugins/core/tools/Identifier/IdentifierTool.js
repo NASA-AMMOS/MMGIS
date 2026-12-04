@@ -11,6 +11,7 @@ import CursorInfo from '@basics/UserInterface_/components/CursorInfo/CursorInfo'
 import calls from '@pre/calls'
 import { resolveLegendLabel } from '../Legend/legendHighlight'
 import {
+    hasConfiguredLegend,
     legendBand,
     stacClassesAllowed,
     wantsStacClassLegend,
@@ -107,10 +108,14 @@ function readStacClasses(layerObj) {
 }
 
 // What a class id read off a layer is called: by its legend, else by its STAC
-// collection's classes.
-function nameReading(layerObj, raw) {
+// collection's classes. A `computed` reading is an expression's result, not a
+// pixel value, so the collection's classes say nothing about it; only a legend
+// configured for the layer (which describes what the expression draws) can.
+function nameReading(layerObj, raw, computed) {
+    if (computed === true && !hasConfiguredLegend(layerObj)) return null
     const named = resolveLegendLabel(layerObj?._legend, raw)
     if (named != null) return named
+    if (computed === true) return null
     const label = classLabel(layerObj?._stacClasses, raw)
     return label == null || label === String(raw).trim()
         ? null
@@ -674,8 +679,15 @@ var IdentifierTool = {
                 // it here so a reading is named with the Legend closed too.
                 const hovered =
                     L_.layers.data[IdentifierTool.activeLayerNames[i]]
+                // A color table's legend can be built before the collection
+                // is read (the Layers tool builds it), so the classes are
+                // asked for as long as they haven't been.
                 if (wantsStacClassLegend(hovered)) {
-                    if (hovered._legend === undefined) deriveLegend(hovered)
+                    if (
+                        hovered._legend === undefined ||
+                        hovered._stacClasses === undefined
+                    )
+                        deriveLegend(hovered)
                 } else readStacClasses(hovered)
 
                 IdentifierTool.vars.data[IdentifierTool.activeLayerNames[i]] =
@@ -797,7 +809,8 @@ var IdentifierTool = {
                                                           L_.layers.data[
                                                               layerUUID
                                                           ],
-                                                          raw
+                                                          raw,
+                                                          value.computed === true
                                                       )
 
                                             if (named != null) {
@@ -1327,6 +1340,7 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
                     )
                     const values = []
                     values.bandNumbers = []
+                    values.computed = queriedBands == null
                     withData
                         .slice(0, STAC_POINT_MAX_ITEMS)
                         .forEach((asset, i) => {
@@ -1411,6 +1425,7 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
                 if (json?.values) {
                     const values = []
                     values.bandNumbers = []
+                    values.computed = cogQueriedBands == null
                     json.values.forEach((val, idx) => {
                         values.bandNumbers.push(
                             queriedBandNumber(cogQueriedBands, idx)

@@ -15,6 +15,7 @@ import { PANEL_RESIZED_EVENT } from '@basics/UserInterface_/components/Panels/pa
 import Switch from '@design/components/Switch/Switch'
 import {
     legendClassKeys,
+    namesClass,
     setShownClasses,
     shownClasses,
     shownColorTable,
@@ -1157,8 +1158,14 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
     // the layer is then drawn from a color table of only those.
     const classKeys = legendClassKeys(_legend, layerConfig.cogColormapJson)
     const choosable = new Set(classKeys.filter((key) => key != null)).size
+    // Offered where the classes have names; a row that is only its number is
+    // then chosen like the rest, so it never outstays its class on the map.
+    const named = classKeys.filter(
+        (key, d) => key != null && namesClass(_legend[d])
+    ).length
     const canChoose =
         choosable >= 2 &&
+        named >= 1 &&
         typeof L_.layers.layer[layerUUID]?.refresh === 'function'
     const editing =
         canChoose && LegendTool._editing?.uuid === layerUUID

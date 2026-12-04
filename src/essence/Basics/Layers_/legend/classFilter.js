@@ -28,10 +28,22 @@ function drawnKeys(table) {
 }
 
 /**
- * For each legend entry, the color table key of the class it names, or null
- * for an entry that can't be chosen. An entry can be chosen when it is a row
- * (not a stop on a scale), records the pixel value it stands for, the table
- * draws that value, and its label says more than the value itself.
+ * True if an entry's label says more than the pixel value it records. Only a
+ * legend with names in it is offered for choosing from.
+ *
+ * @param {object} entry - a legend entry
+ * @returns {boolean}
+ */
+export function namesClass(entry) {
+    const label = entry?.value == null ? '' : String(entry.value).trim()
+    return label !== '' && label !== String(entry?.propertyValue ?? '').trim()
+}
+
+/**
+ * For each legend entry, the color table key of the class it stands for, or
+ * null for an entry that stands for none. An entry stands for a class when it
+ * is a row (not a stop on a scale), records the pixel value it stands for, and
+ * the table draws that value.
  *
  * @param {Array<object>} legend - a layer's legend entries
  * @param {object|string} cogColormapJson - the layer's GDAL color table
@@ -50,8 +62,6 @@ export function legendClassKeys(legend, cogColormapJson) {
         if (recorded == null || String(recorded).trim() === '') return null
         const number = Number(recorded)
         if (!isFinite(number) || !keys.has(number)) return null
-        const label = entry.value == null ? '' : String(entry.value).trim()
-        if (label === '' || label === String(recorded).trim()) return null
         return keys.get(number)
     })
 }
@@ -106,6 +116,7 @@ export function shownColorTable(layerObj) {
 }
 
 const ClassFilter = {
+    namesClass,
     legendClassKeys,
     shownClasses,
     setShownClasses,

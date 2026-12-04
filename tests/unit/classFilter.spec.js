@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {
+  namesClass,
   legendClassKeys,
   shownClasses,
   setShownClasses,
@@ -29,9 +30,18 @@ test.describe("legendClassKeys", () => {
     expect(legendClassKeys(LEGEND, JSON.stringify(TABLE))).toEqual(["1", "2", "3"]);
   });
 
-  test("leaves out entries that are not named classes the table draws", () => {
+  test("a row that is only its number still stands for its class", () => {
     const legend = [
-      { shape: "square", value: "3", propertyValue: 3 }, // just the number
+      { shape: "square", value: "Water", propertyValue: 1 },
+      { shape: "square", value: "3", propertyValue: 3 },
+    ];
+    expect(legendClassKeys(legend, TABLE)).toEqual(["1", "3"]);
+    expect(legend.map(namesClass)).toEqual([true, false]);
+    expect(namesClass({ value: "", propertyValue: 1 })).toBe(false);
+  });
+
+  test("leaves out entries that are not classes the table draws", () => {
+    const legend = [
       { shape: "square", value: "No value" }, // no pixel value recorded
       { shape: "square", value: "Hidden", propertyValue: 4 }, // transparent
       { shape: "square", value: "Unlisted", propertyValue: 9 }, // not in table
@@ -40,7 +50,7 @@ test.describe("legendClassKeys", () => {
       { shape: "square", value: "Lowland", propertyValue: 2 },
     ];
     expect(legendClassKeys(legend, TABLE)).toEqual([
-      null, null, null, null, null, null, "2",
+      null, null, null, null, null, "2",
     ]);
   });
 

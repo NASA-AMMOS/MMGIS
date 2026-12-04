@@ -359,8 +359,17 @@ export function viewValuesUrl(layerObj, bounds, options = {}) {
             }/${layerObj.time.end}`
         )
 
+    // A collection id may come already escaped (an external URL is used as it
+    // is written); escaping it again would ask for a different collection.
+    let collectionId = collectionName
+    try {
+        collectionId = decodeURIComponent(collectionName)
+    } catch (e) {
+        // Not an escape sequence: a literal '%' in the id.
+    }
+
     return `${baseUrl}/collections/${encodeURIComponent(
-        collectionName
+        collectionId
     )}/bbox/${round(
         box.west
     )},${round(box.south)},${round(box.east)},${round(
