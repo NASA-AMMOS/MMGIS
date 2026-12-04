@@ -4,6 +4,7 @@ const {
     mvtTileBounds,
     MERCATOR_HALF_EXTENT,
     MERCATOR_MAX_LAT,
+    MERCATOR_PROJ,
     MERCATOR_WORLD,
 } = require('../../plugins/core/backend/Geodatasets/lib/mvtTile.js')
 
@@ -86,4 +87,11 @@ test('the clip box leaves the antimeridian inside it, not on its edge', () => {
     // A segment on the clip box's edge is dropped, so ±180 must be interior.
     expect(MERCATOR_WORLD.xmin).toBeLessThan(-180)
     expect(MERCATOR_WORLD.xmax).toBeGreaterThan(180)
+})
+
+test('the transform to 3857 does not wrap longitudes past the antimeridian', () => {
+    // Without +over, 181° becomes -179° and a line across the seam spans the world.
+    expect(MERCATOR_PROJ.split(/\s+/)).toContain('+over')
+    expect(MERCATOR_PROJ).toContain('+proj=merc')
+    expect(MERCATOR_PROJ).toContain('+a=6378137 +b=6378137')
 })

@@ -16,7 +16,11 @@ const makeNewGeodatasetTable = geodatasets.makeNewGeodatasetTable;
 const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 
 const { jsonbAccessor } = require("../lib/jsonb");
-const { mvtTileBounds, MERCATOR_WORLD } = require("../lib/mvtTile");
+const {
+  mvtTileBounds,
+  MERCATOR_PROJ,
+  MERCATOR_WORLD,
+} = require("../lib/mvtTile");
 const {
   sanitizeStatFields,
   buildStatsSelect,
@@ -650,9 +654,11 @@ function get(reqtype, req, res, next, options) {
               "SELECT ST_AsMVT(q, :layer, 4096, 'geommvt') FROM (" +
                 "SELECT id, properties, " +
                 "ST_AsMVTGeom(" +
-                "ST_Transform(ST_ClipByBox2D(geom, " +
+                // MERCATOR_PROJ is 3857 without wrapping longitude, so a line
+                // past the antimeridian isn't flung across the world.
+                "ST_SetSRID(ST_Transform(ST_ClipByBox2D(geom, " +
                 "ST_MakeEnvelope(:worldXmin, :worldYmin, :worldXmax, :worldYmax, 4326)" +
-                "), 3857), " +
+                "), :mercatorProj), 3857), " +
                 "ST_MakeEnvelope(:xmin, :ymin, :xmax, :ymax, 3857), " +
                 "4096, 256, true" +
                 ") AS geommvt " +
@@ -679,6 +685,7 @@ function get(reqtype, req, res, next, options) {
                   worldYmin: MERCATOR_WORLD.ymin,
                   worldXmax: MERCATOR_WORLD.xmax,
                   worldYmax: MERCATOR_WORLD.ymax,
+                  mercatorProj: MERCATOR_PROJ,
                 },
               }
             )

@@ -36,6 +36,17 @@ const MERCATOR_WORLD = {
 }
 
 /**
+ * EPSG:3857 as a PROJ definition with `+over`, for ST_Transform. Plain 3857
+ * wraps longitudes into ±180, so a line from 179° to 181° would come out
+ * running from the east edge to the west edge, across the whole world.
+ * With `+over`, 181° lands just past the east edge and the tile cuts it off
+ * there, and longitudes within ±180 project exactly as they do in 3857.
+ */
+const MERCATOR_PROJ =
+    '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 ' +
+    '+k=1 +units=m +nadgrids=@null +wktext +over +no_defs'
+
+/**
  * Tile x/y/z to the envelopes its query uses.
  *
  * @param {number} x
@@ -86,5 +97,6 @@ module.exports = {
     mvtTileBounds,
     MERCATOR_HALF_EXTENT,
     MERCATOR_MAX_LAT,
+    MERCATOR_PROJ,
     MERCATOR_WORLD,
 }
