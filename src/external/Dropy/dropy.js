@@ -4,6 +4,7 @@
  * Heavily edited
  */
 import $ from 'jquery'
+import F_ from '../../essence/Basics/Formulae_/Formulae_'
 import './dropy.css'
 
 export default {
@@ -12,8 +13,23 @@ export default {
     // items []
     // placeholder
     // selectedIndex int null for none
+    // Items and placeholder are treated as text and escaped. Pass
+    // options.htmlItems / options.htmlPlaceholder only for trusted markup.
     construct: function (items, placeholder, selectedIndex, options) {
         options = options || {}
+        const rawItems = items || []
+        items = rawItems.map((item) =>
+            options.htmlItems === true ? item : F_.escapeHtml(item)
+        )
+        const titles = rawItems.map((item) =>
+            options.htmlItems === true &&
+            typeof item === 'string' &&
+            item.includes('<')
+                ? ''
+                : F_.escapeHtml(item)
+        )
+        if (placeholder != null && options.htmlPlaceholder !== true)
+            placeholder = F_.escapeHtml(placeholder)
         // prettier-ignore
         return [
             `<dl class="dropy${options.openUp === true ? ' openUp' : ''}${options.openHorizontal === true ? ' openHorizontal' : ''}${options.dark === true ? ' dark' : ''}">`,
@@ -24,7 +40,7 @@ export default {
                 '<dd class="dropy__content">',
                     `<ul${options.openHorizontal === true && options.fixedItemWidth != null ? ` style="width: ${items.length * options.fixedItemWidth}px; transform: translateX(${(-items.length * options.fixedItemWidth / 2) + (options.fixedItemWidth / 2)}px) ;"`: ''}>`,
                         placeholder ? `<li><a class="dropy__header" style="pointer-events: none;">${placeholder}</a></li>` : '',
-                        items.map((item, i) => `<li${options.fixedItemWidth != null ? ` style="width: ${options.fixedItemWidth}px;"`: ''}><a${i === selectedIndex ? ' class="selected"' : ""} idx=${i} title="${typeof item === 'string' && item.includes('<') ? '' : item}">${item}</a></li>`).join('\n'),
+                        items.map((item, i) => `<li${options.fixedItemWidth != null ? ` style="width: ${options.fixedItemWidth}px;"`: ''}><a${i === selectedIndex ? ' class="selected"' : ""} idx=${i} title="${titles[i]}">${item}</a></li>`).join('\n'),
                     '</ul>',
                 '</dd>',
                 '<input type="hidden" name="first">',

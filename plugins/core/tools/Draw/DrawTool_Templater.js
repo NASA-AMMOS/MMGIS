@@ -728,7 +728,7 @@ const DrawTool_Templater = {
 
                 li.find('.drawToolTemplaterPointNameDropdown').html(
                     Dropy.construct(
-                        processedNameOptions.map(opt => safeHTML(opt)),
+                        processedNameOptions,
                         'Point Name',
                         selectedIdx,
                         {
