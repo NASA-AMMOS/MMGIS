@@ -20,7 +20,7 @@ let L = window.L
 // Style values are written into marker HTML, so only plain color and number
 // forms are let through.
 const MARKUP_COLOR_PATTERN =
-    /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?)\([\w\s.,%/+-]*\)|[a-z]+)$/i
+    /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([\w\s.,%/+-]*\)|[a-z]+)$/i
 
 const toMarkupColor = (value) => {
     if (typeof value !== 'string') return ''
