@@ -28,9 +28,10 @@ const attr = (v) =>
 // For values written as element text (including textarea content)
 const htmlText = (v) =>
     String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-// Restrict point colors to plain hex or named colors
+// Restrict point colors to hex, named, or numeric rgb()/hsl() values
 const safeColor = (v, fallback = '#ff0000') =>
-    typeof v === 'string' && /^(#[0-9a-f]{3,8}|[a-z]+)$/i.test(v.trim())
+    typeof v === 'string' &&
+    /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%/+-]+\))$/i.test(v.trim())
         ? v.trim()
         : fallback
 
