@@ -319,8 +319,8 @@ export const constructVectorLayer = (
             const strokeColor = toMarkupColor(featureStyle.color)
             const weight = toFiniteNumber(featureStyle.weight, 0)
             const radius = toFiniteNumber(
-                featureStyle.radius || layerObj.radius,
-                8
+                featureStyle.radius,
+                toFiniteNumber(layerObj.radius, 8)
             )
             const pixelBuffer = weight
 
@@ -450,7 +450,12 @@ export const constructVectorLayer = (
                 default:
                     svg = [
                         `<div style="color: ${fillColor}; transform: scale(${
-                            (radius * 2) / 24
+                            (toFiniteNumber(
+                                featureStyle.radius || layerObj.radius,
+                                8
+                            ) *
+                                2) /
+                            24
                         }) rotate(${
                             toFiniteNumber(
                                 featureStyle.shapeRotationOffset,
