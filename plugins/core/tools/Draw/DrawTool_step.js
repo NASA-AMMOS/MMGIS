@@ -4,7 +4,9 @@
  * 11.999999999999998), so the quotient is compared to its nearest integer
  * within a few units of floating-point error relative to its own size: enough
  * to absorb the rounding, too little to let an off-step value such as
- * 1.0000000001 (step 1) through.
+ * 1.0000000001 (step 1) through. Past a quotient of about 1e15 a double has
+ * no room left for a fraction of a step, so every value passes there (1e12
+ * with step 0.001 and beyond).
  *
  * A step that is not a positive finite number (0, '', negative) constrains
  * nothing, as with HTML <input step>. A quotient that overflows cannot be
