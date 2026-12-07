@@ -9,8 +9,7 @@
  * does (1e12 with step 0.001 is 1e15). A Draw form does not see such numbers.
  *
  * A step that is not a positive finite number (0, '', negative) constrains
- * nothing, as with HTML <input step>. A quotient that overflows cannot be
- * checked and is rejected.
+ * nothing. A quotient that overflows cannot be checked and is rejected.
  */
 export function isStepMultiple(value, step) {
     step = Number(step)
