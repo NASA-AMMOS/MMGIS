@@ -450,12 +450,7 @@ export const constructVectorLayer = (
                 default:
                     svg = [
                         `<div style="color: ${fillColor}; transform: scale(${
-                            (toFiniteNumber(
-                                featureStyle.radius || layerObj.radius,
-                                8
-                            ) *
-                                2) /
-                            24
+                            (radius * 2) / 24
                         }) rotate(${
                             toFiniteNumber(
                                 featureStyle.shapeRotationOffset,
