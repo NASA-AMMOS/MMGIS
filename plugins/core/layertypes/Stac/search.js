@@ -1,10 +1,11 @@
 /**
- * Pure logic for the stac layer type: turning a STAC collection URL and a map
- * centre into a CMR (or STAC) search, and the answer into GeoJSON scene
- * footprints. No imports from `src/essence`, so it is unit tested in Node.
+ * Pure logic for the stac layer type: turning a CMR collection (a concept id or
+ * an entry id) and a map centre into a CMR granule search, and the answer into
+ * GeoJSON scene footprints. No imports from `src/essence`, so it is unit tested in Node.
  */
 
 export const CMR_GRANULES = 'https://cmr.earthdata.nasa.gov/search/granules.json'
+export const CMR_COLLECTIONS = 'https://cmr.earthdata.nasa.gov/search/collections.json'
 
 // Most scenes the layer will draw / ask for; CMR allows much more.
 export const DEFAULT_MAX_SCENES = 50
@@ -58,29 +59,46 @@ export function parseCloud(v) {
 }
 
 // ---------------------------------------------------------------------------
-// Collection url -> CMR collection concept id
+// The layer's collectionId: which CMR collection to search
 // ---------------------------------------------------------------------------
-const CONCEPT_RE = /\/concepts\/(C\d+-[A-Z0-9_]+)/i
+const CONCEPT_ID_RE = /^C\d+-[A-Z0-9_]+$/i
+const ACCEPTED = 'a CMR concept ID such as C4284742737-LPCLOUD, or an entry id (the short name, an underscore and the version) such as EMITL3RFL_002'
 
 /**
- * Find the CMR collection concept id in a STAC collection document: any link
- * whose href mentions `/concepts/C123-PROVIDER`. Returns null if there is none
- * (then the layer falls back to a plain STAC /items search).
+ * What the layer's `collectionId` names. Two forms are accepted:
+ *
+ * - a CMR concept id (`C4284742737-LPCLOUD`);
+ * - a CMR entry id: the collection's short name, an underscore and its version
+ *   (`EMITL3RFL_002`). It is passed to CMR as typed and CMR does the matching, so
+ *   it is never split (short names contain underscores themselves).
+ *
+ * Collection URLs and DOIs are not accepted: CMR's granule search has no DOI
+ * parameter, and one DOI can name several collections.
+ *
+ * @param {*} text
+ * @returns {{kind: 'concept', id: string}|{kind: 'entry', entryId: string}|{kind: 'invalid', reason: string}}
  */
-export function conceptIdFromCollection(collection) {
-    for (const link of collection?.links || []) {
-        const m = CONCEPT_RE.exec(link?.href || '')
-        if (m) return m[1].toUpperCase()
-    }
-    return null
+export function parseCollectionId(text) {
+    const v = typeof text === 'string' ? text.trim() : ''
+    if (v === '') return { kind: 'invalid', reason: `collectionId is empty; use ${ACCEPTED}` }
+    if (CONCEPT_ID_RE.test(v)) return { kind: 'concept', id: v.toUpperCase() }
+    if (/^https?:\/\//i.test(v))
+        return { kind: 'invalid', reason: `collection URLs are no longer supported; use ${ACCEPTED}` }
+    if (/^(doi:|10\.\d+\/)/i.test(v))
+        return { kind: 'invalid', reason: `DOIs are not supported; use ${ACCEPTED}` }
+    if (/[\s*?]/.test(v))
+        return { kind: 'invalid', reason: `"${v}" is not a concept id or entry id (no spaces or wildcards); use ${ACCEPTED}` }
+    return { kind: 'entry', entryId: v }
 }
 
-/** Strip a trailing slash / query so it can be used as a cache key and base. */
-export function normalizeCollectionUrl(url) {
-    return String(url || '')
-        .trim()
-        .replace(/[?#].*$/, '')
-        .replace(/\/+$/, '')
+/** A short label for messages: `entry id EMITL3RFL_002` / `concept id C...`. */
+export function describeCollection(parsed) {
+    return parsed.kind === 'concept' ? `concept id ${parsed.id}` : `entry id ${parsed.entryId}`
+}
+
+/** The key the layer's caches use for a parsed collection (case-insensitive, as CMR matches it). */
+export function collectionKey(parsed) {
+    return parsed.kind === 'concept' ? parsed.id : parsed.entryId.toLowerCase()
 }
 
 // ---------------------------------------------------------------------------
@@ -118,32 +136,32 @@ export function normalizeTimeWindow(time) {
     return { start, end }
 }
 
-/** CMR granule search at a point (longitude first, as CMR wants). */
-export function cmrSearchUrl(conceptId, lng, lat, maxScenes, time = null, sort = '-start_date', limit = MAX_SCENES_LIMIT) {
-    const q = new URLSearchParams({
-        collection_concept_id: conceptId,
-        point: `${round5(lng)},${round5(lat)}`,
-        sort_key: sort,
-        page_size: String(clampScenes(maxScenes, limit)),
-    })
+/**
+ * CMR granule search at a point (longitude first, as CMR wants) for a parsed
+ * `collectionId`: by concept id or by entry id.
+ */
+export function cmrSearchUrl(parsed, lng, lat, maxScenes, time = null, sort = '-start_date', limit = MAX_SCENES_LIMIT) {
+    const q = new URLSearchParams()
+    if (parsed.kind === 'concept') q.set('collection_concept_id', parsed.id)
+    else q.set('entry_id[]', parsed.entryId)
+    q.set('point', `${round5(lng)},${round5(lat)}`)
+    q.set('sort_key', sort)
+    q.set('page_size', String(clampScenes(maxScenes, limit)))
     const window = normalizeTimeWindow(time)
     if (window) q.set('temporal[]', `${window.start},${window.end}`)
     return `${CMR_GRANULES}?${q}`
 }
 
-/** STAC API search at a point; the fallback when no CMR id is available. */
-export function stacItemsUrl(collectionUrl, lng, lat, maxScenes, time = null, limit = MAX_SCENES_LIMIT) {
-    const point = JSON.stringify({
-        type: 'Point',
-        coordinates: [round5(lng), round5(lat)],
-    })
-    const q = new URLSearchParams({
-        limit: String(clampScenes(maxScenes, limit)),
-        intersects: point,
-    })
-    const window = normalizeTimeWindow(time)
-    if (window) q.set('datetime', `${window.start}/${window.end}`)
-    return `${normalizeCollectionUrl(collectionUrl)}/items?${q}`
+/**
+ * CMR collection search used to check that a collection exists, for a parsed
+ * `collectionId`. The answer is the `CMR-Hits` header (page_size=1: no body needed).
+ */
+export function cmrCollectionExistsUrl(parsed) {
+    const q = new URLSearchParams()
+    if (parsed.kind === 'concept') q.set('concept_id', parsed.id)
+    else q.set('entry_id[]', parsed.entryId)
+    q.set('page_size', '1')
+    return `${CMR_COLLECTIONS}?${q}`
 }
 
 /** The part of a search's identity that is not its time window. */
@@ -171,8 +189,8 @@ export function covers(outer, inner) {
 }
 
 /**
- * The scenes of `fc` that a search for `window` would return. CMR (and STAC)
- * match a time window by overlap with the scene's own span, so a scene counts
+ * The scenes of `fc` that a search for `window` would return. CMR
+ * matches a time window by overlap with the scene's own span, so a scene counts
  * if it starts before the window ends and ends after the window starts. A scene
  * with no end is a point at its start; one with no start cannot be placed and
  * is left out. Returns a new collection; `fc` is the cached result and is never
@@ -367,49 +385,17 @@ export function cmrGranuleToFeature(entry) {
     }
 }
 
-/** A STAC Feature (from /items) -> the same shape of Feature, or null. */
-export function stacItemToFeature(item) {
-    if (!item?.geometry) return null
-    const cloudRaw = item.properties?.['eo:cloud_cover']
-    const cloud = parseCloud(cloudRaw)
-    const assets = Object.values(item.assets || {})
-    const find = (re) =>
-        assets.find((a) => re.test(a?.href || '') && isReflectanceNc(a.href))?.href ||
-        null
-    const start = item.properties?.datetime || item.properties?.start_datetime || null
-    const end = item.properties?.end_datetime || start
-    return {
-        type: 'Feature',
-        id: item.id,
-        geometry: item.geometry,
-        properties: {
-            scene: item.id,
-            acquired: formatAcquired(start),
-            cloud_cover: cloud == null ? 'unknown' : `${Math.round(cloud)}%`,
-            cloud,
-            start,
-            end,
-            asset_url: find(/^https:\/\//i),
-            asset_s3: find(/^s3:\/\//i),
-            style: featureStyle(cloud),
-        },
-    }
-}
-
 /** Most scenes one availability request asks for; CMR's own page limit (2000). */
 export const AVAILABILITY_LIMIT = 2000
 
 /**
- * The times the time bar draws, from a CMR granule response or a STAC /items
- * response: one `{ t }` per scene, the scene's start time. A scene with no
+ * The times the time bar draws, from a CMR granule response: one `{ t }` per
+ * scene, the scene's start time. A scene with no
  * usable time is left out rather than drawn at the wrong place.
  */
 export function availabilityTimes(body) {
-    const starts = (body?.feed?.entry || []).map((e) => e?.time_start)
-    const items = (body?.features || []).map(
-        (f) => f?.properties?.datetime || f?.properties?.start_datetime
-    )
-    return [...starts, ...items]
+    return (body?.feed?.entry || [])
+        .map((e) => e?.time_start)
         .filter((t) => t && Number.isFinite(new Date(t).getTime()))
         .map((t) => ({ t }))
 }
@@ -440,13 +426,6 @@ export function featureCollection(features) {
 export function cmrToFeatureCollection(body) {
     const entries = body?.feed?.entry || []
     return featureCollection(entries.map(cmrGranuleToFeature).filter(Boolean))
-}
-
-/** STAC /items body -> FeatureCollection. */
-export function stacToFeatureCollection(body) {
-    return featureCollection(
-        (body?.features || []).map(stacItemToFeature).filter(Boolean)
-    )
 }
 
 // ---------------------------------------------------------------------------

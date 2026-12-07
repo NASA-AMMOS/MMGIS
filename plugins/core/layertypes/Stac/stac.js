@@ -1,6 +1,6 @@
 /**
- * stac layer type (extends vector): the polygons come from a STAC collection,
- * searched at the centre of the map.
+ * stac layer type (extends vector): the polygons are the scenes of a NASA CMR
+ * collection (named by the layer's `collectionId`) at the centre of the map.
  *
  * Core does the hard parts of a viewport-driven layer for us (the settle, the
  * zoom gate, aborting the last request, discarding a stale answer, clearing the
@@ -13,23 +13,23 @@ import {
     featureCollection,
     mergeKept,
     clampScenes,
-    cmrSearchUrl,
-    cmrToFeatureCollection,
-    conceptIdFromCollection,
-    normalizeCollectionUrl,
+    collectionKey,
     normalizeTimeWindow,
-    stacItemsUrl,
-    stacToFeatureCollection,
+    parseCollectionId,
 } from './search'
 import L_ from '@basics/Layers_/Layers_'
 import TimeUI from '@basics/TimeControl_/TimeUI'
 import map from './map'
+import { CollectionCheck, makeSearchAt } from './collectionSearch'
 import { SearchCache } from './searchCache'
 import { keepFootprints, normalisePoint, searchMode, searchPoint } from './panSearch'
 import { availability } from './time'
 
-// collection url -> CMR concept id (or '' when the collection has none)
-const conceptIds = new Map()
+// Asks CMR whether a collection exists, only after a search found no scenes (see collectionSearch.js)
+const check = new CollectionCheck({
+    fetch: (url, init) => window.fetch(url, init),
+    log: console,
+})
 // searches already made, so panning back over an area or narrowing the time window does not repeat them
 const results = new SearchCache(100)
 // layer name -> scene id -> footprint, for layers that keep footprints while panning
@@ -39,7 +39,7 @@ const keptWindow = new Map()
 
 /** Test hook: forget everything cached. */
 export function resetCaches() {
-    conceptIds.clear()
+    check.clear()
     results.clear()
     kept.clear()
     keptWindow.clear()
@@ -54,44 +54,7 @@ async function getJson(url, signal) {
     return res.json()
 }
 
-/** The CMR concept id for a STAC collection url, read once; '' if it has none. */
-async function resolveConceptId(collectionUrl, signal) {
-    if (conceptIds.has(collectionUrl)) return conceptIds.get(collectionUrl)
-    let id = ''
-    try {
-        id = conceptIdFromCollection(await getJson(collectionUrl, signal)) || ''
-    } catch (e) {
-        if (e?.name === 'AbortError') throw e
-        // The collection document is only used to find CMR; fall back to STAC.
-        console.warn('stac layer: could not read the collection document', e)
-    }
-    conceptIds.set(collectionUrl, id)
-    return id
-}
-
-/** Scenes touching one point, newest per the server's order, inside `time` if given. */
-async function searchAt(collectionUrl, lng, lat, maxScenes, signal, time = null) {
-    const conceptId = await resolveConceptId(collectionUrl, signal)
-    const source = conceptId || collectionUrl
-    const hit = results.get(source, lng, lat, maxScenes, time)
-    if (hit) return hit
-
-    let fc
-    let complete = false
-    if (conceptId) {
-        const body = await getJson(cmrSearchUrl(conceptId, lng, lat, maxScenes, time), signal)
-        fc = cmrToFeatureCollection(body)
-        // A page that is not full means CMR had no more scenes for this window.
-        complete = (body?.feed?.entry || []).length < clampScenes(maxScenes)
-    } else {
-        // A STAC server may cap `limit` below what was asked, so a short page proves nothing.
-        fc = stacToFeatureCollection(
-            await getJson(stacItemsUrl(collectionUrl, lng, lat, maxScenes, time), signal)
-        )
-    }
-    results.set(source, lng, lat, maxScenes, time, fc, complete)
-    return fc
-}
+const searchAt = makeSearchAt({ getJson, results, check })
 
 /**
  * The scenes to draw: this search's alone, or - when the layer keeps footprints
@@ -141,8 +104,14 @@ function refreshTimeBar(layerObj, time) {
 
 /** `source.fetch`: the scenes at the centre of the map. */
 async function fetch(layerObj, ctx) {
-    const collectionUrl = normalizeCollectionUrl(layerObj.url || ctx.url)
-    if (!collectionUrl) return null
+    const parsed = parseCollectionId(layerObj.collectionId)
+    if (parsed.kind === 'invalid') {
+        if (layerObj._stacReportedInvalid !== layerObj.collectionId) {
+            layerObj._stacReportedInvalid = layerObj.collectionId
+            console.error(`stac layer: ${parsed.reason}`)
+        }
+        return null
+    }
 
     // Paused from the Layers tool: keep the footprints already on the map.
     // Asked of the live layer, since core also clears it (e.g. out of zoom range).
@@ -160,7 +129,7 @@ async function fetch(layerObj, ctx) {
 
     try {
         const scenes = await searchAt(
-            collectionUrl,
+            parsed,
             lng,
             lat,
             clampScenes(layerObj.variables?.stacMaxScenes ?? DEFAULT_MAX_SCENES),
@@ -199,27 +168,24 @@ function normalize(layerObj, inherited) {
 
 /**
  * The inherited vector `expand` crawls any `stac:` / `stac-collection:` url
- * into sublayers. A stac layer's url is one collection searched at the map
- * centre, so it is left exactly as configured.
+ * into sublayers. A stac layer has no url (it names a collection with
+ * `collectionId`), so it is left exactly as configured.
  */
 function expand(layerObj) {
     return layerObj
 }
 
 // The pieces `time.availability` shares with the search: the map centre it
-// asks about, the CMR concept id, and the same JSON request.
+// asks about, the same JSON request, and the scenes the search already holds.
 const availabilitySearch = {
     centre: (layerObj) =>
         normalisePoint(
             searchMode(layerObj) === 'click' ? layerObj._stacClickPoint : L_.Map_?.map?.getCenter?.()
         ),
-    conceptId: (collectionUrl) => resolveConceptId(collectionUrl),
     getJson: (url) => getJson(url),
     // scenes a footprint search already holds for this point and window, or null
-    held: async (collectionUrl, lng, lat, maxScenes, window) => {
-        const conceptId = await resolveConceptId(collectionUrl)
-        return results.get(conceptId || collectionUrl, lng, lat, maxScenes, window, true)
-    },
+    held: async (parsed, lng, lat, maxScenes, window) =>
+        results.get(collectionKey(parsed), lng, lat, maxScenes, window, true),
 }
 
 export default {

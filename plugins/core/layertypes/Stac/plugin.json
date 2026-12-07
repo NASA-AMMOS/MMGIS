@@ -10,7 +10,7 @@
   "overridable": false,
   "color": "#2f7d8c",
   "defaultIcon": "TravelExplore",
-  "description": "Footprints of the scenes in a STAC collection that touch the centre of the map, redrawn as the map is panned (or, with Search Mode set to click, the point the user clicks). Click a scene to load its tiles through titiler-xarray.",
+  "description": "Footprints of the scenes in a NASA CMR collection that touch the centre of the map, redrawn as the map is panned (or, with Search Mode set to click, the point the user clicks). Click a scene to load its tiles through titiler-xarray.",
   "capabilities": {
     "renderers": {
       "map": {
@@ -29,20 +29,19 @@
       "histogram": true
     }
   },
-  "fileTypes": [
-    "stac-collection"
-  ],
+  "fileTypes": [],
   "supportedData": [
     {
-      "label": "STAC collection of NetCDF scenes",
+      "label": "NASA CMR collection of NetCDF scenes",
       "category": "vector",
       "standards": [
-        "STAC"
+        "CMR"
       ],
       "urlSchemes": [
-        "https://.../collections/{collection}"
+        "collectionId: C4284742737-LPCLOUD (concept id)",
+        "collectionId: EMITL3RFL_002 (entry id)"
       ],
-      "description": "A STAC collection searched at the centre of the map. NASA CMR STAC collections (e.g. EMITL3RFL_002) are searched through CMR's own granule search, which is faster; any other STAC API falls back to its /items search.",
+      "description": "A NASA CMR collection, named by its concept id or its entry id (short name, an underscore, version), searched at the centre of the map with CMR's granule search.",
       "procurement": "Scene tiles need the titiler-xarray adjacent server (WITH_TITILER_XARRAY=true).",
       "requiresServices": [
         "titiler-xarray"
@@ -88,9 +87,9 @@
             "subname": "Source",
             "components": [
               {
-                "field": "url",
-                "name": "STAC Collection URL",
-                "description": "URL of a STAC collection, e.g. https://cmr.earthdata.nasa.gov/cloudstac/LPCLOUD/collections/EMITL3RFL_002. As the map is panned, the scenes that touch the centre of the map are drawn as footprints. Hover a footprint for its scene, time and cloud cover; click it to load its tiles.",
+                "field": "collectionId",
+                "name": "Collection ID",
+                "description": "The NASA CMR collection to search, as a CMR concept ID (for example C4284742737-LPCLOUD) or as an entry id: the collection's short name, an underscore and its version (for example EMITL3RFL_002). The match ignores case but not the version's leading zeros. As the map is panned, the scenes that touch the centre of the map are drawn as footprints. Hover a footprint for its scene, time and cloud cover; click it to load its tiles. Collection URLs and DOIs are not accepted. A value that CMR does not know is reported in the browser console.",
                 "type": "text",
                 "width": 12,
                 "required": true
@@ -330,7 +329,7 @@
               {
                 "field": "time.type",
                 "name": "Time Type",
-                "description": "How time filtering is performed. 'requery' searches the STAC collection again, with the time bar's window, every time the window or the map centre changes.",
+                "description": "How time filtering is performed. 'requery' searches the CMR collection again, with the time bar's window, every time the window or the map centre changes.",
                 "type": "dropdown",
                 "width": 3,
                 "options": [

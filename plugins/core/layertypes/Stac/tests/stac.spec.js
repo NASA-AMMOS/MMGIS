@@ -12,8 +12,11 @@ import {
     cmrGranuleToFeature,
     cmrPolygonToCoordinates,
     cmrSearchUrl,
+    cmrCollectionExistsUrl,
+    parseCollectionId,
+    describeCollection,
+    collectionKey,
     cmrToFeatureCollection,
-    conceptIdFromCollection,
     drawOrder,
     featureStyle,
     formatAcquired,
@@ -25,12 +28,8 @@ import {
     mergeKept,
     scaledFootprintStyle,
     applyStyle,
-    normalizeCollectionUrl,
     parseCloud,
     sceneId,
-    stacItemToFeature,
-    stacItemsUrl,
-    stacToFeatureCollection,
     styleOverrides,
     UNKNOWN_CLOUD_COLOR,
     AVAILABILITY_LIMIT,
@@ -40,6 +39,7 @@ import {
     scenesInWindow,
 } from './../search'
 import { SearchCache } from './../searchCache'
+import { ACCEPTED_FORMS, CollectionCheck, makeSearchAt } from './../collectionSearch'
 import { availability } from './../time'
 import { MAX_SCENES, SceneSet, pointInGeometry, sceneAt, sceneLayerObj, spectralLayerConfig } from './../scenes'
 import { footprintsHidden, keepFootprints, normalisePoint, onInteractiveFeature, panSearchOn, searchMode, searchPoint, shouldSearch, shouldSearchOnClick } from './../panSearch'
@@ -740,14 +740,13 @@ test.describe('search mode: map centre or where the user clicks @unit', () => {
         const seen = []
         const search = {
             centre: (layer) => (layer._stacClickPoint ? normalisePoint(layer._stacClickPoint) : null),
-            conceptId: async () => 'C1-X',
             getJson: async (u) => { seen.push(u); return { feed: { entry: [] } } },
             held: async () => null,
         }
         const win = { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }
-        expect(await availability({ url: 'https://h/c' }, win, search)).toEqual([])
+        expect(await availability({ collectionId: 'EMITL3RFL_002' }, win, search)).toEqual([])
         expect(seen).toHaveLength(0) // nothing clicked yet: no request
-        await availability({ url: 'https://h/c', _stacClickPoint: { lng: 10, lat: 20 } }, win, search)
+        await availability({ collectionId: 'EMITL3RFL_002', _stacClickPoint: { lng: 10, lat: 20 } }, win, search)
         expect(new URL(seen[0]).searchParams.get('point')).toBe('10,20')
     })
 })
@@ -787,22 +786,16 @@ test.describe('time window for the search @unit', () => {
     })
 
     test('the CMR search asks for the window with temporal[] @unit', () => {
-        const u = new URL(cmrSearchUrl('C1-X', -76.82, -6.38, 50, W))
+        const u = new URL(cmrSearchUrl(parseCollectionId('C1234-X'), -76.82, -6.38, 50, W))
         expect(u.searchParams.get('temporal[]')).toBe(`${W.start},${W.end}`)
         expect(u.searchParams.get('point')).toBe('-76.82,-6.38')
     })
 
     test('without a usable window the CMR search is exactly as before @unit', () => {
-        const before = cmrSearchUrl('C1-X', -76.82, -6.38, 50)
-        expect(cmrSearchUrl('C1-X', -76.82, -6.38, 50, null)).toBe(before)
-        expect(cmrSearchUrl('C1-X', -76.82, -6.38, 50, { start: '', end: '' })).toBe(before)
+        const before = cmrSearchUrl(parseCollectionId('C1234-X'), -76.82, -6.38, 50)
+        expect(cmrSearchUrl(parseCollectionId('C1234-X'), -76.82, -6.38, 50, null)).toBe(before)
+        expect(cmrSearchUrl(parseCollectionId('C1234-X'), -76.82, -6.38, 50, { start: '', end: '' })).toBe(before)
         expect(new URL(before).searchParams.has('temporal[]')).toBe(false)
-    })
-
-    test('the STAC /items search asks for the window with datetime @unit', () => {
-        const u = new URL(stacItemsUrl('https://h/collections/C/', -76.82, -6.38, 10, W))
-        expect(u.searchParams.get('datetime')).toBe(`${W.start}/${W.end}`)
-        expect(new URL(stacItemsUrl('https://h/collections/C/', -76.82, -6.38, 10)).searchParams.has('datetime')).toBe(false)
     })
 
     test('searches in different windows are cached apart, the same window together @unit', () => {
@@ -815,10 +808,9 @@ test.describe('time window for the search @unit', () => {
     })
 
     test('the search keeps its own cap of 200 scenes, availability may ask for 2000 @unit', () => {
-        expect(new URL(cmrSearchUrl('C1-X', 0, 0, 5000, null)).searchParams.get('page_size')).toBe('200')
-        expect(new URL(cmrSearchUrl('C1-X', 0, 0, AVAILABILITY_LIMIT, W, 'start_date', AVAILABILITY_LIMIT)).searchParams.get('page_size')).toBe('2000')
+        expect(new URL(cmrSearchUrl(parseCollectionId('C1234-X'), 0, 0, 5000, null)).searchParams.get('page_size')).toBe('200')
+        expect(new URL(cmrSearchUrl(parseCollectionId('C1234-X'), 0, 0, AVAILABILITY_LIMIT, W, 'start_date', AVAILABILITY_LIMIT)).searchParams.get('page_size')).toBe('2000')
         expect(AVAILABILITY_LIMIT).toBe(2000)
-        expect(new URL(stacItemsUrl('https://h/c', 0, 0, 9999, null, 2000)).searchParams.get('limit')).toBe('2000')
     })
 })
 
@@ -829,14 +821,6 @@ test.describe('time bar availability @unit', () => {
         expect(t).toHaveLength(5)
         expect(t.map((x) => x.t)).toEqual(fc.feed.entry.map((e) => e.time_start))
         for (const x of t) expect(Number.isFinite(new Date(x.t).getTime())).toBe(true)
-    })
-
-    test('a STAC /items response gives each item\'s datetime, or its start_datetime @unit', () => {
-        const body = { features: [
-            { properties: { datetime: '2024-01-04T13:57:03Z' } },
-            { properties: { datetime: null, start_datetime: '2024-02-01T00:00:00Z' } },
-        ] }
-        expect(availabilityTimes(body)).toEqual([{ t: '2024-01-04T13:57:03Z' }, { t: '2024-02-01T00:00:00Z' }])
     })
 
     test('scenes with a missing or unusable time are left out, not drawn in the wrong place @unit', () => {
@@ -910,14 +894,10 @@ test.describe('reusing a search for a narrower time window @unit', () => {
         expect(scenesInWindow(fc, { start: '', end: '' })).toBe(fc)
     })
 
-    test('features carry their end time from CMR and from STAC @unit', () => {
+    test('features carry their end time from CMR @unit', () => {
         const f = cmrGranuleToFeature(cmrEntry({ time_end: '2024-01-04T13:57:15.000Z' }))
         expect(f.properties.end).toBe('2024-01-04T13:57:15.000Z')
         expect(cmrGranuleToFeature(cmrEntry()).properties.end).toBeNull()
-        const item = { id: 'i', geometry: { type: 'Point', coordinates: [0, 0] }, properties: { datetime: '2024-01-01T00:00:00Z', end_datetime: '2024-01-01T00:00:12Z' }, assets: {} }
-        expect(stacItemToFeature(item).properties.end).toBe('2024-01-01T00:00:12Z')
-        item.properties.end_datetime = undefined
-        expect(stacItemToFeature(item).properties.end).toBe('2024-01-01T00:00:00Z')
     })
 
     test('a narrower window is answered from a complete wider one, with no request @unit', () => {
@@ -975,11 +955,10 @@ test.describe('reusing a search for a narrower time window @unit', () => {
         let requests = 0
         const search = {
             centre: () => ({ lng: -76.8, lat: -6.3 }),
-            conceptId: async () => 'C1-X',
             getJson: async () => { requests++; return { feed: { entry: [] } } },
             held: async () => scenesInWindow(fc, win('2024-02-01T00:00:00Z', '2024-07-01T00:00:00Z')),
         }
-        const t = await availability({ url: 'https://h/c', variables: {} }, { startTime: '2024-02-01T00:00:00Z', endTime: '2024-07-01T00:00:00Z' }, search)
+        const t = await availability({ collectionId: 'EMITL3RFL_002', variables: {} }, { startTime: '2024-02-01T00:00:00Z', endTime: '2024-07-01T00:00:00Z' }, search)
         expect(t).toEqual([{ t: '2024-03-10T10:00:00Z' }, { t: '2024-06-10T10:00:00Z' }])
         expect(requests).toBe(0)
     })
@@ -988,11 +967,10 @@ test.describe('reusing a search for a narrower time window @unit', () => {
         const urls = []
         const search = {
             centre: () => ({ lng: -76.8, lat: -6.3 }),
-            conceptId: async () => 'C1-X',
             getJson: async (u) => { urls.push(u); return { feed: { entry: [{ time_start: '2024-03-10T10:00:00Z' }] } } },
             held: async () => null,
         }
-        const t = await availability({ url: 'https://h/c' }, { startTime: '2024-02-01T00:00:00Z', endTime: '2024-07-01T00:00:00Z' }, search)
+        const t = await availability({ collectionId: 'EMITL3RFL_002' }, { startTime: '2024-02-01T00:00:00Z', endTime: '2024-07-01T00:00:00Z' }, search)
         expect(t).toEqual([{ t: '2024-03-10T10:00:00Z' }])
         expect(urls).toHaveLength(1)
         expect(new URL(urls[0]).searchParams.get('page_size')).toBe('2000')
@@ -1002,59 +980,258 @@ test.describe('reusing a search for a narrower time window @unit', () => {
         const seen = []
         const search = {
             centre: () => ({ lng: 1, lat: 2 }),
-            conceptId: async () => 'C1-X',
             getJson: async () => ({ feed: { entry: [] } }),
             held: async (...args) => { seen.push(args); return null },
         }
-        await availability({ url: 'https://h/c', variables: { stacMaxScenes: 20 } }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
+        await availability({ collectionId: 'EMITL3RFL_002', variables: { stacMaxScenes: 20 } }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
         expect(seen[0][3]).toBe(20)
-        await availability({ url: 'https://h/c' }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
+        await availability({ collectionId: 'EMITL3RFL_002' }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
         expect(seen[1][3]).toBe(50)
     })
 })
 
-test.describe('collection url and CMR concept id @unit', () => {
-    test('read from the collection links @unit', () => {
-        const collection = {
-            links: [
-                { rel: 'self', href: 'https://cmr.earthdata.nasa.gov/cloudstac/LPCLOUD/collections/EMITL3RFL_002' },
-                { rel: 'via', href: 'https://cmr.earthdata.nasa.gov/search/concepts/C4284742737-LPCLOUD.json' },
-            ],
+test.describe('collectionId: which CMR collection to search @unit', () => {
+    test('a concept id is recognised, trimmed and upper-cased @unit', () => {
+        expect(parseCollectionId('C4284742737-LPCLOUD')).toEqual({ kind: 'concept', id: 'C4284742737-LPCLOUD' })
+        expect(parseCollectionId('  c4284742737-lpcloud\n')).toEqual({ kind: 'concept', id: 'C4284742737-LPCLOUD' })
+        expect(parseCollectionId('C1200000009-PROV_1')).toEqual({ kind: 'concept', id: 'C1200000009-PROV_1' })
+    })
+
+    test('an entry id (short name, underscore, version) is passed through as typed, never split @unit', () => {
+        expect(parseCollectionId('EMITL3RFL_002')).toEqual({ kind: 'entry', entryId: 'EMITL3RFL_002' })
+        expect(parseCollectionId(' EMITL3RFL_002 ')).toEqual({ kind: 'entry', entryId: 'EMITL3RFL_002' })
+        // underscores in the short name and dots in the version are all part of the one value
+        expect(parseCollectionId('Aqua_AIRS_MODIS1km_IND_1')).toEqual({ kind: 'entry', entryId: 'Aqua_AIRS_MODIS1km_IND_1' })
+        expect(parseCollectionId('MUR-JPL-L4-GLOB-v4.1_4.1')).toEqual({ kind: 'entry', entryId: 'MUR-JPL-L4-GLOB-v4.1_4.1' })
+        expect(parseCollectionId('SHORT_V5')).toEqual({ kind: 'entry', entryId: 'SHORT_V5' })
+    })
+
+    test('collection urls and DOIs are not accepted, and the reason says what is @unit', () => {
+        for (const text of [
+            'https://cmr.earthdata.nasa.gov/cloudstac/LPCLOUD/collections/EMITL3RFL_002',
+            'http://example.com/collections/x',
+            '10.5067/EMIT/EMITL3RFL.002',
+            'doi:10.5067/EMIT/EMITL3RFL.002',
+            'DOI:10.5067/x',
+        ]) {
+            const p = parseCollectionId(text)
+            expect(p.kind).toBe('invalid')
+            expect(p.reason).toContain('C4284742737-LPCLOUD')
+            expect(p.reason).toContain('EMITL3RFL_002')
         }
-        expect(conceptIdFromCollection(collection)).toBe('C4284742737-LPCLOUD')
+        expect(parseCollectionId('https://x/y').reason).toMatch(/collection URLs/)
+        expect(parseCollectionId('10.5067/x').reason).toMatch(/DOIs/)
     })
 
-    test('null when there is none, so the layer falls back to STAC @unit', () => {
-        expect(conceptIdFromCollection({ links: [{ href: 'https://example.com/x' }] })).toBeNull()
-        expect(conceptIdFromCollection({})).toBeNull()
-        expect(conceptIdFromCollection(null)).toBeNull()
+    test('empty, missing, wildcards and spaces are invalid @unit', () => {
+        for (const text of ['', '   ', null, undefined, 42, {}, 'EMIT*', 'EMIT?', 'EMIT L3', 'a b_1'])
+            expect(parseCollectionId(text).kind).toBe('invalid')
     })
 
-    test('urls are normalised @unit', () => {
-        expect(normalizeCollectionUrl(' https://h/c/ ')).toBe('https://h/c')
-        expect(normalizeCollectionUrl('https://h/c?x=1#f')).toBe('https://h/c')
-        expect(normalizeCollectionUrl(undefined)).toBe('')
+    test('a concept-id lookalike without a provider is an entry id, which CMR then reports as missing @unit', () => {
+        expect(parseCollectionId('C123')).toEqual({ kind: 'entry', entryId: 'C123' })
+    })
+
+    test('cache keys ignore the case of an entry id and the case of a concept id @unit', () => {
+        expect(collectionKey(parseCollectionId('EMITL3RFL_002'))).toBe(collectionKey(parseCollectionId('emitl3rfl_002')))
+        expect(collectionKey(parseCollectionId('c1-x'))).toBe('C1-X')
+        expect(collectionKey(parseCollectionId('EMITL3RFL_002'))).not.toBe(collectionKey(parseCollectionId('C1-X')))
+    })
+
+    test('messages name the collection the way the user wrote it @unit', () => {
+        expect(describeCollection(parseCollectionId('EMITL3RFL_NOPE'))).toBe('entry id EMITL3RFL_NOPE')
+        expect(describeCollection(parseCollectionId('c0000000000-lpcloud'))).toBe('concept id C0000000000-LPCLOUD')
+    })
+
+    test('granule search: a concept id uses collection_concept_id, an entry id uses entry_id[] @unit', () => {
+        const c = new URL(cmrSearchUrl(parseCollectionId('C4284742737-LPCLOUD'), -76.82, -6.38, 50))
+        expect(c.origin + c.pathname).toBe('https://cmr.earthdata.nasa.gov/search/granules.json')
+        expect(c.searchParams.get('collection_concept_id')).toBe('C4284742737-LPCLOUD')
+        expect(c.searchParams.has('entry_id[]')).toBe(false)
+        const e = new URL(cmrSearchUrl(parseCollectionId('EMITL3RFL_002'), -76.82, -6.38, 50))
+        expect(e.searchParams.get('entry_id[]')).toBe('EMITL3RFL_002')
+        expect(e.searchParams.has('collection_concept_id')).toBe(false)
+        expect(e.searchParams.get('point')).toBe('-76.82,-6.38')
+        // the time window is added the same way for both
+        const t = new URL(cmrSearchUrl(parseCollectionId('EMITL3RFL_002'), 0, 0, 50, { start: '2024-01-01T00:00:00Z', end: '2024-02-01T00:00:00Z' }))
+        expect(t.searchParams.get('temporal[]')).toBe('2024-01-01T00:00:00Z,2024-02-01T00:00:00Z')
+    })
+
+    test('an entry id with dots and dashes survives URL encoding @unit', () => {
+        const u = new URL(cmrSearchUrl(parseCollectionId('MUR-JPL-L4-GLOB-v4.1_4.1'), 0, 0, 5))
+        expect(u.searchParams.get('entry_id[]')).toBe('MUR-JPL-L4-GLOB-v4.1_4.1')
+    })
+
+    test('the existence check asks for one collection by the same key @unit', () => {
+        const e = new URL(cmrCollectionExistsUrl(parseCollectionId('EMITL3RFL_002')))
+        expect(e.origin + e.pathname).toBe('https://cmr.earthdata.nasa.gov/search/collections.json')
+        expect(e.searchParams.get('entry_id[]')).toBe('EMITL3RFL_002')
+        expect(e.searchParams.get('page_size')).toBe('1')
+        const c = new URL(cmrCollectionExistsUrl(parseCollectionId('C4284742737-LPCLOUD')))
+        expect(c.searchParams.get('concept_id')).toBe('C4284742737-LPCLOUD')
+        expect(c.searchParams.has('entry_id[]')).toBe(false)
+    })
+
+    test('the manifest has a collectionId field and no url field, and says what it accepts @unit', () => {
+        const m = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'plugin.json'), 'utf8'))
+        const all = m.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
+        const field = all.find((c) => c.field === 'collectionId')
+        expect(field.type).toBe('text')
+        expect(field.required).toBe(true)
+        expect(field.description).toContain('C4284742737-LPCLOUD')
+        expect(field.description).toContain('EMITL3RFL_002')
+        expect(all.find((c) => c.field === 'url')).toBeUndefined()
+        expect(JSON.stringify(m)).not.toMatch(/STAC Collection URL|\/items search|cloudstac/)
+    })
+})
+
+test.describe('searching a collection and checking it exists @unit', () => {
+    const entry = { time_start: '2024-01-04T13:57:03.000Z', title: 'S1', polygons: [['0 0 0 1 1 1 1 0 0 0']], cloud_cover: '5' }
+    const harness = (opts = {}) => {
+        const calls = []
+        const logs = { error: [], warn: [] }
+        const checkFetch = opts.checkFetch || (async () => ({ ok: true, headers: { get: () => '1' } }))
+        const getJson = async (url) => {
+            calls.push(url)
+            return { feed: { entry: opts.entries ?? [] } }
+        }
+        const check = new CollectionCheck({
+            fetch: async (url, init) => { calls.push(url); return checkFetch(url, init) },
+            log: { error: (...a) => logs.error.push(a.join(' ')), warn: (...a) => logs.warn.push(a.join(' ')) },
+        })
+        const results = new SearchCache(10)
+        return { calls, logs, check, searchAt: makeSearchAt({ getJson, results, check }), results }
+    }
+    const missing = async () => ({ ok: true, headers: { get: () => '0' } })
+    const E = parseCollectionId('EMITL3RFL_002')
+    const C = parseCollectionId('C4284742737-LPCLOUD')
+
+    test('scenes come back: one request, the granule search, and no existence check @unit', async () => {
+        const h = harness({ entries: [entry] })
+        await h.searchAt(E, 10, 20, 50, undefined)
+        expect(h.calls).toHaveLength(1)
+        expect(h.calls[0]).toContain('/granules.json')
+        expect(h.logs.error).toEqual([])
+    })
+
+    test('no scenes in a collection that exists: the check runs and says nothing @unit', async () => {
+        const h = harness({ entries: [] })
+        await h.searchAt(E, 10, 20, 50, undefined)
+        expect(h.calls).toHaveLength(2)
+        expect(h.calls[1]).toContain('/collections.json')
+        expect(h.logs.error).toEqual([])
+        expect(h.logs.warn).toEqual([])
+    })
+
+    test('no scenes and no such collection: one clear error naming it @unit', async () => {
+        const h = harness({ entries: [], checkFetch: missing })
+        await h.searchAt(parseCollectionId('EMITL3RFL_NOPE'), 10, 20, 50, undefined)
+        expect(h.logs.error).toHaveLength(1)
+        expect(h.logs.error[0]).toContain('no collection with entry id EMITL3RFL_NOPE')
+        expect(h.logs.error[0]).toContain(ACCEPTED_FORMS)
+    })
+
+    test('a missing concept id is worded as a concept id @unit', async () => {
+        const h = harness({ entries: [], checkFetch: missing })
+        await h.searchAt(parseCollectionId('C0000000000-LPCLOUD'), 10, 20, 50, undefined)
+        expect(h.logs.error[0]).toContain('no collection with concept id C0000000000-LPCLOUD')
+    })
+
+    test('panning over empty ground asks CMR once, and reports once @unit', async () => {
+        const h = harness({ entries: [], checkFetch: missing })
+        for (const lng of [1, 2, 3, 4, 5]) await h.searchAt(E, lng, 20, 50, undefined)
+        expect(h.calls.filter((u) => u.includes('/collections.json'))).toHaveLength(1)
+        expect(h.calls.filter((u) => u.includes('/granules.json'))).toHaveLength(5)
+        expect(h.logs.error).toHaveLength(1)
+    })
+
+    test('a collection found to exist is not asked about again @unit', async () => {
+        const h = harness({ entries: [] })
+        for (const lng of [1, 2, 3]) await h.searchAt(C, lng, 20, 50, undefined)
+        expect(h.calls.filter((u) => u.includes('/collections.json'))).toHaveLength(1)
+    })
+
+    test('two spellings of one entry id share the answer, and a different collection asks again @unit', async () => {
+        const h = harness({ entries: [], checkFetch: missing })
+        await h.searchAt(parseCollectionId('EMITL3RFL_NOPE'), 1, 1, 50, undefined)
+        await h.searchAt(parseCollectionId('emitl3rfl_nope'), 2, 2, 50, undefined)
+        expect(h.calls.filter((u) => u.includes('/collections.json'))).toHaveLength(1)
+        await h.searchAt(parseCollectionId('OTHER_NOPE'), 3, 3, 50, undefined)
+        expect(h.calls.filter((u) => u.includes('/collections.json'))).toHaveLength(2)
+        expect(h.logs.error).toHaveLength(2)
+    })
+
+    test('a failed check is a warning, not "no such collection", and is asked again next time @unit', async () => {
+        let down = true
+        const h = harness({
+            entries: [],
+            checkFetch: async () => {
+                if (down) throw new Error('network down')
+                return { ok: true, headers: { get: () => '0' } }
+            },
+        })
+        await h.searchAt(E, 1, 1, 50, undefined)
+        expect(h.logs.error).toEqual([])
+        expect(h.logs.warn).toHaveLength(1)
+        down = false
+        await h.searchAt(E, 2, 2, 50, undefined)
+        expect(h.logs.error).toHaveLength(1) // asked again, now reported
+    })
+
+    test('an HTTP error or a missing CMR-Hits header from the check is also not "no collection" @unit', async () => {
+        for (const checkFetch of [
+            async () => ({ ok: false, status: 500, statusText: 'Server Error', headers: { get: () => null } }),
+            async () => ({ ok: true, headers: { get: () => null } }),
+        ]) {
+            const h = harness({ entries: [], checkFetch })
+            await h.searchAt(E, 1, 1, 50, undefined)
+            expect(h.logs.error).toEqual([])
+            expect(h.logs.warn).toHaveLength(1)
+        }
+    })
+
+    test('the same search again is served from the cache, with no request at all @unit', async () => {
+        const h = harness({ entries: [entry] })
+        await h.searchAt(E, 10, 20, 50, undefined)
+        await h.searchAt(E, 10, 20, 50, undefined)
+        expect(h.calls).toHaveLength(1)
+    })
+
+    test('an entry id and its upper/lower-case spelling share cached results @unit', async () => {
+        const h = harness({ entries: [entry] })
+        await h.searchAt(parseCollectionId('EMITL3RFL_002'), 10, 20, 50, undefined)
+        await h.searchAt(parseCollectionId('emitl3rfl_002'), 10, 20, 50, undefined)
+        expect(h.calls).toHaveLength(1)
+    })
+
+    test('clear forgets what was checked @unit', async () => {
+        const h = harness({ entries: [], checkFetch: missing })
+        await h.searchAt(E, 1, 1, 50, undefined)
+        h.check.clear()
+        await h.searchAt(E, 2, 2, 50, undefined)
+        expect(h.logs.error).toHaveLength(2)
+    })
+
+    test('an aborted check is not logged at all @unit', async () => {
+        const h = harness({
+            entries: [],
+            checkFetch: async () => { const e = new Error('aborted'); e.name = 'AbortError'; throw e },
+        })
+        await expect(h.searchAt(E, 1, 1, 50, undefined)).rejects.toThrow('aborted')
+        expect(h.logs.warn).toEqual([])
+        expect(h.logs.error).toEqual([])
     })
 })
 
 test.describe('requests @unit', () => {
     test('CMR search puts longitude first and is newest first @unit', () => {
-        const u = new URL(cmrSearchUrl('C1-X', -76.82, -6.38, 50))
+        const u = new URL(cmrSearchUrl(parseCollectionId('C1234-X'), -76.82, -6.38, 50))
         expect(u.origin + u.pathname).toBe('https://cmr.earthdata.nasa.gov/search/granules.json')
-        expect(u.searchParams.get('collection_concept_id')).toBe('C1-X')
+        expect(u.searchParams.get('collection_concept_id')).toBe('C1234-X')
+        expect(u.searchParams.has('entry_id[]')).toBe(false)
         expect(u.searchParams.get('point')).toBe('-76.82,-6.38')
         expect(u.searchParams.get('sort_key')).toBe('-start_date')
         expect(u.searchParams.get('page_size')).toBe('50')
-    })
-
-    test('STAC fallback intersects a Point and appends /items @unit', () => {
-        const u = new URL(stacItemsUrl('https://h/collections/C/', -76.82, -6.38, 10))
-        expect(u.pathname).toBe('/collections/C/items')
-        expect(JSON.parse(u.searchParams.get('intersects'))).toEqual({
-            type: 'Point',
-            coordinates: [-76.82, -6.38],
-        })
-        expect(u.searchParams.get('limit')).toBe('10')
     })
 
     test('scene count is clamped @unit', () => {
@@ -1144,34 +1321,6 @@ test.describe('draw order @unit', () => {
         const feats = [{ properties: { cloud: 1 } }, { properties: { cloud: 9 } }]
         drawOrder(feats)
         expect(feats[0].properties.cloud).toBe(1)
-    })
-})
-
-test.describe('STAC fallback parsing @unit', () => {
-    const item = {
-        id: ID,
-        geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
-        properties: { datetime: '2024-01-04T13:57:03.000Z', 'eo:cloud_cover': 96 },
-        assets: {
-            a: { href: `https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/${base}${ID}.nc` },
-            b: { href: `https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-protected/${base}EMIT_L3_RFLUNCERT_002_20240104T135703.nc` },
-            c: { href: `s3://lp-prod-protected/${base}${ID}.nc` },
-        },
-    }
-
-    test('produces the same property shape as the CMR path @unit', () => {
-        const f = stacToFeatureCollection({ features: [item] }).features[0]
-        expect(f.properties.scene).toBe(ID)
-        expect(f.properties.cloud).toBe(96)
-        expect(f.properties.cloud_cover).toBe('96%')
-        expect(f.properties.acquired).toBe('2024-01-04 13:57 UTC')
-        expect(f.properties.asset_url).toContain('lp-prod-protected')
-        expect(f.properties.asset_url).not.toContain('RFLUNCERT')
-        expect(f.properties.asset_s3).toMatch(/^s3:\/\//)
-    })
-
-    test('items without geometry are dropped @unit', () => {
-        expect(stacToFeatureCollection({ features: [{ id: 'x', properties: {} }] }).features).toEqual([])
     })
 })
 
