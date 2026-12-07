@@ -1,5 +1,5 @@
 /**
- * Scene colour choices for a stac layer's opened scenes, with nothing imported
+ * Scene colour choices for a cmr layer's opened scenes, with nothing imported
  * from `src/essence` so it is unit tested in Node.
  *
  * The wavelengths are the emit-data-streamer's presets (`RGB_PRESETS`). The
@@ -35,10 +35,10 @@ const isBand = (v) => v !== '' && v != null && Number.isInteger(Number(v)) && Nu
  * rather than guessing.
  */
 export function rgbForLayer(variables) {
-    const mode = variables?.stacColour
+    const mode = variables?.cmrColour
     if (RGB_PRESETS[mode]) return { nm: [...RGB_PRESETS[mode]] }
     if (mode === 'custom') {
-        const picked = [variables.stacBandR, variables.stacBandG, variables.stacBandB]
+        const picked = [variables.cmrBandR, variables.cmrBandG, variables.cmrBandB]
         if (picked.every(isBand)) return { bands: picked.map(Number) }
     }
     return null
@@ -46,6 +46,6 @@ export function rgbForLayer(variables) {
 
 /** Gamma from the settings: 0.2-3, or 1 (linear) when unset or out of range. */
 export function gammaForLayer(variables) {
-    const g = Number(variables?.stacGamma)
+    const g = Number(variables?.cmrGamma)
     return Number.isFinite(g) && g >= 0.2 && g <= 3 ? g : 1
 }

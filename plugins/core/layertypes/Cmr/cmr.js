@@ -1,5 +1,5 @@
 /**
- * stac layer type (extends vector): the polygons are the scenes of a NASA CMR
+ * cmr layer type (extends vector): the polygons are the scenes of a NASA CMR
  * collection (named by the layer's `collectionId`) at the centre of the map.
  *
  * Core does the hard parts of a viewport-driven layer for us (the settle, the
@@ -67,7 +67,7 @@ function withKept(layerObj, scenes, time = null) {
     if (!keepFootprints(layerObj)) {
         kept.delete(name)
         keptWindow.delete(name)
-        layerObj._stacClearKept = false
+        layerObj._cmrClearKept = false
         return scenes
     }
     // The kept set is "scenes found so far in this time window": a different
@@ -78,8 +78,8 @@ function withKept(layerObj, scenes, time = null) {
         kept.delete(name)
     }
     // "Clear footprints" in the Layers tool: start the set afresh from this search.
-    if (layerObj._stacClearKept === true) {
-        layerObj._stacClearKept = false
+    if (layerObj._cmrClearKept === true) {
+        layerObj._cmrClearKept = false
         kept.set(name, new Map())
     } else if (!kept.has(name)) {
         const onMap = L_.layers.layer[name]?.getLayers?.() || []
@@ -98,7 +98,7 @@ function refreshTimeBar(layerObj, time) {
     try {
         TimeUI._refreshHistogramDebounced(1500)
     } catch (e) {
-        console.warn('stac layer: could not refresh the time bar', e)
+        console.warn('cmr layer: could not refresh the time bar', e)
     }
 }
 
@@ -106,9 +106,9 @@ function refreshTimeBar(layerObj, time) {
 async function fetch(layerObj, ctx) {
     const parsed = parseCollectionId(layerObj.collectionId)
     if (parsed.kind === 'invalid') {
-        if (layerObj._stacReportedInvalid !== layerObj.collectionId) {
-            layerObj._stacReportedInvalid = layerObj.collectionId
-            console.error(`stac layer: ${parsed.reason}`)
+        if (layerObj._cmrReportedInvalid !== layerObj.collectionId) {
+            layerObj._cmrReportedInvalid = layerObj.collectionId
+            console.error(`cmr layer: ${parsed.reason}`)
         }
         return null
     }
@@ -132,7 +132,7 @@ async function fetch(layerObj, ctx) {
             parsed,
             lng,
             lat,
-            clampScenes(layerObj.variables?.stacMaxScenes ?? DEFAULT_MAX_SCENES),
+            clampScenes(layerObj.variables?.cmrMaxScenes ?? DEFAULT_MAX_SCENES),
             ctx.signal,
             time
         )
@@ -143,13 +143,13 @@ async function fetch(layerObj, ctx) {
         return drawn
     } catch (e) {
         if (e?.name === 'AbortError') throw e
-        console.error('stac layer: search failed', e)
+        console.error('cmr layer: search failed', e)
         return null // keep the last good set of polygons
     }
 }
 
 /**
- * A stac layer is a viewport-driven layer: default that on (the README asks a
+ * A cmr layer is a viewport-driven layer: default that on (the README asks a
  * source-backed viewport type to), and show the three scene fields on hover.
  * Both are only defaults; the layer's own settings win.
  */
@@ -168,7 +168,7 @@ function normalize(layerObj, inherited) {
 
 /**
  * The inherited vector `expand` crawls any `stac:` / `stac-collection:` url
- * into sublayers. A stac layer has no url (it names a collection with
+ * into sublayers. A cmr layer has no url (it names a collection with
  * `collectionId`), so it is left exactly as configured.
  */
 function expand(layerObj) {
@@ -180,7 +180,7 @@ function expand(layerObj) {
 const availabilitySearch = {
     centre: (layerObj) =>
         normalisePoint(
-            searchMode(layerObj) === 'click' ? layerObj._stacClickPoint : L_.Map_?.map?.getCenter?.()
+            searchMode(layerObj) === 'click' ? layerObj._cmrClickPoint : L_.Map_?.map?.getCenter?.()
         ),
     getJson: (url) => getJson(url),
     // scenes a footprint search already holds for this point and window, or null

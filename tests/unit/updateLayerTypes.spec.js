@@ -34,13 +34,13 @@ const REGISTRY_PATH = path.join(
 
 const BUILT_IN_TYPES = [
     '3dtiles',
+    'cmr',
     'data',
     'header',
     'image',
     'model',
     'netcdf',
     'query',
-    'stac',
     'tile',
     'vector',
     'vectortile',

@@ -1,5 +1,5 @@
 /**
- * Pure logic for the stac layer type: turning a CMR collection (a concept id or
+ * Pure logic for the cmr layer type: turning a CMR collection (a concept id or
  * an entry id) and a map centre into a CMR granule search, and the answer into
  * GeoJSON scene footprints. No imports from `src/essence`, so it is unit tested in Node.
  */
@@ -434,7 +434,7 @@ export function cmrToFeatureCollection(body) {
 export const TILE_ACCESS = ['https', 's3']
 
 /**
- * The data url for a scene under the layer's `stacTileAccess` choice. Never
+ * The data url for a scene under the layer's `cmrTileAccess` choice. Never
  * falls back to the other link: that would hide a credentials / region problem.
  */
 export function assetForAccess(properties, access = 'https') {

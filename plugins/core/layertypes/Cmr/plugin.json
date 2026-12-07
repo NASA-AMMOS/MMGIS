@@ -1,9 +1,9 @@
 {
   "uuid": "334063c9-2a6c-40fc-b1b2-7d7b1b9abd8b",
-  "id": "core-layertype-stac",
-  "name": "Stac",
+  "id": "core-layertype-cmr",
+  "name": "CMR",
   "type": "layertype",
-  "typeId": "stac",
+  "typeId": "cmr",
   "extends": "vector",
   "version": "core",
   "tier": "core",
@@ -21,7 +21,7 @@
     },
     "defaultInteractions": {
       "click": {
-        "stac:add_scene": {}
+        "cmr:add_scene": {}
       }
     },
     "time": {
@@ -145,7 +145,7 @@
             "name": "Search",
             "components": [
               {
-                "field": "variables.stacMaxScenes",
+                "field": "variables.cmrMaxScenes",
                 "name": "Maximum Scenes",
                 "description": "Most scenes drawn at once for the point at the centre of the map (1-200, default 50).",
                 "type": "number",
@@ -155,7 +155,7 @@
                 "step": 1
               },
               {
-                "field": "variables.stacSearchMode",
+                "field": "variables.cmrSearchMode",
                 "name": "Search Mode",
                 "description": "Where the layer looks for scenes. 'pan' searches the point at the centre of the map each time the map is moved. 'click' searches only the point the user clicks on the map: nothing is drawn until the first click, and moving the map does not search. A click on a footprint (or on another layer's feature) opens that instead of searching, and clicks are ignored while the Spectral tool is open. Users can switch per session in the Layers tool. Default 'pan'.",
                 "type": "dropdown",
@@ -171,7 +171,7 @@
             "subname": "Footprints",
             "components": [
               {
-                "field": "variables.stacSearchOnPan",
+                "field": "variables.cmrSearchOnPan",
                 "name": "Search While Panning",
                 "description": "Pan mode only: whether the layer starts out searching each time the map is panned. Users can turn this on and off per session in the Layers tool; while off, the footprints already on the map stay and a 'Search here' button searches the map centre once. Default on.",
                 "type": "checkbox",
@@ -179,7 +179,7 @@
                 "defaultChecked": true
               },
               {
-                "field": "variables.stacKeepFootprints",
+                "field": "variables.cmrKeepFootprints",
                 "name": "Keep Footprints While Panning",
                 "description": "Start with each search adding its scenes to the footprints already on the map instead of replacing them (up to 500; the ones found longest ago go first). Users can change this in the Layers tool and clear the footprints there. Default off, which shows only the scenes at the centre of the map.",
                 "type": "checkbox",
@@ -187,7 +187,7 @@
                 "defaultChecked": false
               },
               {
-                "field": "variables.stacHideFootprints",
+                "field": "variables.cmrHideFootprints",
                 "name": "Hide Footprints",
                 "description": "Start with the scene footprints hidden. Searching continues; hidden footprints cannot be hovered or clicked, so this is for looking at scenes already opened. Users can show them again from the Layers tool. Default off.",
                 "type": "checkbox",
@@ -201,7 +201,7 @@
             "subdescription": "Clicking a scene footprint loads that scene's tiles through the titiler-xarray server. Scenes you open stay on the map (up to 8) until the layer is switched off. Scene Colour applies to scenes opened after it is changed.",
             "components": [
               {
-                "field": "variables.stacTileAccess",
+                "field": "variables.cmrTileAccess",
                 "name": "Tile Access",
                 "description": "Which data link of the scene is sent to the tile server. 'https' needs EARTHDATA_TOKEN (or ~/.netrc) in the titiler-xarray server's environment and works from anywhere. 's3' needs NASA EDL S3 credentials in that server's environment and only works from a host inside AWS us-west-2. It does not fall back to the other link if the chosen one fails. Applies to scenes opened after the change.",
                 "type": "dropdown",
@@ -212,14 +212,14 @@
                 ]
               },
               {
-                "field": "variables.stacVariable",
+                "field": "variables.cmrVariable",
                 "name": "Variable",
                 "description": "The NetCDF variable to display. Defaults to 'reflectance'.",
                 "type": "text",
                 "width": 4
               },
               {
-                "field": "variables.stacBand",
+                "field": "variables.cmrBand",
                 "name": "Band",
                 "description": "0-based band index to display in grey when Scene Colour is Single band. Defaults to 50.",
                 "type": "number",
@@ -232,7 +232,7 @@
           {
             "components": [
               {
-                "field": "variables.stacColour",
+                "field": "variables.cmrColour",
                 "name": "Scene Colour",
                 "description": "How a scene is drawn. 'Single band' shows the Band below in grey. The presets draw red, green and blue from the band nearest to 650/560/470 nm (true colour), 860/650/560 nm (colour infrared) or 2200/1650/860 nm (SWIR), skipping bands the file flags as bad. 'Custom bands' uses the three band numbers below. Colour needs a regular lat/lon product such as EMIT L3.",
                 "type": "dropdown",
@@ -246,7 +246,7 @@
                 ]
               },
               {
-                "field": "variables.stacGamma",
+                "field": "variables.cmrGamma",
                 "name": "Gamma",
                 "description": "Brightness curve for colour scenes, 0.2 to 3. Above 1 lightens the mid-tones; 1 (default) is linear.",
                 "type": "number",
@@ -260,7 +260,7 @@
           {
             "components": [
               {
-                "field": "variables.stacBandR",
+                "field": "variables.cmrBandR",
                 "name": "Red Band",
                 "description": "0-based band number for red when Scene Colour is Custom bands.",
                 "type": "number",
@@ -269,7 +269,7 @@
                 "step": 1
               },
               {
-                "field": "variables.stacBandG",
+                "field": "variables.cmrBandG",
                 "name": "Green Band",
                 "description": "0-based band number for green when Scene Colour is Custom bands.",
                 "type": "number",
@@ -278,7 +278,7 @@
                 "step": 1
               },
               {
-                "field": "variables.stacBandB",
+                "field": "variables.cmrBandB",
                 "name": "Blue Band",
                 "description": "0-based band number for blue when Scene Colour is Custom bands.",
                 "type": "number",
@@ -291,14 +291,14 @@
           {
             "components": [
               {
-                "field": "variables.stacRescaleMin",
+                "field": "variables.cmrRescaleMin",
                 "name": "Minimum Value",
                 "description": "Value mapped to the bottom of the range, for every colour channel too. Defaults to 0.",
                 "type": "number",
                 "width": 4
               },
               {
-                "field": "variables.stacRescaleMax",
+                "field": "variables.cmrRescaleMax",
                 "name": "Maximum Value",
                 "description": "Value mapped to the top of the range, for every colour channel too. Defaults to 0.4 for a single band and 0.3 for colour.",
                 "type": "number",
@@ -405,5 +405,5 @@
       }
     ]
   },
-  "module": "./stac"
+  "module": "./cmr"
 }

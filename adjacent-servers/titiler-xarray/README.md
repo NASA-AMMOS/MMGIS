@@ -1,11 +1,11 @@
 # titiler-xarray adjacent server (titiler-multidim)
 
-This adjacent server serves NetCDF and Zarr tiles for the **NetCDF** and **Stac** layer
+This adjacent server serves NetCDF and Zarr tiles for the **NetCDF** and **CMR** layer
 types and the **Spectral** tool. It runs [titiler-multidim](https://github.com/developmentseed/titiler-multidim)
 (the app `titiler.multidim.main:app`) on port `8885`, and MMGIS proxies it at
 `{ROOT_PATH}/titilerxarray`.
 
-It is optional. If you do not use NetCDF layers, stac scene tiles or the Spectral tool, leave
+It is optional. If you do not use NetCDF layers, CMR scene tiles or the Spectral tool, leave
 `WITH_TITILER_XARRAY` unset and skip this page.
 
 The code is not part of the MMGIS repository: you clone it into this folder.
@@ -24,7 +24,7 @@ that adds the NetCDF/EMIT routes MMGIS uses (`/netcdf/info`, `/netcdf/point`, `/
 default branch, `main`, is the one to use.
 
 > **Note:** clone the fork above, not the original `developmentseed/titiler-multidim`. The original does
-> **not** have those routes: it starts a server, but NetCDF layers, stac scene tiles and the Spectral tool
+> **not** have those routes: it starts a server, but NetCDF layers, CMR scene tiles and the Spectral tool
 > will not work with it.
 
 The folder must end up named `titiler-multidim`, so that this path exists:
