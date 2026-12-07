@@ -17,6 +17,22 @@ import { ensureFieldStats } from './dynamicStyleRuntime'
 
 let L = window.L
 
+// Style values are written into marker HTML, so only plain color and number
+// forms are let through.
+const MARKUP_COLOR_PATTERN =
+    /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([\w\s.,%/+-]*\)|[a-z]+)$/i
+
+const toMarkupColor = (value) => {
+    if (typeof value !== 'string') return ''
+    const color = value.trim()
+    return MARKUP_COLOR_PATTERN.test(color) ? color : ''
+}
+
+const toFiniteNumber = (value, fallback) => {
+    const number = parseFloat(value)
+    return Number.isFinite(number) ? number : fallback
+}
+
 const tooltipProto = L.Tooltip.prototype
 const tooltipProto_setPosition = tooltipProto._setPosition
 L.Tooltip.include({
@@ -299,7 +315,14 @@ export const constructVectorLayer = (
             const featureStyle = leafletLayerObject.style(feature)
             let svg = ''
             let layer = null
-            const pixelBuffer = featureStyle.weight || 0
+            const fillColor = toMarkupColor(featureStyle.fillColor)
+            const strokeColor = toMarkupColor(featureStyle.color)
+            const weight = toFiniteNumber(featureStyle.weight, 0)
+            const radius = toFiniteNumber(
+                featureStyle.radius,
+                toFiniteNumber(layerObj.radius, 8)
+            )
+            const pixelBuffer = weight
 
             // An attachment may draw nothing of its own and instead change how
             // its host draws this marker (a bearing turns it to face a
@@ -308,7 +331,7 @@ export const constructVectorLayer = (
                 latlong,
                 featureStyle,
             })
-            const yaw = decoration?.yaw || 0
+            const yaw = toFiniteNumber(decoration?.yaw, 0)
             if (decoration?.shape) layerObj.shape = decoration.shape
 
             // Use style.shapeProp
@@ -329,7 +352,7 @@ export const constructVectorLayer = (
             switch (finalShape) {
                 case 'circle':
                     svg = [
-                        `<svg style="height=100%;width=100%" viewBox="0 0 24 24" fill="${featureStyle.fillColor}" stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg style="height=100%;width=100%" viewBox="0 0 24 24" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<circle cx="12" cy="12" r="${12 - pixelBuffer}"/>`,
                         `</svg>`,
                     ].join('\n')
@@ -337,13 +360,13 @@ export const constructVectorLayer = (
                 case 'directional-circle':
                     svg = [
                         `<div style="height: 100%; width: 100%;transform: rotateZ(${yaw}deg); transform-origin: center;">`,
-                        `<svg style="overflow: visible;" viewBox="0 0 24 24" fill="${featureStyle.fillColor}" stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg style="overflow: visible;" viewBox="0 0 24 24" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M12,8L4.5,20.29L5.21,21L18.79,21L19.5,20.29L12,8Z" transform="translate(0 ${-(
                             12 -
                             pixelBuffer +
                             6
                         )})"fill="${
-                            decoration?.color || featureStyle.color
+                            toMarkupColor(decoration?.color) || strokeColor
                         }" stroke-width="1"/>`,
                         `<circle cx="12" cy="12" r="${12 - pixelBuffer}"/>`,
                         `</svg>`,
@@ -352,21 +375,21 @@ export const constructVectorLayer = (
                     break
                 case 'triangle':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor}" stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M1,21H23L12,2Z" />`,
                         `</svg>`,
                     ].join('\n')
                     break
                 case 'triangle-flipped':
                     svg = [
-                        `<svg style="transform:rotate(180deg);" viewBox="0 0 24 24" fill="${featureStyle.fillColor}" stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg style="transform:rotate(180deg);" viewBox="0 0 24 24" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M1,21H23L12,2Z" />`,
                         `</svg>`,
                     ].join('\n')
                     break
                 case 'square':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor}" stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<rect x="${pixelBuffer}" y="${pixelBuffer}" width="${
                             24 - pixelBuffer * 2
                         }" height="${24 - pixelBuffer * 2}"/>`,
@@ -375,42 +398,42 @@ export const constructVectorLayer = (
                     break
                 case 'diamond':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor} "stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor} "stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M19,12L12,22L5,12L12,2" />`,
                         `</svg>`,
                     ].join('\n')
                     break
                 case 'pentagon':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor} "stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor} "stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M12,2.5L2,9.8L5.8,21.5H18.2L22,9.8L12,2.5Z" />`,
                         `</svg>`,
                     ].join('\n')
                     break
                 case 'hexagon':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor} "stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor} "stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5Z" />`,
                         `</svg>`,
                     ].join('\n')
                     break
                 case 'star':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor}" stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z" />`,
                         `</svg>`,
                     ].join('\n')
                     break
                 case 'plus':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor} "stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor} "stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M20 14H14V20H10V14H4V10H10V4H14V10H20V14Z" />`,
                         `</svg>`,
                     ].join('\n')
                     break
                 case 'pin':
                     svg = [
-                        `<svg viewBox="0 0 24 24" fill="${featureStyle.fillColor} "stroke="${featureStyle.color}" stroke-width="${featureStyle.weight}">`,
+                        `<svg viewBox="0 0 24 24" fill="${fillColor} "stroke="${strokeColor}" stroke-width="${weight}">`,
                         `<path d="M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A7,7 0 0,0 5,9C5,14.25 12,22 12,22C12,22 19,14.25 19,9A7,7 0 0,0 12,2Z" />`,
                         `</svg>`,
                     ].join('\n')
@@ -426,28 +449,25 @@ export const constructVectorLayer = (
                     break
                 default:
                     svg = [
-                        `<div style="color: ${
-                            featureStyle.fillColor
-                        }; transform: scale(${
-                            ((featureStyle.radius || layerObj.radius || 8) *
-                                2) /
-                            24
+                        `<div style="color: ${fillColor}; transform: scale(${
+                            (radius * 2) / 24
                         }) rotate(${
-                            (featureStyle.shapeRotationOffset != null
-                                ? parseFloat(featureStyle.shapeRotationOffset)
-                                : 0) + (yaw || 0)
+                            toFiniteNumber(
+                                featureStyle.shapeRotationOffset,
+                                0
+                            ) + yaw
                         }deg); ${
-                            featureStyle.weight != 0
+                            weight !== 0
                                 ? `text-shadow:  
-                            1px 1px 0px ${featureStyle.color}, 
-                            -1px -1px 0px ${featureStyle.color}, 
-                            1px -1px 0px ${featureStyle.color}, 
-                            -1px 1px 0px ${featureStyle.color},
+                            1px 1px 0px ${strokeColor},
+                            -1px -1px 0px ${strokeColor},
+                            1px -1px 0px ${strokeColor},
+                            -1px 1px 0px ${strokeColor},
 
-                            0px 1px 0px ${featureStyle.color}, 
-                            -1px 0px 0px ${featureStyle.color}, 
-                            0px -1px 0px ${featureStyle.color}, 
-                            1px 0px 0px ${featureStyle.color}; `
+                            0px 1px 0px ${strokeColor},
+                            -1px 0px 0px ${strokeColor},
+                            0px -1px 0px ${strokeColor},
+                            1px 0px 0px ${strokeColor}; `
                                 : ''
                         }
                             display: block;
@@ -485,8 +505,8 @@ export const constructVectorLayer = (
                             layerObj.name
                         )} leafletDivIcon${animationClass}`,
                         iconSize: [
-                            (featureStyle.radius + pixelBuffer) * 2,
-                            (featureStyle.radius + pixelBuffer) * 2,
+                            (radius + pixelBuffer) * 2,
+                            (radius + pixelBuffer) * 2,
                         ],
                         html: svg,
                     }),
