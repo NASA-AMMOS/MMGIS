@@ -97,7 +97,8 @@ const LayerGeologic = {
             const rep = s.rep || defS.rep || 200
             const size = defS.size * (s.size || 1)
             const color = F_.colorCodeToColor(s.color || defS.color)
-            const opacity = style.opacity != null ? style.opacity : 1
+            let opacity = parseFloat(style.opacity)
+            if (!Number.isFinite(opacity)) opacity = 1
             let rot = defS.rot || 0
             let pos = defS.pos || 'center'
             const pos2 = s.pos || pos
@@ -229,7 +230,11 @@ const LayerGeologic = {
         }
     },
     getSymbolIcon: function (set, key, color, size, rot) {
-        const radius = 24 * (size || 1)
+        size = parseFloat(size)
+        rot = parseFloat(rot)
+        if (!Number.isFinite(size) || size <= 0) size = 1
+        if (!Number.isFinite(rot)) rot = 0
+        const radius = 24 * size
         return L.divIcon({
             className: 'leafletMarkerFont',
             iconSize: [radius * 2, radius * 2],
@@ -238,11 +243,11 @@ const LayerGeologic = {
                 color
             )}; font-size: ${
                 radius * 1.6
-            }px; font-family: ${set}; text-align: center; width: ${
+            }px; font-family: ${F_.escapeHtml(
+                set
+            )}; text-align: center; width: ${radius * 2}px; height: ${
                 radius * 2
-            }px; height: ${radius * 2}px; transform: rotateZ(${
-                rot || 0
-            }deg);">${key}<div>`,
+            }px; transform: rotateZ(${rot}deg);">${F_.escapeHtml(key)}</div>`,
         })
     },
     // Will create a regular circleMarker if no geologic style
