@@ -17,6 +17,10 @@ import Sortable from 'sortablejs'
 
 import './DrawTool_Templater.css'
 
+// For values written into single-quoted attributes
+const attr = (v) =>
+    String(v).replace(/&/g, '&amp;').replace(/'/g, '&apos;').replace(/</g, '&lt;')
+
 const DrawTool_Templater = {
     renderTemplate: function (containerId, templateObj, properties) {
         if (templateObj == null) return null
@@ -1357,8 +1361,8 @@ const DrawTool_Templater = {
             `<div id='drawToolTemplaterDesign' class='${isReadOnly ? 'drawToolTemplaterIsReadOnly' : ''}'>`,
                 "<div id='drawToolTemplaterDesignHeading'>",
                     `<div id='drawToolTemplaterDesignHeadingName'>`,
-                        `<div>${isReadOnly ? `Template: ${templateObj?.name}` : 'New Template'}</div>`,
-                        `<input id='drawToolTemplaterDesignHeadingNameInput' placeholder='Enter a Template Name' type='text' value='${templateObj?.name || ''}'></input>`,
+                        `<div>${isReadOnly ? `Template: ${safeHTML(templateObj?.name)}` : 'New Template'}</div>`,
+                        `<input id='drawToolTemplaterDesignHeadingNameInput' placeholder='Enter a Template Name' type='text' value='${attr(templateObj?.name || '')}'></input>`,
                     "</div>",
                     "<div id='drawToolTemplaterDesignHeadingCancel' class='drawToolButton1'><i class='mdi mdi-close mdi-18px'></i></div>",
                 "</div>",
@@ -1393,7 +1397,7 @@ const DrawTool_Templater = {
                     "<div class='drawToolTemplaterLiHead'>",
                         "<div class='drawToolTemplaterLiField'>",
                             `<div class='drawToolTemplaterLiIdx'><i class="mdi mdi-drag-vertical mdi-18px"></i></div>`,
-                            `<input id='drawToolTemplaterLiFieldInput_${idx}' placeholder='Field Name' type='text' value='${options.field || ''}'></input>`,
+                            `<input id='drawToolTemplaterLiFieldInput_${idx}' placeholder='Field Name' type='text' value='${attr(options.field || '')}'></input>`,
                         "</div>",
                         "<div class='drawToolTemplaterLiType'>",
                             `<div id='drawToolTemplaterLiTypeDropdown_${idx}' class='ui dropdown short'></div>`,
