@@ -318,6 +318,10 @@ export const constructVectorLayer = (
             const fillColor = toMarkupColor(featureStyle.fillColor)
             const strokeColor = toMarkupColor(featureStyle.color)
             const weight = toFiniteNumber(featureStyle.weight, 0)
+            const radius = toFiniteNumber(
+                featureStyle.radius || layerObj.radius,
+                8
+            )
             const pixelBuffer = weight
 
             // An attachment may draw nothing of its own and instead change how
@@ -446,12 +450,7 @@ export const constructVectorLayer = (
                 default:
                     svg = [
                         `<div style="color: ${fillColor}; transform: scale(${
-                            (toFiniteNumber(
-                                featureStyle.radius || layerObj.radius,
-                                8
-                            ) *
-                                2) /
-                            24
+                            (radius * 2) / 24
                         }) rotate(${
                             toFiniteNumber(
                                 featureStyle.shapeRotationOffset,
@@ -506,8 +505,8 @@ export const constructVectorLayer = (
                             layerObj.name
                         )} leafletDivIcon${animationClass}`,
                         iconSize: [
-                            (featureStyle.radius + pixelBuffer) * 2,
-                            (featureStyle.radius + pixelBuffer) * 2,
+                            (radius + pixelBuffer) * 2,
+                            (radius + pixelBuffer) * 2,
                         ],
                         html: svg,
                     }),
