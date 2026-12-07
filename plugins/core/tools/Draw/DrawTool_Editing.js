@@ -737,13 +737,13 @@ var Editing = {
                                 const pv = DrawTool.contextMenuLayer.feature.properties[p]
                                 if(p === 'uuid') return ''
                                 if( typeof pv === 'number' || typeof pv === 'string' || typeof pv === 'boolean')
-                                    return `<li><div>${p}</div><div>${pv}</div></li>`
+                                    return `<li><div>${F_.escapeHtml(p)}</div><div>${F_.escapeHtml(pv)}</div></li>`
                                 else return ''
                             }).join('\n'),
                         "</div>",
                     "</div>",
                     (!displayOnly) ? ["<div class='drawToolContextMenuPropertiesReassignUUID flexbetween'>",
-                        "<div id='drawToolContextMenuPropertiesReassignUUIDValue'>" + uuid + "</div>",
+                        "<div id='drawToolContextMenuPropertiesReassignUUIDValue'>" + F_.escapeHtml(uuid) + "</div>",
                         "<div id='drawToolContextMenuPropertiesReassignUUID' class='drawToolButton1'>Reassign</div>",
                     "</div>"].join('\n') : "",
                 "</div>",
