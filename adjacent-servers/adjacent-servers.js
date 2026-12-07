@@ -37,7 +37,7 @@ function adjacentServers() {
     },
     {
       name: "titiler-xarray",
-      command: `cd adjacent-servers/titiler-xarray/ && ${CMD}start-titiler-xarray${EXT}`,
+      script: `start-titiler-xarray${EXT}`,
       port: process.env.TITILER_XARRAY_PORT || 8885,
       env: "WITH_TITILER_XARRAY",
     },
