@@ -1,22 +1,22 @@
 {
     "uuid": "f98e0471-469f-4444-9a61-44afaaa41011",
-    "id": "core-interaction-stac-add-scene",
+    "id": "core-interaction-cmr-add-scene",
     "version": "core",
     "type": "interaction",
     "tier": "core",
     "overridable": false,
-    "name": "StacAddScene",
-    "interactionId": "stac:add_scene",
-    "description": "Opens the clicked STAC scene's tiles on the map through the titiler-xarray server.",
+    "name": "CmrAddScene",
+    "interactionId": "cmr:add_scene",
+    "description": "Opens the clicked CMR scene's tiles on the map through the titiler-xarray server.",
     "applicableLayerTypes": [
-        "stac"
+        "cmr"
     ],
     "applicableEvents": [
         "click"
     ],
     "phase": "main",
     "paths": {
-        "StacAddScene": "./StacAddScene"
+        "CmrAddScene": "./CmrAddScene"
     },
     "author": "NASA-AMMOS/MMGIS",
     "license": "Apache-2.0"

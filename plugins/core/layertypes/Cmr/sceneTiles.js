@@ -2,7 +2,7 @@
  * The Leaflet / registry side of "click a scene polygon to load its tiles".
  * What to add, evict or skip is decided by `scenes.js`; this applies it.
  *
- * A scene's tiles are a plain NetCDF tile layer owned by the stac layer rather
+ * A scene's tiles are a plain NetCDF tile layer owned by the cmr layer rather
  * than a layer of their own in the mission, so they never appear in
  * `L_.layers.data`. Pan-driven polygon replacement does not touch them.
  */
@@ -16,7 +16,7 @@ import { buildTileUrl, tileEngineOptions } from '../NetCDF/tileUrl'
 import { assetForAccess, filterArray, sceneId } from './search'
 import { SceneSet, sceneAt, sceneLayerObj, spectralLayerConfig } from './scenes'
 
-// stac layer name -> its open scenes. Kept per layer so two stac layers do not
+// cmr layer name -> its open scenes. Kept per layer so two cmr layers do not
 // evict each other's scenes.
 const byLayer = new Map()
 
@@ -36,7 +36,7 @@ function teardown(map, scene) {
     if (scene.layerName) L_.setGlobalLoaded(scene.layerName)
 }
 
-/** The scenes open on a stac layer, oldest first (for a list in the UI). */
+/** The scenes open on a cmr layer, oldest first (for a list in the UI). */
 export function openScenes(layerName) {
     return byLayer.get(layerName)?.list() || []
 }
@@ -68,14 +68,14 @@ export function setAllSceneFilters(layerName, filters) {
     openScenes(layerName).forEach((scene) => scene.handle?.updateFilter?.(list))
 }
 
-// Per stac layer, once: remove its scenes when it is switched off, and let the
+// Per cmr layer, once: remove its scenes when it is switched off, and let the
 // Spectral tool query the scenes it has open.
 const watching = new Set()
 function watchToggle(Map_, layerName) {
     if (watching.has(layerName)) return
     watching.add(layerName)
     L_.subscribeOnSpecificLayerToggle(
-        `stacscenes_${layerName}`,
+        `cmrscenes_${layerName}`,
         layerName,
         () => {
             if (L_.layers.on[layerName] !== true) removeAllScenes(Map_, layerName)
@@ -103,21 +103,21 @@ function watchToggle(Map_, layerName) {
  * Open the clicked scene's tiles on the map. Returns 'added', 'exists' or
  * 'error' (an error is also shown to the user).
  */
-export function addScene(Map_, stacLayer, properties, geometry) {
+export function addScene(Map_, cmrLayer, properties, geometry) {
     const id = sceneId(properties)
     if (!id) return 'error'
 
-    const set = setFor(stacLayer.name)
+    const set = setFor(cmrLayer.name)
     if (set.has(id)) return 'exists'
 
-    const access = stacLayer.variables?.stacTileAccess || 'https'
+    const access = cmrLayer.variables?.cmrTileAccess || 'https'
     const { url: dataUrl, error } = assetForAccess(properties, access)
     if (error) {
         Toast.error(error, 8000)
         return 'error'
     }
 
-    const layerObj = sceneLayerObj(stacLayer, id, dataUrl)
+    const layerObj = sceneLayerObj(cmrLayer, id, dataUrl)
     const { url, useNetCDFEndpoint } = buildTileUrl(layerObj, dataUrl)
 
     // A non-default context makes addTile put the layer on the map for us.
@@ -132,10 +132,10 @@ export function addScene(Map_, stacLayer, properties, geometry) {
             maxNativeZoom: parseInt(layerObj.maxNativeZoom),
             // A scene opened later looks like the ones already open: it starts
             // at the layer's current opacity and blend.
-            opacity: L_.layers.opacity[stacLayer.name],
+            opacity: L_.layers.opacity[cmrLayer.name],
             engineOptions: {
                 ...tileEngineOptions(layerObj, useNetCDFEndpoint),
-                filter: filterArray(L_.layers.filters?.[stacLayer.name]),
+                filter: filterArray(L_.layers.filters?.[cmrLayer.name]),
             },
         },
         mctx
@@ -146,7 +146,7 @@ export function addScene(Map_, stacLayer, properties, geometry) {
     delete L_.layers.layer[layerObj.name]
     delete L_.layers.opacity[layerObj.name]
 
-    // Above the stac polygons' tiles and above scenes opened before it.
+    // Above the cmr polygons' tiles and above scenes opened before it.
     const z = L_._layersOrdered.length + 1 + set.size
     if (typeof handle.setZIndex === 'function') handle.setZIndex(z)
 
@@ -168,6 +168,6 @@ export function addScene(Map_, stacLayer, properties, geometry) {
             6000
         )
 
-    watchToggle(Map_, stacLayer.name)
+    watchToggle(Map_, cmrLayer.name)
     return 'added'
 }

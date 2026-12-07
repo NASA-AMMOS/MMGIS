@@ -1,27 +1,27 @@
 /**
- * Runtime switches of a stac layer that the Layers tool flips on the layer's
- * data (`_stacPanSearch`, `_stacHideFootprints`; runtime-only, like core's own
+ * Runtime switches of a cmr layer that the Layers tool flips on the layer's
+ * data (`_cmrPanSearch`, `_cmrHideFootprints`; runtime-only, like core's own
  * `_` fields), so the tool and this plugin share plain flags and nothing else.
  * Each starts from the layer's config (`variables.*`) until the user changes it.
  */
 
 /** Footprints are drawn unless the user (or the layer's config) hid them. */
 export function footprintsHidden(layerObj) {
-    if (layerObj?._stacHideFootprints != null) return layerObj._stacHideFootprints === true
-    return layerObj?.variables?.stacHideFootprints === true
+    if (layerObj?._cmrHideFootprints != null) return layerObj._cmrHideFootprints === true
+    return layerObj?.variables?.cmrHideFootprints === true
 }
 
 
 /** A search adds to the footprints on the map instead of replacing them. */
 export function keepFootprints(layerObj) {
-    if (layerObj?._stacKeepFootprints != null) return layerObj._stacKeepFootprints === true
-    return layerObj?.variables?.stacKeepFootprints === true
+    if (layerObj?._cmrKeepFootprints != null) return layerObj._cmrKeepFootprints === true
+    return layerObj?.variables?.cmrKeepFootprints === true
 }
 
 /** Searching on pan is on unless the user (or the layer's config) turned it off. */
 export function panSearchOn(layerObj) {
-    if (layerObj?._stacPanSearch != null) return layerObj._stacPanSearch !== false
-    return layerObj?.variables?.stacSearchOnPan !== false
+    if (layerObj?._cmrPanSearch != null) return layerObj._cmrPanSearch !== false
+    return layerObj?.variables?.cmrSearchOnPan !== false
 }
 
 /**
@@ -31,11 +31,11 @@ export function panSearchOn(layerObj) {
  */
 export function shouldSearch(layerObj, hasFootprints) {
     if (panSearchOn(layerObj)) {
-        layerObj._stacSearchOnce = false
+        layerObj._cmrSearchOnce = false
         return true
     }
-    if (layerObj?._stacSearchOnce === true) {
-        layerObj._stacSearchOnce = false
+    if (layerObj?._cmrSearchOnce === true) {
+        layerObj._cmrSearchOnce = false
         return true
     }
     return !hasFootprints
@@ -43,7 +43,7 @@ export function shouldSearch(layerObj, hasFootprints) {
 
 /** Where a layer searches: around the map centre as it moves ('pan'), or where the user clicks ('click'). */
 export function searchMode(layerObj) {
-    const mode = layerObj?._stacSearchMode ?? layerObj?.variables?.stacSearchMode
+    const mode = layerObj?._cmrSearchMode ?? layerObj?.variables?.cmrSearchMode
     return mode === 'click' ? 'click' : 'pan'
 }
 
@@ -76,17 +76,17 @@ export function shouldSearchOnClick({ layerOn, spectralOpen, fromFootprint, tool
  * the footprints alone, `{ empty: true }` when there is nothing to search around.
  *
  * Pan mode searches the map centre (see `shouldSearch`). Click mode searches only
- * the point the user clicked (`_stacClickPoint`, searched once per click via
- * `_stacSearchOnce`): nothing before the first click, a pan changes nothing, a
+ * the point the user clicked (`_cmrClickPoint`, searched once per click via
+ * `_cmrSearchOnce`): nothing before the first click, a pan changes nothing, a
  * time change repeats the search at the clicked point, and a layer that has lost
  * its footprints (zoomed out and back) gets them again.
  */
 export function searchPoint(layerObj, centre, trigger, hasFootprints) {
     if (searchMode(layerObj) === 'click') {
-        const clicked = normalisePoint(layerObj?._stacClickPoint)
+        const clicked = normalisePoint(layerObj?._cmrClickPoint)
         if (clicked == null) return { keep: true }
-        const once = layerObj._stacSearchOnce === true
-        layerObj._stacSearchOnce = false
+        const once = layerObj._cmrSearchOnce === true
+        layerObj._cmrSearchOnce = false
         return once || trigger === 'time' || !hasFootprints ? { point: clicked } : { keep: true }
     }
     const here = normalisePoint(centre)

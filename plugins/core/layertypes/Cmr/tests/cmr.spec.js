@@ -1,6 +1,6 @@
 /**
- * Unit tests for the stac layer type's pure logic (search.js, scenes.js, the
- * click interaction's decision) and its manifest. The CMR / STAC fixtures below
+ * Unit tests for the cmr layer type's pure logic (search.js, scenes.js, the
+ * click interaction's decision) and its manifest. The CMR fixtures below
  * are trimmed copies of real responses for EMITL3RFL_002.
  */
 import { test, expect } from '@playwright/test'
@@ -45,7 +45,7 @@ import { MAX_SCENES, SceneSet, pointInGeometry, sceneAt, sceneLayerObj, spectral
 import { footprintsHidden, keepFootprints, normalisePoint, onInteractiveFeature, panSearchOn, searchMode, searchPoint, shouldSearch, shouldSearchOnClick } from './../panSearch'
 import { DEFAULT_RANGE, RGB_PRESETS, SCENE_COLOUR, gammaForLayer, rgbForLayer } from './../presets'
 import { buildTileUrl, rgbParam } from '../../NetCDF/tileUrl'
-import { opensScene, sceneFromFeature } from '../../../interactions/StacAddScene/logic'
+import { opensScene, sceneFromFeature } from '../../../interactions/CmrAddScene/logic'
 
 const fs = require('fs')
 const path = require('path')
@@ -173,7 +173,7 @@ test.describe('layer style settings @unit', () => {
 
     test('the Style tab offers exactly the three settings, with defaults matching the built-in look @unit', () => {
         const root = path.resolve(__dirname, '..', '..', '..')
-        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Stac/plugin.json'), 'utf8'))
+        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Cmr/plugin.json'), 'utf8'))
         const tab = m.config.tabs.find((t) => t.name === 'Style')
         const comps = tab.rows.flatMap((r) => r.components)
         expect(comps.map((c) => c.field).sort()).toEqual(['style.fillOpacity', 'style.opacity', 'style.weight'])
@@ -246,41 +246,41 @@ test.describe('searching while panning @unit', () => {
     })
 
     test('the layer config can start it off, and the Layers tool setting wins over it @unit', () => {
-        expect(panSearchOn({ variables: { stacSearchOnPan: false } })).toBe(false)
-        expect(panSearchOn({ variables: { stacSearchOnPan: false }, _stacPanSearch: true })).toBe(true)
-        expect(panSearchOn({ variables: { stacSearchOnPan: true }, _stacPanSearch: false })).toBe(false)
+        expect(panSearchOn({ variables: { cmrSearchOnPan: false } })).toBe(false)
+        expect(panSearchOn({ variables: { cmrSearchOnPan: false }, _cmrPanSearch: true })).toBe(true)
+        expect(panSearchOn({ variables: { cmrSearchOnPan: true }, _cmrPanSearch: false })).toBe(false)
     })
 
     test('paused: no search while footprints are on the map @unit', () => {
-        expect(shouldSearch({ _stacPanSearch: false }, true)).toBe(false)
-        expect(shouldSearch({ _stacPanSearch: false }, true)).toBe(false)
+        expect(shouldSearch({ _cmrPanSearch: false }, true)).toBe(false)
+        expect(shouldSearch({ _cmrPanSearch: false }, true)).toBe(false)
     })
 
     test('paused: it still searches when there is nothing on the map to keep @unit', () => {
-        expect(shouldSearch({ _stacPanSearch: false }, false)).toBe(true)
+        expect(shouldSearch({ _cmrPanSearch: false }, false)).toBe(true)
     })
 
     test('"Search here" gives exactly one search, then pauses again @unit', () => {
-        const layer = { _stacPanSearch: false, _stacSearchOnce: true }
+        const layer = { _cmrPanSearch: false, _cmrSearchOnce: true }
         expect(shouldSearch(layer, true)).toBe(true)
-        expect(layer._stacSearchOnce).toBe(false)
+        expect(layer._cmrSearchOnce).toBe(false)
         expect(shouldSearch(layer, true)).toBe(false)
     })
 
     test('a pending "Search here" does not linger once panning is turned back on @unit', () => {
-        const layer = { _stacPanSearch: false, _stacSearchOnce: true }
-        layer._stacPanSearch = true
+        const layer = { _cmrPanSearch: false, _cmrSearchOnce: true }
+        layer._cmrPanSearch = true
         expect(shouldSearch(layer, true)).toBe(true)
-        expect(layer._stacSearchOnce).toBe(false)
-        layer._stacPanSearch = false
+        expect(layer._cmrSearchOnce).toBe(false)
+        layer._cmrPanSearch = false
         expect(shouldSearch(layer, true)).toBe(false)
     })
 
     test('the manifest offers the starting state as a checkbox that defaults on @unit', () => {
         const root = path.resolve(__dirname, '..', '..', '..')
-        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Stac/plugin.json'), 'utf8'))
+        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Cmr/plugin.json'), 'utf8'))
         const all = m.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
-        const c = all.find((x) => x.field === 'variables.stacSearchOnPan')
+        const c = all.find((x) => x.field === 'variables.cmrSearchOnPan')
         expect(c.type).toBe('checkbox')
         expect(c.defaultChecked).toBe(true)
     })
@@ -293,9 +293,9 @@ test.describe('hiding the footprints @unit', () => {
     })
 
     test('the layer config can start them hidden, and the Layers tool setting wins over it @unit', () => {
-        expect(footprintsHidden({ variables: { stacHideFootprints: true } })).toBe(true)
-        expect(footprintsHidden({ variables: { stacHideFootprints: true }, _stacHideFootprints: false })).toBe(false)
-        expect(footprintsHidden({ variables: { stacHideFootprints: false }, _stacHideFootprints: true })).toBe(true)
+        expect(footprintsHidden({ variables: { cmrHideFootprints: true } })).toBe(true)
+        expect(footprintsHidden({ variables: { cmrHideFootprints: true }, _cmrHideFootprints: false })).toBe(false)
+        expect(footprintsHidden({ variables: { cmrHideFootprints: false }, _cmrHideFootprints: true })).toBe(true)
     })
 
     test('hidden means fully transparent, which survives core restyling on a map click @unit', () => {
@@ -304,18 +304,18 @@ test.describe('hiding the footprints @unit', () => {
     })
 
     test('hiding and panning are independent switches @unit', () => {
-        const layer = { _stacHideFootprints: true }
+        const layer = { _cmrHideFootprints: true }
         expect(panSearchOn(layer)).toBe(true)
         expect(shouldSearch(layer, true)).toBe(true)
-        layer._stacPanSearch = false
+        layer._cmrPanSearch = false
         expect(footprintsHidden(layer)).toBe(true)
     })
 
     test('the manifest offers the starting state as a checkbox that defaults off @unit', () => {
         const root = path.resolve(__dirname, '..', '..', '..')
-        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Stac/plugin.json'), 'utf8'))
+        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Cmr/plugin.json'), 'utf8'))
         const all = m.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
-        const c = all.find((x) => x.field === 'variables.stacHideFootprints')
+        const c = all.find((x) => x.field === 'variables.cmrHideFootprints')
         expect(c.type).toBe('checkbox')
         expect(c.defaultChecked).toBe(false)
     })
@@ -326,9 +326,9 @@ test.describe('keeping footprints while panning @unit', () => {
 
     test('off by default; the layer config can start it on and the Layers tool wins @unit', () => {
         expect(keepFootprints({})).toBe(false)
-        expect(keepFootprints({ variables: { stacKeepFootprints: true } })).toBe(true)
-        expect(keepFootprints({ variables: { stacKeepFootprints: true }, _stacKeepFootprints: false })).toBe(false)
-        expect(keepFootprints({ variables: {}, _stacKeepFootprints: true })).toBe(true)
+        expect(keepFootprints({ variables: { cmrKeepFootprints: true } })).toBe(true)
+        expect(keepFootprints({ variables: { cmrKeepFootprints: true }, _cmrKeepFootprints: false })).toBe(false)
+        expect(keepFootprints({ variables: {}, _cmrKeepFootprints: true })).toBe(true)
     })
 
     test('a new search adds to what is kept @unit', () => {
@@ -358,9 +358,9 @@ test.describe('keeping footprints while panning @unit', () => {
 
     test('the manifest offers the starting state as a checkbox that defaults off @unit', () => {
         const root = path.resolve(__dirname, '..', '..', '..')
-        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Stac/plugin.json'), 'utf8'))
+        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Cmr/plugin.json'), 'utf8'))
         const all = m.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
-        const c = all.find((x) => x.field === 'variables.stacKeepFootprints')
+        const c = all.find((x) => x.field === 'variables.cmrKeepFootprints')
         expect(c.type).toBe('checkbox')
         expect(c.defaultChecked).toBe(false)
     })
@@ -437,62 +437,62 @@ test.describe('RGB scene colour @unit', () => {
     test('single band, unset and junk modes draw one grey band @unit', () => {
         expect(rgbForLayer({})).toBeNull()
         expect(rgbForLayer(undefined)).toBeNull()
-        expect(rgbForLayer({ stacColour: 'single' })).toBeNull()
-        expect(rgbForLayer({ stacColour: 'nonsense' })).toBeNull()
+        expect(rgbForLayer({ cmrColour: 'single' })).toBeNull()
+        expect(rgbForLayer({ cmrColour: 'nonsense' })).toBeNull()
     })
 
     test('each preset asks the server for its wavelengths @unit', () => {
         for (const key of ['true', 'cir', 'swir'])
-            expect(rgbForLayer({ stacColour: key })).toEqual({ nm: RGB_PRESETS[key] })
+            expect(rgbForLayer({ cmrColour: key })).toEqual({ nm: RGB_PRESETS[key] })
     })
 
     test('a preset is a copy, so nothing can change the table @unit', () => {
-        rgbForLayer({ stacColour: 'true' }).nm[0] = 1
+        rgbForLayer({ cmrColour: 'true' }).nm[0] = 1
         expect(RGB_PRESETS.true[0]).toBe(650)
     })
 
     test('custom uses the three band numbers, read as numbers @unit', () => {
-        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: '24', stacBandB: 12 })).toEqual({
+        expect(rgbForLayer({ cmrColour: 'custom', cmrBandR: 36, cmrBandG: '24', cmrBandB: 12 })).toEqual({
             bands: [36, 24, 12],
         })
-        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 0, stacBandG: 0, stacBandB: 0 })).toEqual({
+        expect(rgbForLayer({ cmrColour: 'custom', cmrBandR: 0, cmrBandG: 0, cmrBandB: 0 })).toEqual({
             bands: [0, 0, 0],
         })
     })
 
     test('custom with a missing or invalid band falls back to one grey band @unit', () => {
-        expect(rgbForLayer({ stacColour: 'custom' })).toBeNull()
-        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24 })).toBeNull()
-        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: -1 })).toBeNull()
-        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: 1.5 })).toBeNull()
-        expect(rgbForLayer({ stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: '' })).toBeNull()
+        expect(rgbForLayer({ cmrColour: 'custom' })).toBeNull()
+        expect(rgbForLayer({ cmrColour: 'custom', cmrBandR: 36, cmrBandG: 24 })).toBeNull()
+        expect(rgbForLayer({ cmrColour: 'custom', cmrBandR: 36, cmrBandG: 24, cmrBandB: -1 })).toBeNull()
+        expect(rgbForLayer({ cmrColour: 'custom', cmrBandR: 36, cmrBandG: 24, cmrBandB: 1.5 })).toBeNull()
+        expect(rgbForLayer({ cmrColour: 'custom', cmrBandR: 36, cmrBandG: 24, cmrBandB: '' })).toBeNull()
     })
 
     test('gamma is 0.2-3 and linear when unset or out of range @unit', () => {
         expect(gammaForLayer({})).toBe(1)
-        expect(gammaForLayer({ stacGamma: 1.8 })).toBe(1.8)
-        expect(gammaForLayer({ stacGamma: '2' })).toBe(2)
-        expect(gammaForLayer({ stacGamma: 0.1 })).toBe(1)
-        expect(gammaForLayer({ stacGamma: 9 })).toBe(1)
-        expect(gammaForLayer({ stacGamma: 'x' })).toBe(1)
+        expect(gammaForLayer({ cmrGamma: 1.8 })).toBe(1.8)
+        expect(gammaForLayer({ cmrGamma: '2' })).toBe(2)
+        expect(gammaForLayer({ cmrGamma: 0.1 })).toBe(1)
+        expect(gammaForLayer({ cmrGamma: 9 })).toBe(1)
+        expect(gammaForLayer({ cmrGamma: 'x' })).toBe(1)
     })
 
     test('colour scenes default to the streamer range, a single band keeps 0-0.4 @unit', () => {
         expect(DEFAULT_RANGE).toEqual({ single: [0, 0.4], rgb: [0, 0.3] })
         const single = sceneLayerObj({ name: 'L', variables: {} }, 'S', nc)
         expect([single.netcdfRescaleMin, single.netcdfRescaleMax]).toEqual([0, 0.4])
-        const colour = sceneLayerObj({ name: 'L', variables: { stacColour: 'true' } }, 'S', nc)
+        const colour = sceneLayerObj({ name: 'L', variables: { cmrColour: 'true' } }, 'S', nc)
         expect([colour.netcdfRescaleMin, colour.netcdfRescaleMax]).toEqual([0, 0.3])
     })
 
     test('an explicit range wins in either mode @unit', () => {
-        const v = { stacColour: 'true', stacRescaleMin: 0.02, stacRescaleMax: 0.25 }
+        const v = { cmrColour: 'true', cmrRescaleMin: 0.02, cmrRescaleMax: 0.25 }
         const o = sceneLayerObj({ name: 'L', variables: v }, 'S', nc)
         expect([o.netcdfRescaleMin, o.netcdfRescaleMax]).toEqual([0.02, 0.25])
     })
 
     test('sceneLayerObj carries the colour settings and keeps the band for single band @unit', () => {
-        const o = sceneLayerObj({ name: 'L', variables: { stacColour: 'cir', stacGamma: 1.5, stacBand: 40 } }, 'S', nc)
+        const o = sceneLayerObj({ name: 'L', variables: { cmrColour: 'cir', cmrGamma: 1.5, cmrBand: 40 } }, 'S', nc)
         expect(o.netcdfRgb).toEqual({ nm: [860, 650, 560] })
         expect(o.netcdfGamma).toBe(1.5)
         expect(o.netcdfBands).toEqual([40])
@@ -500,12 +500,12 @@ test.describe('RGB scene colour @unit', () => {
     })
 
     test('the tile URL has rgb_nm / rgb_bands and gamma instead of bidx @unit', () => {
-        const preset = buildTileUrl(sceneLayerObj({ name: 'L', variables: { stacColour: 'true', stacGamma: 1.5 } }, 'S', nc), nc, env).url
+        const preset = buildTileUrl(sceneLayerObj({ name: 'L', variables: { cmrColour: 'true', cmrGamma: 1.5 } }, 'S', nc), nc, env).url
         expect(preset).toContain('&rgb_nm=650,560,470')
         expect(preset).toContain('&gamma=1.5')
         expect(preset).not.toContain('bidx')
         const custom = buildTileUrl(
-            sceneLayerObj({ name: 'L', variables: { stacColour: 'custom', stacBandR: 36, stacBandG: 24, stacBandB: 12 } }, 'S', nc),
+            sceneLayerObj({ name: 'L', variables: { cmrColour: 'custom', cmrBandR: 36, cmrBandG: 24, cmrBandB: 12 } }, 'S', nc),
             nc,
             env
         ).url
@@ -515,7 +515,7 @@ test.describe('RGB scene colour @unit', () => {
     })
 
     test('a single-band tile URL is exactly as before: bidx and no rgb or gamma @unit', () => {
-        const url = buildTileUrl(sceneLayerObj({ name: 'L', variables: { stacBand: 50 } }, 'S', nc), nc, env).url
+        const url = buildTileUrl(sceneLayerObj({ name: 'L', variables: { cmrBand: 50 } }, 'S', nc), nc, env).url
         expect(url).toContain('&bidx=50')
         expect(url).not.toMatch(/rgb|gamma/)
     })
@@ -532,14 +532,14 @@ test.describe('RGB scene colour @unit', () => {
 
     test('the manifest offers the colour choices and they match the presets @unit', () => {
         const root = path.resolve(__dirname, '..', '..', '..')
-        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Stac/plugin.json'), 'utf8'))
+        const m = JSON.parse(fs.readFileSync(path.join(root, 'layertypes/Cmr/plugin.json'), 'utf8'))
         const all = m.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
         const by = Object.fromEntries(all.map((c) => [c.field, c]))
-        expect(by['variables.stacColour'].options).toEqual(SCENE_COLOUR)
-        for (const f of ['stacBandR', 'stacBandG', 'stacBandB', 'stacGamma'])
+        expect(by['variables.cmrColour'].options).toEqual(SCENE_COLOUR)
+        for (const f of ['cmrBandR', 'cmrBandG', 'cmrBandB', 'cmrGamma'])
             expect(by[`variables.${f}`].type).toBe('number')
-        expect(by['variables.stacGamma'].min).toBe(0.2)
-        expect(by['variables.stacGamma'].max).toBe(3)
+        expect(by['variables.cmrGamma'].min).toBe(0.2)
+        expect(by['variables.cmrGamma'].max).toBe(3)
     })
 })
 
@@ -590,12 +590,12 @@ test.describe('Info tool on stacked footprints @unit', () => {
     const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
     const manifest = (p) => JSON.parse(read(p))
 
-    test('stac inherits feature picking from vector instead of declaring its own @unit', () => {
-        const stac = manifest('layertypes/Stac/plugin.json')
+    test('cmr inherits feature picking from vector instead of declaring its own @unit', () => {
+        const cmr = manifest('layertypes/Cmr/plugin.json')
         const vector = manifest('layertypes/Vector/plugin.json')
-        expect(stac.extends).toBe('vector')
+        expect(cmr.extends).toBe('vector')
         expect(vector.capabilities.map.picking).toBe(true)
-        expect(stac.capabilities.map?.picking).toBeUndefined()
+        expect(cmr.capabilities.map?.picking).toBeUndefined()
     })
 
     for (const dir of ['InfoOpen', 'InfoSilent']) {
@@ -610,33 +610,33 @@ test.describe('Info tool on stacked footprints @unit', () => {
         expect(read('interactions/InfoOpen/FeatureGatherer.js')).toBe(read('interactions/InfoSilent/FeatureGatherer.js'))
     })
 
-    test('the standard Info step is applicable to stac through its vector parent @unit', () => {
+    test('the standard Info step is applicable to cmr through its vector parent @unit', () => {
         const silent = manifest('interactions/InfoSilent/plugin.json')
         const open = manifest('interactions/InfoOpen/plugin.json')
         for (const m of [silent, open]) expect(m.applicableLayerTypes).toContain('vector')
-        expect(manifest('layertypes/Stac/plugin.json').extends).toBe('vector')
+        expect(manifest('layertypes/Cmr/plugin.json').extends).toBe('vector')
     })
 })
 
 test.describe('search mode: map centre or where the user clicks @unit', () => {
     const centre = { lng: -76.8, lat: -6.3 }
-    const click = (over = {}) => ({ variables: { stacSearchMode: 'click' }, ...over })
+    const click = (over = {}) => ({ variables: { cmrSearchMode: 'click' }, ...over })
 
     test('the mode is pan unless the layer (or the Layers tool) says click @unit', () => {
         expect(searchMode({})).toBe('pan')
         expect(searchMode({ variables: {} })).toBe('pan')
-        expect(searchMode({ variables: { stacSearchMode: 'click' } })).toBe('click')
-        expect(searchMode({ variables: { stacSearchMode: 'pan' } })).toBe('pan')
-        expect(searchMode({ variables: { stacSearchMode: 'nonsense' } })).toBe('pan')
-        expect(searchMode({ variables: { stacSearchMode: 'click' }, _stacSearchMode: 'pan' })).toBe('pan')
-        expect(searchMode({ variables: { stacSearchMode: 'pan' }, _stacSearchMode: 'click' })).toBe('click')
+        expect(searchMode({ variables: { cmrSearchMode: 'click' } })).toBe('click')
+        expect(searchMode({ variables: { cmrSearchMode: 'pan' } })).toBe('pan')
+        expect(searchMode({ variables: { cmrSearchMode: 'nonsense' } })).toBe('pan')
+        expect(searchMode({ variables: { cmrSearchMode: 'click' }, _cmrSearchMode: 'pan' })).toBe('pan')
+        expect(searchMode({ variables: { cmrSearchMode: 'pan' }, _cmrSearchMode: 'click' })).toBe('click')
     })
 
     test('pan mode searches the map centre exactly as before @unit', () => {
         expect(searchPoint({}, centre, 'view', true)).toEqual({ point: centre })
-        expect(searchPoint({ _stacPanSearch: false }, centre, 'view', true)).toEqual({ keep: true })
-        expect(searchPoint({ _stacPanSearch: false }, centre, 'view', false)).toEqual({ point: centre })
-        const once = { _stacPanSearch: false, _stacSearchOnce: true }
+        expect(searchPoint({ _cmrPanSearch: false }, centre, 'view', true)).toEqual({ keep: true })
+        expect(searchPoint({ _cmrPanSearch: false }, centre, 'view', false)).toEqual({ point: centre })
+        const once = { _cmrPanSearch: false, _cmrSearchOnce: true }
         expect(searchPoint(once, centre, 'view', true)).toEqual({ point: centre })
         expect(searchPoint(once, centre, 'view', true)).toEqual({ keep: true })
     })
@@ -661,26 +661,26 @@ test.describe('search mode: map centre or where the user clicks @unit', () => {
     })
 
     test('a click searches the clicked point once, not the map centre @unit', () => {
-        const layer = click({ _stacClickPoint: { lng: 10, lat: 20 }, _stacSearchOnce: true })
+        const layer = click({ _cmrClickPoint: { lng: 10, lat: 20 }, _cmrSearchOnce: true })
         expect(searchPoint(layer, centre, 'view', false)).toEqual({ point: { lng: 10, lat: 20 } })
         // the same flag is not searched again by the next pan
         expect(searchPoint(layer, centre, 'view', true)).toEqual({ keep: true })
-        expect(layer._stacSearchOnce).toBe(false)
+        expect(layer._cmrSearchOnce).toBe(false)
     })
 
     test('after a click a pan keeps the footprints and a time change searches the clicked point again @unit', () => {
-        const layer = click({ _stacClickPoint: { lng: 10, lat: 20 }, _stacSearchOnce: false })
+        const layer = click({ _cmrClickPoint: { lng: 10, lat: 20 }, _cmrSearchOnce: false })
         expect(searchPoint(layer, centre, 'view', true)).toEqual({ keep: true })
         expect(searchPoint(layer, centre, 'time', true)).toEqual({ point: { lng: 10, lat: 20 } })
     })
 
     test('a clicked layer that lost its footprints gets them back @unit', () => {
-        const layer = click({ _stacClickPoint: { lng: 10, lat: 20 } })
+        const layer = click({ _cmrClickPoint: { lng: 10, lat: 20 } })
         expect(searchPoint(layer, centre, 'view', false)).toEqual({ point: { lng: 10, lat: 20 } })
     })
 
     test('the Search While Panning switch does not change click mode @unit', () => {
-        const layer = click({ _stacPanSearch: true, _stacClickPoint: { lng: 10, lat: 20 } })
+        const layer = click({ _cmrPanSearch: true, _cmrClickPoint: { lng: 10, lat: 20 } })
         expect(searchPoint(layer, centre, 'view', true)).toEqual({ keep: true })
     })
 
@@ -704,19 +704,19 @@ test.describe('search mode: map centre or where the user clicks @unit', () => {
 
     test('after Clear footprints a click-mode layer stays empty until the next click @unit', () => {
         // what the Layers tool's Clear sets: the kept set dropped, no pending search, no clicked point
-        const cleared = click({ _stacClearKept: true, _stacSearchOnce: false, _stacClickPoint: null })
+        const cleared = click({ _cmrClearKept: true, _cmrSearchOnce: false, _cmrClickPoint: null })
         expect(searchPoint(cleared, centre, 'view', false)).toEqual({ keep: true })
         expect(searchPoint(cleared, centre, 'time', false)).toEqual({ keep: true })
         // the next click searches again
-        cleared._stacClickPoint = { lng: 10, lat: 20 }
-        cleared._stacSearchOnce = true
+        cleared._cmrClickPoint = { lng: 10, lat: 20 }
+        cleared._cmrSearchOnce = true
         expect(searchPoint(cleared, centre, 'view', false)).toEqual({ point: { lng: 10, lat: 20 } })
     })
 
     test('after Clear footprints a pan-mode layer searches on the next pan, even with panning paused @unit', () => {
-        const cleared = { _stacClearKept: true, _stacSearchOnce: false }
+        const cleared = { _cmrClearKept: true, _cmrSearchOnce: false }
         expect(searchPoint(cleared, centre, 'view', false)).toEqual({ point: centre })
-        const paused = { _stacPanSearch: false, _stacClearKept: true, _stacSearchOnce: false }
+        const paused = { _cmrPanSearch: false, _cmrClearKept: true, _cmrSearchOnce: false }
         expect(searchPoint(paused, centre, 'view', false)).toEqual({ point: centre })
         // and does not search again by itself while footprints are on the map
         expect(searchPoint(paused, centre, 'view', true)).toEqual({ keep: true })
@@ -727,7 +727,7 @@ test.describe('search mode: map centre or where the user clicks @unit', () => {
         const find = (o) => {
             if (Array.isArray(o)) return o.map(find).find(Boolean)
             if (o && typeof o === 'object') {
-                if (o.field === 'variables.stacSearchMode') return o
+                if (o.field === 'variables.cmrSearchMode') return o
                 return Object.values(o).map(find).find(Boolean)
             }
         }
@@ -739,14 +739,14 @@ test.describe('search mode: map centre or where the user clicks @unit', () => {
     test('the time bar asks about the clicked point in click mode @unit', async () => {
         const seen = []
         const search = {
-            centre: (layer) => (layer._stacClickPoint ? normalisePoint(layer._stacClickPoint) : null),
+            centre: (layer) => (layer._cmrClickPoint ? normalisePoint(layer._cmrClickPoint) : null),
             getJson: async (u) => { seen.push(u); return { feed: { entry: [] } } },
             held: async () => null,
         }
         const win = { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }
         expect(await availability({ collectionId: 'EMITL3RFL_002' }, win, search)).toEqual([])
         expect(seen).toHaveLength(0) // nothing clicked yet: no request
-        await availability({ collectionId: 'EMITL3RFL_002', _stacClickPoint: { lng: 10, lat: 20 } }, win, search)
+        await availability({ collectionId: 'EMITL3RFL_002', _cmrClickPoint: { lng: 10, lat: 20 } }, win, search)
         expect(new URL(seen[0]).searchParams.get('point')).toBe('10,20')
     })
 })
@@ -983,7 +983,7 @@ test.describe('reusing a search for a narrower time window @unit', () => {
             getJson: async () => ({ feed: { entry: [] } }),
             held: async (...args) => { seen.push(args); return null },
         }
-        await availability({ collectionId: 'EMITL3RFL_002', variables: { stacMaxScenes: 20 } }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
+        await availability({ collectionId: 'EMITL3RFL_002', variables: { cmrMaxScenes: 20 } }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
         expect(seen[0][3]).toBe(20)
         await availability({ collectionId: 'EMITL3RFL_002' }, { startTime: '2024-01-01T00:00:00Z', endTime: '2024-02-01T00:00:00Z' }, search)
         expect(seen[1][3]).toBe(50)
@@ -1424,7 +1424,7 @@ test.describe('scene tile layer object @unit', () => {
             minZoom: 5,
             maxZoom: 16,
             maxNativeZoom: 13,
-            variables: { stacVariable: 'reflectance', stacBand: 80, stacRescaleMin: 0.05, stacRescaleMax: 0.5 },
+            variables: { cmrVariable: 'reflectance', cmrBand: 80, cmrRescaleMin: 0.05, cmrRescaleMax: 0.5 },
         }
         const o = sceneLayerObj(layer, ID, 'https://x/a.nc')
         expect(o.type).toBe('netcdf')
@@ -1444,7 +1444,7 @@ test.describe('scene tile layer object @unit', () => {
     })
 
     test('a zero is a real setting, not a missing one @unit', () => {
-        const o = sceneLayerObj({ name: 'L', variables: { stacBand: 0, stacRescaleMin: 0 } }, ID, 'u')
+        const o = sceneLayerObj({ name: 'L', variables: { cmrBand: 0, cmrRescaleMin: 0 } }, ID, 'u')
         expect(o.netcdfBands).toEqual([0])
         expect(o.netcdfRescaleMin).toBe(0)
     })
@@ -1475,46 +1475,46 @@ test.describe('click interaction decision @unit', () => {
 test.describe('manifests @unit', () => {
     const root = path.resolve(__dirname, '..', '..', '..')
     const read = (p) => JSON.parse(fs.readFileSync(path.join(root, p), 'utf8'))
-    const stac = read('layertypes/Stac/plugin.json')
-    const interaction = read('interactions/StacAddScene/plugin.json')
+    const cmr = read('layertypes/Cmr/plugin.json')
+    const interaction = read('interactions/CmrAddScene/plugin.json')
 
     test('extends vector and ships a single module @unit', () => {
-        expect(stac.typeId).toBe('stac')
-        expect(stac.extends).toBe('vector')
-        expect(stac.module).toBe('./stac')
+        expect(cmr.typeId).toBe('cmr')
+        expect(cmr.extends).toBe('vector')
+        expect(cmr.module).toBe('./cmr')
     })
 
     test('its default click action is the interaction it ships @unit', () => {
-        expect(stac.capabilities.defaultInteractions.click).toHaveProperty(interaction.interactionId)
-        expect(interaction.interactionId).toBe('stac:add_scene')
-        expect(interaction.applicableLayerTypes).toEqual(['stac'])
+        expect(cmr.capabilities.defaultInteractions.click).toHaveProperty(interaction.interactionId)
+        expect(interaction.interactionId).toBe('cmr:add_scene')
+        expect(interaction.applicableLayerTypes).toEqual(['cmr'])
         expect(interaction.applicableEvents).toEqual(['click'])
     })
 
     test('the layer type dropdown comes from the registry, not a literal list @unit', () => {
-        const row = stac.config.tabs[0].rows[0].components.find((c) => c.field === 'type')
+        const row = cmr.config.tabs[0].rows[0].components.find((c) => c.field === 'type')
         expect(row.optionsFrom).toBe('layerTypes')
         expect(row.options).toBeUndefined()
     })
 
     test('exposes the tile access dropdown with https and s3 @unit', () => {
-        const all = stac.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
-        const dd = all.find((c) => c.field === 'variables.stacTileAccess')
+        const all = cmr.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
+        const dd = all.find((c) => c.field === 'variables.cmrTileAccess')
         expect(dd.type).toBe('dropdown')
         expect(dd.options).toEqual(['https', 's3'])
     })
 
     test('has no map component, so no row needs to leave room for one @unit', () => {
-        const all = stac.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
+        const all = cmr.config.tabs.flatMap((t) => t.rows.flatMap((r) => r.components))
         expect(all.some((c) => c.type === 'map')).toBe(false)
-        for (const t of stac.config.tabs)
+        for (const t of cmr.config.tabs)
             for (const r of t.rows)
                 expect(r.components.reduce((a, c) => a + (c.width || 4), 0)).toBeLessThanOrEqual(12)
     })
 
     test('every module file the manifest points at exists @unit', () => {
-        expect(fs.existsSync(path.join(root, 'layertypes/Stac/stac.js'))).toBe(true)
-        expect(fs.existsSync(path.join(root, 'interactions/StacAddScene/StacAddScene.js'))).toBe(true)
+        expect(fs.existsSync(path.join(root, 'layertypes/Cmr/cmr.js'))).toBe(true)
+        expect(fs.existsSync(path.join(root, 'interactions/CmrAddScene/CmrAddScene.js'))).toBe(true)
     })
 })
 
@@ -1541,11 +1541,11 @@ test('real CMR response -> five scenes with usable footprints and links @unit', 
     expect(fc.features.at(-1).properties.cloud_cover).toBe('10%')
 })
 
-// How the click / hover pipelines come out for a stac layer, through the real
+// How the click / hover pipelines come out for a cmr layer, through the real
 // resolver. The runner cannot load the generated interactions file in Node
 // (it needs `window`), so, as interactionRunner.spec.js does, pass the config
 // the core manifests produce explicitly.
-test.describe('interaction pipelines for a stac layer @unit', () => {
+test.describe('interaction pipelines for a cmr layer @unit', () => {
     const {
         resolveLayerInteractions,
         buildFullPipeline,
@@ -1557,42 +1557,42 @@ test.describe('interaction pipelines for a stac layer @unit', () => {
         mouseoutDefaults: ['cursor:hide'],
         suppressionMap: { 'info:open': ['info:silent'] },
         kindPipelines: { none: [], info: ['info:open'] },
-        applicableLayerTypes: { 'stac:add_scene': ['stac'] },
+        applicableLayerTypes: { 'cmr:add_scene': ['cmr'] },
     }
-    const chain = ['stac', 'vector']
-    const typeClick = { click: ['stac:add_scene'] }
+    const chain = ['cmr', 'vector']
+    const typeClick = { click: ['cmr:add_scene'] }
 
     test('the scene action runs on click, after the standard preamble @unit', () => {
-        const r = resolveLayerInteractions({ type: 'stac', kind: 'none' }, config, typeClick)
+        const r = resolveLayerInteractions({ type: 'cmr', kind: 'none' }, config, typeClick)
         const full = buildFullPipeline(r.click, 'click', config, chain)
-        expect(full).toContain('stac:add_scene')
+        expect(full).toContain('cmr:add_scene')
         expect(full[0]).toBe('select')
-        expect(full.indexOf('select')).toBeLessThan(full.indexOf('stac:add_scene'))
+        expect(full.indexOf('select')).toBeLessThan(full.indexOf('cmr:add_scene'))
         // the standard postamble still runs after it
-        expect(full.indexOf('stac:add_scene')).toBeLessThan(full.indexOf('info:silent'))
+        expect(full.indexOf('cmr:add_scene')).toBeLessThan(full.indexOf('info:silent'))
     })
 
     test('hover still shows the cursor box that prints the scene fields @unit', () => {
-        const r = resolveLayerInteractions({ type: 'stac', kind: 'none' }, config, typeClick)
+        const r = resolveLayerInteractions({ type: 'cmr', kind: 'none' }, config, typeClick)
         expect(buildFullPipeline(r.hover, 'hover', config, chain)).toContain('cursor:show')
     })
 
     test('the scene action does not run for an ordinary vector layer @unit', () => {
-        expect(buildFullPipeline(['stac:add_scene'], 'click', config, ['vector'])).not.toContain('stac:add_scene')
+        expect(buildFullPipeline(['cmr:add_scene'], 'click', config, ['vector'])).not.toContain('cmr:add_scene')
     })
 
     test('a layer given a click "kind" uses that instead of the type default @unit', () => {
         // Documented precedence: a non-empty legacy kind pipeline wins over a type default.
-        const r = resolveLayerInteractions({ type: 'stac', kind: 'info' }, config, typeClick)
+        const r = resolveLayerInteractions({ type: 'cmr', kind: 'info' }, config, typeClick)
         expect(r.click).toEqual(['info:open'])
     })
 
     test('a layer\'s own interactions list wins over both @unit', () => {
         const r = resolveLayerInteractions(
-            { type: 'stac', kind: 'info', interactions: { click: ['stac:add_scene', 'info:open'] } },
+            { type: 'cmr', kind: 'info', interactions: { click: ['cmr:add_scene', 'info:open'] } },
             config,
             typeClick
         )
-        expect(r.click).toEqual(['stac:add_scene', 'info:open'])
+        expect(r.click).toEqual(['cmr:add_scene', 'info:open'])
     })
 })

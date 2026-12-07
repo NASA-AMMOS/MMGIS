@@ -1,5 +1,5 @@
 /**
- * The Layers tool's Opacity slider and Blend dropdown for a stac layer. Both
+ * The Layers tool's Opacity slider and Blend dropdown for a cmr layer. Both
  * run after core's own handling (a vector layer's opacity, a layer filter), so
  * only what core cannot do for this type is added here:
  *
@@ -54,10 +54,10 @@ function make_after(layerObj) {
     const name = layerObj.name
     const live = () => L_.layers.data[L_.asLayerUUID(name)]
 
-    if (layerObj._stacMapClick) map.off('click', layerObj._stacMapClick)
-    if (layerObj._stacMapMove) map.off('mousemove', layerObj._stacMapMove)
+    if (layerObj._cmrMapClick) map.off('click', layerObj._cmrMapClick)
+    if (layerObj._cmrMapMove) map.off('mousemove', layerObj._cmrMapMove)
 
-    layerObj._stacMapClick = function (e) {
+    layerObj._cmrMapClick = function (e) {
         const layerData = live()
         if (layerData == null || searchMode(layerData) !== 'click') return
         const search = shouldSearchOnClick({
@@ -69,22 +69,22 @@ function make_after(layerObj) {
         })
         const point = normalisePoint(e.latlng)
         if (!search || point == null) return
-        layerData._stacClickPoint = point
-        layerData._stacSearchOnce = true
+        layerData._cmrClickPoint = point
+        layerData._cmrSearchOnce = true
         L_.Map_.refreshLayer(layerData)
     }
-    map.on('click', layerObj._stacMapClick)
+    map.on('click', layerObj._cmrMapClick)
 
     // A crosshair while the layer waits for a click, so the mode can be seen.
     let crosshair = false
-    layerObj._stacMapMove = function () {
+    layerObj._cmrMapMove = function () {
         const layerData = live()
         const want = layerData != null && searchMode(layerData) === 'click' && L_.layers.on[name] === true
         if (want === crosshair) return
         crosshair = want
         map.getContainer().style.cursor = want ? 'crosshair' : ''
     }
-    map.on('mousemove', layerObj._stacMapMove)
+    map.on('mousemove', layerObj._cmrMapMove)
 }
 
 export default {

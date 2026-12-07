@@ -108,31 +108,31 @@ export function spectralLayerConfig(scene) {
 
 /**
  * The layer-like object titiler-xarray tiles are built from, for one scene and
- * one stac layer's "Scene tiles" settings. The 'emit' endpoint handles the L3
+ * one cmr layer's "Scene tiles" settings. The 'emit' endpoint handles the L3
  * lat/lon grid; reflectance values need an explicit range or the server scans
  * the whole variable on every cold tile.
  */
-export function sceneLayerObj(stacLayer, id, dataUrl) {
-    const v = stacLayer.variables || {}
-    const band = Number.isFinite(Number(v.stacBand)) ? Number(v.stacBand) : 50
+export function sceneLayerObj(cmrLayer, id, dataUrl) {
+    const v = cmrLayer.variables || {}
+    const band = Number.isFinite(Number(v.cmrBand)) ? Number(v.cmrBand) : 50
     const rgb = rgbForLayer(v)
     const [defaultMin, defaultMax] = rgb ? DEFAULT_RANGE.rgb : DEFAULT_RANGE.single
     return {
-        name: `${stacLayer.name} scene ${id}`,
+        name: `${cmrLayer.name} scene ${id}`,
         type: 'netcdf',
         url: dataUrl,
         netcdfEndpoint: 'emit',
-        netcdfVariable: v.stacVariable || 'reflectance',
+        netcdfVariable: v.cmrVariable || 'reflectance',
         netcdfBands: [band],
         // null for one grey band; otherwise how the server picks red, green and blue
         netcdfRgb: rgb,
         netcdfGamma: gammaForLayer(v),
         netcdfRescale: true,
-        netcdfRescaleMin: Number.isFinite(Number(v.stacRescaleMin)) ? Number(v.stacRescaleMin) : defaultMin,
-        netcdfRescaleMax: Number.isFinite(Number(v.stacRescaleMax)) ? Number(v.stacRescaleMax) : defaultMax,
-        minZoom: stacLayer.minZoom,
-        maxZoom: stacLayer.maxZoom,
-        maxNativeZoom: stacLayer.maxNativeZoom,
+        netcdfRescaleMin: Number.isFinite(Number(v.cmrRescaleMin)) ? Number(v.cmrRescaleMin) : defaultMin,
+        netcdfRescaleMax: Number.isFinite(Number(v.cmrRescaleMax)) ? Number(v.cmrRescaleMax) : defaultMax,
+        minZoom: cmrLayer.minZoom,
+        maxZoom: cmrLayer.maxZoom,
+        maxNativeZoom: cmrLayer.maxNativeZoom,
         tileformat: 'wmts',
     }
 }
