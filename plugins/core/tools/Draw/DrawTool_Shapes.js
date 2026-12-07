@@ -2007,7 +2007,7 @@ var Shapes = {
                 ],
                 'op',
                 opId,
-                { fixedItemWidth: 30, hideChevron: true }
+                { fixedItemWidth: 30, hideChevron: true, htmlItems: true }
             )
         )
         Dropy.init($(elmId), function (idx) {
@@ -2196,7 +2196,7 @@ var Shapes = {
                 ],
                 'op',
                 opId,
-                { hideChevron: true }
+                { hideChevron: true, htmlItems: true }
             )
         )
         Dropy.init($(elmId), function (idx) {
