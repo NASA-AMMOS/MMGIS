@@ -1,6 +1,7 @@
 import F_ from '../../Formulae_/Formulae_'
 import LayerInterface from '../interface/LayerInterface'
 import LayerTypeRegistry from '../registry/LayerTypeRegistry'
+import { LEGEND_LOADED_EVENT } from '../legend/LayerLegend'
 
 import $ from 'jquery'
 
@@ -202,8 +203,13 @@ export async function parseConfig(L_, configData, urlOnLayers) {
 
                 //relative or full path?
                 let legendPath = d[i].legend
-                if (d[i]?.variables?.legend) {
-                    L_.layers.data[d[i].name]._legend = d[i].variables.legend
+                // Entries written into the layer's variables are its legend.
+                // An emptied list (the last entry removed in Configure) is no
+                // legend at all, so a file or a derived legend still gets its
+                // turn.
+                const written = d[i]?.variables?.legend
+                if (Array.isArray(written) ? written.length > 0 : written) {
+                    L_.layers.data[d[i].name]._legend = written
                 } else if (legendPath != undefined) {
                     if (!F_.isUrlAbsolute(legendPath))
                         legendPath = L_.missionPath + legendPath
@@ -213,6 +219,13 @@ export async function parseConfig(L_, configData, urlOnLayers) {
                             return function (data) {
                                 data = F_.csvToJSON(data)
                                 L_.layers.data[name]._legend = data
+                                // A legend already on screen was drawn
+                                // without this one.
+                                document.dispatchEvent(
+                                    new CustomEvent(LEGEND_LOADED_EVENT, {
+                                        detail: { layer: name },
+                                    })
+                                )
                             }
                         })(d[i].name)
                     )

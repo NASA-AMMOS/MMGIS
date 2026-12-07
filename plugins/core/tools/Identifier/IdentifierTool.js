@@ -9,6 +9,17 @@ import Globe_ from '@basics/Globe_/Globe_'
 import ToolController_ from '@basics/ToolController_/ToolController_'
 import CursorInfo from '@basics/UserInterface_/components/CursorInfo/CursorInfo'
 import calls from '@pre/calls'
+import { resolveLegendLabel } from '../Legend/legendHighlight'
+import {
+    hasConfiguredLegend,
+    legendBand,
+    stacClassesAllowed,
+    wantsStacClassLegend,
+    loadStacClasses,
+    stacClassesUnread,
+    classLabel,
+} from '@basics/Layers_/legend/stacClassLegend'
+import { deriveLegend } from '@basics/Layers_/legend/LayerLegend'
 import {
     parseExternalStacUrl,
     normalizeTitilerExpression,
@@ -58,6 +69,58 @@ echarts.use([
 
 // Most STAC items listed for a point (the hover readout stays short)
 const STAC_POINT_MAX_ITEMS = 10
+
+// The 1-based band a reading's value at `idx` is of, given the bands that were
+// asked for: those bands in order, or every band when none were named. Null
+// when it can't be said (an expression's results are no band's values).
+function queriedBandNumber(queried, idx) {
+    if (queried == null) return null
+    const bands = queried
+        .filter((b) => b != null)
+        .map((b) => parseInt(b, 10))
+    if (bands.length === 0) return idx + 1
+    return isFinite(bands[idx]) ? bands[idx] : null
+}
+
+// True if a reading's row may be named from the layer's legend. The legend
+// describes the band that is drawn; Query Bands can ask for another, whose
+// values mean something else.
+function readsLegendBand(value, row, layerObj) {
+    const band = value?.bandNumbers?.[row]
+    return band == null || band === legendBand(layerObj)
+}
+
+// Read a `stac-collection:` layer's classes where its legend is not made of
+// them (it is drawn as a scale, or has a configured legend), so a reading can
+// still be named. `_stacClasses` is undefined until asked for, null while
+// waiting or when there are none; a collection that couldn't be read leaves it
+// undefined, so a later hover asks again.
+function readStacClasses(layerObj) {
+    if (layerObj == null || layerObj._stacClasses !== undefined) return
+    if (typeof layerObj.url !== 'string') return
+    if (!layerObj.url.toLowerCase().startsWith('stac-collection:')) return
+    if (!stacClassesAllowed(layerObj)) return
+    layerObj._stacClasses = null
+    loadStacClasses(layerObj).then((classes) => {
+        layerObj._stacClasses =
+            classes == null && stacClassesUnread(layerObj) ? undefined : classes
+    })
+}
+
+// What a class id read off a layer is called: by its legend, else by its STAC
+// collection's classes. A `computed` reading is an expression's result, not a
+// pixel value, so the collection's classes say nothing about it; only a legend
+// configured for the layer (which describes what the expression draws) can.
+function nameReading(layerObj, raw, computed) {
+    if (computed === true && !hasConfiguredLegend(layerObj)) return null
+    const named = resolveLegendLabel(layerObj?._legend, raw)
+    if (named != null) return named
+    if (computed === true) return null
+    const label = classLabel(layerObj?._stacClasses, raw)
+    return label == null || label === String(raw).trim()
+        ? null
+        : { label: label, color: null }
+}
 
 //Add the tool markup if you want to do it this way
 var markup = [].join('\n')
@@ -373,7 +436,19 @@ var IdentifierTool = {
             a: data[position + 3],
         }
     },
+    // A reading belongs to where the cursor rested. Once it moves on, the
+    // readout and the legend mark describe somewhere else, so they go until
+    // the cursor rests again - and a refining read still in flight is dropped.
+    clearStaleReading: function () {
+        if (IdentifierTool._readingShown !== true) return
+        IdentifierTool._readingShown = false
+        clearTimeout(IdentifierTool.mousemoveTimeout)
+        CursorInfo.hide(true)
+        IdentifierTool.resetLegendMatches()
+        IdentifierTool.highlightInLegend()
+    },
     idPixelMap: function (e) {
+        IdentifierTool.clearStaleReading()
         clearTimeout(IdentifierTool.mousemoveTimeoutMap)
         IdentifierTool.mousemoveTimeoutMap = setTimeout(function () {
             IdentifierTool.idPixel(e, [
@@ -386,6 +461,7 @@ var IdentifierTool = {
     // Debounced like idPixelMap: without it every globe mousemove sent a point
     // query. The position is read when the timer fires, where the mouse rests.
     idPixelGlobe: function (e) {
+        IdentifierTool.clearStaleReading()
         clearTimeout(IdentifierTool.mousemoveTimeoutGlobe)
         IdentifierTool.mousemoveTimeoutGlobe = setTimeout(function () {
             const mouse = Globe_.litho.mouse
@@ -403,6 +479,7 @@ var IdentifierTool = {
         clearTimeout(IdentifierTool.mousemoveTimeout)
         clearTimeout(IdentifierTool.mousemoveTimeoutMap)
         clearTimeout(IdentifierTool.mousemoveTimeoutGlobe)
+        IdentifierTool._readingShown = false
         CursorInfo.hide()
         IdentifierTool.resetLegendMatches()
         IdentifierTool.highlightInLegend()
@@ -597,6 +674,22 @@ var IdentifierTool = {
                     L_.layers.data[IdentifierTool.activeLayerNames[i]].type ===
                         'image')
             ) {
+                // A class layer's ids are named from its legend, which is
+                // otherwise only read once the Legend tool draws it. Ask for
+                // it here so a reading is named with the Legend closed too.
+                const hovered =
+                    L_.layers.data[IdentifierTool.activeLayerNames[i]]
+                // A color table's legend can be built before the collection
+                // is read (the Layers tool builds it), so the classes are
+                // asked for as long as they haven't been.
+                if (wantsStacClassLegend(hovered)) {
+                    if (
+                        hovered._legend === undefined ||
+                        hovered._stacClasses === undefined
+                    )
+                        deriveLegend(hovered)
+                } else readStacClasses(hovered)
+
                 IdentifierTool.vars.data[IdentifierTool.activeLayerNames[i]] =
                     IdentifierTool.vars.data[
                         IdentifierTool.activeLayerNames[i]
@@ -674,7 +767,9 @@ var IdentifierTool = {
                                             ].join('')
                                         )
                                         let cnt = 0
-                                        for (let v in value) {
+                                        // By index: `value` may carry a `bandNumbers`
+                                        // property, which for...in would read as a row.
+                                        for (let v = 0; v < value.length; v++) {
                                             // The unit of this row's band:
                                             // STAC rows carry their band index
                                             // (several items' rows share one
@@ -698,7 +793,47 @@ var IdentifierTool = {
                                                       '' +
                                                       unit
 
-                                            if (
+                                            // A class raster reads as an id;
+                                            // the layer's legend says what
+                                            // that id is called.
+                                            const named =
+                                                raw == null ||
+                                                Number.isNaN(raw) ||
+                                                !readsLegendBand(
+                                                    value,
+                                                    v,
+                                                    L_.layers.data[layerUUID]
+                                                )
+                                                    ? null
+                                                    : nameReading(
+                                                          L_.layers.data[
+                                                              layerUUID
+                                                          ],
+                                                          raw,
+                                                          value.computed === true
+                                                      )
+
+                                            if (named != null) {
+                                                // The source (item and band)
+                                                // moves to the hover title.
+                                                htmlValues +=
+                                                    '<div title="' +
+                                                    F_.escapeHtml(
+                                                        String(value[v][0] ?? '')
+                                                    ) +
+                                                    '" style="display: flex; justify-content: space-between; align-items: center;"><div style="display: flex; align-items: center; margin-right: 15px; color: var(--color-a6); font-size: 14px;">' +
+                                                    (named.color
+                                                        ? '<div style="flex-shrink: 0; width: 10px; height: 10px; margin-right: 6px; background: ' +
+                                                          F_.escapeHtml(
+                                                              named.color
+                                                          ) +
+                                                          ';"></div>'
+                                                        : '') +
+                                                    F_.escapeHtml(named.label) +
+                                                    '</div><div style="color: var(--color-a5); font-size: 12px;">' +
+                                                    valueParsed +
+                                                    '</div></div>'
+                                            } else if (
                                                 value.length > 1 ||
                                                 value[v][2] != null
                                             ) {
@@ -735,14 +870,26 @@ var IdentifierTool = {
                                             `#identifierToolIdPixelCursorInfo_${i}_${j}`
                                         ).html(htmlValues)
 
-                                        if (cnt > 0 && value[0] != null) {
+                                        // The legend is lit by the first
+                                        // value read from the band it
+                                        // describes.
+                                        const lit = value.findIndex(
+                                            (row, r) =>
+                                                row != null &&
+                                                readsLegendBand(
+                                                    value,
+                                                    r,
+                                                    L_.layers.data[layerUUID]
+                                                )
+                                        )
+                                        if (cnt > 0 && lit >= 0) {
                                             // Nodata arrives as [null], which
                                             // coerces to 0 if left wrapped.
                                             const raw = Array.isArray(
-                                                value[0][1]
+                                                value[lit][1]
                                             )
-                                                ? value[0][1][0]
-                                                : value[0][1]
+                                                ? value[lit][1][0]
+                                                : value[lit][1]
                                             if (raw != null) {
                                                 const numeric = parseFloat(
                                                     parseValue(
@@ -834,6 +981,7 @@ var IdentifierTool = {
             }
         }
 
+        IdentifierTool._readingShown = true
         // Clicking charts the history; hovering only points that out.
         if (IdentifierTool.hasTimeSeriesLayer())
             liEls.push(
@@ -1142,6 +1290,15 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
 
         const { baseUrl, collectionName } = parsed
         const layer = L_.layers.data[layerUUID]
+        // The bands asked for, or null when an expression is (its results
+        // are no band's values).
+        let queriedBands = null
+
+        // An expression's results are no band's values.
+        const expressionToUse =
+            layer.currentCogExpression || layer.cogExpression
+        if (!(expressionToUse && expressionToUse.trim() !== ''))
+            queriedBands = layer.cogBandsQuery || []
 
         // Search the same items the map tiles mosaic, so the first item with
         // data here is the one drawn there (items_limit: TiTiler's default 100
@@ -1182,12 +1339,17 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
                         (a.values || []).some(hasData)
                     )
                     const values = []
+                    values.bandNumbers = []
+                    values.computed = queriedBands == null
                     withData
                         .slice(0, STAC_POINT_MAX_ITEMS)
                         .forEach((asset, i) => {
                             const itemName = (asset.name || '').split('/').pop()
                             const shown = i === 0 ? ' (shown)' : ''
                             asset.band_names.forEach((bandName, idx) => {
+                                values.bandNumbers.push(
+                                    queriedBandNumber(queriedBands, idx)
+                                )
                                 values.push([
                                     `${itemName}${shown} - ${bandName}`,
                                     [asset.values[idx]],
@@ -1223,6 +1385,7 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         let expressionParam = ''
         let bandsParam = ''
         const layer = L_.layers.data[layerUUID]
+        let cogQueriedBands = null
 
         // Check currentCogExpression first (runtime value), then fall back to cogExpression (configured value)
         const expressionToUse =
@@ -1233,6 +1396,7 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         } else {
             // Fall back to bands if no expression
             let b = layer.cogBandsQuery || layer.cogBands
+            cogQueriedBands = b || []
             if (b != null) {
                 b.forEach((band) => {
                     if (band != null) bandsParam += `&bidx=${band}`
@@ -1260,7 +1424,12 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
             .then((json) => {
                 if (json?.values) {
                     const values = []
+                    values.bandNumbers = []
+                    values.computed = cogQueriedBands == null
                     json.values.forEach((val, idx) => {
+                        values.bandNumbers.push(
+                            queriedBandNumber(cogQueriedBands, idx)
+                        )
                         values.push([json.band_names[idx], [val]])
                     })
                     respond(values)

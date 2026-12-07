@@ -273,6 +273,7 @@ async function setupReferenceGeodatasets(missionName, blueprintSourcePath) {
  * Create or upsert all STAC collections and items for a Reference Mission from blueprint COG files.
  * Each subdirectory in blueprints/Missions/Reference-Mission/STAC/ becomes a STAC collection
  * named "{missionSlug}_{dirName_with_underscores}". Only runs when WITH_STAC=true.
+ * A collection.json in the subdirectory is merged into the collection document.
  * @param {string} missionName - Mission name (e.g. "Reference-Mission")
  * @param {string} [blueprintSourcePath] - Blueprint source directory path
  * @returns {Promise<{created: number, errors: number}>}
@@ -325,6 +326,22 @@ async function setupReferenceSTAC(missionName, blueprintSourcePath) {
                 },
                 license: 'proprietary',
             };
+
+            // A collection.json beside the COGs adds to the collection
+            // document: what the collection's pixel values mean
+            // (classification:classes), its title, license and so on. The id,
+            // type and links stay the ones built here.
+            try {
+                const extra = JSON.parse(await fs.readFile(path.join(dirPath, 'collection.json'), 'utf8'));
+                if (extra != null && typeof extra === 'object' && !Array.isArray(extra)) {
+                    Object.keys(extra).forEach((key) => {
+                        if (!['id', 'type', 'links'].includes(key)) collectionBody[key] = extra[key];
+                    });
+                }
+            } catch (err) {
+                if (err.code !== 'ENOENT')
+                    logger('warn', `Ignoring collection.json for STAC collection '${collectionId}': ${err.message}`, null, null);
+            }
 
             const createResp = await fetch(`${stacUrl}/collections`, {
                 method: 'POST',

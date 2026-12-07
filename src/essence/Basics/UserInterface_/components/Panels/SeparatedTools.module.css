@@ -71,6 +71,12 @@
     letter-spacing: 0.05em;
 }
 
+.headerActions {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+}
+
 .headerClose {
     cursor: pointer;
     color: var(--color-a3);
@@ -102,6 +108,25 @@
    back to 120px before the positioner first runs. */
 .panel {
     max-height: calc(100vh - var(--mmgis-sep-tools-bottom-reserve, 120px));
+}
+
+/* A panel that can be dragged by its header and resized from its corner. */
+.panelMovable {
+    resize: both;
+    min-width: 180px;
+    min-height: 80px;
+    max-width: calc(100vw - 16px);
+}
+
+.headerMovable {
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+
+.headerMovable:active {
+    cursor: grabbing;
 }
 
 /* Legend-specific overrides */
