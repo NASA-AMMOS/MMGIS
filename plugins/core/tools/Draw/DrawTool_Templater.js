@@ -28,6 +28,11 @@ const attr = (v) =>
 // For values written as element text (including textarea content)
 const htmlText = (v) =>
     String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// Restrict point colors to plain hex or named colors
+const safeColor = (v, fallback = '#ff0000') =>
+    typeof v === 'string' && /^(#[0-9a-f]{3,8}|[a-z]+)$/i.test(v.trim())
+        ? v.trim()
+        : fallback
 
 const DrawTool_Templater = {
     renderTemplate: function (containerId, templateObj, properties) {
@@ -686,7 +691,7 @@ const DrawTool_Templater = {
             const li = $(`
                 <li class='drawToolTemplaterPointItem' data-point-idx='${i}'>
                     <div class='drawToolTemplaterPointColor' style='background: ${attr(
-                        point.color
+                        safeColor(point.color)
                     )}' data-point-idx='${i}' title='Click to change color'></div>
                     ${nameField}
                     <div class='drawToolTemplaterPointActions'>
@@ -924,7 +929,7 @@ const DrawTool_Templater = {
             weight: 2,
             opacity: 1,
             fill: true,
-            fillColor: fieldConfig.defaultColor || '#ff0000',
+            fillColor: safeColor(fieldConfig.defaultColor),
             fillOpacity: 0.8,
             radius: 6,
         }
@@ -1037,7 +1042,7 @@ const DrawTool_Templater = {
         }
 
         // Get default color
-        const color = state.fieldConfig.defaultColor || '#ff0000'
+        const color = safeColor(state.fieldConfig.defaultColor)
 
         // Create point object
         const point = {
@@ -1109,7 +1114,7 @@ const DrawTool_Templater = {
             radius: 6,
             weight: 2,
             color: 'black', // Stroke is always black
-            fillColor: point.color,
+            fillColor: safeColor(point.color),
             fillOpacity: 0.8,
             pane: 'drawToolPoints',
         })
