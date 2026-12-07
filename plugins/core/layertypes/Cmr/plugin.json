@@ -405,5 +405,8 @@
       }
     ]
   },
-  "module": "./cmr"
+  "module": "./cmr",
+  "modules": {
+    "settings": "./settings"
+  }
 }
