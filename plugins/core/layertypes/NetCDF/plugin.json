@@ -4,6 +4,7 @@
   "name": "NetCDF",
   "type": "layertype",
   "typeId": "netcdf",
+  "category": "raster",
   "version": "core",
   "tier": "core",
   "overridable": false,
