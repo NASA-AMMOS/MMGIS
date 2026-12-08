@@ -13,7 +13,7 @@
 import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
 import MapRenderer from '@basics/Map_/MapRenderer'
-import { transformStacUrl } from '@basics/Layers_/LayerUtils'
+import { getAppBaseUrl, transformStacUrl } from '@basics/Layers_/LayerUtils'
 import DataShaders from '@essence/services/DataShaders'
 
 function make(layerObj, ctx = {}) {
@@ -54,9 +54,7 @@ function make(layerObj, ctx = {}) {
                     ? `/${cogUrl}`
                     : `../../${cogUrl}`
         }
-        const origin = window.location.origin
-        const pathname = (window.location.pathname || '').replace(/\/$/g, '')
-        const baseUrl = `${origin}${pathname}`
+        const baseUrl = getAppBaseUrl()
         const bidx = (layerObj.cogBands && layerObj.cogBands[0]) || 1
         const nodata =
             layerObj.cogNodata != null ? `&nodata=${layerObj.cogNodata}` : ''

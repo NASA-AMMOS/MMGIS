@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+    getAppBaseUrl,
     transformStacUrl,
     parseExternalStacUrl,
     formatStacBidx,
@@ -423,5 +424,77 @@ test.describe('normalizeTitilerExpression', () => {
         expect(normalizeTitilerExpression('red_b1 + b10')).toBe('red_b1 + b10');
         expect(normalizeTitilerExpression('')).toBe('');
         expect(normalizeTitilerExpression(null)).toBe(null);
+    });
+});
+
+/**
+ * An embedding host (the field app) loads MMGIS from a file:// page, whose
+ * origin is the string "null", and names the real server in
+ * window.__mmgisLocation. When that is ignored, every COG/STAC tile url comes
+ * out as `null/titiler/...` and the layer draws nothing, with no error.
+ */
+test.describe('getAppBaseUrl', () => {
+    const withWindow = (win, fn) => {
+        const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+        const prev = globalThis.window;
+        globalThis.window = win;
+        try {
+            return fn();
+        } finally {
+            if (had) globalThis.window = prev;
+            else delete globalThis.window;
+        }
+    };
+
+    test('joins origin and pathname without a trailing slash', () => {
+        expect(getAppBaseUrl({ origin: 'https://host', pathname: '/MMGIS/' })).toBe('https://host/MMGIS');
+        expect(getAppBaseUrl({ origin: 'http://localhost:8888', pathname: '/' })).toBe('http://localhost:8888');
+    });
+
+    test('uses window.location when nothing else is given', () => {
+        withWindow({ location: { origin: 'https://host', pathname: '/mmgis/' } }, () => {
+            expect(getAppBaseUrl()).toBe('https://host/mmgis');
+        });
+    });
+
+    test('prefers window.__mmgisLocation over a file:// window.location', () => {
+        withWindow(
+            {
+                location: { origin: 'null', pathname: '/var/app/webroot/index.html' },
+                __mmgisLocation: { origin: 'https://server.example', pathname: '' },
+            },
+            () => {
+                expect(getAppBaseUrl()).toBe('https://server.example');
+                // a caller passing the file:// location itself gets the server too,
+                // whether the engine reports that origin as "null" or "file://"
+                expect(getAppBaseUrl({ origin: 'null', pathname: '/x' })).toBe('https://server.example');
+                expect(getAppBaseUrl({ origin: 'file://', pathname: '/var/app/index.html' })).toBe('https://server.example');
+                expect(
+                    transformStacUrl('stac-collection:c', {}, 'tiles')
+                ).toMatch(/^https:\/\/server\.example\/titilerpgstac\/collections\/c\/tiles\//);
+            }
+        );
+    });
+
+    test('a STAC layer passing window.location under WKWebView (origin "file://") still reaches the server', () => {
+        const fileLoc = { origin: 'file://', pathname: '/var/mobile/Containers/Data/Application/X/Documents/missions/m/index.html' };
+        withWindow(
+            { location: fileLoc, __mmgisLocation: { origin: 'https://server.example', pathname: '' } },
+            () => {
+                // exactly how Tile/map.js calls it
+                expect(transformStacUrl('stac-collection:c', {}, 'tiles', fileLoc)).toMatch(
+                    /^https:\/\/server\.example\/titilerpgstac\/collections\/c\/tiles\//
+                );
+            }
+        );
+    });
+
+    test('an explicitly passed real location still wins', () => {
+        withWindow(
+            { location: { origin: 'null', pathname: '' }, __mmgisLocation: { origin: 'https://server.example', pathname: '' } },
+            () => {
+                expect(getAppBaseUrl({ origin: 'https://other', pathname: '/m' })).toBe('https://other/m');
+            }
+        );
     });
 });

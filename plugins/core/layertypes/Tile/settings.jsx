@@ -6,6 +6,7 @@ import {
 import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
 import { safeLinkUrl } from '@essence/services/Sanitize'
+import { getAppBaseUrl } from '@basics/Layers_/LayerUtils'
 import { populateCogScale } from './cogLegend'
 import {
     data as colormapData,
@@ -268,9 +269,8 @@ function CogSettings({ layer, resetToken }) {
         const collection = layer.url
             .slice('stac-collection:'.length)
             .split('?')[0]
-        const missionPath = (window.location.pathname || '').replace(/\/$/g, '')
         fetch(
-            `${window.location.origin}${missionPath}/stac/collections/${encodeURIComponent(collection)}/items?limit=1`
+            `${getAppBaseUrl()}/stac/collections/${encodeURIComponent(collection)}/items?limit=1`
         )
             .then((response) => {
                 if (!response.ok) throw new Error('STAC lookup failed')
@@ -333,7 +333,7 @@ function CogSettings({ layer, resetToken }) {
     const titilerPaletteUrl =
         layer.type === 'tile' &&
         window.mmgisglobal?.WITH_TITILER === 'true'
-            ? `${window.location.origin}${(window.location.pathname || '').replace(/\/$/g, '')}/titiler/colorMaps/${encodeURIComponent(layer.cogColormap?.toLowerCase() || 'viridis')}?f=png`
+            ? `${getAppBaseUrl()}/titiler/colorMaps/${encodeURIComponent(layer.cogColormap?.toLowerCase() || 'viridis')}?f=png`
             : null
     return (
         <div className="lt-typeSettingsList lt-cogSettings">

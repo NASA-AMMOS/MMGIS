@@ -14,7 +14,7 @@
 import L_ from '@basics/Layers_/Layers_'
 import MapRenderer from '@basics/Map_/MapRenderer'
 import TimeControl from '@basics/TimeControl_/TimeControl'
-import { transformStacUrl } from '@basics/Layers_/LayerUtils'
+import { getAppBaseUrl, transformStacUrl } from '@basics/Layers_/LayerUtils'
 
 import { applyTimeParams } from './time'
 
@@ -68,9 +68,7 @@ async function make(layerObj, ctx = {}) {
                     resamplingParam = `&resampling=${layerObj.cogResampling}`
                 }
 
-                layerUrl = `${window.location.origin}${(
-                    window.location.pathname || ''
-                ).replace(/\/$/g, '')}/titiler/cog/tiles/${
+                layerUrl = `${getAppBaseUrl()}/titiler/cog/tiles/${
                     layerObj.tileMatrixSet || 'WebMercatorQuad'
                 }/{z}/{x}/{y}.webp?url=${layerUrl}${bandsParam}${resamplingParam}`
 

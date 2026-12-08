@@ -13,6 +13,7 @@
 import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
 import MapRenderer from '@basics/Map_/MapRenderer'
+import { getAppBaseUrl } from '@basics/Layers_/LayerUtils'
 
 function make(layerObj, ctx = {}) {
     const mctx = MapRenderer.context(ctx.mapContext)
@@ -20,9 +21,7 @@ function make(layerObj, ctx = {}) {
 
     let layerUrl = L_.getUrl(layerObj.type, layerObj.url, layerObj)
     if (!F_.isUrlAbsolute(layerUrl)) {
-        layerUrl = `${window.location.origin}${(
-            window.location.pathname || ''
-        ).replace(/\/$/g, '')}/${layerUrl}`
+        layerUrl = `${getAppBaseUrl()}/${layerUrl}`
     }
 
     if (!layerObj.boundingBox || layerObj.boundingBox.length !== 4) {

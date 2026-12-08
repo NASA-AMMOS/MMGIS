@@ -9,6 +9,7 @@
 import React, { useState, useEffect } from 'react'
 import marked from '@essence/services/Markdown'
 import { safeHTML } from '@essence/services/Sanitize'
+import { getAppBaseUrl } from '@basics/Layers_/LayerUtils'
 import Modal from '../Modal/Modal'
 
 import styles from './Help.module.css'
@@ -18,9 +19,7 @@ function HelpContent({ helpKey }) {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
-        const baseUrl = `${window.location.origin}${(
-            window.location.pathname || ''
-        ).replace(/\/$/g, '')}/public/helps/${helpKey}.md`
+        const baseUrl = `${getAppBaseUrl()}/public/helps/${helpKey}.md`
 
         fetch(baseUrl)
             .then((res) => {

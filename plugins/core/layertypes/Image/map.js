@@ -16,6 +16,7 @@ import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
 import MapRenderer from '@basics/Map_/MapRenderer'
+import { getAppBaseUrl } from '@basics/Layers_/LayerUtils'
 import calls from '@pre/calls'
 import parseGeoraster from 'georaster'
 import GeoRasterLayer from '@external/georaster-layer-for-leaflet/georaster-layer-for-leaflet.ts'
@@ -36,9 +37,7 @@ function make(layerObj, ctx = {}) {
     // not the browser-facing absolute url.
     const layerDatasetPath = layerUrl
     if (!F_.isUrlAbsolute(layerUrl)) {
-        layerUrl = `${window.location.origin}${(
-            window.location.pathname || ''
-        ).replace(/\/$/g, '')}/${layerUrl}`
+        layerUrl = `${getAppBaseUrl()}/${layerUrl}`
     }
 
     let bb = null

@@ -68,9 +68,9 @@ export function parseExternalStacUrl(afterColon) {
  * forwards these requests from its own origin to the API server.
  *
  * An embedding host that loads MMGIS from somewhere other than its server (a
- * mobile app's file:// page, whose origin is the string "null") sets
+ * mobile app's file:// page, whose origin is "null" or "file://") sets
  * window.__mmgisLocation = { origin, pathname } to name the real server. It is
- * used when no usable location is passed, ahead of window.location. Without it,
+ * used when no http(s) location is passed, ahead of window.location. Without it,
  * every titiler/STAC url in such a host resolves to `null/titiler/...` and the
  * layer draws nothing, with no error.
  *
@@ -83,7 +83,14 @@ export function parseExternalStacUrl(afterColon) {
  * // => 'https://host/MMGIS'
  */
 export function getAppBaseUrl(location = null) {
-    const usable = (l) => (l && l.origin && l.origin !== 'null' ? l : null)
+    // Only an http(s) origin can serve the titiler/STAC proxies. A file://
+    // page reports its origin as "null" in some engines and "file://" in
+    // others (WKWebView); either one, passed in as `window.location` by a
+    // caller, must not win over __mmgisLocation.
+    const usable = (l) =>
+        l && typeof l.origin === 'string' && /^https?:\/\//i.test(l.origin)
+            ? l
+            : null
     const loc =
         usable(location) ||
         (typeof window !== 'undefined'
