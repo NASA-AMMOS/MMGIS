@@ -23,6 +23,7 @@ import { deriveLegend } from '@basics/Layers_/legend/LayerLegend'
 import {
     parseExternalStacUrl,
     normalizeTitilerExpression,
+    expressionBand,
     getAppBaseUrl,
 } from '@basics/Layers_/LayerUtils'
 import * as echarts from 'echarts/core'
@@ -845,7 +846,9 @@ var IdentifierTool = {
                                             ) {
                                                 htmlValues +=
                                                     '<div style="display: flex; justify-content: space-between;"><div style="margin-right: 15px; color: var(--color-a5); font-size: 12px;">' +
-                                                    value[v][0] +
+                                                    F_.escapeHtml(
+                                                        String(value[v][0] ?? '')
+                                                    ) +
                                                     '</div><div style="color: var(--color-a6); font-size: 14px;">' +
                                                     valueParsed +
                                                     '</div></div>'
@@ -1314,11 +1317,16 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         // are no band's values).
         let queriedBands = null
 
-        // An expression's results are no band's values.
+        // An expression's results are no band's values, unless it only
+        // names a band.
         const expressionToUse =
             layer.currentCogExpression || layer.cogExpression
         if (!(expressionToUse && expressionToUse.trim() !== ''))
             queriedBands = layer.cogBandsQuery || []
+        else {
+            const band = expressionBand(expressionToUse)
+            if (band != null) queriedBands = [band]
+        }
 
         // Search the same items the map tiles mosaic, so the first item with
         // data here is the one drawn there (items_limit: TiTiler's default 100
@@ -1413,6 +1421,9 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
         if (expressionToUse && expressionToUse.trim() !== '') {
             const processedExpression = processExpression(expressionToUse)
             expressionParam = `&expression=${encodeURIComponent(processedExpression)}`
+            // An expression that only names a band reads that band's values.
+            const band = expressionBand(expressionToUse)
+            if (band != null) cogQueriedBands = [band]
         } else {
             // Fall back to bands if no expression
             let b = layer.cogBandsQuery || layer.cogBands

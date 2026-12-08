@@ -213,6 +213,25 @@ export function normalizeTitilerExpression(expression) {
 }
 
 /**
+ * The 1-based band an expression reads unchanged, or null if it computes
+ * something. `b1`, `B1`, `asset_b1` and `(b1)` only pick a band: the values
+ * that come back are that band's pixel values, so what is known about them
+ * (a class's name, say) still holds.
+ *
+ * @param {string} expression
+ * @returns {number|null}
+ */
+export function expressionBand(expression) {
+    if (typeof expression !== 'string') return null
+    let text = normalizeTitilerExpression(expression).trim()
+    while (/^\(.*\)$/.test(text)) text = text.slice(1, -1).trim()
+    const found = /^b(\d+)$/.exec(text)
+    if (found == null) return null
+    const band = Number.parseInt(found[1], 10)
+    return band >= 1 ? band : null
+}
+
+/**
  * Build TiTiler query parameters for COG and STAC collection layers
  * Extracted from leaflet-tilelayer-middleware.js for reusability in both Leaflet and Cesium
  *
