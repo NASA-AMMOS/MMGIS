@@ -150,8 +150,12 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
 
     app.use(
       `${process.env.ROOT_PATH || ""}/titilerxarray`,
-      ensureUserForAdjacentServers(),
+      ensureUserForAdjacentServers("titiler-xarray"),
+      // Parse bodies so the validators also see URLs and expressions sent in them
+      bodyParser.json({ limit: "10mb" }),
+      bodyParser.urlencoded({ limit: "10mb", extended: true }),
       validateTitilerXarrayUrl, // URL validation middleware (SSRF prevention)
+      createTitilerExpressionValidator(), // band-math token allowlist
       createProxyMiddleware({
         target: titilerxarrayTarget,
         changeOrigin: true,
@@ -160,6 +164,10 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
         },
         selfHandleResponse: true,
         on: {
+          proxyReq: (proxyReq, req) => {
+            stripCredentials(proxyReq);
+            forwardParsedBody(proxyReq, req);
+          },
           proxyRes: createSwaggerInterceptor(
             "titilerxarray",
             titilerxarrayTarget

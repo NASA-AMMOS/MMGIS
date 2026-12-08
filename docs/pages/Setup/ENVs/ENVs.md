@@ -547,6 +547,14 @@ TiTiler Mosaicking - https://github.com/stac-utils/titiler-pgstac | default `fal
 
 Port to proxy titiler-pgstac on | default `8884`
 
+#### `WITH_TITILER_XARRAY=`
+
+TiTiler XArray (titiler-multidim), the NetCDF/Zarr tile server used by the NetCDF and CMR layer types and the Spectral tool. The code is cloned into `adjacent-servers/titiler-xarray/`, see its README | default `false`
+
+#### `TITILER_XARRAY_PORT=`
+
+Port to proxy titiler-xarray on | default `8885`
+
 #### `WITH_VELOSERVER=`
 
 Veloserver - Velocity and Wind Data Visualization Server - https://github.com/NASA-AMMOS/Veloserver | default `false`
