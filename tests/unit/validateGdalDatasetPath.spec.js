@@ -30,6 +30,23 @@ test.describe('validateGdalDatasetPath', () => {
     expect(validateGdalDatasetPath('/etc/passwd').error).toBeTruthy();
   });
 
+  test('rejects inline VRT and local vsi wrappers in Missions paths', () => {
+    for (const p of [
+      '/Missions/<VRTDataset rasterXSize="1" rasterYSize="1"></VRTDataset>',
+      '/Missions/%3CVRTDataset%3E',
+      '/Missions/%253CVRTDataset%253E',
+      '/Missions/x/vsisubfile/0_100,dem.tif',
+    ]) {
+      expect(validateGdalDatasetPath(p).error).toBeTruthy();
+    }
+  });
+
+  test('still accepts cross-mission paths that stay inside Missions', () => {
+    const result = validateGdalDatasetPath('Missions/MSL/../M20/Layers/DEM.tif');
+    expect(result.error).toBeUndefined();
+    expect(result.resolved).toBe(path.join(missionsDir, 'M20/Layers/DEM.tif'));
+  });
+
   test('rejects remote datasets when no allowlist is configured', () => {
     withAllowedPrefixes('', () => {
       for (const p of [
