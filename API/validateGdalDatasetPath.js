@@ -45,8 +45,9 @@ const FORBIDDEN_TOKENS = [
   "..",
 ];
 
-// Block GDAL dataset syntax locally too, but let validateMissionsPath check traversal.
-const LOCAL_FORBIDDEN_TOKENS = FORBIDDEN_TOKENS.filter((token) => token !== "..");
+// Local Missions paths cannot start with a VSI prefix; mid-path matches are
+// valid names. validateMissionsPath checks that ".." stays inside Missions.
+const LOCAL_FORBIDDEN_TOKENS = ["<"];
 
 function remotePrefixOf(datasetPath) {
   return REMOTE_PREFIXES.find((prefix) => datasetPath.startsWith(prefix));
