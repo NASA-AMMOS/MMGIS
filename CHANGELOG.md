@@ -8,7 +8,7 @@
 
 - `ADJACENT_SERVERS_MODE` ENV (`embedded` or `external`) chooses whether MMGIS starts the adjacent servers itself or proxies to separately run ones, instead of inferring it from the container runtime [#1138](https://github.com/NASA-AMMOS/MMGIS/issues/1138)
 - `examples/podman-quadlet/`: example systemd quadlet units running MMGIS with PostGIS, STAC and TiTiler under Podman
-- [Podman setup guide](docs/pages/Setup/Podman/Podman.md) for running MMGIS rootless with quadlets, linked from the installation docs
+- [Podman setup guide](docs/pages/Setup/Podman/Podman.md) for running MMGIS rootless with quadlets, linked from the installation docs, with requirements (cgroup v2), RHEL 8 / cgroup v1 steps and troubleshooting
 
 #### Fixed
 
