@@ -272,7 +272,7 @@ function LunarSimilarityPanel() {
                 )}
                 {mode === 'few-shot' && (
                     <>
-                        <p>Pick five known high and five low TiO₂ chips. The model trains on their measured reference values, not the high/low tags.</p>
+                        <p>Pick five known high and five low TiO₂ chips. Training uses WAC source values (not wt%), not the high/low tags.</p>
                         <div className='lunarSimilarityTool_controls'>
                             <label>
                                 Label next chip
@@ -293,7 +293,7 @@ function LunarSimilarityPanel() {
                         <p><strong>Pearson r: {prediction.correlation?.toFixed(3) ?? 'undefined'}</strong><br />
                             Compared with {prediction.reference_count.toLocaleString()} WAC reference chips, including the training chips.</p>
                         <div className='lunarSimilarityTool_predictionLegend' />
-                        <p>{prediction.range.map((value) => value.toFixed(2)).join(' – ')} · WAC TiO₂ scale</p>
+                        <p>{prediction.range.map((value) => value.toFixed(2)).join(' – ')} · WAC source units</p>
                     </>
                 )}
                 {mode === 'few-shot' && samples.length > 0 && (

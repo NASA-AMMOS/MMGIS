@@ -424,6 +424,7 @@
           "cogTransform": true,
           "cogMin": 22.032724952697755,
           "cogMax": 126.12378616332997,
+          "cogUnits": "WAC source units",
           "cogColormap": "viridis",
           "initialOpacity": 1,
           "minZoom": 0,
@@ -435,7 +436,7 @@
             180,
             70
           ],
-          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: WAC TiO₂."
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Values use the released WAC TiO₂ chipvals scale; a conversion to weight percent is not documented."
         },
         {
           "name": "FeO · estimate",

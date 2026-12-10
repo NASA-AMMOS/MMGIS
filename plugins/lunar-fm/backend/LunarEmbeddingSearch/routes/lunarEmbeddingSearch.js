@@ -6,6 +6,11 @@ const { Worker } = require('node:worker_threads')
 const { rateLimit } = require('express-rate-limit')
 
 const MISSION = 'Reference-Mission-LunarFM'
+const indexErrors = {
+    unconfigured: 'LunarFM search is not configured. Set LUNARFM_SEARCH_DIR to the private index directory and restart MMGIS.',
+    loading: 'LunarFM search index is still loading. Try again shortly.',
+    failed: 'LunarFM search index failed to load. Check the server log, rerun scripts/lunarfm/prepare.py to rebuild the private index, and restart MMGIS.',
+}
 const finite = (value) => typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
 const validChipId = (id) => typeof id === 'string' && /^[a-f0-9]{13}$/i.test(id)
 const validCoordinates = (lng, lat) => finite(lng) && finite(lat) && Math.abs(Number(lat)) <= 90
@@ -18,24 +23,24 @@ const trainingLimiter = rateLimit({
 
 module.exports = function makeRouter(s) {
     const router = express.Router()
-    let ready = false
     let pending
     let training = false
     let worker
-    const indexPath = process.env.LUNARFM_SEARCH_DIR
+    const indexPath = process.env.LUNARFM_SEARCH_DIR?.trim()
+    let indexState = indexPath ? 'loading' : 'unconfigured'
     if (indexPath) {
         worker = new Worker(path.join(__dirname, '../searchWorker.js'), {
             workerData: { indexPath },
         })
         worker.on('message', (message) => {
-            if (message.ready) ready = true
+            if (message.ready) indexState = 'ready'
             else if (pending) {
                 pending(message)
                 pending = null
             }
         })
         const unavailable = () => {
-            ready = false
+            indexState = 'failed'
             if (pending) pending(null)
             pending = null
         }
@@ -43,21 +48,25 @@ module.exports = function makeRouter(s) {
             unavailable()
             console.error('LunarFM index failed to load:', error.message)
         })
-        worker.on('exit', unavailable)
+        worker.on('exit', (code) => {
+            if (indexState !== 'failed') console.error('LunarFM search worker exited:', code)
+            unavailable()
+        })
         worker.unref()
     }
 
     const missionView = s.authorize('mission.view', s.resolvers.mission(() => MISSION))
+    const indexUnavailable = (res) => res.status(503).json({ error: indexErrors[indexState] })
     async function runSearch(res, query, resultKey, missing) {
         res.set('Cache-Control', 'no-store')
-        if (!ready) return res.status(503).json({ error: 'LunarFM search index is not ready.' })
+        if (indexState !== 'ready') return indexUnavailable(res)
         if (pending) return res.status(429).json({ error: 'Another search is running. Try again.' })
 
         const result = await new Promise((resolve) => {
             pending = resolve
             worker.postMessage(query)
         })
-        if (!result) return res.status(503).json({ error: 'LunarFM search index is not ready.' })
+        if (!result) return indexUnavailable(res)
         if (!result[resultKey]) return res.status(404).json({ error: missing })
         return res.json(result)
     }
@@ -105,7 +114,7 @@ module.exports = function makeRouter(s) {
         }
         const ids = [...high, ...low].map((id) => id.toLowerCase())
         if (new Set(ids).size !== 10) return res.status(400).json({ error: 'Training chips must be distinct.' })
-        if (!ready) return res.status(503).json({ error: 'LunarFM search index is not ready.' })
+        if (indexState !== 'ready') return indexUnavailable(res)
         if (training) return res.status(429).json({ error: 'Another model is training. Try again.' })
 
         training = true

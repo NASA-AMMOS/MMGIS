@@ -3,7 +3,7 @@ const RADIUS_KM = 1737.4
 const STEP = 0.5 * Math.PI / 180
 
 export const MINERALS = [
-    { label: 'TiO₂', band: 1, color: '', unit: 'WAC' },
+    { label: 'TiO₂', band: 1, color: '', unit: 'WAC units' },
     { label: 'FeO', band: 2, color: 'R', unit: 'wt%' },
     { label: 'MgO', band: 3, color: 'G', unit: 'wt%' },
     { label: 'Al₂O₃', band: 4, color: 'B', unit: 'wt%' },

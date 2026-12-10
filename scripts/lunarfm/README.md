@@ -29,9 +29,17 @@ OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 python scripts/lunarfm/prepare.py \
 
 Point `LUNARFM_SEARCH_DIR` at the private directory in the MMGIS process
 (mount it read-only into the MMGIS container if using Compose). Restart MMGIS
-after changing the index. If upgrading a cosine-only index, rerun the command
-without `--rasters` to prepare the standardized vectors and WAC reference
-values without regenerating COGs. The few-shot backend uses the server's
+after changing the index. If the search is not configured or the index failed to
+load, check that the MMGIS process can read all four files:
+`standardized.f32`, `tio2.f32`, `cells.i32`, and `index.json`. The server
+log names a missing file. An older index containing `embeddings.f32` instead
+must be rebuilt. To prepare the required files without regenerating COGs:
+
+```sh
+python scripts/lunarfm/prepare.py /path/to/lunarlab-public --search /private/mmgis-search
+```
+
+If using Docker, set the variable to the in-container mount path. The few-shot backend uses the server's
 `python` from `PATH`; locally, start MMGIS with the same venv active.
 
 The **Lunar Similarity** tool offers four modes:
@@ -52,7 +60,9 @@ The **Lunar Similarity** tool offers four modes:
   greater-than or less-than comparisons, and combine them with AND or OR.
   TiTiler renders RGB proportional to FeO, MgO and Al₂O₃ using the same band
   ranges as the individual layers. Non-matching or NoData chips are transparent.
-  TiO₂ filters use the WAC reference scale rather than weight percent. Match area
+  TiO₂ uses the WAC Parquet's `chipvals` scale throughout. The release does not
+  specify its units or a conversion to wt%; do not interpret the 22.03–126.12
+  display range as percentages. Match area
   sums the half-degree cells on the mission's 1737.4 km-radius sphere.
 
 Missing cells are not filled. Click a similarity result row to zoom to it.

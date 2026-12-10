@@ -273,76 +273,44 @@ let DataShaders = {
             // visible tiles have settled, so recompute the full min/max then.
             L_.layers.layer[name].on('load', getMinMax)
         },
-        lastMinMax: { min: null, max: null },
-        intervalMinMax: null,
-        setMinMaxAnimated(name, shaderObj, min, max) {
+        setMinMaxAnimated(name, shaderObj, min, max, immediate = false) {
             if (!Number.isFinite(min) || !Number.isFinite(max)) return
+            const layer = L_.layers.layer[name]
+            const previous = layer._shaderMinMax
+            clearInterval(layer._shaderMinMaxInterval)
             DataShaders.colorize.updateLegendMinMax(name, shaderObj, min, max)
-            if (
-                DataShaders.colorize.lastMinMax.min == null ||
-                DataShaders.colorize.lastMinMax.max == null ||
-                L_.layers.layer[name].isAnimated === false
-            ) {
-                DataShaders.colorize.lastMinMax.min = min
-                DataShaders.colorize.lastMinMax.max = max
-                L_.layers.layer[name]._shaderMinMax = { min, max }
-                L_.layers.layer[name].setUniform('minvalue', min)
-                L_.layers.layer[name].setUniform('maxvalue', max)
-                L_.layers.layer[name].reRender()
+            const render = (min, max) => {
+                layer._shaderMinMax = { min, max }
+                layer.setUniform('minvalue', min)
+                layer.setUniform('maxvalue', max)
+                layer.reRender()
+            }
+            if (!previous || immediate || layer.isAnimated === false) {
+                render(min, max)
                 return
             }
-            if (DataShaders.colorize.intervalMinMax)
-                clearInterval(DataShaders.colorize.intervalMinMax)
-            DataShaders.colorize.intervalMinMax = setInterval(() => {
-                if (
-                    Math.abs(min - DataShaders.colorize.lastMinMax.min) < 1 &&
-                    Math.abs(max - DataShaders.colorize.lastMinMax.max) < 1
-                ) {
-                    clearInterval(DataShaders.colorize.intervalMinMax)
-                    L_.layers.layer[name]._shaderMinMax = { min, max }
-                    L_.layers.layer[name].setUniform('minvalue', min)
-                    L_.layers.layer[name].setUniform('maxvalue', max)
-                    L_.layers.layer[name].reRender()
-
-                    DataShaders.colorize.updateLegendMinMax(
-                        name,
-                        shaderObj,
-                        min,
-                        max
-                    )
+            let step = 0
+            layer._shaderMinMaxInterval = setInterval(() => {
+                if (L_.layers.layer[name] !== layer) {
+                    clearInterval(layer._shaderMinMaxInterval)
+                    return
                 }
-                const minRate =
-                    Math.abs(DataShaders.colorize.lastMinMax.min - min) / 10
-                const maxRate =
-                    Math.abs(DataShaders.colorize.lastMinMax.max - max) / 10
-                if (DataShaders.colorize.lastMinMax.min > min)
-                    DataShaders.colorize.lastMinMax.min -= minRate
-                else if (DataShaders.colorize.lastMinMax.min < min)
-                    DataShaders.colorize.lastMinMax.min += minRate
-                if (DataShaders.colorize.lastMinMax.max > max)
-                    DataShaders.colorize.lastMinMax.max -= maxRate
-                else if (DataShaders.colorize.lastMinMax.min < max)
-                    DataShaders.colorize.lastMinMax.max += maxRate
-
-                L_.layers.layer[name]._shaderMinMax = {
-                    min: DataShaders.colorize.lastMinMax.min,
-                    max: DataShaders.colorize.lastMinMax.max,
+                if (++step === 10) {
+                    clearInterval(layer._shaderMinMaxInterval)
+                    render(min, max)
+                    return
                 }
-                L_.layers.layer[name].setUniform(
-                    'minvalue',
-                    DataShaders.colorize.lastMinMax.min
+                render(
+                    previous.min + (min - previous.min) * step / 10,
+                    previous.max + (max - previous.max) * step / 10
                 )
-                L_.layers.layer[name].setUniform(
-                    'maxvalue',
-                    DataShaders.colorize.lastMinMax.max
-                )
-                L_.layers.layer[name].reRender()
             }, 50)
         },
         // Like attach immediate events but on layer tool open
         attachEvents: function (name, shaderObj) {
             const cname = name.replace(/ /g, '_')
-            $(`.dataShader_${cname}_colorize select[parameter=dynamic]`).on(
+            const dynamic = $(`.dataShader_${cname}_colorize select[parameter=dynamic]`)
+            dynamic.val(String(L_.layers.layer[name]?.isDynamic !== false)).on(
                 'change',
                 function () {
                     const layerName = $(this).attr('layername')
@@ -383,30 +351,21 @@ let DataShaders = {
             )
 
             //Min Max
-            $(`.dataShader_${cname}_colorize_minValue input[parameter=min]`).on(
-                'change',
-                function () {
-                    const min = parseFloat($(this).val())
-                    DataShaders.colorize.setMinMaxAnimated(
-                        name,
-                        shaderObj,
-                        min,
-                        L_.layers.layer[name].maxValue
-                    )
+            const minimum = $(`.dataShader_${cname}_colorize_minValue input[parameter=min]`)
+            const maximum = $(`.dataShader_${cname}_colorize_maxValue input[parameter=max]`)
+            minimum.add(maximum).on('change', function () {
+                const layer = L_.layers.layer[name]
+                if (!layer) return
+                const min = this === minimum[0] ? parseFloat(this.value) : layer.minValue
+                const max = this === maximum[0] ? parseFloat(this.value) : layer.maxValue
+                if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+                    DataShaders.colorize.updateLegendMinMax(name, shaderObj)
+                    return
                 }
-            )
-            $(`.dataShader_${cname}_colorize_maxValue input[parameter=max]`).on(
-                'change',
-                function (e) {
-                    const max = parseFloat($(this).val())
-                    DataShaders.colorize.setMinMaxAnimated(
-                        name,
-                        shaderObj,
-                        L_.layers.layer[name].minValue,
-                        max
-                    )
-                }
-            )
+                layer.isDynamic = false
+                dynamic.val('false')
+                DataShaders.colorize.setMinMaxAnimated(name, shaderObj, min, max, true)
+            })
 
             //RAMPS
             let ramps = []
