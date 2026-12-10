@@ -4,6 +4,7 @@ const path = require('node:path')
 const { promisify } = require('node:util')
 const { Worker } = require('node:worker_threads')
 const { rateLimit } = require('express-rate-limit')
+const { describePythonFailure, stderrTail } = require('../pythonFailure')
 
 const MISSION = 'Reference-Mission-LunarFM'
 const indexErrors = {
@@ -27,6 +28,7 @@ module.exports = function makeRouter(s) {
     let training = false
     let worker
     const indexPath = process.env.LUNARFM_SEARCH_DIR?.trim()
+    const python = process.env.LUNARFM_PYTHON?.trim() || 'python'
     let indexState = indexPath ? 'loading' : 'unconfigured'
     if (indexPath) {
         worker = new Worker(path.join(__dirname, '../searchWorker.js'), {
@@ -119,14 +121,14 @@ module.exports = function makeRouter(s) {
 
         training = true
         try {
-            const { stdout } = await runPython('python', [
+            const { stdout } = await runPython(python, [
                 path.join(__dirname, '../fewShot.py'), indexPath, JSON.stringify(ids),
             ], { timeout: 30000, maxBuffer: 2 * 1024 * 1024 })
             const result = JSON.parse(stdout)
             return result.error ? res.status(400).json(result) : res.json(result)
         } catch (error) {
-            console.error('LunarFM few-shot training failed:', error.code || error.name)
-            return res.status(503).json({ error: 'Could not train the model. Check the server’s Python dependencies.' })
+            console.error('LunarFM few-shot training failed:', error.code ?? error.name, stderrTail(error.stderr))
+            return res.status(503).json({ error: describePythonFailure(error) })
         } finally {
             training = false
         }

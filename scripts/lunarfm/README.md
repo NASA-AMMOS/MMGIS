@@ -39,8 +39,23 @@ must be rebuilt. To prepare the required files without regenerating COGs:
 python scripts/lunarfm/prepare.py /path/to/lunarlab-public --search /private/mmgis-search
 ```
 
-If using Docker, set the variable to the in-container mount path. The few-shot backend uses the server's
-`python` from `PATH`; locally, start MMGIS with the same venv active.
+If using Docker, set the index variable to the in-container mount path.
+
+### Few-shot Python setup
+
+Set `LUNARFM_PYTHON` in MMGIS's `.env` to the same venv interpreter used for
+preparation, then restart MMGIS. For a native Windows installation:
+
+```dotenv
+LUNARFM_PYTHON=C:/Users/<you>/lunarfm/venv/Scripts/python.exe
+```
+
+Replace `<you>` and the venv path with your own. That interpreter needs
+`numpy`, `Pillow`, and `scikit-learn` for training. If left unset, MMGIS
+uses `python` from the server's PATH, so you can also start native MMGIS
+from a shell with the venv active. In Docker, the Python executable and
+dependencies must be available inside the MMGIS container. Check the MMGIS
+server log for the Python error if training fails.
 
 The **Lunar Similarity** tool offers four modes:
 
