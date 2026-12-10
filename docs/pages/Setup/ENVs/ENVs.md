@@ -459,6 +459,10 @@ TiTiler - https://developmentseed.org/titiler | default `false`
 
 Port to proxy titiler on | default `8883`
 
+#### `LUNARFM_SEARCH_DIR=`
+
+Optional private directory for the LunarFM demo search index. Contains `embeddings.f32`, `cells.i32`, and `index.json` from `scripts/lunarfm/prepare.py`. Never put it inside the served Missions tree. When unset, the demo search endpoint returns 503.
+
 #### `TITILER_ALLOWED_URL_PATTERNS=`
 
 **Security Feature**: URL validation for TiTiler proxy to prevent Server-Side Request Forgery (SSRF) attacks.
