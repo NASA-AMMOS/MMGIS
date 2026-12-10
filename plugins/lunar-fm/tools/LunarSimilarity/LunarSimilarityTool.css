@@ -39,6 +39,16 @@
     margin-bottom: 4px;
     background: linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725);
 }
+.lunarSimilarityTool_minerals fieldset {
+    margin: 0 0 8px;
+    padding: 2px 6px 6px;
+    border: 1px solid #777;
+}
+.lunarSimilarityTool_minerals input[type='range'] {
+    width: 44%;
+    vertical-align: middle;
+    margin: 0 8px;
+}
 .lunarSimilarityTool_source {
     color: #ffce55;
     font-weight: 600;

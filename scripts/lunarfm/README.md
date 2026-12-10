@@ -34,7 +34,7 @@ without `--rasters` to prepare the standardized vectors and WAC reference
 values without regenerating COGs. The few-shot backend uses the server's
 `python` from `PATH`; locally, start MMGIS with the same venv active.
 
-The **Lunar Similarity** tool offers three modes:
+The **Lunar Similarity** tool offers four modes:
 
 - **Single chip**: click an embedded chip. Use cosine similarity (larger is
   closer) or Euclidean L2 on the supplied standardized vectors (smaller is
@@ -48,6 +48,12 @@ The **Lunar Similarity** tool offers three modes:
   range of the predictions. The displayed Pearson correlation compares all
   embedded chips with a WAC reference, including the ten training chips. It is
   not a held-out score or a replication of the paper's multi-run benchmark.
+- **Mineral query**: enable individual mineral thresholds, choose strict
+  greater-than or less-than comparisons, and combine them with AND or OR.
+  TiTiler renders RGB proportional to FeO, MgO and Al₂O₃ using the same band
+  ranges as the individual layers. Non-matching or NoData chips are transparent.
+  TiO₂ filters use the WAC reference scale rather than weight percent. Match area
+  sums the half-degree cells on the mission's 1737.4 km-radius sphere.
 
 Missing cells are not filled. Click a similarity result row to zoom to it.
 

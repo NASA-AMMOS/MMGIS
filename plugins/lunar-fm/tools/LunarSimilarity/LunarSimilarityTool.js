@@ -6,6 +6,7 @@ import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
 import { IconButton } from '@design/components'
 
+import MineralQueryPanel from './MineralQueryPanel'
 import './LunarSimilarityTool.css'
 
 const modeInstructions = {
@@ -95,6 +96,7 @@ function LunarSimilarityPanel() {
     }, [map, mode, prediction])
 
     useEffect(() => {
+        if (mode === 'minerals') return
         const move = ({ latlng }) => {
             if (mode === 'region' && corner.current) rectangle.current.setBounds([corner.current, latlng])
         }
@@ -235,9 +237,10 @@ function LunarSimilarityPanel() {
                             <option value='chip'>Single chip</option>
                             <option value='region'>Region search</option>
                             <option value='few-shot'>Few-shot TiO₂</option>
+                            <option value='minerals'>Mineral query</option>
                         </select>
                     </label>
-                    {mode !== 'few-shot' && (
+                    {(mode === 'chip' || mode === 'region') && (
                         <label>
                             Metric
                             <select value={metric} onChange={(e) => setMetric(e.target.value)}>
@@ -247,7 +250,7 @@ function LunarSimilarityPanel() {
                         </label>
                     )}
                 </div>
-                {mode !== 'few-shot' && (
+                {(mode === 'chip' || mode === 'region') && (
                     <>
                         <p>{mode === 'region'
                             ? 'Search by the mean embedding of the chips in your box, excluding those chips from the results.'
@@ -284,7 +287,7 @@ function LunarSimilarityPanel() {
                         </div>
                     </>
                 )}
-                <p role='status'>{status}</p>
+                {mode === 'minerals' ? <MineralQueryPanel map={map} /> : <p role='status'>{status}</p>}
                 {prediction && mode === 'few-shot' && (
                     <>
                         <p><strong>Pearson r: {prediction.correlation?.toFixed(3) ?? 'undefined'}</strong><br />
