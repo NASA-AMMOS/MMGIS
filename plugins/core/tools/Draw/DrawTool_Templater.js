@@ -16,6 +16,7 @@ import tippy from 'tippy.js'
 import Sortable from 'sortablejs'
 
 import './DrawTool_Templater.css'
+import { isStepMultiple } from './DrawTool_step'
 
 // For values written into quoted attributes
 const attr = (v) =>
@@ -441,8 +442,8 @@ const DrawTool_Templater = {
                             if (
                                 t.step != null &&
                                 t.step != '' &&
-                                values[t.field] / t.step !=
-                                    parseInt(values[t.field] / t.step)
+                                values[t.field] != null &&
+                                !isStepMultiple(values[t.field], t.step)
                             )
                                 invalids[t.field] =
                                     `'${t.field}' must be a multiple of ${t.step}`
