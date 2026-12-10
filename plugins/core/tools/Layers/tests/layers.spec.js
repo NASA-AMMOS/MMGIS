@@ -1938,6 +1938,39 @@ test.describe('LayersTool', () => {
         }
     })
 
+    test('keeps the first Data range edit when both ends need to change', async ({ page }) => {
+        await openLayers(page)
+        const name = 'Elevation - RGBA Tiles (URL)'
+        await page.evaluate(() =>
+            window.mmgisAPI.map.setView([37.754, -122.46], 13, { animate: false })
+        )
+        await page.getByRole('combobox', { name: 'Search layers' }).fill('RGBA')
+        await page.getByRole('checkbox', { name: `Turn on ${name}` }).click()
+        await page.getByRole('button', { name: `Open settings for ${name}` }).click()
+
+        const settings = page.locator('.lt-settings')
+        const dynamic = settings.getByLabel('Dynamic', { exact: true })
+        const minimum = settings.getByLabel('Min Value', { exact: true })
+        const maximum = settings.getByLabel('Max Value', { exact: true })
+        await expect(maximum).not.toHaveValue('0')
+        const nextMax = Math.floor(Number(await minimum.inputValue())) - 10
+        await maximum.fill(String(nextMax))
+        await maximum.press('Tab')
+        await expect(maximum).toHaveValue(String(nextMax))
+        await expect(maximum).toHaveAttribute('aria-invalid', 'true')
+        await expect(settings.getByRole('status').filter({
+            hasText: 'Enter a minimum less than the maximum.',
+        })).toBeVisible()
+        await expect(dynamic).toHaveValue('true')
+
+        await minimum.fill(String(nextMax - 10))
+        await minimum.press('Enter')
+        await expect(minimum).toHaveValue((nextMax - 10).toFixed(1))
+        await expect(maximum).toHaveValue(nextMax.toFixed(1))
+        await expect(maximum).not.toHaveAttribute('aria-invalid')
+        await expect(dynamic).toHaveValue('false')
+    })
+
     test('keeps COG rescale values scoped to each layer', async ({ page }) => {
         await openLayers(page)
         const cogLayers = await page.evaluate(() => {
