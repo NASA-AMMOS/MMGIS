@@ -1938,6 +1938,31 @@ test.describe('LayersTool', () => {
         }
     })
 
+    test('keeps the first Data range edit when both ends need to change', async ({ page }) => {
+        await openLayers(page)
+        const name = 'Elevation - RGBA Tiles (URL)'
+        await page.getByRole('textbox', { name: 'Search layers' }).fill(name)
+        await page.getByRole('button', { name: `Turn on ${name}` }).click()
+        await page.getByRole('button', { name: `Open settings for ${name}` }).click()
+
+        const settings = page.locator('.lt-settings')
+        const dynamic = settings.getByLabel('Dynamic', { exact: true })
+        const minimum = settings.getByLabel('Min Value', { exact: true })
+        const maximum = settings.getByLabel('Max Value', { exact: true })
+        await dynamic.selectOption('false')
+        const nextMax = Math.floor(Number(await minimum.inputValue())) - 10
+        await maximum.fill(String(nextMax))
+        await maximum.press('Tab')
+        await expect(maximum).toHaveValue(String(nextMax))
+        await expect(maximum).toHaveAttribute('aria-invalid', 'true')
+
+        await minimum.fill(String(nextMax - 10))
+        await minimum.press('Enter')
+        await expect(minimum).toHaveValue((nextMax - 10).toFixed(1))
+        await expect(maximum).toHaveValue(nextMax.toFixed(1))
+        await expect(maximum).not.toHaveAttribute('aria-invalid')
+    })
+
     test('keeps COG rescale values scoped to each layer', async ({ page }) => {
         await openLayers(page)
         const cogLayers = await page.evaluate(() => {

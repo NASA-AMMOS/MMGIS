@@ -150,6 +150,7 @@ let DataShaders = {
                         `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${layerName}" parameter="max" type="number" value="0" default="0">`,
                     '</div>',
                 '</li>',
+                `<li class="dataShader_${cname}_colorize_rangeError" role="status" style="display: none;"></li>`,
                 `<li class="dataShader dataShader_${cname}_colorize">`,
                     '<div style="padding: 2px 0px;">',
                         `<div id="dataShader_${cname}_colorize_ramps" style="width: 100%;"></div>`,
@@ -309,6 +310,14 @@ let DataShaders = {
         // Like attach immediate events but on layer tool open
         attachEvents: function (name, shaderObj) {
             const cname = name.replace(/ /g, '_')
+            const minimum = $(`.dataShader_${cname}_colorize_minValue input[parameter=min]`)
+            const maximum = $(`.dataShader_${cname}_colorize_maxValue input[parameter=max]`)
+            const rangeInputs = minimum.add(maximum)
+            const rangeError = $(`.dataShader_${cname}_colorize_rangeError`)
+            const clearRangeDraft = () => {
+                rangeInputs.removeAttr('data-range-draft aria-invalid')
+                rangeError.hide().empty()
+            }
             const dynamic = $(`.dataShader_${cname}_colorize select[parameter=dynamic]`)
             dynamic.val(String(L_.layers.layer[name]?.isDynamic !== false)).on(
                 'change',
@@ -316,6 +325,10 @@ let DataShaders = {
                     const layerName = $(this).attr('layername')
                     const val = $(this).val()
                     L_.layers.layer[layerName].isDynamic = val === 'true'
+                    if (val === 'true') {
+                        clearRangeDraft()
+                        DataShaders.colorize.updateLegendMinMax(name, shaderObj)
+                    }
                 }
             )
             //MODE
@@ -351,17 +364,29 @@ let DataShaders = {
             )
 
             //Min Max
-            const minimum = $(`.dataShader_${cname}_colorize_minValue input[parameter=min]`)
-            const maximum = $(`.dataShader_${cname}_colorize_maxValue input[parameter=max]`)
-            minimum.add(maximum).on('change', function () {
+            rangeInputs.on('input', function () {
+                this.dataset.rangeDraft = ''
+            })
+            rangeInputs.on('change', function () {
                 const layer = L_.layers.layer[name]
                 if (!layer) return
-                const min = this === minimum[0] ? parseFloat(this.value) : layer.minValue
-                const max = this === maximum[0] ? parseFloat(this.value) : layer.maxValue
+                this.dataset.rangeDraft = ''
+                const read = (input, applied) =>
+                    input.hasAttribute('data-range-draft') || applied == null
+                        ? input.valueAsNumber
+                        : applied
+                const min = read(minimum[0], layer.minValue)
+                const max = read(maximum[0], layer.maxValue)
                 if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
-                    DataShaders.colorize.updateLegendMinMax(name, shaderObj)
+                    rangeInputs
+                        .filter('[data-range-draft]')
+                        .attr('aria-invalid', 'true')
+                    rangeError
+                        .text('Enter a minimum less than the maximum.')
+                        .show()
                     return
                 }
+                clearRangeDraft()
                 layer.isDynamic = false
                 dynamic.val('false')
                 DataShaders.colorize.setMinMaxAnimated(name, shaderObj, min, max, true)
@@ -619,10 +644,10 @@ let DataShaders = {
                     L_.layers.layer[name].maxValue = max
 
                     $(
-                        `.dataShader_${cname}_colorize_minValue input[parameter=min]`
+                        `.dataShader_${cname}_colorize_minValue input[parameter=min]:not([data-range-draft])`
                     ).val(min.toFixed(sigfigs))
                     $(
-                        `.dataShader_${cname}_colorize_maxValue input[parameter=max]`
+                        `.dataShader_${cname}_colorize_maxValue input[parameter=max]:not([data-range-draft])`
                     ).val(max.toFixed(sigfigs))
                 }
 
@@ -643,7 +668,7 @@ let DataShaders = {
             
                 'vec4 colour = vec4(0.0, 0.0, 0.0, 0.0);',
 
-                'float valuePercent = linearScale(minvalue, maxvalue, 0.0, 1.0, pxValue);',
+                'float valuePercent = clamp(linearScale(minvalue, maxvalue, 0.0, 1.0, pxValue), 0.0, 1.0);',
 
                 new Array(13).fill('').map((v, i) => {
                     if( i === 0 )
