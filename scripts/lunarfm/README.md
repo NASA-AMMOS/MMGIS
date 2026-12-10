@@ -34,7 +34,11 @@ chip. Missing cells are not filled and show no search match. Yellow outlines
 mark the query; cyan outlines mark neighbors. A result row zooms to the chip.
 
 `params.json` records the visual reductions and held-out error. The mineral
-layers use WAC TiO₂ and GRS FeO, MgO and Al₂O₃ as reference labels; evaluation
+Tile layers use the band-specific 2nd–98th percentile ranges in
+`mineral_ranges` as their TiTiler rescale limits. If you regenerate the COGs,
+copy the new band ranges into the blueprint's `cogMin` and `cogMax` fields.
+
+The mineral models use WAC TiO₂ and GRS FeO, MgO and Al₂O₃ as reference labels; evaluation
 holds out WAC geographic blocks and GRS source pixels. The GRS instrument's
 resolution is coarser than the display grid. Do not interpret a prediction as
 an independent measurement at chip resolution.

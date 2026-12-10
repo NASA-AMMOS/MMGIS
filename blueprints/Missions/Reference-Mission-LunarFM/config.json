@@ -411,16 +411,20 @@
         {
           "name": "TiO₂ · estimate",
           "uuid": "45be2ac6-e2a5-473d-b274-000000000012",
-          "type": "data",
+          "type": "tile",
           "visibility": false,
-          "demSourceType": "COG",
-          "demtileurl": "Data/minerals.tif",
-          "demparser": "npy",
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
           "tileMatrixSet": "MoonGeographicSphere",
           "cogBands": [
             1
           ],
-          "cogNodata": -9999,
+          "cogTransform": true,
+          "cogMin": 22.032724952697755,
+          "cogMax": 126.12378616332997,
+          "cogColormap": "viridis",
           "initialOpacity": 1,
           "minZoom": 0,
           "maxNativeZoom": 8,
@@ -431,38 +435,25 @@
             180,
             70
           ],
-          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: WAC TiO₂.",
-          "variables": {
-            "shader": {
-              "type": "colorize",
-              "noDataValues": [
-                -9999
-              ],
-              "ramps": [
-                [
-                  "#26123e",
-                  "#414487",
-                  "#21918c",
-                  "#5ec962",
-                  "#fde725"
-                ]
-              ]
-            }
-          }
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: WAC TiO₂."
         },
         {
           "name": "FeO · estimate",
           "uuid": "45be2ac6-e2a5-473d-b274-000000000013",
-          "type": "data",
+          "type": "tile",
           "visibility": false,
-          "demSourceType": "COG",
-          "demtileurl": "Data/minerals.tif",
-          "demparser": "npy",
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
           "tileMatrixSet": "MoonGeographicSphere",
           "cogBands": [
             2
           ],
-          "cogNodata": -9999,
+          "cogTransform": true,
+          "cogMin": 3.6095058917999268,
+          "cogMax": 20.424469184875488,
+          "cogColormap": "viridis",
           "initialOpacity": 1,
           "minZoom": 0,
           "maxNativeZoom": 8,
@@ -473,38 +464,25 @@
             180,
             70
           ],
-          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS.",
-          "variables": {
-            "shader": {
-              "type": "colorize",
-              "noDataValues": [
-                -9999
-              ],
-              "ramps": [
-                [
-                  "#26123e",
-                  "#414487",
-                  "#21918c",
-                  "#5ec962",
-                  "#fde725"
-                ]
-              ]
-            }
-          }
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS."
         },
         {
           "name": "MgO · estimate",
           "uuid": "45be2ac6-e2a5-473d-b274-000000000014",
-          "type": "data",
+          "type": "tile",
           "visibility": false,
-          "demSourceType": "COG",
-          "demtileurl": "Data/minerals.tif",
-          "demparser": "npy",
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
           "tileMatrixSet": "MoonGeographicSphere",
           "cogBands": [
             3
           ],
-          "cogNodata": -9999,
+          "cogTransform": true,
+          "cogMin": 3.355212926864624,
+          "cogMax": 10.059213542938233,
+          "cogColormap": "viridis",
           "initialOpacity": 1,
           "minZoom": 0,
           "maxNativeZoom": 8,
@@ -515,38 +493,25 @@
             180,
             70
           ],
-          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS.",
-          "variables": {
-            "shader": {
-              "type": "colorize",
-              "noDataValues": [
-                -9999
-              ],
-              "ramps": [
-                [
-                  "#26123e",
-                  "#414487",
-                  "#21918c",
-                  "#5ec962",
-                  "#fde725"
-                ]
-              ]
-            }
-          }
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS."
         },
         {
           "name": "Al₂O₃ · estimate",
           "uuid": "45be2ac6-e2a5-473d-b274-000000000015",
-          "type": "data",
+          "type": "tile",
           "visibility": false,
-          "demSourceType": "COG",
-          "demtileurl": "Data/minerals.tif",
-          "demparser": "npy",
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
           "tileMatrixSet": "MoonGeographicSphere",
           "cogBands": [
             4
           ],
-          "cogNodata": -9999,
+          "cogTransform": true,
+          "cogMin": 8.506719207763672,
+          "cogMax": 27.7841209411621,
+          "cogColormap": "viridis",
           "initialOpacity": 1,
           "minZoom": 0,
           "maxNativeZoom": 8,
@@ -557,24 +522,7 @@
             180,
             70
           ],
-          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS.",
-          "variables": {
-            "shader": {
-              "type": "colorize",
-              "noDataValues": [
-                -9999
-              ],
-              "ramps": [
-                [
-                  "#26123e",
-                  "#414487",
-                  "#21918c",
-                  "#5ec962",
-                  "#fde725"
-                ]
-              ]
-            }
-          }
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS."
         }
       ]
     }
