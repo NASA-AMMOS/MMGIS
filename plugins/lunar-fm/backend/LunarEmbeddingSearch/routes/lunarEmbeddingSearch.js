@@ -3,12 +3,18 @@ const { execFile } = require('node:child_process')
 const path = require('node:path')
 const { promisify } = require('node:util')
 const { Worker } = require('node:worker_threads')
+const { rateLimit } = require('express-rate-limit')
 
 const MISSION = 'Reference-Mission-LunarFM'
 const finite = (value) => typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
 const validChipId = (id) => typeof id === 'string' && /^[a-f0-9]{13}$/i.test(id)
 const validCoordinates = (lng, lat) => finite(lng) && finite(lat) && Math.abs(Number(lat)) <= 90
 const runPython = promisify(execFile)
+const trainingLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 10,
+    message: { error: 'Too many training requests. Try again in a minute.' },
+})
 
 module.exports = function makeRouter(s) {
     const router = express.Router()
@@ -89,7 +95,7 @@ module.exports = function makeRouter(s) {
             'No LunarFM embedding with a WAC TiO₂ reference at this chip.')
     })
 
-    router.post('/few-shot', missionView, async (req, res) => {
+    router.post('/few-shot', missionView, trainingLimiter, async (req, res) => {
         res.set('Cache-Control', 'no-store')
         const { high, low } = req.body || {}
         if (![high, low].every((group) =>
