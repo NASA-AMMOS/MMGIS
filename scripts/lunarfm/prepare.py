@@ -77,19 +77,23 @@ def write_cog(path, values, cells, names, *, rgb=False, categorical=False):
                     overview_resampling="NEAREST" if categorical else "AVERAGE")
 
 
-def predict_minerals(root, ids, cells, matrix, rng):
+def read_tio2(root, ids):
+    wac = pq.read_table(root / "chips/lunar_grid_halfdegree/merged_TiO2_map_resterio_reprojected.parquet",
+                        columns=["chip_id", "chipvals"])
+    values = dict(zip(wac["chip_id"].to_pylist(), wac["chipvals"].to_numpy(), strict=True))
+    return np.array([values.get(key, np.nan) for key in ids], dtype=np.float32)
+
+
+def predict_minerals(root, ids, cells, matrix, rng, tio2):
     chip_dir = root / "chips/lunar_grid_halfdegree"
-    wac = pq.read_table(chip_dir / "merged_TiO2_map_resterio_reprojected.parquet")
     grs = pq.read_table(chip_dir / "lpgrs.parquet", columns=[
         "__index_level_0__", "PIXEL_INDEX", "W_FEO", "W_MGO", "W_AL2O3",
     ])
-    wac_rows = {key: i for i, key in enumerate(wac["chip_id"].to_pylist())}
     grs_rows = {key: i for i, key in enumerate(grs["__index_level_0__"].to_pylist())}
-    wi = [wac_rows[key] for key in ids]
     gi = [grs_rows[key] for key in ids]
     blocks = (cells // WIDTH // 20) * (WIDTH // 20) + cells % WIDTH // 20
     targets = [
-        ("TiO2", wac["chipvals"].to_numpy()[wi], blocks),
+        ("TiO2", tio2, blocks),
         *[(name, grs["W_" + name.upper()].to_numpy()[gi] * 100,
            grs["PIXEL_INDEX"].to_numpy()[gi]) for name in ["FeO", "MgO", "Al2O3"]],
     ]
@@ -115,11 +119,12 @@ def predict_minerals(root, ids, cells, matrix, rng):
     return np.column_stack(predictions), [name + " (model estimate)" for name, _, _ in targets], metrics
 
 
-def write_search(path, ids, cells, matrix):
+def write_search(path, ids, cells, matrix, tio2):
     norms = np.linalg.norm(matrix, axis=1)
     if not np.isfinite(norms).all() or np.any(norms == 0):
         raise ValueError("Zero or invalid embedding norms cannot be indexed for cosine search")
-    (matrix / norms[:, None]).astype("<f4").tofile(path / "embeddings.f32")
+    matrix.astype("<f4", copy=False).tofile(path / "standardized.f32")
+    tio2.astype("<f4", copy=False).tofile(path / "tio2.f32")
     cell_to_row = np.full(WIDTH * HEIGHT, -1, dtype="<i4")
     cell_to_row[cells] = np.arange(len(ids))
     cell_to_row.tofile(path / "cells.i32")
@@ -135,17 +140,20 @@ def limits(values):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive_root", type=Path, help="extracted lunarlab-public directory")
-    parser.add_argument("--rasters", required=True, type=Path)
+    parser.add_argument("--rasters", type=Path, help="omit to build only the private search index")
     parser.add_argument("--search", required=True, type=Path)
     args = parser.parse_args()
-    args.rasters.mkdir(parents=True, exist_ok=True)
     args.search.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(SEED)
     grid = read_grid(args.archive_root)
     ids, matrix = read_embeddings(args.archive_root, grid)
     cells = np.array([grid[key] for key in ids])
     print(f"{len(ids)} embeddings; {WIDTH * HEIGHT - len(ids)} missing", flush=True)
-    write_search(args.search, ids, cells, matrix)
+    tio2 = read_tio2(args.archive_root, ids)
+    write_search(args.search, ids, cells, matrix, tio2)
+    if args.rasters is None:
+        return
+    args.rasters.mkdir(parents=True, exist_ok=True)
 
     model = PCA(n_components=32, svd_solver="randomized", random_state=SEED)
     reduced = model.fit_transform(matrix)
@@ -174,7 +182,7 @@ def main():
     write_cog(args.rasters / "umap.tif", umap, cells, ["UMAP 1", "UMAP 2"])
     print(f"UMAP fit on {len(sample)} embedded chips", flush=True)
 
-    minerals, names, metrics = predict_minerals(args.archive_root, ids, cells, matrix, rng)
+    minerals, names, metrics = predict_minerals(args.archive_root, ids, cells, matrix, rng, tio2)
     write_cog(args.rasters / "minerals.tif", minerals, cells, names)
     (args.rasters / "params.json").write_text(json.dumps({
         "seed": SEED,

@@ -461,7 +461,7 @@ Port to proxy titiler on | default `8883`
 
 #### `LUNARFM_SEARCH_DIR=`
 
-Optional private directory for the LunarFM demo search index. Contains `embeddings.f32`, `cells.i32`, and `index.json` from `scripts/lunarfm/prepare.py`. Never put it inside the served Missions tree. When unset, the demo search endpoint returns 503.
+Optional private directory for the LunarFM demo index. Contains `standardized.f32`, `tio2.f32`, `cells.i32`, and `index.json` from `scripts/lunarfm/prepare.py`. Never put it inside the served Missions tree. When unset, the demo search and few-shot endpoints return 503.
 
 #### `TITILER_ALLOWED_URL_PATTERNS=`
 

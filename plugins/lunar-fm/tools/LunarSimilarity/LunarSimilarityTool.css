@@ -24,6 +24,21 @@
     width: 96px;
     padding: 4px 6px;
 }
+.lunarSimilarityTool_controls select,
+.lunarSimilarityTool_controls button {
+    padding: 4px 6px;
+}
+.lunarSimilarityTool_controls button {
+    align-self: end;
+}
+.lunarSimilarityTool_prediction {
+    image-rendering: pixelated;
+}
+.lunarSimilarityTool_predictionLegend {
+    height: 8px;
+    margin-bottom: 4px;
+    background: linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725);
+}
 .lunarSimilarityTool_source {
     color: #ffce55;
     font-weight: 600;

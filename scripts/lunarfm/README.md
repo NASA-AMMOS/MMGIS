@@ -20,7 +20,7 @@ from the LunarFM release. Use a private, durable search directory; do not put
 it under Missions or commit it.
 
 ```sh
-python -m pip install numpy pyarrow scikit-learn umap-learn==0.6.0 rasterio
+python -m pip install numpy pyarrow scikit-learn umap-learn==0.6.0 rasterio Pillow
 OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 python scripts/lunarfm/prepare.py \
   /path/to/lunarlab-public \
   --rasters blueprints/Missions/Reference-Mission-LunarFM/Data \
@@ -29,9 +29,27 @@ OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 python scripts/lunarfm/prepare.py \
 
 Point `LUNARFM_SEARCH_DIR` at the private directory in the MMGIS process
 (mount it read-only into the MMGIS container if using Compose). Restart MMGIS
-after changing the index. Open the Lunar Similarity tool and click an embedded
-chip. Missing cells are not filled and show no search match. Yellow outlines
-mark the query; cyan outlines mark neighbors. A result row zooms to the chip.
+after changing the index. If upgrading a cosine-only index, rerun the command
+without `--rasters` to prepare the standardized vectors and WAC reference
+values without regenerating COGs. The few-shot backend uses the server's
+`python` from `PATH`; locally, start MMGIS with the same venv active.
+
+The **Lunar Similarity** tool offers three modes:
+
+- **Single chip**: click an embedded chip. Use cosine similarity (larger is
+  closer) or Euclidean L2 on the supplied standardized vectors (smaller is
+  closer). Yellow outlines mark the query; cyan outlines mark neighbors.
+- **Region search**: click opposite corners of a box. Search uses the mean
+  standardized vector of embedded chips whose centers fall inside the box,
+  and excludes those chips from results. This works with either metric.
+- **Few-shot TiO₂**: select five chips in each label group. The random forest
+  trains on the ten corresponding WAC values, not on the high/low labels, and
+  predicts every embedded chip. The color ramp shows the 2nd–98th percentile
+  range of the predictions. The displayed Pearson correlation compares all
+  embedded chips with a WAC reference, including the ten training chips. It is
+  not a held-out score or a replication of the paper's multi-run benchmark.
+
+Missing cells are not filled. Click a similarity result row to zoom to it.
 
 `params.json` records the visual reductions and held-out error. The mineral
 Tile layers use the band-specific 2nd–98th percentile ranges in
@@ -43,8 +61,8 @@ holds out WAC geographic blocks and GRS source pixels. The GRS instrument's
 resolution is coarser than the display grid. Do not interpret a prediction as
 an independent measurement at chip resolution.
 
-On a local public demo instance, verify the live search against the release
-vectors with:
+On a local public demo instance, verify cosine, L2, and antimeridian region
+search against the release vectors with:
 
 ```sh
 OPENBLAS_NUM_THREADS=1 python scripts/lunarfm/verify_search.py \

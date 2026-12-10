@@ -1,13 +1,20 @@
 const express = require('express')
+const { execFile } = require('node:child_process')
 const path = require('node:path')
+const { promisify } = require('node:util')
 const { Worker } = require('node:worker_threads')
 
 const MISSION = 'Reference-Mission-LunarFM'
+const finite = (value) => typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
+const validChipId = (id) => typeof id === 'string' && /^[a-f0-9]{13}$/i.test(id)
+const validCoordinates = (lng, lat) => finite(lng) && finite(lat) && Math.abs(Number(lat)) <= 90
+const runPython = promisify(execFile)
 
 module.exports = function makeRouter(s) {
     const router = express.Router()
     let ready = false
     let pending
+    let training = false
     let worker
     const indexPath = process.env.LUNARFM_SEARCH_DIR
     if (indexPath) {
@@ -32,30 +39,82 @@ module.exports = function makeRouter(s) {
         })
         worker.on('exit', unavailable)
         worker.unref()
-
     }
 
-    router.get('/similar', s.authorize('mission.view', s.resolvers.mission(() => MISSION)), async (req, res) => {
+    const missionView = s.authorize('mission.view', s.resolvers.mission(() => MISSION))
+    async function runSearch(res, query, resultKey, missing) {
         res.set('Cache-Control', 'no-store')
-        const { chip_id: chipId, lng, lat, k = '10' } = req.query
-        const finite = (value) => typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
-        const coordinates = finite(lng) && finite(lat) && Math.abs(Number(lat)) <= 90
-        const byId = typeof chipId === 'string' && /^[a-f0-9]{13}$/i.test(chipId)
-        const limit = Number(k)
-        if (!(chipId === undefined ? coordinates : byId && lng === undefined && lat === undefined) ||
-            typeof k !== 'string' || !Number.isInteger(limit) || limit < 1 || limit > 50) {
-            return res.status(400).json({ error: 'Provide a chip ID or lunar longitude and latitude, and K from 1 to 50.' })
-        }
         if (!ready) return res.status(503).json({ error: 'LunarFM search index is not ready.' })
         if (pending) return res.status(429).json({ error: 'Another search is running. Try again.' })
 
         const result = await new Promise((resolve) => {
             pending = resolve
-            worker.postMessage({ chipId, lng: Number(lng), lat: Number(lat), limit })
+            worker.postMessage(query)
         })
         if (!result) return res.status(503).json({ error: 'LunarFM search index is not ready.' })
-        if (!result.features) return res.status(404).json({ error: 'No LunarFM embedding for this chip.' })
+        if (!result[resultKey]) return res.status(404).json({ error: missing })
         return res.json(result)
+    }
+
+    router.get('/similar', missionView, async (req, res) => {
+        const { chip_id: chipId, lng, lat, k = '10', metric = 'cosine', west, south, span, north } = req.query
+        const bounds = [west, south, span, north]
+        const hasBounds = bounds.some((value) => value !== undefined)
+        const hasPoint = [chipId, lng, lat].some((value) => value !== undefined)
+        const limit = Number(k)
+        let roi
+        if (hasBounds) {
+            if (hasPoint || !bounds.every(finite) || Math.abs(Number(west)) > 180 ||
+                Number(span) <= 0 || Number(span) > 360 || Number(south) < -90 ||
+                Number(north) > 90 || Number(south) >= Number(north)) {
+                return res.status(400).json({ error: 'Provide a valid lunar region with west, south, eastward span, and north.' })
+            }
+            roi = { west: Number(west), south: Number(south), span: Number(span), north: Number(north) }
+        } else if (!(chipId === undefined ? validCoordinates(lng, lat)
+            : validChipId(chipId) && lng === undefined && lat === undefined)) {
+            return res.status(400).json({ error: 'Provide a chip ID or lunar longitude and latitude.' })
+        }
+        if (!['cosine', 'l2'].includes(metric) || typeof k !== 'string' ||
+            !Number.isInteger(limit) || limit < 1 || limit > 50) {
+            return res.status(400).json({ error: 'Choose cosine or L2 and K from 1 to 50.' })
+        }
+        return runSearch(res, { chipId, lng: Number(lng), lat: Number(lat), limit, metric, roi }, 'features',
+            roi ? 'No usable LunarFM embeddings in this region.' : 'No LunarFM embedding for this chip.')
+    })
+
+    router.get('/chip', missionView, async (req, res) => {
+        const { lng, lat } = req.query
+        if (!validCoordinates(lng, lat)) return res.status(400).json({ error: 'Provide lunar longitude and latitude.' })
+        return runSearch(res, { lng: Number(lng), lat: Number(lat), lookup: true }, 'chip',
+            'No LunarFM embedding with a WAC TiO₂ reference at this chip.')
+    })
+
+    router.post('/few-shot', missionView, async (req, res) => {
+        res.set('Cache-Control', 'no-store')
+        const { high, low } = req.body || {}
+        if (![high, low].every((group) =>
+            Array.isArray(group) && group.length === 5 && group.every(validChipId)
+        )) {
+            return res.status(400).json({ error: 'Select five high and five low TiO₂ chips.' })
+        }
+        const ids = [...high, ...low].map((id) => id.toLowerCase())
+        if (new Set(ids).size !== 10) return res.status(400).json({ error: 'Training chips must be distinct.' })
+        if (!ready) return res.status(503).json({ error: 'LunarFM search index is not ready.' })
+        if (training) return res.status(429).json({ error: 'Another model is training. Try again.' })
+
+        training = true
+        try {
+            const { stdout } = await runPython('python', [
+                path.join(__dirname, '../fewShot.py'), indexPath, JSON.stringify(ids),
+            ], { timeout: 30000, maxBuffer: 2 * 1024 * 1024 })
+            const result = JSON.parse(stdout)
+            return result.error ? res.status(400).json(result) : res.json(result)
+        } catch (error) {
+            console.error('LunarFM few-shot training failed:', error.code || error.name)
+            return res.status(503).json({ error: 'Could not train the model. Check the server’s Python dependencies.' })
+        } finally {
+            training = false
+        }
     })
 
     return router
