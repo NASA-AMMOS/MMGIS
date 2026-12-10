@@ -111,7 +111,9 @@ const labels = (
 
                     if (labelsVar.initialVisibility === true)
                         l.bindTooltip(
-                            `<div class='mmgisFeatureLabelContent'>${value}</div>`,
+                            `<div class='mmgisFeatureLabelContent'>${F_.escapeHtml(
+                                value
+                            )}</div>`,
                             customOptions
                         )
                 }
@@ -159,7 +161,9 @@ const labels = (
                         l.feature.properties.annotation !== true
                     ) {
                         const value = l.feature.properties[layer.dropdownValue]
-                        const content = `<div class='mmgisFeatureLabelContent'>${value}</div>`
+                        const content = `<div class='mmgisFeatureLabelContent'>${F_.escapeHtml(
+                            value
+                        )}</div>`
                         if (l._tooltip) l._tooltip.setContent(content)
                         else {
                             let xOffset = 1

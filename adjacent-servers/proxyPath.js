@@ -37,7 +37,7 @@ function stripCredentials(proxyReq) {
 // so a chunked Transfer-Encoding from the caller must go or upstream rejects the request.
 function forwardParsedBody(proxyReq, req) {
   const type = String(proxyReq.getHeader("content-type") || "");
-  if (req.readableLength === 0 && req.body && /json|x-www-form-urlencoded|multipart\/form-data/.test(type))
+  if (req.readableEnded && req.body && /json|x-www-form-urlencoded|multipart\/form-data/.test(type))
     proxyReq.removeHeader("transfer-encoding");
   fixRequestBody(proxyReq, req);
 }

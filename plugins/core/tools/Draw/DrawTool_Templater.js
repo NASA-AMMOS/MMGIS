@@ -16,6 +16,25 @@ import tippy from 'tippy.js'
 import Sortable from 'sortablejs'
 
 import './DrawTool_Templater.css'
+import { isStepMultiple } from './DrawTool_step'
+
+// For values written into quoted attributes
+const attr = (v) =>
+    String(v)
+        .replace(/&/g, '&amp;')
+        .replace(/'/g, '&apos;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+// For values written as element text (including textarea content)
+const htmlText = (v) =>
+    String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// Restrict point colors to hex, named, or numeric rgb()/hsl() values
+const safeColor = (v, fallback = '#ff0000') =>
+    typeof v === 'string' &&
+    /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%/+-]+\))$/i.test(v.trim())
+        ? v.trim()
+        : fallback
 
 const DrawTool_Templater = {
     renderTemplate: function (containerId, templateObj, properties) {
@@ -42,74 +61,74 @@ const DrawTool_Templater = {
                     case 'checkbox':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplater${t.type}'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
                                 `<div class="mmgis-checkbox small"><input type="checkbox" ${t.default === true ? 'checked ' : ''}id="templater-checkbox-${idx}"/><label for="templater-checkbox-${idx}"></label></div>`,
                             `</li>`
                         ].join('\n')
                     case 'number':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplater${t.type}'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
                                 `<input type='number' placeholder="Enter Number" autocomplete="off"
-                                    ${t.default != null && typeof t.default === 'number' ? ` value='${t.default}'` : ''}
-                                    ${t.min != null && typeof t.min === 'number' ? ` min='${t.min}'` : ''}
-                                    ${t.max != null && typeof t.max === 'number' ? ` max='${t.max}'` : ''}
-                                    ${t.step != null && typeof t.step === 'number' ? ` step='${t.step}'` : ''}
+                                    ${t.default != null && typeof t.default === 'number' ? ` value='${attr(t.default)}'` : ''}
+                                    ${t.min != null && typeof t.min === 'number' ? ` min='${attr(t.min)}'` : ''}
+                                    ${t.max != null && typeof t.max === 'number' ? ` max='${attr(t.max)}'` : ''}
+                                    ${t.step != null && typeof t.step === 'number' ? ` step='${attr(t.step)}'` : ''}
                                     />`,
                             `</li>`
                         ].join('\n')
                     case 'text':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplater${t.type}'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
                                 `<input type='text' placeholder="Enter Text" autocomplete="off"
-                                    ${t.default != null ? ` value='${t.default}'` : ''}
-                                    ${t.minLength != null && typeof t.min === 'number' ? ` minLength='${t.minLength}'` : ''}
-                                    ${t.maxLength != null && typeof t.max === 'number' ? ` maxLength='${t.maxLength}'` : ''}
+                                    ${t.default != null ? ` value='${attr(t.default)}'` : ''}
+                                    ${t.minLength != null && typeof t.min === 'number' ? ` minLength='${attr(t.minLength)}'` : ''}
+                                    ${t.maxLength != null && typeof t.max === 'number' ? ` maxLength='${attr(t.maxLength)}'` : ''}
                                     />`,
                             `</li>`
                         ].join('\n')
                     case 'textarea':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplater${t.type}'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
-                                `<textarea>${t.default != null ? t.default : ''}</textarea>`,
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
+                                `<textarea>${t.default != null ? htmlText(t.default) : ''}</textarea>`,
                             `</li>`
                         ].join('\n')
                     case 'range':
                     case 'slider':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplaterrange'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
                                 `<span>${t.default != null && typeof t.default === 'number' ? t.default : 'N/A'}</span>`,
                                 `<input type='range' class='slider2'
-                                    ${t.default != null && typeof t.default === 'number' ? ` value='${t.default}'` : ''}
-                                    ${t.min != null && typeof t.min === 'number' ? ` min='${t.min}'` : ''}
-                                    ${t.max != null && typeof t.max === 'number' ? ` max='${t.max}'` : ''}
-                                    ${t.step != null && typeof t.step === 'number' ? ` step='${t.step}'` : ''}
+                                    ${t.default != null && typeof t.default === 'number' ? ` value='${attr(t.default)}'` : ''}
+                                    ${t.min != null && typeof t.min === 'number' ? ` min='${attr(t.min)}'` : ''}
+                                    ${t.max != null && typeof t.max === 'number' ? ` max='${attr(t.max)}'` : ''}
+                                    ${t.step != null && typeof t.step === 'number' ? ` step='${attr(t.step)}'` : ''}
                                     />`,
                             `</li>`
                         ].join('\n')
                     case 'dropdown':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplater${t.type}'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
                                 `<div id='drawToolFileModalTemplateDropdown_${idx}' class='ui dropdown short'></div>`,
                             `</li>`
                         ].join('\n')
                     case 'date':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplater${t.type}'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
-                                `<input id='drawToolFileModalTemplateDate_${idx}' placeholder='${t.format || 'YYYY-MM-DDTHH:mm:ss'}' autocomplete='off'></input>`,
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
+                                `<input id='drawToolFileModalTemplateDate_${idx}' placeholder='${attr(t.format || 'YYYY-MM-DDTHH:mm:ss')}' autocomplete='off'></input>`,
                             `</li>`
                         ].join('\n')
                     case 'incrementer':
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplater${t.type}'>`,
-                                `<div title='${t.field}'>${t.field}:</div>`,
-                                `<input type='text' placeholder="${t.default != null ? ` value='${t.default}'` : ''}" autocomplete="off"
-                                    ${t.default != null ? ` value='${t.default}'` : ''}
+                                `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
+                                `<input type='text' placeholder="${t.default != null ? ` value='${attr(t.default)}'` : ''}" autocomplete="off"
+                                    ${t.default != null ? ` value='${attr(t.default)}'` : ''}
                                     />`,
                             `</li>`
                         ].join('\n')
@@ -117,7 +136,7 @@ const DrawTool_Templater = {
                         return [
                             `<li id='drawToolTemplater_${idx}' class='drawToolTemplaterpoint'>`,
                                 `<div class='drawToolTemplaterpointHeaderWrapper'>`,    
-                                    `<div title='${t.field}'>${t.field}:</div>`,
+                                    `<div title='${attr(t.field)}'>${htmlText(t.field)}:</div>`,
                                     `<button class='drawToolTemplaterPointAddBtn' data-field-idx='${idx}'>`,
                                         `<i class='mdi mdi-map-marker-plus mdi-14px'></i> Add Point`,
                                     `</button>`,
@@ -423,8 +442,8 @@ const DrawTool_Templater = {
                             if (
                                 t.step != null &&
                                 t.step != '' &&
-                                values[t.field] / t.step !=
-                                    parseInt(values[t.field] / t.step)
+                                values[t.field] != null &&
+                                !isStepMultiple(values[t.field], t.step)
                             )
                                 invalids[t.field] =
                                     `'${t.field}' must be a multiple of ${t.step}`
@@ -673,9 +692,9 @@ const DrawTool_Templater = {
 
             const li = $(`
                 <li class='drawToolTemplaterPointItem' data-point-idx='${i}'>
-                    <div class='drawToolTemplaterPointColor' style='background: ${
-                        point.color
-                    }' data-point-idx='${i}' title='Click to change color'></div>
+                    <div class='drawToolTemplaterPointColor' style='background: ${attr(
+                        safeColor(point.color)
+                    )}' data-point-idx='${i}' title='Click to change color'></div>
                     ${nameField}
                     <div class='drawToolTemplaterPointActions'>
                         <div class='drawToolTemplaterPointDelete' data-point-idx='${i}' title='Delete'>
@@ -724,7 +743,7 @@ const DrawTool_Templater = {
 
                 li.find('.drawToolTemplaterPointNameDropdown').html(
                     Dropy.construct(
-                        processedNameOptions.map(opt => safeHTML(opt)),
+                        processedNameOptions,
                         'Point Name',
                         selectedIdx,
                         {
@@ -912,7 +931,7 @@ const DrawTool_Templater = {
             weight: 2,
             opacity: 1,
             fill: true,
-            fillColor: fieldConfig.defaultColor || '#ff0000',
+            fillColor: safeColor(fieldConfig.defaultColor),
             fillOpacity: 0.8,
             radius: 6,
         }
@@ -1025,7 +1044,7 @@ const DrawTool_Templater = {
         }
 
         // Get default color
-        const color = state.fieldConfig.defaultColor || '#ff0000'
+        const color = safeColor(state.fieldConfig.defaultColor)
 
         // Create point object
         const point = {
@@ -1097,7 +1116,7 @@ const DrawTool_Templater = {
             radius: 6,
             weight: 2,
             color: 'black', // Stroke is always black
-            fillColor: point.color,
+            fillColor: safeColor(point.color),
             fillOpacity: 0.8,
             pane: 'drawToolPoints',
         })
@@ -1357,8 +1376,8 @@ const DrawTool_Templater = {
             `<div id='drawToolTemplaterDesign' class='${isReadOnly ? 'drawToolTemplaterIsReadOnly' : ''}'>`,
                 "<div id='drawToolTemplaterDesignHeading'>",
                     `<div id='drawToolTemplaterDesignHeadingName'>`,
-                        `<div>${isReadOnly ? `Template: ${templateObj?.name}` : 'New Template'}</div>`,
-                        `<input id='drawToolTemplaterDesignHeadingNameInput' placeholder='Enter a Template Name' type='text' value='${templateObj?.name || ''}'></input>`,
+                        `<div>${isReadOnly ? `Template: ${safeHTML(templateObj?.name)}` : 'New Template'}</div>`,
+                        `<input id='drawToolTemplaterDesignHeadingNameInput' placeholder='Enter a Template Name' type='text' value='${attr(templateObj?.name || '')}'></input>`,
                     "</div>",
                     "<div id='drawToolTemplaterDesignHeadingCancel' class='drawToolButton1'><i class='mdi mdi-close mdi-18px'></i></div>",
                 "</div>",
@@ -1393,7 +1412,7 @@ const DrawTool_Templater = {
                     "<div class='drawToolTemplaterLiHead'>",
                         "<div class='drawToolTemplaterLiField'>",
                             `<div class='drawToolTemplaterLiIdx'><i class="mdi mdi-drag-vertical mdi-18px"></i></div>`,
-                            `<input id='drawToolTemplaterLiFieldInput_${idx}' placeholder='Field Name' type='text' value='${options.field || ''}'></input>`,
+                            `<input id='drawToolTemplaterLiFieldInput_${idx}' placeholder='Field Name' type='text' value='${attr(options.field || '')}'></input>`,
                         "</div>",
                         "<div class='drawToolTemplaterLiType'>",
                             `<div id='drawToolTemplaterLiTypeDropdown_${idx}' class='ui dropdown short'></div>`,
@@ -1439,12 +1458,12 @@ const DrawTool_Templater = {
                                     `<div>Intersect Layer: </div>`,
                                     `<select id='drawToolTemplaterLiBody_${idx}_intersectedGeodataset' class='dropdown' style='width: 200px;'>`,
                                         `<option value="">OFF</option>`,
-                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${d.geodataset}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${d.display_name} (${d.geodataset})</option>`).join('\n'),
+                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${attr(d.geodataset)}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${htmlText(d.display_name)} (${htmlText(d.geodataset)})</option>`).join('\n'),
                                     `</select>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedProp'>`,
                                     `<div>and default to the value of: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${opts.intersectedProp != null ? opts.intersectedProp : ''}' style='width: 120px;'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${attr(opts.intersectedProp != null ? opts.intersectedProp : '')}' style='width: 120px;'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedConflict'>`,
                                     `<div>If Multiple Intersect: </div>`,
@@ -1464,11 +1483,11 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_default'>`,
                                     `<div>Default: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${opts.default != null ? opts.default : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${attr(opts.default != null ? opts.default : '')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_values'>`,
                                     `<div>Values: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}' placeholder='Comma,separated,values,first,is,default' type='text' value='${(opts.items != null && Array.isArray(opts.items)) ? opts.items.join(',') : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}' placeholder='Comma,separated,values,first,is,default' type='text' value='${attr((opts.items != null && Array.isArray(opts.items)) ? opts.items.join(',') : '')}'></input>`,
                                 "</div>",
                             "</div>"
                         ]
@@ -1479,19 +1498,19 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_default'>`,
                                     `<div>Default: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='number' value='${opts.default != null ? opts.default : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='number' value='${attr(opts.default != null ? opts.default : '')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_min'>`,
                                     `<div>Min: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_min' type='number' value='${opts.min != null ? opts.min : '0'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_min' type='number' value='${attr(opts.min != null ? opts.min : '0')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_max'>`,
                                     `<div>Max: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${opts.max != null ? opts.max : '100'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${attr(opts.max != null ? opts.max : '100')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_step'>`,
                                     `<div>Step: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_step' type='number' value='${opts.step != null ? opts.step : '1'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_step' type='number' value='${attr(opts.step != null ? opts.step : '1')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_required'>`,
                                     `<div title='Required'>Req: </div>`,
@@ -1503,12 +1522,12 @@ const DrawTool_Templater = {
                                     `<div>Intersect Layer: </div>`,
                                     `<select id='drawToolTemplaterLiBody_${idx}_intersectedGeodataset' class='dropdown' style='width: 200px;'>`,
                                         `<option value="">OFF</option>`,
-                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${d.geodataset}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${d.display_name} (${d.geodataset})</option>`).join('\n'),
+                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${attr(d.geodataset)}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${htmlText(d.display_name)} (${htmlText(d.geodataset)})</option>`).join('\n'),
                                     `</select>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedProp'>`,
                                     `<div>and default to the value of: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${opts.intersectedProp != null ? opts.intersectedProp : ''}' style='width: 120px;'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${attr(opts.intersectedProp != null ? opts.intersectedProp : '')}' style='width: 120px;'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedConflict'>`,
                                     `<div>If Multiple Intersect: </div>`,
@@ -1529,19 +1548,19 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_default'>`,
                                     `<div>Default: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' type='number' value='${opts.default != null ? opts.default : '0'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' type='number' value='${attr(opts.default != null ? opts.default : '0')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_min'>`,
                                     `<div>Min: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_min' type='number' value='${opts.min != null ? opts.min : '0'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_min' type='number' value='${attr(opts.min != null ? opts.min : '0')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_max'>`,
                                     `<div>Max: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${opts.max != null ? opts.max : '100'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${attr(opts.max != null ? opts.max : '100')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_step'>`,
                                     `<div>Step: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_step' type='number' value='${opts.step != null ? opts.step : '1'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_step' type='number' value='${attr(opts.step != null ? opts.step : '1')}'></input>`,
                                 "</div>",
                             "</div>",  
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
@@ -1549,12 +1568,12 @@ const DrawTool_Templater = {
                                     `<div>Intersect Layer: </div>`,
                                     `<select id='drawToolTemplaterLiBody_${idx}_intersectedGeodataset' class='dropdown' style='width: 200px;'>`,
                                         `<option value="">OFF</option>`,
-                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${d.geodataset}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${d.display_name} (${d.geodataset})</option>`).join('\n'),
+                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${attr(d.geodataset)}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${htmlText(d.display_name)} (${htmlText(d.geodataset)})</option>`).join('\n'),
                                     `</select>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedProp'>`,
                                     `<div>and default to the value of: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${opts.intersectedProp != null ? opts.intersectedProp : ''}' style='width: 120px;'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${attr(opts.intersectedProp != null ? opts.intersectedProp : '')}' style='width: 120px;'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedConflict'>`,
                                     `<div>If Multiple Intersect: </div>`,
@@ -1574,19 +1593,19 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_default'>`,
                                     `<div>Default: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${opts.default != null ? opts.default : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${attr(opts.default != null ? opts.default : '')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_min'>`,
                                     `<div title='Min # of Characters'>Min: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_min' type='number' value='${opts.minLength != null ? opts.minLength : '0'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_min' type='number' value='${attr(opts.minLength != null ? opts.minLength : '0')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_max'>`,
                                     `<div title='Max # of Characters'>Max: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${opts.maxLength != null ? opts.maxLength : '100'}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${attr(opts.maxLength != null ? opts.maxLength : '100')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_regex'>`,
                                     `<div>Regex: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_regex' type='text' value='${opts.regex != null ? opts.regex : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_regex' type='text' value='${attr(opts.regex != null ? opts.regex : '')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_required'>`,
                                     `<div title='Required'>Req: </div>`,
@@ -1598,12 +1617,12 @@ const DrawTool_Templater = {
                                     `<div>Intersect Layer: </div>`,
                                     `<select id='drawToolTemplaterLiBody_${idx}_intersectedGeodataset' class='dropdown' style='width: 200px;'>`,
                                         `<option value="">OFF</option>`,
-                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${d.geodataset}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${d.display_name} (${d.geodataset})</option>`).join('\n'),
+                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${attr(d.geodataset)}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${htmlText(d.display_name)} (${htmlText(d.geodataset)})</option>`).join('\n'),
                                     `</select>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedProp'>`,
                                     `<div>and default to the value of: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${opts.intersectedProp != null ? opts.intersectedProp : ''}' style='width: 120px;'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${attr(opts.intersectedProp != null ? opts.intersectedProp : '')}' style='width: 120px;'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedConflict'>`,
                                     `<div>If Multiple Intersect: </div>`,
@@ -1624,11 +1643,11 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_default'>`,
                                     `<div>Default: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${opts.default != null ? opts.default : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${attr(opts.default != null ? opts.default : '')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_max'>`,
                                     `<div>Max length: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${opts.maxLength != null ? opts.maxLength : ''}''></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_max' type='number' value='${attr(opts.maxLength != null ? opts.maxLength : '')}''></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_required'>`,
                                     `<div title='Required'>Req: </div>`,
@@ -1640,12 +1659,12 @@ const DrawTool_Templater = {
                                     `<div>Intersect Layer: </div>`,
                                     `<select id='drawToolTemplaterLiBody_${idx}_intersectedGeodataset' class='dropdown' style='width: 200px;'>`,
                                         `<option value="">OFF</option>`,
-                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${d.geodataset}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${d.display_name} (${d.geodataset})</option>`).join('\n'),
+                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${attr(d.geodataset)}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${htmlText(d.display_name)} (${htmlText(d.geodataset)})</option>`).join('\n'),
                                     `</select>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedProp'>`,
                                     `<div>and default to the value of: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${opts.intersectedProp != null ? opts.intersectedProp : ''}' style='width: 120px;'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${attr(opts.intersectedProp != null ? opts.intersectedProp : '')}' style='width: 120px;'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedConflict'>`,
                                     `<div>If Multiple Intersect: </div>`,
@@ -1666,11 +1685,11 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_default'>`,
                                     `<div title='Use "NOW", "STARTTIME" and "ENDTIME" for dynamic defaults.'>Default: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${opts.default != null ? opts.default : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='Default' type='text' value='${attr(opts.default != null ? opts.default : '')}'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_format'>`,
                                     `<div>Format: </div>`,
-                                    `<div id='drawToolTemplaterLiBody_${idx}_format' class='drawToolTemplaterLiBodyDropdown_format ui dropdown short' value='${opts.format != null ? opts.format : DrawTool_Templater._DATE_FORMATS[0]}'></div>`,
+                                    `<div id='drawToolTemplaterLiBody_${idx}_format' class='drawToolTemplaterLiBodyDropdown_format ui dropdown short' value='${attr(opts.format != null ? opts.format : DrawTool_Templater._DATE_FORMATS[0])}'></div>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_isStart'>`,
                                     `<div title="Use this field as the feature's Start Time">S<i class='mdi mdi-clock-out mdi-18px'></i>: </div>`,
@@ -1690,12 +1709,12 @@ const DrawTool_Templater = {
                                     `<div>Intersect Layer: </div>`,
                                     `<select id='drawToolTemplaterLiBody_${idx}_intersectedGeodataset' class='dropdown' style='width: 200px;'>`,
                                         `<option value="">OFF</option>`,
-                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${d.geodataset}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${d.display_name} (${d.geodataset})</option>`).join('\n'),
+                                        L_.getListOfUsedGeoDatasets().map((d) => `<option value="${attr(d.geodataset)}" ${opts.intersectedGeodataset === d.geodataset ? 'selected' : ''}>${htmlText(d.display_name)} (${htmlText(d.geodataset)})</option>`).join('\n'),
                                     `</select>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedProp'>`,
                                     `<div>and default to the value of: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${opts.intersectedProp != null ? opts.intersectedProp : ''}' style='width: 120px;'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_intersectedProp' placeholder='path.to.property' type='text' value='${attr(opts.intersectedProp != null ? opts.intersectedProp : '')}' style='width: 120px;'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_intersectedConflict'>`,
                                     `<div>If Multiple Intersect: </div>`,
@@ -1715,7 +1734,7 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_default'>`,
                                     `<div>Value with single '#' to place incrementing number: </div>`,
-                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='ID-#' type='text' value='${opts.default != null ? opts.default : ''}'></input>`,
+                                    `<input id='drawToolTemplaterLiFieldInput_${idx}_default' placeholder='ID-#' type='text' value='${attr(opts.default != null ? opts.default : '')}'></input>`,
                                 "</div>",
                             "</div>"
                         ]
@@ -1727,7 +1746,7 @@ const DrawTool_Templater = {
                             `<div class='drawToolTemplaterLiBody_${type}'>`,
                                 `<div class='drawToolTemplaterLiBody_${type}_defaultName'>`,
                                     `<div title='Single name or comma-separated list. Use # for auto-incrementing number (e.g., "Point #" or "A#, B#, C#")'>Default Name: </div>`,
-                                    `<input title='Single name or comma-separated list. Use # for auto-incrementing number (e.g., "Point #" or "A#, B#, C#")' id='drawToolTemplaterLiFieldInput_${idx}_defaultName' placeholder='Point #' type='text' value='${opts.defaultName != null ? opts.defaultName : 'Point #'}' style='width: 240px;'></input>`,
+                                    `<input title='Single name or comma-separated list. Use # for auto-incrementing number (e.g., "Point #" or "A#, B#, C#")' id='drawToolTemplaterLiFieldInput_${idx}_defaultName' placeholder='Point #' type='text' value='${attr(opts.defaultName != null ? opts.defaultName : 'Point #')}' style='width: 240px;'></input>`,
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_defaultColor'>`,
                                     `<div>Default Color: </div>`,
@@ -1742,7 +1761,7 @@ const DrawTool_Templater = {
                                 "</div>",
                                 `<div class='drawToolTemplaterLiBody_${type}_maxPoints'>`,
                                     `<div title='Maximum number of points. 0 or empty = unlimited'>Max Points: </div>`,
-                                    `<input title='Maximum number of points. 0 or empty = unlimited' id='drawToolTemplaterLiFieldInput_${idx}_maxPoints' type='number' min='0' value='${opts.maxPoints != null ? opts.maxPoints : 0}' style='width: 80px;'></input>`,
+                                    `<input title='Maximum number of points. 0 or empty = unlimited' id='drawToolTemplaterLiFieldInput_${idx}_maxPoints' type='number' min='0' value='${attr(opts.maxPoints != null ? opts.maxPoints : 0)}' style='width: 80px;'></input>`,
                                 "</div>",
                             "</div>"
                         ]

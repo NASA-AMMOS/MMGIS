@@ -430,7 +430,7 @@ let DataShaders = {
                 )
             })
             $(`#dataShader_${cname}_colorize_ramps`).html(
-                Dropy.construct(ramps, null, 0)
+                Dropy.construct(ramps, null, 0, { htmlItems: true })
             )
             $(`#dataShader_${cname}_colorize_ramps ul`).css({
                 background: 'var(--color-a)',

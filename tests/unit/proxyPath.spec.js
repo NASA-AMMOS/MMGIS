@@ -89,10 +89,18 @@ test.describe('forwardParsedBody', () => {
 
   test('replaces chunked encoding with Content-Length when the parsed body is re-sent', () => {
     const r = fakeProxyReq({ 'content-type': 'application/json', 'transfer-encoding': 'chunked' });
-    forwardParsedBody(r, { readableLength: 0, body: { a: 1 } });
+    forwardParsedBody(r, { readableLength: 0, readableEnded: true, body: { a: 1 } });
     expect(r.headers['transfer-encoding']).toBeUndefined();
     expect(r.headers['content-length']).toBe('7');
     expect(r.written).toBe('{"a":1}');
+  });
+
+  test('keeps chunked encoding when the request stream has not ended', () => {
+    const r = fakeProxyReq({ 'content-type': 'application/json', 'transfer-encoding': 'chunked' });
+    forwardParsedBody(r, { readableLength: 0, readableEnded: false, body: { a: 1 } });
+    expect(r.headers['transfer-encoding']).toBe('chunked');
+    expect(r.headers['content-length']).toBeUndefined();
+    expect(r.written).toBe('');
   });
 
   test('leaves bodies it does not re-send alone', () => {
