@@ -7,7 +7,7 @@
     "view": [
       0,
       0,
-      0.8
+      4
     ],
     "radius": {
       "major": "1737400",
@@ -68,6 +68,9 @@
       "uuid": "45be2ac6-e2a5-473d-b274-000000000020",
       "type": "query",
       "visibility": true,
+      "query": {
+        "endpoint": "api/lunarfm/similar"
+      },
       "style": {
         "className": "",
         "color": "#51e5ff",
