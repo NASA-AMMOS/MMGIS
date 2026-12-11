@@ -539,6 +539,7 @@
       "tileformat": "wmts",
       "throughTileServer": false,
       "url": "https://trek.nasa.gov/tiles/Moon/EQ/Unified_Geologic_Map_of_the_Moon_RASTER/1.0.0/default/default028mm/{z}/{y}/{x}.png",
+      "legend": "Data/usgs-geology-legend.csv",
       "visibility": false,
       "initialOpacity": 0.7,
       "minZoom": 0,
@@ -587,7 +588,10 @@
     {
       "name": "Legend",
       "icon": "map-legend",
-      "js": "LegendTool"
+      "js": "LegendTool",
+      "variables": {
+        "width": 340
+      }
     },
     {
       "name": "LunarSimilarity",
