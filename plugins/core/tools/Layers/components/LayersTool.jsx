@@ -31,7 +31,6 @@ import Filtering from '@basics/Layers_/Filtering/Filtering'
 import TimeUI from '@basics/TimeControl_/TimeUI'
 import Help from '@basics/UserInterface_/components/Help/Help'
 import Modal from '@basics/UserInterface_/components/Modal/Modal'
-import DataShaders from '@essence/services/DataShaders'
 import LayerInfoModal from '@basics/UserInterface_/LayerSettings/LayerInfoModal/LayerInfoModal'
 import Toast from '@design/components/Toast/Toast'
 import { safeLinkUrl } from '@essence/services/Sanitize'
@@ -546,9 +545,7 @@ async function colorizeDataTile(url, layer) {
     const shader = layer.variables?.shader || {}
     const noDataValues = (shader.noDataValues || []).map(Number)
     const values = new Float32Array(source.width * source.height)
-    const currentRange =
-        L_.layers.layer[layer.name]?._shaderMinMax ||
-        DataShaders.colorize.lastMinMax
+    const currentRange = L_.layers.layer[layer.name]?._shaderMinMax
     let min = Number(currentRange?.min)
     let max = Number(currentRange?.max)
     const fixedRange =
