@@ -164,6 +164,11 @@ const REFERENCE_MISSION_VARIANTS = {
     label: "Lunar South Pole",
     description: "South polar stereographic mission (IAU2000:30120)",
   },
+  LunarFM: {
+    missionName: "Reference-Mission-LunarFM",
+    label: "LunarFM Embeddings",
+    description: "Global lunar embedding visualizations and chip similarity",
+  },
   Mars: {
     missionName: "Reference-Mission-Mars",
     label: "Mars",

@@ -459,6 +459,14 @@ TiTiler - https://developmentseed.org/titiler | default `false`
 
 Port to proxy titiler on | default `8883`
 
+#### `LUNARFM_SEARCH_DIR=`
+
+Optional private directory for the LunarFM demo index. MMGIS must be able to read `standardized.f32`, `tio2.f32`, `cells.i32`, and `index.json`. Rerun `python scripts/lunarfm/prepare.py /path/to/lunarlab-public --search /private/mmgis-search` to rebuild missing or older index files, then restart MMGIS. Use the container mount path in Docker. Never put the index inside the served Missions tree. The demo endpoints return 503 if the index is unconfigured, still loading, or failed to load; check the server log for missing files.
+
+#### `LUNARFM_PYTHON=`
+
+Optional path to the Python executable for LunarFM few-shot training. Defaults to `python` on the MMGIS server's PATH. The interpreter must have NumPy, Pillow, and scikit-learn installed. For native Windows, for example: `LUNARFM_PYTHON=C:/Users/<you>/lunarfm/venv/Scripts/python.exe`. Use a path inside the container if running MMGIS in Docker. Restart MMGIS after changing the setting.
+
 #### `TITILER_ALLOWED_URL_PATTERNS=`
 
 **Security Feature**: URL validation for TiTiler proxy to prevent Server-Side Request Forgery (SSRF) attacks.

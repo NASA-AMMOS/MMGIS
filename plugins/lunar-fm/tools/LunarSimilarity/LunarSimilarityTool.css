@@ -1,0 +1,74 @@
+.lunarSimilarityTool {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+.lunarSimilarityTool_content {
+    padding: 12px 14px;
+    overflow-y: auto;
+}
+.lunarSimilarityTool_content p {
+    margin: 0 0 12px;
+}
+.lunarSimilarityTool_controls {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.lunarSimilarityTool_controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.lunarSimilarityTool_controls input {
+    width: 96px;
+    padding: 4px 6px;
+}
+.lunarSimilarityTool_controls select,
+.lunarSimilarityTool_controls button {
+    padding: 4px 6px;
+}
+.lunarSimilarityTool_controls button {
+    align-self: end;
+}
+.lunarSimilarityTool_prediction {
+    image-rendering: pixelated;
+}
+.lunarSimilarityTool_predictionLegend {
+    height: 8px;
+    margin-bottom: 4px;
+    background: linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725);
+}
+.lunarSimilarityTool_minerals fieldset {
+    margin: 0 0 8px;
+    padding: 2px 6px 6px;
+    border: 1px solid #777;
+}
+.lunarSimilarityTool_minerals input[type='range'] {
+    width: 44%;
+    vertical-align: middle;
+    margin: 0 8px;
+}
+.lunarSimilarityTool_source {
+    color: #ffce55;
+    font-weight: 600;
+}
+.lunarSimilarityTool_results {
+    margin: 0;
+    padding-inline-start: 24px;
+}
+.lunarSimilarityTool_results button {
+    background: transparent;
+    color: inherit;
+    border: none;
+    cursor: pointer;
+    padding: 5px 2px;
+    display: flex;
+    justify-content: space-between;
+    text-align: left;
+    width: 100%;
+}
+.lunarSimilarityTool_results button:is(:hover, :focus-visible) {
+    color: #51e5ff;
+    text-decoration: underline;
+}

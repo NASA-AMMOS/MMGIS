@@ -1,0 +1,8 @@
+{
+    "name": "LunarSimilarity",
+    "type": "tool",
+    "defaultIcon": "map-search-outline",
+    "paths": {
+        "LunarSimilarityTool": "./LunarSimilarityTool"
+    }
+}

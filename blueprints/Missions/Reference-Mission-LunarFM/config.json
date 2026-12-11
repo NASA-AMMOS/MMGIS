@@ -1,0 +1,605 @@
+{
+  "msv": {
+    "mission": "Reference-Mission-LunarFM",
+    "missionFolderName": "Reference-Mission-LunarFM",
+    "site": "LunarFM",
+    "masterdb": false,
+    "view": [
+      0,
+      0,
+      4
+    ],
+    "radius": {
+      "major": "1737400",
+      "minor": "1737400"
+    },
+    "mapscale": "3"
+  },
+  "coordinates": {
+    "coordll": true
+  },
+  "projection": {
+    "custom": true,
+    "epsg": "PLANETARY:MoonGeographicSphere",
+    "proj": "+proj=longlat +a=1737400 +b=1737400 +units=deg +no_defs",
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "origin": [
+      -180,
+      90
+    ],
+    "reszoomlevel": 0,
+    "resunitsperpixel": 0.703125,
+    "tilematrixset": "MoonGeographicSphere"
+  },
+  "look": {
+    "pagename": "LunarFM · MMGIS demo",
+    "missionname": "LunarFM",
+    "missionsubtitle": "Lunar Embeddings Explorer",
+    "topbar": true,
+    "toolbar": true,
+    "coordinates": true,
+    "scalebar": true,
+    "zoomcontrol": true,
+    "miscellaneous": true,
+    "fullscreen": true,
+    "showAttributionsOnMap": true,
+    "mapcolor": "#18202c"
+  },
+  "time": {
+    "enabled": false
+  },
+  "panels": {
+    "viewer": false,
+    "map": true,
+    "globe": false,
+    "defaultWidths": {
+      "viewer": 0,
+      "map": 100,
+      "globe": 0
+    }
+  },
+  "layers": [
+    {
+      "name": "Similar chips",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000020",
+      "type": "query",
+      "visibility": true,
+      "query": {
+        "endpoint": "api/lunarfm/similar"
+      },
+      "style": {
+        "className": "",
+        "color": "#51e5ff",
+        "colorProp": "color",
+        "fill": false,
+        "fillOpacity": 0,
+        "weight": 2,
+        "opacity": 1
+      }
+    },
+    {
+      "name": "PCA RGB · LunarFM",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000001",
+      "type": "tile",
+      "sourceType": "COG",
+      "tileformat": "wmts",
+      "throughTileServer": true,
+      "tileMatrixSet": "MoonGeographicSphere",
+      "initialOpacity": 0.6,
+      "minZoom": 0,
+      "maxNativeZoom": 8,
+      "maxZoom": 12,
+      "boundingBox": [
+        -180,
+        -70,
+        180,
+        70
+      ],
+      "visibility": true,
+      "url": "COG:Data/pca-rgb.tif",
+      "cogBands": [
+        1,
+        2,
+        3
+      ],
+      "cogResampling": "nearest",
+      "description": "PC1–PC3 mapped to red, green and blue. Color shows structure in the embedding space, not geological classes."
+    },
+    {
+      "name": "Clusters · K-means",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000002",
+      "type": "tile",
+      "sourceType": "COG",
+      "tileformat": "wmts",
+      "throughTileServer": true,
+      "tileMatrixSet": "MoonGeographicSphere",
+      "initialOpacity": 1,
+      "minZoom": 0,
+      "maxNativeZoom": 8,
+      "maxZoom": 12,
+      "boundingBox": [
+        -180,
+        -70,
+        180,
+        70
+      ],
+      "visibility": false,
+      "url": "COG:Data/clusters.tif",
+      "cogBands": [
+        1
+      ],
+      "cogNodata": 0,
+      "cogResampling": "nearest",
+      "cogColormapJson": "{\"0\":[0,0,0,0],\"1\":[68,119,170,255],\"2\":[102,204,238,255],\"3\":[34,136,51,255],\"4\":[204,187,68,255],\"5\":[238,102,119,255]}",
+      "description": "Five groups fit to the embedding features. Cluster IDs are arbitrary and are not geologic classes."
+    },
+    {
+      "name": "PCA components",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000003",
+      "type": "header",
+      "expanded": true,
+      "sublayers": [
+        {
+          "name": "PC 1",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000004",
+          "type": "data",
+          "visibility": false,
+          "demSourceType": "COG",
+          "demtileurl": "Data/pca.tif",
+          "demparser": "npy",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            1
+          ],
+          "cogNodata": -9999,
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "One principal component of the 768-dimensional LunarFM embedding.",
+          "variables": {
+            "shader": {
+              "type": "colorize",
+              "noDataValues": [
+                -9999
+              ],
+              "ramps": [
+                [
+                  "#313695",
+                  "#74add1",
+                  "#ffffbf",
+                  "#f46d43",
+                  "#a50026"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "name": "PC 2",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000005",
+          "type": "data",
+          "visibility": false,
+          "demSourceType": "COG",
+          "demtileurl": "Data/pca.tif",
+          "demparser": "npy",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            2
+          ],
+          "cogNodata": -9999,
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "One principal component of the 768-dimensional LunarFM embedding.",
+          "variables": {
+            "shader": {
+              "type": "colorize",
+              "noDataValues": [
+                -9999
+              ],
+              "ramps": [
+                [
+                  "#313695",
+                  "#74add1",
+                  "#ffffbf",
+                  "#f46d43",
+                  "#a50026"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "name": "PC 3",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000006",
+          "type": "data",
+          "visibility": false,
+          "demSourceType": "COG",
+          "demtileurl": "Data/pca.tif",
+          "demparser": "npy",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            3
+          ],
+          "cogNodata": -9999,
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "One principal component of the 768-dimensional LunarFM embedding.",
+          "variables": {
+            "shader": {
+              "type": "colorize",
+              "noDataValues": [
+                -9999
+              ],
+              "ramps": [
+                [
+                  "#313695",
+                  "#74add1",
+                  "#ffffbf",
+                  "#f46d43",
+                  "#a50026"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "name": "PC 4",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000007",
+          "type": "data",
+          "visibility": false,
+          "demSourceType": "COG",
+          "demtileurl": "Data/pca.tif",
+          "demparser": "npy",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            4
+          ],
+          "cogNodata": -9999,
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "One principal component of the 768-dimensional LunarFM embedding.",
+          "variables": {
+            "shader": {
+              "type": "colorize",
+              "noDataValues": [
+                -9999
+              ],
+              "ramps": [
+                [
+                  "#313695",
+                  "#74add1",
+                  "#ffffbf",
+                  "#f46d43",
+                  "#a50026"
+                ]
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "UMAP components",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000008",
+      "type": "header",
+      "expanded": true,
+      "sublayers": [
+        {
+          "name": "UMAP 1",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000009",
+          "type": "data",
+          "visibility": false,
+          "demSourceType": "COG",
+          "demtileurl": "Data/umap.tif",
+          "demparser": "npy",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            1
+          ],
+          "cogNodata": -9999,
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "An axis of the shared nonlinear embedding visualization. Axes have no physical units.",
+          "variables": {
+            "shader": {
+              "type": "colorize",
+              "noDataValues": [
+                -9999
+              ],
+              "ramps": [
+                [
+                  "#26123e",
+                  "#414487",
+                  "#21918c",
+                  "#5ec962",
+                  "#fde725"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "name": "UMAP 2",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000010",
+          "type": "data",
+          "visibility": false,
+          "demSourceType": "COG",
+          "demtileurl": "Data/umap.tif",
+          "demparser": "npy",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            2
+          ],
+          "cogNodata": -9999,
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "An axis of the shared nonlinear embedding visualization. Axes have no physical units.",
+          "variables": {
+            "shader": {
+              "type": "colorize",
+              "noDataValues": [
+                -9999
+              ],
+              "ramps": [
+                [
+                  "#26123e",
+                  "#414487",
+                  "#21918c",
+                  "#5ec962",
+                  "#fde725"
+                ]
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mineral predictions",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000011",
+      "type": "header",
+      "expanded": true,
+      "sublayers": [
+        {
+          "name": "TiO₂ · estimate",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000012",
+          "type": "tile",
+          "visibility": false,
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            1
+          ],
+          "cogTransform": true,
+          "cogMin": 22.032724952697755,
+          "cogMax": 126.12378616332997,
+          "cogUnits": "WAC source units",
+          "cogColormap": "viridis",
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Values use the released WAC TiO₂ chipvals scale; a conversion to weight percent is not documented."
+        },
+        {
+          "name": "FeO · estimate",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000013",
+          "type": "tile",
+          "visibility": false,
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            2
+          ],
+          "cogTransform": true,
+          "cogMin": 3.6095058917999268,
+          "cogMax": 20.424469184875488,
+          "cogColormap": "viridis",
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS."
+        },
+        {
+          "name": "MgO · estimate",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000014",
+          "type": "tile",
+          "visibility": false,
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            3
+          ],
+          "cogTransform": true,
+          "cogMin": 3.355212926864624,
+          "cogMax": 10.059213542938233,
+          "cogColormap": "viridis",
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS."
+        },
+        {
+          "name": "Al₂O₃ · estimate",
+          "uuid": "45be2ac6-e2a5-473d-b274-000000000015",
+          "type": "tile",
+          "visibility": false,
+          "sourceType": "COG",
+          "tileformat": "wmts",
+          "throughTileServer": true,
+          "url": "COG:Data/minerals.tif",
+          "tileMatrixSet": "MoonGeographicSphere",
+          "cogBands": [
+            4
+          ],
+          "cogTransform": true,
+          "cogMin": 8.506719207763672,
+          "cogMax": 27.7841209411621,
+          "cogColormap": "viridis",
+          "initialOpacity": 1,
+          "minZoom": 0,
+          "maxNativeZoom": 8,
+          "maxZoom": 12,
+          "boundingBox": [
+            -180,
+            -70,
+            180,
+            70
+          ],
+          "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS."
+        }
+      ]
+    },
+    {
+      "name": "USGS Geology · 1:5M",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000022",
+      "type": "tile",
+      "sourceType": "url",
+      "tileformat": "wmts",
+      "throughTileServer": false,
+      "url": "https://trek.nasa.gov/tiles/Moon/EQ/Unified_Geologic_Map_of_the_Moon_RASTER/1.0.0/default/default028mm/{z}/{y}/{x}.png",
+      "legend": "Data/usgs-geology-legend.csv",
+      "visibility": false,
+      "initialOpacity": 0.7,
+      "minZoom": 0,
+      "maxNativeZoom": 5,
+      "maxZoom": 12,
+      "boundingBox": [
+        -180,
+        -90,
+        180,
+        90
+      ],
+      "description": "Global geologic units, contacts, and structures from the USGS Unified Geologic Map of the Moon. The attribution links to the USGS product page for map symbols and unit descriptions.",
+      "attribution": "USGS — Fortezzo, Spudis & Harrel (2020), CC0; tiles from NASA Moon Trek",
+      "attributionLink": "https://astrogeology.usgs.gov/search/map/unified_geologic_map_of_the_moon_1_5m_2020"
+    },
+    {
+      "name": "Lunar basemap · LRO WAC",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000021",
+      "type": "tile",
+      "sourceType": "url",
+      "tileformat": "wmts",
+      "throughTileServer": false,
+      "url": "https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm/{z}/{y}/{x}.jpg",
+      "visibility": true,
+      "initialOpacity": 1,
+      "minZoom": 0,
+      "maxNativeZoom": 8,
+      "maxZoom": 12,
+      "boundingBox": [
+        -180,
+        -90,
+        180,
+        90
+      ],
+      "description": "Global grayscale mosaic from the Lunar Reconnaissance Orbiter Camera Wide Angle Camera, served by NASA Moon Trek.",
+      "attribution": "NASA/GSFC/Arizona State University (LROC); NASA/JPL-Caltech (Moon Trek)",
+      "attributionLink": "https://trek.nasa.gov/moon/"
+    }
+  ],
+  "tools": [
+    {
+      "name": "Layers",
+      "icon": "layers",
+      "js": "LayersTool"
+    },
+    {
+      "name": "Legend",
+      "icon": "map-legend",
+      "js": "LegendTool",
+      "variables": {
+        "width": 340
+      }
+    },
+    {
+      "name": "LunarSimilarity",
+      "icon": "map-search-outline",
+      "js": "LunarSimilarityTool",
+      "variables": {
+        "resultsLayer": "45be2ac6-e2a5-473d-b274-000000000020"
+      }
+    }
+  ]
+}

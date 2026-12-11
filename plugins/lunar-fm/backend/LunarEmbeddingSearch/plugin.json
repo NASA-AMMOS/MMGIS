@@ -1,0 +1,9 @@
+{
+    "name": "LunarEmbeddingSearch",
+    "type": "backend",
+    "dependencies": {
+        "python": {
+            "pip": ["scikit-learn", "Pillow"]
+        }
+    }
+}
