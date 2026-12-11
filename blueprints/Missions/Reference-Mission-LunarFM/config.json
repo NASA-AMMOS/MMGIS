@@ -47,6 +47,7 @@
     "zoomcontrol": true,
     "miscellaneous": true,
     "fullscreen": true,
+    "showAttributionsOnMap": true,
     "mapcolor": "#18202c"
   },
   "time": {
@@ -89,7 +90,7 @@
       "tileformat": "wmts",
       "throughTileServer": true,
       "tileMatrixSet": "MoonGeographicSphere",
-      "initialOpacity": 1,
+      "initialOpacity": 0.6,
       "minZoom": 0,
       "maxNativeZoom": 8,
       "maxZoom": 12,
@@ -529,6 +530,29 @@
           "description": "Random-forest model estimate from LunarFM, not a measurement. Reference: Lunar Prospector GRS."
         }
       ]
+    },
+    {
+      "name": "Lunar basemap · LRO WAC",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000021",
+      "type": "tile",
+      "sourceType": "url",
+      "tileformat": "wmts",
+      "throughTileServer": false,
+      "url": "https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm/{z}/{y}/{x}.jpg",
+      "visibility": true,
+      "initialOpacity": 1,
+      "minZoom": 0,
+      "maxNativeZoom": 8,
+      "maxZoom": 12,
+      "boundingBox": [
+        -180,
+        -90,
+        180,
+        90
+      ],
+      "description": "Global grayscale mosaic from the Lunar Reconnaissance Orbiter Camera Wide Angle Camera, served by NASA Moon Trek.",
+      "attribution": "NASA/GSFC/Arizona State University (LROC); NASA/JPL-Caltech (Moon Trek)",
+      "attributionLink": "https://trek.nasa.gov/moon/"
     }
   ],
   "tools": [

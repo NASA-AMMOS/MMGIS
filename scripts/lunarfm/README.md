@@ -57,6 +57,13 @@ from a shell with the venv active. In Docker, the Python executable and
 dependencies must be available inside the MMGIS container. Check the MMGIS
 server log for the Python error if training fails.
 
+The mission uses the global LRO WAC grayscale mosaic from [NASA Moon Trek](https://trek.nasa.gov/moon/)
+(imagery: NASA/GSFC/Arizona State University). The browser fetches WMTS tiles
+directly over HTTPS; no basemap download or TiTiler configuration is needed.
+The PCA RGB layer starts at 60% opacity so the mosaic is visible beneath it.
+See [NASA's media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+for reuse.
+
 The **Lunar Similarity** tool offers four modes:
 
 - **Single chip**: click an embedded chip. Use cosine similarity (larger is
