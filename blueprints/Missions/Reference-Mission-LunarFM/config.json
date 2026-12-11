@@ -532,6 +532,29 @@
       ]
     },
     {
+      "name": "USGS Geology · 1:5M",
+      "uuid": "45be2ac6-e2a5-473d-b274-000000000022",
+      "type": "tile",
+      "sourceType": "url",
+      "tileformat": "wmts",
+      "throughTileServer": false,
+      "url": "https://trek.nasa.gov/tiles/Moon/EQ/Unified_Geologic_Map_of_the_Moon_RASTER/1.0.0/default/default028mm/{z}/{y}/{x}.png",
+      "visibility": false,
+      "initialOpacity": 0.7,
+      "minZoom": 0,
+      "maxNativeZoom": 5,
+      "maxZoom": 12,
+      "boundingBox": [
+        -180,
+        -90,
+        180,
+        90
+      ],
+      "description": "Global geologic units, contacts, and structures from the USGS Unified Geologic Map of the Moon. The attribution links to the USGS product page for map symbols and unit descriptions.",
+      "attribution": "USGS — Fortezzo, Spudis & Harrel (2020), CC0; tiles from NASA Moon Trek",
+      "attributionLink": "https://astrogeology.usgs.gov/search/map/unified_geologic_map_of_the_moon_1_5m_2020"
+    },
+    {
       "name": "Lunar basemap · LRO WAC",
       "uuid": "45be2ac6-e2a5-473d-b274-000000000021",
       "type": "tile",
