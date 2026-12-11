@@ -167,6 +167,10 @@ let DataShaders = {
         sourceTargets: {},
         // Like attach events but included on layer add
         attachImmediateEvents: function (name, shaderObj) {
+            const noDataValues = (shaderObj.noDataValues || []).map(Number)
+            noDataValues.slice(0, 3).forEach((value, index) => {
+                L_.layers.layer[name].setUniform(`nodatavalue${index}`, value)
+            })
             DataShaders.colorize.refreshRamp(name, shaderObj, 0)
 
             // Get minmax
@@ -193,7 +197,6 @@ let DataShaders = {
 
                 let min = Infinity
                 let max = -Infinity
-                const noDataValues = (shaderObj.noDataValues || []).map(Number)
                 const histo = {}
                 activeTiles.forEach((c) => {
                     if (
@@ -239,24 +242,6 @@ let DataShaders = {
                     }
                 })
                 L_.layers.layer[name].histogram = histo
-
-                if (noDataValues) {
-                    if (noDataValues[0] != null)
-                        L_.layers.layer[name].setUniform(
-                            'nodatavalue0',
-                            noDataValues[0]
-                        )
-                    if (noDataValues[1] != null)
-                        L_.layers.layer[name].setUniform(
-                            'nodatavalue1',
-                            noDataValues[1]
-                        )
-                    if (noDataValues[2] != null)
-                        L_.layers.layer[name].setUniform(
-                            'nodatavalue2',
-                            noDataValues[2]
-                        )
-                }
 
                 DataShaders.colorize.setMinMaxAnimated(
                     name,

@@ -1971,6 +1971,51 @@ test.describe('LayersTool', () => {
         await expect(dynamic).toHaveValue('false')
     })
 
+    test('masks Data no-data values when a range is applied before tile load', async ({ page }) => {
+        let releaseTiles
+        const tileGate = new Promise((resolve) => {
+            releaseTiles = resolve
+        })
+        await page.route('**/Data/dem_rgba_tiles/**', async (route) => {
+            await tileGate
+            await route.continue()
+        })
+        try {
+            await openLayers(page)
+            const name = 'Elevation - RGBA Tiles (URL)'
+            const id = '7b9ea89a-03b3-4abb-b13e-0d46089f8ec7'
+            await page.evaluate(() =>
+                window.mmgisAPI.map.setView([37.754, -122.46], 13, { animate: false })
+            )
+            await page.getByRole('combobox', { name: 'Search layers' }).fill('RGBA')
+            await page.getByRole('checkbox', { name: `Turn on ${name}` }).click()
+            await page.getByRole('button', { name: `Open settings for ${name}` }).click()
+
+            const settings = page.locator('.lt-settings')
+            const maximum = settings.getByLabel('Max Value', { exact: true })
+            await maximum.fill('80')
+            await maximum.press('Enter')
+            await expect(settings.getByLabel('Dynamic', { exact: true })).toHaveValue('false')
+            expect(await page.evaluate((id) =>
+                Object.keys(window.L_.layers.layer[id]._fetchedTextures).length, id
+            )).toBe(0)
+
+            releaseTiles()
+            await expect.poll(() => page.evaluate((id) => {
+                const layer = window.L_.layers.layer[id]
+                if (layer.isLoading() || !Object.keys(layer._fetchedTextures).length)
+                    return null
+                const gl = layer._gl
+                const program = gl.getParameter(gl.CURRENT_PROGRAM)
+                return ['nodatavalue0', 'nodatavalue1'].map((name) =>
+                    gl.getUniform(program, layer._uniformLocations[name])
+                )
+            }, id)).toEqual([-999999, 0])
+        } finally {
+            releaseTiles()
+        }
+    })
+
     test('keeps COG rescale values scoped to each layer', async ({ page }) => {
         await openLayers(page)
         const cogLayers = await page.evaluate(() => {
