@@ -164,6 +164,7 @@ var TimeControl = {
             $('.endtime.' + F_.getSafeName(layer.name)).text(layer.time.end)
 
             TimeControl.applyTimeParams(layer)
+            L_.layerQueryChanged(layer.name)
         }
         return true
     },
@@ -506,6 +507,11 @@ var TimeControl = {
             $('#timesettings' + F_.getSafeName(layer.name)).css(
                 'color',
                 layer.time.status
+            )
+            document.dispatchEvent(
+                new CustomEvent('layersToolTimeStatusChange', {
+                    detail: { layerName: layer.name },
+                })
             )
         }
         return true

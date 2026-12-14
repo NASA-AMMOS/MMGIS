@@ -21,6 +21,13 @@ import { saveAs } from 'file-saver'
 
 import calls from '@pre/calls'
 
+// For values written into single-quoted attributes
+const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/'/g, '&apos;').replace(/</g, '&lt;')
+// For untrusted values written as element text content (including inside
+// <textarea>, where DOMPurify is inappropriate because the content is literal)
+const escapeText = (v) =>
+    String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
 var DrawTool = null
 var Files = {
     init: function (tool) {
@@ -378,7 +385,7 @@ var Files = {
             // prettier-ignore
             var markup = [
                 "<div class='flexbetween' style='height: 30px; line-height: 30px;'>",
-                    "<div class='drawToolFileSelector flexbetween' file_id='" + file.id + "' file_owner='" + file.file_owner + "' file_intent='" + file.intent + "'>",
+                    "<div class='drawToolFileSelector flexbetween' file_id='" + file.id + "' file_owner='" + attr(file.file_owner) + "' file_intent='" + attr(file.intent) + "'>",
                     "<div class='drawToolIntentColor' style='height: 100%; width: 7px; background: " + DrawTool.categoryStyles[file.intent].color + "'></div>",
                     "<div class='drawToolFileInfo'>",
                         "<i title='Owned by you!' class='drawToolFileOwner mdi" + (file.is_master ? ' mdi-account-tie' : isAllEdit ? ' mdi-account-group' : isListEdit ? ' mdi-account-multiple' : (ownedByUser) ? ' mdi-account' : '' ) + " mdi-18px " + ( (file.is_master || ownedByUser || isAllEdit || isListEdit) ? 'alwaysShow' : '' )  + "' style='pointer-events: " + ( (ownedByUser) ? 'all' : 'none' ) + "' file_id='" + file.id + "'></i>",
@@ -436,7 +443,7 @@ var Files = {
                                         `<div class='drawToolDrawFilesGroupElemHead' state='off' group_name='${gEnc}' groupingtype='${groupingType}'>`,
                                             `<div class='${g === 'unassigned' || g === 'untagged' ? 'drawToolDrawFilesGroupElemUn' : ''}'>`,
                                                 `<div class='drawToolDrawFilesGroupElemChevron'><i class='mdi ${iconClass} mdi-18px'></i></div>`,
-                                                `<div>${groupingType === 'alphabetical' ? g.substring(1) : g}</div>`,
+                                                `<div>${escapeText(groupingType === 'alphabetical' ? g.substring(1) : g)}</div>`,
                                             `</div>`,
                                             `<div class='drawToolDrawFilesGroupElemCount' count='0'></div>`,
                                         `</div>`,
@@ -970,16 +977,16 @@ var Files = {
 
             // prettier-ignore
             const modalContentEditable = [
-                "<div class='drawToolFileEditOn' file_id='" + fileId + "'  file_owner='" + file.file_owner + "' file_name='" + file.file_name + "'>",
+                "<div class='drawToolFileEditOn' file_id='" + fileId + "'  file_owner='" + attr(file.file_owner) + "' file_name='" + attr(file.file_name) + "'>",
                     "<div id='drawToolFileEditOnHeading'>",
                         "<div>",
                             "<i class='mdi mdi-file mdi-36px'></i>",
                             "<div id='drawToolFileEditOnHeadingName'>",
-                                "<input class='drawToolFileNameInput' type='text' value='" + file.file_name + "'></input>",
+                                "<input class='drawToolFileNameInput' type='text' value='" + attr(file.file_name) + "'></input>",
                             "</div>",
                         "</div>",
                         "<div>",
-                            `<div id="drawToolFileEditOnHeadingOwner">by ${file.file_owner}${ownedByUser ? ' (you)' : ''}</div>`,
+                            `<div id="drawToolFileEditOnHeadingOwner">by ${safeHTML(file.file_owner)}${ownedByUser ? ' (you)' : ''}</div>`,
                             "<select id='drawToolFileEditOnPublicityDropdown' class='ui dropdown dropdown_2 unsetMaxWidth'>",
                                 `<option value='private' ${file.public == '0' ? 'selected' : ''}>Private</option>`,
                                 `<option value='public read_only' ${file.public == '1' && file.publicity_type != 'list_edit' && file.publicity_type != 'all_edit' ? 'selected' : ''}>Public - Read-Only</option>`,
@@ -990,7 +997,7 @@ var Files = {
                     "</div>",
                     `<div class='drawToolFileEditListEditors' style='display: ${file.public == '1' && file.publicity_type == 'list_edit' ? 'flex' : 'none'}'>`,
                         "<div>File Editors:</div>",
-                        `<input id='drawToolFileEditListEditors' type='text' placeholder='Comma-separated names of users who can edit this file...' value='${file.public_editors && typeof file.public_editors.join === 'function' ? file.public_editors.join(',') : ''}'></input>`,
+                        `<input id='drawToolFileEditListEditors' type='text' placeholder='Comma-separated names of users who can edit this file...' value='${attr(file.public_editors && typeof file.public_editors.join === 'function' ? file.public_editors.join(',') : '')}'></input>`,
                     "</div>",
                     "<div class='drawToolFileEditOnDates'>",
                         "<div>",
@@ -1003,7 +1010,7 @@ var Files = {
                         "</div>",
                         "<div class='drawToolFileTemplate' id='drawToolFileTemplateEdit'>",
                             "<div>Template:</div>",
-                            `<div><div>${file.template?.name || 'NONE'}</div><i class='mdi mdi-pencil mdi-14px'></i></div>`,
+                            `<div><div>${safeHTML(file.template?.name || 'NONE')}</div><i class='mdi mdi-pencil mdi-14px'></i></div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates drawToolFileEditOnMission'>",
@@ -1013,7 +1020,7 @@ var Files = {
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDescription'>",
-                        "<textarea class='drawToolFileDesc' rows='9' placeholder='Description...'>" + DrawTool.stripTagsFromDescription(file.file_description) + "</textarea>",
+                        "<textarea class='drawToolFileDesc' rows='9' placeholder='Description...'>" + escapeText(DrawTool.stripTagsFromDescription(file.file_description)) + "</textarea>",
                     "</div>",
                     "<div id='drawToolFileEditOnTags'>",
 
@@ -1052,7 +1059,7 @@ var Files = {
 
             // prettier-ignore
             const modalContent = [
-                "<div class='drawToolFileEditOn' file_id='" + fileId + "' file_owner='" + file.file_owner + "' file_name='" + file.file_name + "'>",
+                "<div class='drawToolFileEditOn' file_id='" + fileId + "' file_owner='" + attr(file.file_owner) + "' file_name='" + attr(file.file_name) + "'>",
                     "<div id='drawToolFileEditOnHeading'>",
                         "<div>",
                             "<i class='mdi mdi-file mdi-36px'></i>",
@@ -1061,7 +1068,7 @@ var Files = {
                             "</div>",
                         "</div>",
                         "<div>",
-                            `<div id="drawToolFileEditOnHeadingOwner">by ${file.file_owner}</div>`,
+                            `<div id="drawToolFileEditOnHeadingOwner">by ${safeHTML(file.file_owner)}</div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates'>",
@@ -1075,7 +1082,7 @@ var Files = {
                         "</div>",
                         "<div class='drawToolFileTemplate'>",
                             "<div>Template:</div>",
-                            `<div><div>${template?.name || 'NONE'}</div></div>`,
+                            `<div><div>${safeHTML(template?.name || 'NONE')}</div></div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates drawToolFileEditOnMission'>",
@@ -1085,7 +1092,7 @@ var Files = {
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDescription'>",
-                        "<textarea class='drawToolFileDesc' rows='9' placeholder='No description...' disabled>" + DrawTool.stripTagsFromDescription(file.file_description) + "</textarea>",
+                        "<textarea class='drawToolFileDesc' rows='9' placeholder='No description...' disabled>" + escapeText(DrawTool.stripTagsFromDescription(file.file_description)) + "</textarea>",
                     "</div>",
                     "<div id='drawToolFileEditOnTags' style='padding-top: 10px;'>",
                         "<div id='drawToolFileEditOnTagFolHead'><i class='mdi mdi-folder-upload mdi-14px'></i> Elevated Folders</div>",

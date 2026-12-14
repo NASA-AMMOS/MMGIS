@@ -980,6 +980,28 @@
                     "hideMainFeature": false
                   },
                   "initialOpacity": 1
+                },
+                {
+                  "name": "Search - Many Features",
+                  "type": "vector",
+                  "url": "Layers/Vectors/search-many-features.geojson",
+                  "initialOpacity": 1,
+                  "visibility": false,
+                  "style": {
+                    "className": "searchmanyfeatures",
+                    "strokeColor": "#000000",
+                    "strokeWeight": 1,
+                    "fillColor": "#ff9800",
+                    "fillOpacity": 0.8,
+                    "radius": 4
+                  },
+                  "description": "Search stress fixture: 600 points with unique `name` values (vec_0000..vec_0599). Global Search autocomplete must reach every value, including those beyond the old 500-value cap.",
+                  "demparser": "",
+                  "controlled": false,
+                  "uuid": "5ea4c3d1-0b6e-4f2a-9a51-600f0e47a001",
+                  "variables": {
+                    "search": "(name) (category)"
+                  }
                 }
               ]
             }
@@ -1502,6 +1524,107 @@
                 "hideMainFeature": false
               },
               "description": "Demonstrates time.type='requery' for geodatasets: the time range is sent to PostGIS as a server-side SQL filter on the start_time/end_time BIGINT columns. Use the Time Control tool to filter events by date range (Jan\u2013Jun 2024)."
+            },
+            {
+              "name": "Geodatasets - Many Features",
+              "uuid": "5ea4c3d1-0b6e-4f2a-9a51-1200f0e47a02",
+              "type": "vector",
+              "kind": "none",
+              "visibility": false,
+              "sourceType": "geodatasets",
+              "url": "reference_mission_search_many_features",
+              "layer3dType": "clamped",
+              "initialOpacity": 1,
+              "controlled": false,
+              "style": {
+                "color": "#FFFFFF",
+                "opacity": 1,
+                "fillColor": "#ff9800",
+                "fillOpacity": 0.8,
+                "weight": 2,
+                "radius": 4,
+                "animation": "none",
+                "className": "geodatasets-manyfeatures"
+              },
+              "shape": "none",
+              "time": {
+                "enabled": false,
+                "type": "requery",
+                "refreshIntervalEnabled": false
+              },
+              "variables": {
+                "legendOrientation": "vertical",
+                "search": "(name) (category)",
+                "dynamicExtent": false,
+                "noDuplicates": false,
+                "getFeaturePropertiesOnClick": false,
+                "style": {
+                  "nointeraction": false
+                },
+                "layerAttachments": {
+                  "labels": {
+                    "enabled": false,
+                    "initialVisibility": false,
+                    "theme": "default",
+                    "size": "default"
+                  },
+                  "pairings": {
+                    "enabled": false,
+                    "initialVisibility": false,
+                    "style": {
+                      "color": "#FFFFFF"
+                    }
+                  }
+                },
+                "coordinateAttachments": {
+                  "marker": {
+                    "enabled": false,
+                    "initialVisibility": false,
+                    "color": "#FFFFFF",
+                    "fillColor": "#FFFFFF"
+                  }
+                },
+                "markerAttachments": {
+                  "bearing": {
+                    "enabled": false,
+                    "angleUnit": "deg",
+                    "color": "#FFFFFF",
+                    "useCustomShape": false
+                  },
+                  "image": {
+                    "enabled": false,
+                    "initialVisibility": false,
+                    "angleUnit": "deg",
+                    "show": "click"
+                  },
+                  "model": {
+                    "enabled": false,
+                    "yawUnit": "deg",
+                    "invertYaw": false,
+                    "pitchUnit": "deg",
+                    "invertPitch": false,
+                    "rollUnit": "deg",
+                    "invertRoll": false,
+                    "show": "click"
+                  },
+                  "uncertainty": {
+                    "enabled": false,
+                    "initialVisibility": false,
+                    "strokeColor": "#FFFFFF",
+                    "color": "#FFFFFF",
+                    "axisUnit": "meters",
+                    "angleUnit": "deg"
+                  }
+                },
+                "pathAttachments": {
+                  "gradient": {
+                    "enabled": false,
+                    "connectAllPoints": false
+                  }
+                },
+                "hideMainFeature": false
+              },
+              "description": "Search stress fixture: 1200 points with unique `name` values (geo_0000..geo_1199). Global Search autocomplete must reach every value, including those beyond the old 1000-row sample."
             }
           ],
           "type": "header",
@@ -4042,6 +4165,94 @@
       "demparser": "",
       "controlled": false,
       "uuid": "3acb87e4-2097-41c9-a186-4d4ca61bb143"
+    },
+    {
+      "name": "Layer Types",
+      "type": "header",
+      "expanded": true,
+      "description": "Small local examples for less common layer types.",
+      "sublayers": [
+        {
+          "name": "Image - Curiosity thumbnail",
+          "type": "image",
+          "url": "Data/images/CuriosityTopDownOrthoSmall.png",
+          "minZoom": 0,
+          "maxNativeZoom": 30,
+          "maxZoom": 30,
+          "visibility": false,
+          "boundingBox": [-122.45, 37.76, -122.35, 37.82],
+          "description": "Small local raster image fixture for Layers settings and preview testing.",
+          "uuid": "622f2a59-8bda-4ff2-9b2d-d3d9562bd743"
+        },
+        {
+          "name": "Video - Layers2 sample",
+          "type": "video",
+          "url": "Data/videos/layers2-sample.mp4",
+          "boundingBox": [-122.45, 37.75, -122.35, 37.83],
+          "visibility": false,
+          "variables": {
+            "video": {
+              "autoplay": false,
+              "loop": true
+            },
+            "downloadURL": "Data/videos/layers2-sample.mp4"
+          },
+          "description": "Three-second locally generated sample video overlay.",
+          "uuid": "cc4ccfd7-3425-47a5-94f4-aaebea61c0dd"
+        },
+        {
+          "name": "Model - Layers2 triangle",
+          "type": "model",
+          "url": "Data/models/layers2-triangle.gltf",
+          "position": {
+            "longitude": -122.4,
+            "latitude": 37.8,
+            "elevation": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": 100,
+          "visibility": false,
+          "description": "Tiny embedded-geometry glTF example. Model rendering requires the LithoSphere globe renderer.",
+          "uuid": "9e4a432a-21f4-419a-a6d2-45f2813cb98e"
+        },
+        {
+          "name": "Query - Elasticsearch endpoint",
+          "type": "query",
+          "query": {
+            "endpoint": "http://localhost:9200/reference_mission/_search",
+            "type": "elasticsearch"
+          },
+          "visibility": false,
+          "description": "Elasticsearch query-layer example. The Reference Mission does not run Elasticsearch; start a compatible local service at localhost:9200 to populate this runtime layer.",
+          "uuid": "2686ea70-8e64-40da-8940-f64c83065e7f"
+        },
+        {
+          "name": "Velocity - Sample particles",
+          "type": "velocity",
+          "kind": "particles",
+          "url": "Layers/Vectors/velocity-points.geojson",
+          "visibility": false,
+          "style": {
+            "color": "#72a9d1"
+          },
+          "variables": {
+            "particles": {
+              "angle": 60,
+              "width": 2,
+              "spacing": 12,
+              "length": 5,
+              "interval": 12,
+              "speed": 0.1
+            }
+          },
+          "description": "Local point fixture for the particle animation layer.",
+          "uuid": "f797fb5a-8c98-4a27-b9be-26022b574b03"
+        }
+      ]
     }
   ],
   "tools": [

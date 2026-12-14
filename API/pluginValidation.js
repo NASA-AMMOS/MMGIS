@@ -12,6 +12,8 @@
  * compatible with older MMGIS versions.
  */
 
+const fs = require("fs");
+const path = require("path");
 const semver = require("semver");
 
 const logger = require("./logger");
@@ -38,6 +40,7 @@ const COMMON_FIELDS = [
   "license",
   "repository",
   "keywords",
+  "ci",
 ];
 
 /**
@@ -60,6 +63,7 @@ const LAYER_OPS = [
   "onToggle",
   "setStyle",
   "timeChange",
+  "refresh",
 ];
 const OP_PHASES = ["before", "main", "after"];
 const MAKE_EXTRA_PHASES = ["afterCommit"];
@@ -73,12 +77,28 @@ const MAKE_EXTRA_PHASES = ["afterCommit"];
  *   time    what the type's time support means to the time bar
  *   source  how the type acquires its data (core keeps extent/staleness)
  *   legend  a legend derived from how the layer is rendered
+ *   settings layer settings, info metadata, export/download hooks
  */
 const CONFIG_OPS = ["expand", "normalize", "resolveUrl"];
 const FILTER_OPS = ["getAggregations", "filter"];
 const TIME_OPS = ["format", "applyTimeParams", "availability"];
+const LAYER_TYPE_CATEGORIES = new Set([
+  "raster",
+  "vector",
+  "media",
+  "model",
+  "structural",
+]);
 const SOURCE_OPS = ["fetch"];
 const LEGEND_OPS = ["derive"];
+const SETTINGS_OPS = [
+  "sections",
+  "actions",
+  "status",
+  "info",
+  "download",
+  "export",
+];
 
 /**
  * A layer attachment is a single renderable that may straddle both engines (an
@@ -112,6 +132,7 @@ const SURFACES = {
   time: { ops: TIME_OPS, requiresMake: false },
   source: { ops: SOURCE_OPS, requiresMake: false },
   legend: { ops: LEGEND_OPS, requiresMake: false },
+  settings: { ops: SETTINGS_OPS, requiresMake: false },
   attachment: { ops: ATTACHMENT_OPS, requiresMake: true },
   // An attachment that only decorates its host (a bearing turns its host's
   // markers) adds nothing to the map of its own, so it has nothing to `make`.
@@ -638,6 +659,7 @@ const KNOWN_FIELDS = {
     "worksOnMobile",
     "config",
     "providesInteractions",
+    "connections",
   ]),
   component: new Set([
     ...COMMON_FIELDS,
@@ -674,6 +696,7 @@ const KNOWN_FIELDS = {
     "modules",
     "module",
     "typeId",
+    "category",
     "extends",
     "description",
     "descriptionFull",
@@ -684,6 +707,8 @@ const KNOWN_FIELDS = {
     "defaultIcon",
     "color",
   ]),
+  auth: new Set([...COMMON_FIELDS, "provider", "description", "login_path", "login_url", "login_label", "logout_url", "login_form", "login_icon", "relink"]),
+  connection: new Set([...COMMON_FIELDS, "connection", "description", "guests", "env", "pkce"]),
   layerattachment: new Set([
     ...COMMON_FIELDS,
     "module",
@@ -836,10 +861,12 @@ function validatePluginConfig(config, pluginName, pluginType) {
       "interaction",
       "layertype",
       "layerattachment",
+      "auth",
+      "connection",
     ].includes(config.type)
   ) {
     errors.push(
-      `Plugin '${pluginName}' (${pluginType}): 'type' must be one of: tool, component, backend, interaction, layertype, layerattachment`
+      `Plugin '${pluginName}' (${pluginType}): 'type' must be one of: tool, component, backend, interaction, layertype, layerattachment, auth, connection`
     );
   }
   if (
@@ -910,6 +937,43 @@ function validatePluginConfig(config, pluginName, pluginType) {
           );
         }
       }
+    }
+  }
+
+  if (
+    pluginType === "connection" &&
+    (typeof config.connection !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/i.test(config.connection))
+  ) {
+    errors.push(
+      `Plugin '${pluginName}' (${pluginType}): 'connection' must be an id of letters, digits, "-" or "_", starting with a letter, at most 64 characters (MMGIS lowercases it)`
+    );
+  }
+  for (const key of ["display_name", "description"])
+    if (pluginType === "connection" && config[key] !== undefined && typeof config[key] !== "string")
+      errors.push(`Plugin '${pluginName}' (${pluginType}): '${key}' must be a string`);
+  if (pluginType === "connection" && config.guests !== undefined && typeof config.guests !== "boolean")
+    errors.push(`Plugin '${pluginName}' (${pluginType}): 'guests' must be true or false`);
+  if (pluginType === "connection" && config.pkce !== undefined && typeof config.pkce !== "boolean") {
+    errors.push(`Plugin '${pluginName}' (${pluginType}): 'pkce' must be true or false`);
+  }
+  if (
+    pluginType === "connection" &&
+    config.env !== undefined &&
+    !(Array.isArray(config.env) && config.env.every((n) => typeof n === "string" && n.length > 0))
+  ) {
+    errors.push(`Plugin '${pluginName}' (${pluginType}): 'env' must be a list of environment variable names`);
+  }
+  if (config.connections !== undefined) {
+    const ok = (r) =>
+      r != null &&
+      typeof r === "object" &&
+      ((typeof r.plugin === "string" && /^[^/]+\/connections\/[^/]+$/.test(r.plugin)) ||
+        (r.plugin === undefined && typeof r.id === "string" && /^[A-Za-z][A-Za-z0-9_-]*$/.test(r.id))) &&
+      (r.required === undefined || typeof r.required === "boolean");
+    if (!Array.isArray(config.connections) || !config.connections.every(ok)) {
+      errors.push(
+        `Plugin '${pluginName}' (${pluginType}): 'connections' must be an array of { "plugin": "<container>/connections/<Name>" } or { "id": "<connection id>" }, each with an optional "required": true|false`
+      );
     }
   }
 
@@ -1039,6 +1103,15 @@ function validatePluginConfig(config, pluginName, pluginType) {
     if (typeof config[idField] !== "string" || config[idField].length === 0) {
       errors.push(
         `Plugin '${pluginName}' (${pluginType}): missing required '${idField}' field (must be a non-empty string)`
+      );
+    }
+    if (
+      pluginType === "layertype" &&
+      config.category !== undefined &&
+      !LAYER_TYPE_CATEGORIES.has(config.category)
+    ) {
+      errors.push(
+        `Plugin '${pluginName}' (layertype): 'category' must be one of: raster, vector, media, model, structural`
       );
     }
     // An attachment's settings live in its host layer's config, and its id is
@@ -1842,6 +1915,18 @@ function validateLayerTypeModuleShape(source, label, surface = "map") {
       );
       continue;
     }
+    if (surface === "settings" && op.name === "export") {
+      if (op.valueKind === "object" && Array.isArray(op.body)) {
+        for (const hook of op.body) {
+          if (!["extents", "getGeoJSON"].includes(hook.name)) {
+            errors.push(
+              `${label}: unknown export hook '${hook.name}' (expected one of: extents, getGeoJSON)`
+            );
+          }
+        }
+      }
+      continue;
+    }
     if (op.valueKind === "object" && Array.isArray(op.body)) {
       const allowed =
         op.name === "make" ? [...OP_PHASES, ...MAKE_EXTRA_PHASES] : OP_PHASES;
@@ -1855,6 +1940,17 @@ function validateLayerTypeModuleShape(source, label, surface = "map") {
     }
   }
   return errors;
+}
+
+function resolvePluginModulePath(modulePath) {
+  const candidates = path.extname(modulePath)
+    ? [modulePath]
+    : [`${modulePath}.js`, `${modulePath}.jsx`];
+  return candidates.find((candidate) => fs.existsSync(candidate)) || null;
+}
+
+function validateLayerTypeSettingsModuleShape(source, label) {
+  return validateLayerTypeModuleShape(source, label, "settings");
 }
 
 /**
@@ -1898,6 +1994,8 @@ module.exports = {
   findDuplicateInteractionIds,
   findDuplicateIds,
   validateLayerTypeModuleShape,
+  validateLayerTypeSettingsModuleShape,
+  resolvePluginModulePath,
   surfaceOfModuleKey,
   flattenLayerModules,
   validateLayerTypeInheritance,

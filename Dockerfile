@@ -30,7 +30,7 @@ COPY python-environment.yml ./
 # Node.js
 #############################
 
-RUN dnf module install -y nodejs:20
+RUN dnf module install -y nodejs:26/common
 
 #############################
 # Python (micromamba)
@@ -84,7 +84,8 @@ COPY . .
 RUN node scripts/resolve-plugin-deps.js
 
 RUN --mount=type=cache,target=/root/.npm \
-    node scripts/install-plugin-deps.js
+    node scripts/install-plugin-deps.js && \
+    node scripts/check-installed-lockfile.js
 
 RUN if [ -s plugin-python-requirements.txt ] && grep -qv '^#' plugin-python-requirements.txt; then \
         echo "Installing plugin pip dependencies..." && \
@@ -113,17 +114,17 @@ RUN dnf -y update && \
     dnf -y install ca-certificates curl && \
     update-ca-trust enable && \
     update-ca-trust extract && \
-    dnf module install -y nodejs:20 && \
+    dnf module install -y nodejs:26/common && \
     dnf clean all
 
 ARG PUBLIC_URL_ARG=
 ENV PUBLIC_URL=$PUBLIC_URL_ARG
 
 # Unprivileged runtime user
-ARG APP_UID=1000
-ARG APP_GID=1000
+ARG APP_UID=10001
+ARG APP_GID=10001
 RUN groupadd -g ${APP_GID} mmgis && \
-    useradd -m -u ${APP_UID} -g mmgis -s /bin/bash mmgis
+    useradd --no-log-init -m -u ${APP_UID} -g mmgis -s /bin/bash mmgis
 
 WORKDIR /usr/src/app
 
@@ -136,6 +137,17 @@ RUN /opt/micromamba/bin/micromamba shell init -s bash --root-prefix /opt/microma
     echo 'export PATH="/opt/micromamba/bin:$PATH"' >> /home/mmgis/.bashrc && \
     echo 'export MAMBA_ROOT_PREFIX="/opt/micromamba"' >> /home/mmgis/.bashrc
 
+# Activate the mmgis env via ENV (not ~/.bashrc) so it applies to any runtime uid, e.g. compose `user:`
+ENV CONDA_DEFAULT_ENV=mmgis \
+    CONDA_PREFIX=/opt/micromamba/envs/mmgis \
+    PATH=/opt/micromamba/envs/mmgis/bin:$PATH \
+    GDAL_DATA=/opt/micromamba/envs/mmgis/share/gdal \
+    GDAL_DRIVER_PATH=/opt/micromamba/envs/mmgis/lib/gdalplugins \
+    PROJ_DATA=/opt/micromamba/envs/mmgis/share/proj \
+    PROJ_NETWORK=ON \
+    CPL_ZIP_ENCODING=UTF-8 \
+    XML_CATALOG_FILES="file:///opt/micromamba/envs/mmgis/etc/xml/catalog file:///etc/xml/catalog"
+
 # Copy package files for production dependency installation
 COPY --from=builder /usr/src/app/package.json ./package.json
 COPY --from=builder /usr/src/app/package-lock.json ./package-lock.json
@@ -145,16 +157,16 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --only=production
 
 # Re-install plugin npm deps in the runtime stage. Plugin deps are
-# installed in the builder with `--no-save --no-package-lock`, so they
-# are NOT recorded in `package.json`/`package-lock.json` and would
-# otherwise be lost by the `npm ci` above. Backend plugins that
-# `require()` their declared npm deps at runtime would fail without
-# this step. (Frontend plugin deps are unaffected because webpack
-# bundled them into `./build` during the builder stage.)
+# installed in the builder with `--no-save`, so they are NOT recorded in
+# `package.json`/`package-lock.json` and would otherwise be lost by the
+# `npm ci` above. Backend plugins that `require()` their declared npm
+# deps at runtime would fail without this step. (Frontend plugin deps
+# are unaffected because webpack bundled them into `./build` during the
+# builder stage.) `npm_config_omit=dev` keeps devDependencies out.
 COPY --from=builder /usr/src/app/plugin-package.json ./plugin-package.json
 COPY --from=builder /usr/src/app/scripts/install-plugin-deps.js ./scripts/install-plugin-deps.js
 RUN --mount=type=cache,target=/root/.npm \
-    node scripts/install-plugin-deps.js
+    npm_config_omit=dev node scripts/install-plugin-deps.js
 
 # Copy built artifacts from builder
 COPY --from=builder /usr/src/app/build ./build
@@ -170,7 +182,6 @@ COPY --from=builder /usr/src/app/API ./API
 COPY --from=builder /usr/src/app/scripts ./scripts
 COPY --from=builder /usr/src/app/public ./public
 COPY --from=builder /usr/src/app/configuration ./configuration
-COPY --from=builder /usr/src/app/_docker-entrypoint.sh ./_docker-entrypoint.sh
 
 # Copy additional runtime directories
 COPY --from=builder /usr/src/app/views ./views
@@ -181,11 +192,16 @@ COPY --from=builder /usr/src/app/private ./private
 COPY --from=builder /usr/src/app/blueprints ./blueprints
 COPY --from=builder /usr/src/app/plugins ./plugins
 
-RUN chmod 755 _docker-entrypoint.sh && \
-    mkdir -p Missions ssl && \
-    chown -R mmgis:mmgis /usr/src/app
+RUN mkdir -p Missions ssl && \
+    rm -rf API/logs && mkdir API/logs && \
+    chown -R mmgis:0 /usr/src/app && \
+    chmod -R g=u /usr/src/app
+
+# HOME is / for runtime uids not in /etc/passwd, so point caches at /tmp
+ENV NUMBA_CACHE_DIR=/tmp/numba-cache \
+    NPM_CONFIG_CACHE=/tmp/.npm
 
 USER mmgis
 
 EXPOSE 8888
-CMD ["./_docker-entrypoint.sh"]
+CMD ["npm", "run", "start:prod-docker"]

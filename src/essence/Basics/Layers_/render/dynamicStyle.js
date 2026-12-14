@@ -705,13 +705,33 @@ export function resolverOf(compiled) {
     return (properties) => {
         let style = null
         for (const { attribute, property, resolve } of compiled) {
-            const value = resolve(readProperty(properties, property))
+            const value = clampAttributeValue(
+                attribute,
+                resolve(readProperty(properties, property))
+            )
             if (value == null || value === '') continue
             if (style == null) style = {}
             style[attribute] = value
         }
         return style
     }
+}
+
+/**
+ * A value an attribute can actually be drawn with. Sizes and opacities are
+ * never negative (a canvas throws on a negative radius) and an opacity is at
+ * most 1; a range or mapping that goes past that draws at the bound.
+ *
+ * @param {string} attribute
+ * @param {*} value
+ * @returns {*} Colours and non-numbers unchanged.
+ */
+export function clampAttributeValue(attribute, value) {
+    if (!NUMERIC_ATTRIBUTES.includes(attribute)) return value
+    if (typeof value !== 'number' || !Number.isFinite(value)) return value
+    const max =
+        attribute === 'fillOpacity' || attribute === 'opacity' ? 1 : Infinity
+    return Math.min(max, Math.max(0, value))
 }
 
 /**
@@ -745,6 +765,7 @@ const DynamicStyle = {
     rulePropertyPath,
     ruleStatOf,
     binEdges,
+    clampAttributeValue,
     collectCategories,
     collectValues,
     compileDynamicStyle,

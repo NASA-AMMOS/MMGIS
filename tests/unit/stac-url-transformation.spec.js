@@ -6,6 +6,7 @@ import {
     normalizeTitilerExpression,
     buildTiTilerQueryParams,
 } from '../../src/essence/Basics/Layers_/LayerUtils.js';
+import queryToObject from '@cesium/engine/Source/Core/queryToObject.js';
 
 /**
  * STAC URL Transformation Unit Tests
@@ -76,7 +77,23 @@ test.describe('STAC URL Transformation Logic', () => {
 
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
-        expect(result).toContain('?assets=asset|bidx=1,2,3');
+        expect(result).toContain('?assets=asset%7Cbidx%3D1%2C2%2C3');
+    });
+
+    test('band selection survives Cesium re-parsing the tile URL', () => {
+        // Cesium's UrlTemplateImageryProvider re-parses query strings with
+        // queryToObject, which keeps only the text between a param's first and
+        // second '='. An unencoded assets=asset|bidx=1 reached TiTiler as
+        // assets=asset|bidx and failed with a 422.
+        const result = transformStacUrl(
+            'stac-collection:test_collection',
+            { name: 'Test Layer', cogBands: ['1'], cogExpression: null },
+            'tiles',
+            mockLocation
+        );
+
+        const parsed = queryToObject(result.split('?')[1]);
+        expect(parsed.assets).toBe('asset|bidx=1');
     });
 
     test('transforms STAC URL with resampling for tiles', () => {
@@ -120,7 +137,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
         // Should not include bidx parameters when expression is present
-        expect(result).not.toContain('bidx=');
+        expect(result).not.toContain('bidx');
         expect(result).toContain('?assets=asset');
     });
 
@@ -154,7 +171,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
         expect(result).toContain('/tiles/WorldCRS84Quad/{z}/{x}/{y}');
-        expect(result).toContain('assets=asset|bidx=2,3,4');
+        expect(result).toContain('assets=asset%7Cbidx%3D2%2C3%2C4');
         expect(result).toContain('resampling=nearest');
     });
 
@@ -229,7 +246,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
         // Should not add any bidx parameters
-        expect(result).not.toContain('bidx=');
+        expect(result).not.toContain('bidx');
         expect(result).toContain('?assets=asset');
     });
 
@@ -245,7 +262,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
         // Should not add any bidx parameters
-        expect(result).not.toContain('bidx=');
+        expect(result).not.toContain('bidx');
         expect(result).toContain('?assets=asset');
     });
 
@@ -261,7 +278,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
         // Should only add bidx for non-null values
-        expect(result).toContain('assets=asset|bidx=1,3');
+        expect(result).toContain('assets=asset%7Cbidx%3D1%2C3');
         expect(result).not.toContain('null');
     });
 
@@ -277,7 +294,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
         // Should include bands since expression is empty
-        expect(result).toContain('assets=asset|bidx=1,2');
+        expect(result).toContain('assets=asset%7Cbidx%3D1%2C2');
     });
 
     test('handles whitespace-only expression', () => {
@@ -292,7 +309,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
 
         // Should include bands since expression is only whitespace
-        expect(result).toContain('assets=asset|bidx=1,2');
+        expect(result).toContain('assets=asset%7Cbidx%3D1%2C2');
     });
 
     test('transforms external STAC URL with full path', () => {
@@ -313,7 +330,7 @@ test.describe('STAC URL Transformation Logic', () => {
         const url = 'stac-collection:https://example.com/titilerpgstac/collections/test_collection';
         const layerData = { cogBands: [1, 2, 3] };
         const result = transformStacUrl(url, layerData, 'tiles', mockLocation);
-        expect(result).toContain('assets=asset|bidx=1,2,3');
+        expect(result).toContain('assets=asset%7Cbidx%3D1%2C2%2C3');
     });
 
     test('applies resampling to external URL', () => {

@@ -1,6 +1,7 @@
 const router = require("./routes/configs");
 const triggerWebhooks = require("../Webhooks/processes/triggerwebhooks.js");
 const configurePackageJson = require("../../../../configure/package.json");
+const providers = require("../../../../API/permissions/providers");
 
 let setup = {
   //Once the app initializes
@@ -14,12 +15,20 @@ let setup = {
         s.ensureGroup(s.permissions.users),
         s.ensureAdmin(true),
         (req, res) => {
-          const user = process.env.AUTH === "csso" ? req.user : req.user || "";
-          const permission = req.session.permission || "000";
+          const user = req.principal.username || req.user || "";
+          const role = s.policy.accountRole(req.principal.bindings || []);
           res.render("../configure/build/index.pug", {
             user: user,
-            permission: permission,
-            AUTH: process.env.AUTH,
+            role: role,
+            SITE_ACCESS: s.siteAccess.getSiteAccess(),
+            AUTH_PROVIDERS: s.siteAccess.getProviders().join(","),
+            // URI-encoded so the template can't break out of its string
+            AUTH_PROVIDER_INFO: encodeURIComponent(JSON.stringify(providers.providerInfo())).replace(/'/g, "%27"),
+            AUTH_LOCAL_ALLOW_SIGNUP: String(
+              process.env.AUTH_LOCAL_ALLOW_SIGNUP === "true"
+            ),
+            AUTH_LOCAL_LOGIN: s.siteAccess.localAdminsOnly() ? "admins" : "all",
+            SELF_SIGNUP: String(s.siteAccess.selfSignupAllowed()),
             NODE_ENV: process.env.NODE_ENV,
             VERSION: configurePackageJson.version,
             PORT: process.env.PORT || "8888",
@@ -46,10 +55,10 @@ let setup = {
 
     s.app.use(
       s.ROOT_PATH + "/api/configure",
-      s.ensureAdmin(),
+      s.ensureUser({ forbid: true }),
       s.checkHeadersCodeInjection,
       s.setContentType,
-      router
+      s.registerRouter("/api/configure", router)
     );
   },
   //Once the server starts

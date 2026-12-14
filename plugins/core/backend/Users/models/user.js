@@ -5,6 +5,10 @@ const Sequelize = require("sequelize");
 const { sequelize } = require("../../../../../API/connection");
 const bcrypt = require("bcryptjs");
 const logger = require("../../../../../API/logger");
+const {
+  LEGACY_PERMISSION_VALUES,
+  LEGACY_NONE,
+} = require("../../../../../API/permissions/legacyPermissions");
 
 // setup User model and its fields.
 var User = sequelize.define(
@@ -14,6 +18,12 @@ var User = sequelize.define(
       type: Sequelize.STRING,
       unique: true,
       allowNull: false,
+      validate: {
+        // In characters, as PostgreSQL counts them (an emoji's JS .length is 2)
+        atMost255(v) {
+          if (v != null && [...String(v)].length > 255) throw new Error("Usernames can be at most 255 characters.");
+        },
+      },
     },
     email: {
       type: Sequelize.STRING,
@@ -29,9 +39,9 @@ var User = sequelize.define(
     },
     permission: {
       type: Sequelize.ENUM,
-      values: ["000", "001", "010", "011", "100", "101", "110", "111"],
+      values: LEGACY_PERMISSION_VALUES,
       allowNull: false,
-      defaultValue: "000",
+      defaultValue: LEGACY_NONE,
     },
     token: {
       type: Sequelize.DataTypes.STRING(2048),

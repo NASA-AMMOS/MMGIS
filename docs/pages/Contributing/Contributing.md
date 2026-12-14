@@ -48,6 +48,8 @@ npm run plugins -- install MMGIS-Plugins
 | **interactions** | `plugins/<container>/interactions/` | Feature interaction handlers (Select, InfoOpen, etc.) |
 | **layertypes** | `plugins/<container>/layertypes/` | Layer renderers and their config/filter/time behavior (Vector, Tile, etc.) |
 | **layerattachments** | `plugins/<container>/layerattachments/` | Extras built from a host layer's data (Labels, PathGradient, etc.) |
+| **auth** | `plugins/core/auth/` | MMGIS sign-in providers selected by `AUTH_PROVIDERS` (Local, Proxy). Core only. See [Writing an Auth Provider](AuthProviders/AuthProviders.md) |
+| **connections** | `plugins/<container>/connections/` | Outside services that tools use with each person's own account there (e.g. Earthdata; none in core yet). Not a way to sign in to MMGIS. See [Connections](Connections/Connections.md) |
 
 Each plugin directory contains a `plugin.json` manifest describing the plugin's metadata, paths, and optional dependencies. See [`plugins/README.md`](/plugins/README.md) for the full manifest reference, and the per-family `README.md` in `plugins/core/layertypes/` and `plugins/core/layerattachments/` for those contracts.
 
@@ -101,6 +103,18 @@ Plugins may declare npm and Python dependencies in their `plugin.json`:
 ```
 
 At build time, `scripts/resolve-plugin-deps.js` aggregates these into `plugin-package.json`, `plugin-python-requirements.txt`, and `plugin-conda-deps.txt` at the repo root. Plugin npm deps are installed automatically via a `postinstall` hook. Python deps must be installed manually — see the [Installation page](../Setup/Installation/Installation.md#setup) for details.
+
+### Plugin CI
+
+A plugin whose tests need an outside service or settings (e.g. a directory server) declares how to set them up in its `plugin.json`:
+
+```json
+{
+    "ci": { "script": "tests/ci.sh", "variants": ["ldaps", "starttls"] }
+}
+```
+
+`scripts/plugin-ci.js` runs `<script> <variant>` once per variant (once with no argument if there are no `variants`). The script starts what the tests need and appends their ENVs, one `KEY=VALUE` per line, to the file named by `$MMGIS_CI_ENV`; then the plugin's `tests/` (except `@unit` tests, which run with every plugin's) run with those ENVs. CI's `plugin-ci` job runs every declared plugin and variant, so adding one needs no workflow change. Locally: `npm run test:plugins:ci -- plugins/core/auth/Ldap ldaps`. See `plugins/core/auth/Ldap/tests/ci.sh` and `plugins/core/auth/Proxy/tests/ci.sh`.
 
 For the complete plugin development guide, CLI reference, and `plugin.json` format, see [`plugins/README.md`](/plugins/README.md).
 

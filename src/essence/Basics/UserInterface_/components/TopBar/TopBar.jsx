@@ -8,6 +8,9 @@ import Tooltip from '../../../../../design-system/components/Tooltip/Tooltip'
 import ConfirmationModal from '../ConfirmationModal/ConfirmationModal'
 import Modal from '../Modal/Modal'
 
+import Connections_ from '../../../Connections_/Connections_'
+import AccountMenu from '../AccountMenu/AccountMenu'
+import { avatarColor } from '../AccountMenu/avatarColor'
 import styles from './TopBar.module.css'
 
 const STATUS_CONFIG = {
@@ -122,7 +125,12 @@ function TopBar({ userInterface }) {
     const [mapOpen, setMapOpen] = useState(true)
     const [globeOpen, setGlobeOpen] = useState(false)
     const [username, setUsername] = useState(null)
-    const userBtnRef = useRef(null)
+    const [accountProvider, setAccountProvider] = useState(null)
+    const [menuAnchor, setMenuAnchor] = useState(null)
+    const toggle = (e) => {
+        const el = e.currentTarget
+        setMenuAnchor((a) => (a ? null : el))
+    }
 
     useEffect(() => {
         const el = topBarLeftRef.current
@@ -151,18 +159,29 @@ function TopBar({ userInterface }) {
         return unsub
     }, [])
 
+    // The account button opens the account menu, which also lists services
+    // when this mission's tools use any
+    const [connUI, setConnUI] = useState(Connections_.uiState())
+    useEffect(() => Connections_.onUI(setConnUI), [])
+
     // Sync user login state
     useEffect(() => {
         function syncUser() {
             if (window.mmgisglobal && window.mmgisglobal.user && window.mmgisglobal.user !== 'guest') {
                 setUsername(window.mmgisglobal.user)
+                setAccountProvider(window.mmgisglobal.accountProvider || null)
             } else {
                 setUsername(null)
+                setAccountProvider(null)
             }
         }
         syncUser()
         const interval = setInterval(syncUser, 2000)
-        return () => clearInterval(interval)
+        document.addEventListener('mmgis:accountprovider', syncUser)
+        return () => {
+            clearInterval(interval)
+            document.removeEventListener('mmgis:accountprovider', syncUser)
+        }
     }, [])
 
     // Hide the jQuery #loginDiv and #loginoutButton since we handle user UI in React now
@@ -295,16 +314,6 @@ function TopBar({ userInterface }) {
         }
     }, [userInterface, isMobile])
 
-    const handleLogout = useCallback(() => {
-        const loginoutBtn = document.getElementById('loginoutButton')
-        if (loginoutBtn) loginoutBtn.click()
-    }, [])
-
-    const handleSignIn = useCallback(() => {
-        const loginoutBtn = document.getElementById('loginoutButton')
-        if (loginoutBtn) loginoutBtn.click()
-    }, [])
-
     // TopBar stays full-width always — tool panel floats underneath it
     const topBarStyle = {}
     if (isMobile) {
@@ -375,33 +384,40 @@ function TopBar({ userInterface }) {
                         </Toggle.Group>
                     )}
 
-                    {/* User account area — hidden when AUTH=off */}
-                    {typeof window !== 'undefined' && window.mmgisglobal && window.mmgisglobal.AUTH !== 'off' && (
+                    {/* Services only, on public sites */}
+                    {connUI.hasMenu && window.mmgisglobal && window.mmgisglobal.SITE_ACCESS === 'public' && (
+                        <div className={styles.userArea}>
+                            <IconButton
+                                id="connectionsButton"
+                                title="Services"
+                                className={`${menuAnchor != null ? styles.menuOpen : ''} ${connUI.needsConnection ? styles.needsConnection : ''}`}
+                                onClick={toggle}
+                            >
+                                <i className="mdi mdi-connection" style={{ fontSize: 16 }} />
+                            </IconButton>
+                        </div>
+                    )}
+
+                    {/* User account area — hidden when SITE_ACCESS=public */}
+                    {typeof window !== 'undefined' && window.mmgisglobal && window.mmgisglobal.SITE_ACCESS !== 'public' && (
                         <div className={styles.userArea}>
                             {username ? (
-                                <div className={styles.userWrapper}>
-                                    <Dropdown
-                                        trigger={
-                                            <div
-                                                ref={userBtnRef}
-                                                className={styles.userAvatar}
-                                                title={username}
-                                            >
-                                                {username[0].toUpperCase()}
-                                            </div>
-                                        }
-                                    >
-                                        <div className={styles.userCardName}>{username}</div>
-                                        <div className={styles.userCardDivider} />
-                                        <Dropdown.Item onClick={handleLogout}>
-                                            <i className="mdi mdi-logout" style={{ marginRight: 6, fontSize: 14 }} />
-                                            Logout
-                                        </Dropdown.Item>
-                                    </Dropdown>
+                                <div
+                                    id="accountButton"
+                                    className={`${styles.userAvatar} ${menuAnchor != null ? styles.menuOpen : ''} ${connUI.needsConnection ? styles.needsConnection : ''}`}
+                                    role="button"
+                                    aria-label={`Account: ${username}${accountProvider ? `, signed in with ${accountProvider.title}` : ''}`}
+                                    style={{ background: avatarColor(username) }}
+                                    onClick={toggle}
+                                >
+                                    {username[0].toUpperCase()}
                                 </div>
                             ) : (
                                 <IconButton
-                                    onClick={handleSignIn}
+                                    id="accountButton"
+                                    title={connUI.hasMenu ? 'Sign in and services' : 'Sign in'}
+                                    className={`${menuAnchor != null ? styles.menuOpen : ''} ${connUI.needsConnection ? styles.needsConnection : ''}`}
+                                    onClick={toggle}
                                 >
                                     <i className="mdi mdi-login" style={{ fontSize: 16 }} />
                                 </IconButton>
@@ -434,6 +450,12 @@ function TopBar({ userInterface }) {
                             About
                         </Dropdown.Item>
                     </Dropdown>
+                    {menuAnchor && (
+                        <AccountMenu
+                            anchor={menuAnchor}
+                            onClose={() => setMenuAnchor(null)}
+                        />
+                    )}
                 </div>
         </div>
     )

@@ -4,6 +4,7 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
+const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
 
 const { sequelize } = require("../../../../../API/connection");
 
@@ -15,6 +16,11 @@ const makeNewGeodatasetTable = geodatasets.makeNewGeodatasetTable;
 const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 
 const { jsonbAccessor } = require("../lib/jsonb");
+const {
+  mvtTileBounds,
+  MERCATOR_PROJ,
+  MERCATOR_WORLD,
+} = require("../lib/mvtTile");
 const {
   sanitizeStatFields,
   buildStatsSelect,
@@ -30,10 +36,10 @@ const MAX_IN_VALUES = 500;
 const MAX_IN_VALUE_LENGTH = 1000;
 
 //Returns a geodataset table as a geojson
-router.get("/get/:layer", function (req, res, next) {
+router.get("/get/:layer", authorize("data.geodatasets.read"), function (req, res, next) {
   get("get", req, res, next, { layer: req.params.layer });
 });
-router.get("/get", function (req, res, next) {
+router.get("/get", authorize("data.geodatasets.read"), function (req, res, next) {
   get("get", req, res, next);
 });
 
@@ -631,71 +637,55 @@ function get(reqtype, req, res, next, options) {
           xyz.y != null &&
           xyz.z != null
         ) {
-          let ne = {
-            lat: tile2Lat(xyz.y, xyz.z),
-            lng: tile2Lng(xyz.x + 1, xyz.z),
-          };
-          let sw = {
-            lat: tile2Lat(xyz.y + 1, xyz.z),
-            lng: tile2Lng(xyz.x, xyz.z),
-          };
-
-          //We make these slightly large bounds for our initial bounds of data,
-          //This lets ST_AsMvtGeom properly use its bounds ability
-          let oLat = Math.abs(ne.lat - sw.lat) / (4096 / 256);
-          let oLng = Math.abs(ne.lng - sw.lng) / (4096 / 256);
-          let ne2 = { lat: ne.lat + oLat, lng: ne.lng + oLng };
-          let sw2 = { lat: sw.lat - oLat, lng: sw.lng - oLng };
+          // Encoded against the tile's Web Mercator envelope, which is where
+          // vector tile clients place its rows (see lib/mvtTile.js). Geometry
+          // is clipped to the same world box for every tile before the
+          // transform, so ST_AsMVTGeom cuts neighboring tiles from the same
+          // projected edges and they meet at their shared border.
+          const tile = [xyz.x, xyz.y, xyz.z].map((v) => parseInt(v, 10));
+          if (!tile.every(Number.isInteger)) {
+            res.send({ status: "failure", message: "Invalid tile x, y or z." });
+            return null;
+          }
+          const { mercator, select } = mvtTileBounds(...tile);
 
           sequelize
             .query(
-              "SELECT ST_AsMVT(q, " +
-                ":layer" +
-                ", 4096, 'geommvt') " +
-                "FROM (" +
-                "SELECT " +
-                "id, " +
-                "properties, " +
-                "ST_AsMvtGeom(" +
-                "geom," +
-                "ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne.lat)) +
-                ", 4326)," +
-                "4096," +
-                "256," +
-                "true" +
+              "SELECT ST_AsMVT(q, :layer, 4096, 'geommvt') FROM (" +
+                "SELECT id, properties, " +
+                "ST_AsMVTGeom(" +
+                // MERCATOR_PROJ is 3857 without wrapping longitude, so a line
+                // past the antimeridian isn't flung across the world.
+                "ST_SetSRID(ST_Transform(ST_ClipByBox2D(geom, " +
+                "ST_MakeEnvelope(:worldXmin, :worldYmin, :worldXmax, :worldYmax, 4326)" +
+                "), :mercatorProj), 3857), " +
+                "ST_MakeEnvelope(:xmin, :ymin, :xmax, :ymax, 3857), " +
+                "4096, 256, true" +
                 ") AS geommvt " +
                 "FROM " +
                 Utils.forceAlphaNumUnder(table) +
-                " " +
-                "WHERE geom && ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lat)) +
-                ", 4326) " +
-                "AND ST_Intersects(geom, ST_MakeEnvelope(" +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(sw2.lat)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lng)) +
-                "," +
-                Utils.forceAlphaNumUnder(parseFloat(ne2.lat)) +
-                ", 4326))" +
-                ") AS q;",
+                // By bounding box only: an edge's projected path differs from
+                // its path in degrees, but never leaves its endpoints' box.
+                // ST_AsMVTGeom gives NULL for rows that miss the tile.
+                " WHERE geom && " +
+                "ST_MakeEnvelope(:selXmin, :selYmin, :selXmax, :selYmax, 4326)" +
+                ") AS q WHERE geommvt IS NOT NULL;",
               {
                 replacements: {
                   layer: layer,
+                  xmin: mercator.xmin,
+                  ymin: mercator.ymin,
+                  xmax: mercator.xmax,
+                  ymax: mercator.ymax,
+                  selXmin: select.xmin,
+                  selYmin: select.ymin,
+                  selXmax: select.xmax,
+                  selYmax: select.ymax,
+                  worldXmin: MERCATOR_WORLD.xmin,
+                  worldYmin: MERCATOR_WORLD.ymin,
+                  worldXmax: MERCATOR_WORLD.xmax,
+                  worldYmax: MERCATOR_WORLD.ymax,
+                  mercatorProj: MERCATOR_PROJ,
                 },
               }
             )
@@ -741,7 +731,7 @@ function get(reqtype, req, res, next, options) {
     });
 }
 
-router.post("/intersect", function (req, res, next) {
+router.post("/intersect", authorize("data.geodatasets.read"), function (req, res, next) {
   let layer = req.body.layer;
   let noDuplicates = null;
 
@@ -912,7 +902,7 @@ req.query.maxy
 req.query.starttime
 req.query.endtime
 */
-router.get("/aggregations", function (req, res, next) {
+router.get("/aggregations", authorize("data.geodatasets.read"), function (req, res, next) {
   //First Find the table name
   Geodatasets.findOne({ where: { name: req.query.layer } })
     .then(async (result) => {
@@ -1113,7 +1103,7 @@ async function countRows(table) {
 // Recomputes a geodataset's dataset-wide field statistics from the rows it
 // already holds — what a geodataset ingested before `field_stats` existed needs,
 // since an append only merges the features it appends.
-router.post("/recompute_stats/:name", function (req, res, next) {
+router.post("/recompute_stats/:name", authorize("data.geodatasets.write"), function (req, res, next) {
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then(async (result) => {
       if (result == null) {
@@ -1202,7 +1192,7 @@ async function propertiesTypes(tables) {
 // several times faster for the per-group statistics and every other read.
 // The table is rewritten under an exclusive lock, so this is an explicit
 // administrator action rather than something that happens on its own.
-router.post("/convert_properties/:name", function (req, res, next) {
+router.post("/convert_properties/:name", authorize("data.geodatasets.write"), function (req, res, next) {
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then(async (result) => {
       if (result == null) {
@@ -1262,7 +1252,7 @@ router.post("/convert_properties/:name", function (req, res, next) {
 // Bulk schema endpoint — returns field names, types and source layers for
 // multiple geodataset layers in a single call.
 // GET /api/geodatasets/schema?layers=layer1,layer2,...
-router.get("/schema", function (req, res, next) {
+router.get("/schema", authorize("data.geodatasets.read"), function (req, res, next) {
   const layersParam = req.query.layers;
   if (!layersParam) {
     res.send({ status: "failure", message: "Missing 'layers' parameter." });
@@ -1382,7 +1372,9 @@ router.get("/schema", function (req, res, next) {
 // Bulk aggregations endpoint — returns aggregated field values across
 // multiple geodataset layers in a single call.
 // GET /api/geodatasets/bulk_aggregations?layers=layer1,layer2,...&limit=500
-router.get("/bulk_aggregations", function (req, res, next) {
+// With `fields`, returns every distinct value combination of those fields
+// (paginated via limit/offset) instead of a random row sample.
+router.get("/bulk_aggregations", authorize("data.geodatasets.read"), function (req, res, next) {
   const layersParam = req.query.layers;
   if (!layersParam) {
     res.send({ status: "failure", message: "Missing 'layers' parameter." });
@@ -1399,6 +1391,12 @@ router.get("/bulk_aggregations", function (req, res, next) {
   }
 
   const cappedLayerNames = layerNames.slice(0, 100);
+
+  if (req.query.fields) {
+    bulkDistinctFieldValues(req, res, cappedLayerNames);
+    return;
+  }
+
   const _sl = req.query.limit != null ? parseInt(req.query.limit) : 500;
   const sampleLimit = Number.isNaN(_sl) ? 500 : Math.min(Math.max(_sl, 1), 1000);
 
@@ -1510,8 +1508,156 @@ router.get("/bulk_aggregations", function (req, res, next) {
     });
 });
 
+const BULK_DISTINCT_DEFAULT_LIMIT = 5000;
+const BULK_DISTINCT_MAX_LIMIT = 10000;
+const BULK_DISTINCT_MAX_FIELDS = 20;
+const BULK_DISTINCT_MAX_LAYERS = 10;
+const BULK_DISTINCT_STATEMENT_TIMEOUT_MS = 30000;
+
+// Resolves requested time columns to actual columns of `table`, else defaults.
+async function resolveTimeColumns(table, startProp, endProp) {
+  const pick = (columns, requested, fallback) => {
+    const i = columns.indexOf(Utils.forceAlphaNumUnder(requested || fallback));
+    return i >= 0 ? columns[i] : fallback;
+  };
+  try {
+    const columns = Object.keys(
+      await sequelize.getQueryInterface().describeTable(table)
+    );
+    return {
+      startCol: pick(columns, startProp, "start_time"),
+      endCol: pick(columns, endProp, "end_time"),
+    };
+  } catch (_e) {
+    // Table can't be described (e.g. missing): use the default time columns.
+    return { startCol: "start_time", endCol: "end_time" };
+  }
+}
+
+// Distinct value combinations of `fields` (dot paths into properties) across
+// the given geodataset layers, ordered for stable limit/offset pagination.
+// Each row is { values: [value per field, in `fields` order], count }.
+function bulkDistinctFieldValues(req, res, layerNames) {
+  const fields = String(req.query.fields)
+    .split(",")
+    .map((f) => f.trim())
+    .filter(Boolean);
+  if (fields.length === 0) {
+    res.send({ status: "failure", message: "No valid fields provided." });
+    return;
+  }
+  if (fields.length > BULK_DISTINCT_MAX_FIELDS) {
+    res.send({
+      status: "failure",
+      message: `Too many fields (max ${BULK_DISTINCT_MAX_FIELDS}).`,
+    });
+    return;
+  }
+  if (layerNames.length > BULK_DISTINCT_MAX_LAYERS) {
+    res.send({
+      status: "failure",
+      message: `Too many layers for fields mode (max ${BULK_DISTINCT_MAX_LAYERS}).`,
+    });
+    return;
+  }
+
+  const parsedLimit = Number.parseInt(req.query.limit, 10);
+  const limit = Number.isNaN(parsedLimit)
+    ? BULK_DISTINCT_DEFAULT_LIMIT
+    : Math.min(Math.max(parsedLimit, 1), BULK_DISTINCT_MAX_LIMIT);
+  const parsedOffset = Number.parseInt(req.query.offset, 10);
+  const offset = Number.isNaN(parsedOffset) ? 0 : Math.max(parsedOffset, 0);
+
+  const { starttime, endtime } = req.query;
+  const timeFiltered = Boolean(starttime && endtime);
+
+  const Op = require("sequelize").Op;
+  Geodatasets.findAll({ where: { name: { [Op.in]: layerNames } } })
+    .then(async (results) => {
+      if (!results || results.length === 0) {
+        res.send({
+          status: "success",
+          fields,
+          rows: [],
+          limit,
+          offset,
+          hasMore: false,
+        });
+        return;
+      }
+
+      const replacements = { limit: limit + 1, offset };
+      fields.forEach((f, i) => {
+        replacements[`f${i}`] = f.split(".");
+      });
+      if (timeFiltered) {
+        replacements.starttime = new Date(starttime).getTime();
+        replacements.endtime = new Date(endtime).getTime();
+      }
+
+      const cols = fields.map((_f, i) => `v${i}`);
+      const selects = cols
+        .map((c, i) => `properties #>> ARRAY[:f${i}]::text[] AS ${c}`)
+        .join(", ");
+      const subqueries = await Promise.all(
+        results.map(async (result) => {
+          const table = Utils.forceAlphaNumUnder(result.dataValues.table);
+          let sq = `SELECT ${selects} FROM ${table}`;
+          if (timeFiltered) {
+            const { startCol, endCol } = await resolveTimeColumns(
+              table,
+              req.query.startProp,
+              req.query.endProp
+            );
+            sq += ` WHERE ${startCol} >= :starttime AND ${endCol} <= :endtime`;
+          }
+          return sq;
+        })
+      );
+
+      const q = `SELECT ${cols.join(", ")}, COUNT(*)::int AS count FROM (${subqueries.join(
+        " UNION ALL "
+      )}) AS combined WHERE ${cols
+        .map((c) => `${c} IS NOT NULL`)
+        .join(" OR ")} GROUP BY ${cols.join(", ")} ORDER BY ${cols.join(
+        ", "
+      )} LIMIT :limit OFFSET :offset;`;
+
+      // Bound the GROUP BY so a large or repeated request can't tie up the database.
+      const dbRows = await sequelize.transaction(async (transaction) => {
+        await sequelize.query(
+          `SET LOCAL statement_timeout = ${BULK_DISTINCT_STATEMENT_TIMEOUT_MS}`,
+          { transaction }
+        );
+        const [r] = await sequelize.query(q, { replacements, transaction });
+        return r;
+      });
+      const hasMore = dbRows.length > limit;
+      const rows = dbRows.slice(0, limit).map((dbRow) => ({
+        values: cols.map((c) => dbRow[c]),
+        count: dbRow.count,
+      }));
+
+      res.send({ status: "success", fields, rows, limit, offset, hasMore });
+      return null;
+    })
+    .catch((err) => {
+      logger(
+        "error",
+        "Failure querying distinct bulk geodataset field values.",
+        req.originalUrl,
+        req,
+        err
+      );
+      res.send({
+        status: "failure",
+        message: "Failure querying bulk geodataset aggregations.",
+      });
+    });
+}
+
 //Returns a list of entries in the geodatasets table
-router.post("/entries", function (req, res, next) {
+router.post("/entries", authorize("data.geodatasets.read"), function (req, res, next) {
   Geodatasets.findAll()
     .then(async (sets) => {
       if (sets && sets.length > 0) {
@@ -1545,9 +1691,11 @@ router.post("/entries", function (req, res, next) {
             ON t1.mission = t2.mission AND t1.version = t2.max_version ORDER BY mission ASC;
             `
           )
-          .then(([results]) => {
-            // Populate occurrences
+          .then(async ([results]) => {
+            // Populate occurrences, only in missions the caller can view
+            const viewable = await missionNamesWith(req, "mission.view");
             results.forEach((m) => {
+              if (viewable != null && !viewable.includes(m.mission)) return;
               Utils.traverseLayers(m.config.layers, (layer, path) => {
                 entries.forEach((entry) => {
                   entry.occurrences = entry.occurrences || {};
@@ -1613,7 +1761,7 @@ router.post("/entries", function (req, res, next) {
  * req.body.restrictToGeometryType
  * req.body.offset (i.e. if -1, then return feature previous to key:val) (can also be 'first' or 'last')
  */
-router.post("/search", function (req, res, next) {
+router.post("/search", authorize("data.geodatasets.read"), function (req, res, next) {
   //First Find the table name
   Geodatasets.findOne({ where: { name: req.body.layer } })
     .then((result) => {
@@ -1848,7 +1996,7 @@ router.post("/search", function (req, res, next) {
     });
 });
 
-router.post("/append/:name", function (req, res, next) {
+router.post("/append/:name", authorize("data.geodatasets.write"), function (req, res, next) {
   req.body = {
     name: req.params.name,
     startProp: req.query.start_prop || null,
@@ -1862,7 +2010,7 @@ router.post("/append/:name", function (req, res, next) {
   recreate(req, res, next);
 });
 
-router.post("/append/:name/:start_end_prop", function (req, res, next) {
+router.post("/append/:name/:start_end_prop", authorize("data.geodatasets.write"), function (req, res, next) {
   req.body = {
     name: req.params.name,
     startProp: req.params.start_end_prop.split(",")[0] || null,
@@ -1875,7 +2023,7 @@ router.post("/append/:name/:start_end_prop", function (req, res, next) {
   recreate(req, res, next);
 });
 
-router.post("/recreate/:name", function (req, res, next) {
+router.post("/recreate/:name", authorize("data.geodatasets.write"), function (req, res, next) {
   req.body = {
     name: req.params.name,
     startProp: null,
@@ -1888,7 +2036,7 @@ router.post("/recreate/:name", function (req, res, next) {
   recreate(req, res, next);
 });
 
-router.post("/recreate/:name/:start_end_prop", function (req, res, next) {
+router.post("/recreate/:name/:start_end_prop", authorize("data.geodatasets.write"), function (req, res, next) {
   req.body = {
     name: req.params.name,
     startProp: req.params.start_end_prop.split(",")[0] || null,
@@ -1901,7 +2049,7 @@ router.post("/recreate/:name/:start_end_prop", function (req, res, next) {
   recreate(req, res, next);
 });
 
-router.post("/recreate", function (req, res, next) {
+router.post("/recreate", authorize("data.geodatasets.write"), function (req, res, next) {
   recreate(req, res, next);
 });
 
@@ -1925,6 +2073,7 @@ function recreate(req, res, next) {
       message: "Failure: Malformed file.",
       body: {},
     });
+    return;
   }
   if (!features) {
     //Must be a single feature from an append.  Make an array
@@ -2138,7 +2287,7 @@ function populateGeodatasetTable(
     });
 }
 
-router.delete("/remove/:name", function (req, res, next) {
+router.delete("/remove/:name", authorize("data.geodatasets.write"), function (req, res, next) {
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then((result) => {
       if (result) {
@@ -2225,14 +2374,6 @@ router.delete("/remove/:name", function (req, res, next) {
       return null;
     });
 });
-
-function tile2Lng(x, z) {
-  return (x / Math.pow(2, z)) * 360 - 180;
-}
-function tile2Lat(y, z) {
-  let n = Math.PI - (2 * Math.PI * y) / Math.pow(2, z);
-  return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-}
 
 module.exports = router;
 module.exports.populateGeodatasetTable = populateGeodatasetTable;

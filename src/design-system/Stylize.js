@@ -5,6 +5,7 @@ import $ from 'jquery'
 import L_ from '../essence/Basics/Layers_/Layers_'
 import uiStore from '../essence/Basics/UserInterface_/store/uiStore'
 import { refreshThemeDOM } from './themeApplier'
+import { safeLinkUrl } from '../essence/services/Sanitize'
 
 export function stylize() {
     if (L_.configData.look) {
@@ -16,12 +17,19 @@ export function stylize() {
             uiStore.getState().setTheme(L_.configData.look.theme)
         }
 
-        if (L_.configData.look.logourl && L_.configData.look.logourl != '') {
+        const logoUrl = safeLinkUrl(L_.configData.look.logourl)
+        if (logoUrl) {
             $('#mmgislogo').css({ padding: '7px 3px' })
-            $('#mmgislogo').html(
-                `<img src="${L_.configData.look.logourl}" alt="Logo" width="32px">`
-            )
-            $('#favicon').attr('href', L_.configData.look.logourl)
+            $('#mmgislogo')
+                .empty()
+                .append(
+                    $('<img>').attr({
+                        src: logoUrl,
+                        alt: 'Logo',
+                        width: '32px',
+                    })
+                )
+            $('#favicon').attr('href', logoUrl)
         }
         // Note: look.infourl and look.helpurl are now displayed in the About modal
         // (BottomBar.showAboutModal). The old #topBarInfo and #topBarHelp buttons

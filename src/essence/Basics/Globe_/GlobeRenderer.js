@@ -1049,10 +1049,11 @@ class GlobeRenderer {
             return undefined // Layer not in order array
         }
 
-        // Count how many tile layers should be BELOW this layer
-        // (tile layers with lower index in orderedLayerNames)
+        // Count how many tile layers should be BELOW this layer. The order
+        // runs top-first (as the 2D map's z-index does), so those are the
+        // ones after it.
         let tileBelowCount = 0
-        for (let i = 0; i < globalIndex; i++) {
+        for (let i = globalIndex + 1; i < orderedLayerNames.length; i++) {
             const checkName = orderedLayerNames[i]
             const checkLayer = this._layers[checkName]
             // Only imagery-backed layers occupy the imagery stack
@@ -1519,8 +1520,9 @@ class GlobeRenderer {
         // Reorder all visible tile layers
         const visibleTileLayers = []
 
-        // Collect all visible tile layers with their desired position
-        for (const name of orderedLayerNames) {
+        // Collect all visible tile layers, bottom first (the order runs
+        // top-first)
+        for (const name of [...orderedLayerNames].reverse()) {
             const layerInfo = this._layers[name]
             if (
                 layerInfo &&
@@ -1531,9 +1533,10 @@ class GlobeRenderer {
             }
         }
 
-        // Remove all tile layers from collection
+        // Remove all tile layers from collection. Cesium destroys a removed
+        // layer unless told not to, and these are added straight back.
         for (const { layerInfo } of visibleTileLayers) {
-            this.renderer.imageryLayers.remove(layerInfo.layer)
+            this.renderer.imageryLayers.remove(layerInfo.layer, false)
         }
 
         // Re-add in correct order (bottom to top)
@@ -1949,6 +1952,15 @@ class GlobeRenderer {
                     const carto = Cesium.Cartographic.fromCartesian(cartesian)
                     const lng = Cesium.Math.toDegrees(carto.longitude)
                     const lat = Cesium.Math.toDegrees(carto.latitude)
+                    // Keep the shared mouse position current. The link
+                    // control's handler only updates it while map and globe
+                    // are linked, so tools reading Globe_.litho.mouse (e.g.
+                    // the Identifier) otherwise saw 0,0.
+                    if (this.mouse) {
+                        this.mouse.lng = lng
+                        this.mouse.lat = lat
+                        this.mouse.onSurface = true
+                    }
                     // Try to get the terrain elevation at this position.
                     // scene.sampleHeight samples the currently-rendered tiles
                     // synchronously; it returns undefined if tiles aren't loaded yet.
@@ -1959,6 +1971,9 @@ class GlobeRenderer {
                     } catch (_) { /* terrain not available */ }
                     options.onChange(lng, lat, elev)
                 } else {
+                    // Over sky: lng/lat keep the last surface point for
+                    // readers that expect numbers; onSurface marks it stale.
+                    if (this.mouse) this.mouse.onSurface = false
                     options.onChange(null, null, null)
                 }
             })

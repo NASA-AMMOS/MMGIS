@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test'
 
+// The All/Common toggle; the time-range toggle shares its class
+const intersectToggle = (pg) =>
+    pg.locator('.searchValuesToggle').filter({
+        has: pg.locator('.searchValuesToggleLabel', { hasText: /^(All|Common)$/ }),
+    })
+
 /**
  * Global Feature Search — E2E Tests
  *
@@ -66,6 +72,17 @@ async function openPanel(page) {
 async function closePanel(page) {
     await page.keyboard.press('Escape')
     await page.waitForTimeout(300)
+}
+
+// globalSetup keeps an existing Reference Mission, so a test database seeded
+// before the Many Features fixtures were added won't have them.
+const FIXTURE_SKIP_REASON =
+    'Reference Mission predates the Many Features fixtures; recreate it to run this test'
+async function fetchMissionConfigText(request) {
+    const res = await request.get(
+        `${BASE_URL}/api/configure/get?mission=Reference-Mission`
+    )
+    return res.text().catch(() => '')
 }
 
 test.describe('Global Feature Search', () => {
@@ -327,7 +344,7 @@ test.describe('Global Feature Search', () => {
             await groups.first().click()
             await pg.waitForTimeout(1000)
 
-            const toggle = pg.locator('.searchValuesToggle')
+            const toggle = intersectToggle(pg)
             await expect(toggle).toBeVisible({ timeout: 5000 })
         })
 
@@ -342,7 +359,7 @@ test.describe('Global Feature Search', () => {
             await groups.first().click()
             await pg.waitForTimeout(1000)
 
-            const label = pg.locator('.searchValuesToggleLabel')
+            const label = intersectToggle(pg).locator('.searchValuesToggleLabel')
             await expect(label).toContainText('All')
         })
 
@@ -357,7 +374,7 @@ test.describe('Global Feature Search', () => {
             await groups.first().click()
             await pg.waitForTimeout(1000)
 
-            const toggleSwitch = pg.locator('.searchValuesToggle button[role="switch"]')
+            const toggleSwitch = intersectToggle(pg).locator('button[role="switch"]')
             if (!(await toggleSwitch.isVisible().catch(() => false))) {
                 test.skip(true, 'Toggle switch not visible')
                 return
@@ -365,8 +382,12 @@ test.describe('Global Feature Search', () => {
             await toggleSwitch.click()
             await pg.waitForTimeout(500)
 
-            const label = pg.locator('.searchValuesToggleLabel')
+            const label = intersectToggle(pg).locator('.searchValuesToggleLabel')
             await expect(label).toContainText('Common')
+
+            // Reset back to All for the next tests
+            await toggleSwitch.click()
+            await expect(label).toContainText('All')
         })
 
         test('toggle is hidden for single layer selection', async () => {
@@ -380,7 +401,7 @@ test.describe('Global Feature Search', () => {
             await layers.first().click()
             await pg.waitForTimeout(500)
 
-            const toggle = pg.locator('.searchValuesToggle')
+            const toggle = intersectToggle(pg)
             await expect(toggle).not.toBeVisible()
         })
     })
@@ -397,9 +418,7 @@ test.describe('Global Feature Search', () => {
 
         test('switch defaults to unchecked (select mode)', async () => {
             const switchEl = pg.locator('.searchModeSwitch button[role="switch"]')
-            const checked = await switchEl.getAttribute('data-checked')
-            // data-checked is absent when unchecked
-            expect(checked).toBeNull()
+            await expect(switchEl).toHaveAttribute('aria-checked', 'false')
         })
 
         test('clicking switch toggles to filter mode', async () => {
@@ -408,8 +427,7 @@ test.describe('Global Feature Search', () => {
             await pg.waitForTimeout(300)
 
             // Verify it toggled
-            const checked = await switchEl.getAttribute('data-checked')
-            expect(checked).not.toBeNull()
+            await expect(switchEl).toHaveAttribute('aria-checked', 'true')
 
             // Reset back to select mode for next tests
             await switchEl.click()
@@ -503,6 +521,35 @@ test.describe('Global Feature Search', () => {
     // =====================================================================
     //  7. Backend API — /api/geodatasets/search
     // =====================================================================
+
+    test.describe('Large layers (Search - Many Features fixtures)', () => {
+        const cases = [
+            { layer: 'Search - Many Features', last: 'vec_0599' },
+            { layer: 'Geodatasets - Many Features', last: 'geo_1199' },
+        ]
+        let missionConfig = ''
+        test.beforeAll(async ({ request }) => {
+            missionConfig = await fetchMissionConfigText(request)
+        })
+        for (const { layer, last } of cases) {
+            test(`${layer}: values past the old cutoff are reachable, dropdown stays capped`, async () => {
+                test.skip(!missionConfig.includes(layer), FIXTURE_SKIP_REASON)
+                await openPanel(pg)
+                await pg
+                    .locator('.searchRegularLayerItem', { hasText: layer })
+                    .first()
+                    .click()
+                const items = pg.locator('.searchSuggestionItem')
+                await expect(items).toHaveCount(500, { timeout: 15000 })
+
+                await pg.locator('.searchCompactInput').fill(last)
+                await expect(items.first()).toContainText(last, {
+                    timeout: 5000,
+                })
+                await closePanel(pg)
+            })
+        }
+    })
 
     test.describe('Backend API — geodataset search', () => {
         test('search returns features for known value', async ({
@@ -693,6 +740,86 @@ test.describe('Global Feature Search', () => {
             }
         })
 
+        test('bulk_aggregations with fields paginates every distinct value', async ({
+            request,
+        }) => {
+            await request.post(`${BASE_URL}/api/users/login`, {
+                data: ADMIN_CREDS,
+            })
+
+            const url = (q) =>
+                `${BASE_URL}/api/geodatasets/bulk_aggregations?layers=reference_mission_basic&fields=name,category${q}`
+
+            const all = await request.get(url('&limit=10000'))
+            expect(all.status()).toBe(200)
+            const allData = await all.json()
+            expect(allData.status).toBe('success')
+            expect(allData.hasMore).toBe(false)
+            expect(allData.fields).toEqual(['name', 'category'])
+            expect(allData.rows.length).toBeGreaterThan(2)
+            const allKeys = allData.rows.map((r) => r.values.join('|'))
+            expect(new Set(allKeys).size).toBe(allKeys.length)
+
+            const paged = []
+            let offset = 0
+            let hasMore = true
+            while (hasMore) {
+                const res = await request.get(url(`&limit=2&offset=${offset}`))
+                const d = await res.json()
+                expect(d.status).toBe('success')
+                expect(d.rows.length).toBeLessThanOrEqual(2)
+                paged.push(...d.rows.map((r) => r.values.join('|')))
+                offset += d.rows.length
+                hasMore = d.hasMore
+            }
+            expect(paged).toEqual(allKeys)
+        })
+
+        test('bulk_aggregations fields mode returns all 1200 names of the Many Features geodataset', async ({
+            request,
+        }) => {
+            test.skip(
+                !(await fetchMissionConfigText(request)).includes(
+                    'reference_mission_search_many_features'
+                ),
+                FIXTURE_SKIP_REASON
+            )
+            await request.post(`${BASE_URL}/api/users/login`, {
+                data: ADMIN_CREDS,
+            })
+            const d = await (
+                await request.get(
+                    `${BASE_URL}/api/geodatasets/bulk_aggregations?layers=reference_mission_search_many_features&fields=name&limit=10000`
+                )
+            ).json()
+            expect(d.status).toBe('success')
+            expect(d.hasMore).toBe(false)
+            const names = d.rows.map((r) => r.values[0])
+            expect(new Set(names).size).toBe(1200)
+            expect(names).toContain('geo_1199')
+        })
+
+        test('bulk_aggregations fields mode rejects oversized requests instead of truncating', async ({
+            request,
+        }) => {
+            await request.post(`${BASE_URL}/api/users/login`, {
+                data: ADMIN_CREDS,
+            })
+            const base = `${BASE_URL}/api/geodatasets/bulk_aggregations`
+
+            const tooManyFields = Array.from({ length: 21 }, (_, i) => `f${i}`).join(',')
+            const f = await (
+                await request.get(`${base}?layers=reference_mission_basic&fields=${tooManyFields}`)
+            ).json()
+            expect(f.status).toBe('failure')
+
+            const tooManyLayers = Array(11).fill('reference_mission_basic').join(',')
+            const l = await (
+                await request.get(`${base}?layers=${tooManyLayers}&fields=name`)
+            ).json()
+            expect(l.status).toBe('failure')
+        })
+
         test('search with > operator filters numerics', async ({
             request,
         }) => {
@@ -797,7 +924,7 @@ test.describe('Global Feature Search', () => {
             await groups.first().click()
             await pg.waitForTimeout(1000)
 
-            const switchEl = pg.locator('.searchValuesToggle button[role="switch"]')
+            const switchEl = intersectToggle(pg).locator('button[role="switch"]')
             await expect(switchEl).toBeVisible({ timeout: 5000 })
         })
     })

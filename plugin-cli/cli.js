@@ -50,8 +50,13 @@ const TYPE_DIRS = {
     interaction: "interactions",
     layertype: "layertypes",
     layerattachment: "layerattachments",
+    auth: "auth",
+    connection: "connections",
 };
-const VALID_TYPES = Object.keys(TYPE_DIRS);
+// Types `create` can scaffold; auth and connection plugins are written from their guides
+const VALID_TYPES = Object.keys(TYPE_DIRS).filter((t) =>
+    fs.existsSync(path.join(__dirname, "scaffolds", t))
+);
 const PLUGIN_TYPE_DIRS = Object.values(TYPE_DIRS);
 const PLUGIN_TYPE_SINGULAR = Object.fromEntries(
     Object.entries(TYPE_DIRS).map(([type, dir]) => [dir, type])
@@ -554,6 +559,19 @@ function discoverAll() {
                 try {
                     manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
                 } catch {
+                    // A plugin.json that exists but doesn't parse is reported by validate as invalid
+                    if (fs.existsSync(manifestPath)) {
+                        plugins.push({
+                            id: pluginId(containerEntry.name, type, entry.name),
+                            container: containerEntry.name,
+                            type,
+                            name: entry.name,
+                            pluginPath,
+                            manifestPath,
+                            manifest: null,
+                        });
+                        continue;
+                    }
                     // No plugin.json — check for deprecated formats and warn.
                     const deprecated = [
                         { file: "config.json", replacement: "plugin.json" },
@@ -718,8 +736,8 @@ function cmdList() {
     }
 
     // Type display helpers — colour per type and friendly labels.
-    const TYPE_LABELS = { tools: "Tools", backend: "Backend", components: "Components", interactions: "Interactions", layertypes: "Layer Types", layerattachments: "Layer Attachments" };
-    const TYPE_COLOR = { tools: c.cyan, backend: c.yellow, components: c.green, interactions: c.magenta, layertypes: c.blue, layerattachments: c.blue };
+    const TYPE_LABELS = { tools: "Tools", backend: "Backend", components: "Components", interactions: "Interactions", layertypes: "Layer Types", layerattachments: "Layer Attachments", auth: "Auth Providers", connections: "Connections" };
+    const TYPE_COLOR = { tools: c.cyan, backend: c.yellow, components: c.green, interactions: c.magenta, layertypes: c.blue, layerattachments: c.blue, auth: c.yellow, connections: c.green };
 
     // Compute column widths for alignment (name only, since type is a header).
     let maxName = 0;
@@ -1386,6 +1404,33 @@ function cmdValidate() {
         }
     }
 
+    // Connections: unique ids, and tools naming connection plugins that exist
+    const connectionPlugins = plugins.filter((p) => p.type === "connections" && p.manifest && isPluginEnabled(p, state));
+    const connectionIds = new Map();
+    for (const p of connectionPlugins) {
+        if (typeof p.manifest.connection !== "string") continue;
+        const cid = p.manifest.connection.toLowerCase();
+        if (connectionIds.has(cid)) {
+            errors++;
+            const msg = `Connection '${cid}' is declared by both ${connectionIds.get(cid)} and ${p.id}; only the first loads`;
+            if (!FLAG_JSON) console.error(`  ${c.red("✗")} ${c.red(msg)}`);
+            const result = results.find((entry) => entry.plugin === p.id);
+            if (result) { if (result.valid) passed--; result.valid = false; result.errors.push(msg); }
+        } else connectionIds.set(cid, p.id);
+    }
+    const connectionRefs = new Set(connectionPlugins.map((p) => p.id.toLowerCase()));
+    for (const p of plugins) {
+        if (!p.manifest || !Array.isArray(p.manifest.connections) || !isPluginEnabled(p, state)) continue;
+        for (const r of p.manifest.connections) {
+            const ref = r && typeof r.plugin === "string" ? r.plugin : null;
+            if (!ref || connectionRefs.has(ref.toLowerCase())) continue;
+            depWarnings++;
+            const msg = `${p.id} needs connection '${ref}', which is not installed or is disabled, so the tool opens without its connect card`;
+            depWarningMessages.push(msg);
+            if (!FLAG_JSON) console.log(`  ${c.yellow("⚠")} ${c.cyan(p.id)}: needs connection ${c.red(ref)} ${c.yellow("(not found) — so the tool opens without its connect card")}`);
+        }
+    }
+
     // Interaction-specific validation: unique IDs, order collisions, and suppression targets.
     const interactionPlugins = plugins.filter((p) => p.type === "interactions" && p.manifest && isPluginEnabled(p, state));
     const interactionIds = new Set(interactionPlugins.map((p) => p.manifest.interactionId).filter(Boolean));
@@ -1602,6 +1647,8 @@ function cmdValidate() {
     // `export default {}` operation shape is checked against its surface.
     const {
         validateLayerTypeModuleShape,
+        validateLayerTypeSettingsModuleShape,
+        resolvePluginModulePath,
         surfaceOfModuleKey,
         flattenLayerModules,
         validateLayerTypeInheritance,
@@ -1613,6 +1660,43 @@ function cmdValidate() {
             p.manifest &&
             (p.type === "layertypes" || p.type === "layerattachments")
     );
+    const readRendererSource = (basePath, seen = new Set()) => {
+        const resolvedBase = path.resolve(basePath);
+        if (seen.has(resolvedBase)) return null;
+        seen.add(resolvedBase);
+
+        const candidates = path.extname(resolvedBase)
+            ? [resolvedBase]
+            : [`${resolvedBase}.js`, `${resolvedBase}.jsx`];
+        for (const candidate of candidates) {
+            let source;
+            try {
+                source = fs.readFileSync(candidate, "utf8");
+            } catch {
+                continue;
+            }
+
+            const exportedName = source.match(
+                /export\s+default\s+([A-Za-z_$][\w$]*)\s*;?/
+            )?.[1];
+            if (!exportedName) return source;
+
+            const importMatch = source.match(
+                new RegExp(
+                    `import\\s+${exportedName}\\s+from\\s+['"]([^'"]+)['"]`
+                )
+            );
+            if (!importMatch || !importMatch[1].startsWith(".")) return source;
+
+            return (
+                readRendererSource(
+                    path.resolve(path.dirname(candidate), importMatch[1]),
+                    seen
+                ) || source
+            );
+        }
+        return null;
+    };
 
     for (const p of rendererPlugins) {
         const prefix = p.id;
@@ -1623,13 +1707,11 @@ function cmdValidate() {
         for (const [key, rel] of Object.entries(flattenLayerModules(p.manifest))) {
             if (typeof rel !== "string") continue;
             const surface = surfaceOfModuleKey(key, pType, p.manifest);
-            const modPath = path.join(p.pluginPath, `${rel}.js`);
-            let src;
-            try {
-                src = fs.readFileSync(modPath, "utf8");
-            } catch {
-                pluginErrors.push(`renderer module '${key}' not found at ${rel}.js`);
-                if (!FLAG_JSON) console.error(`  ${c.red("✗")} ${c.cyan(prefix)}: ${c.red(`renderer module '${key}' not found at ${rel}.js`)}`);
+            const modulePath = path.join(p.pluginPath, rel);
+            const src = readRendererSource(modulePath);
+            if (src == null) {
+                pluginErrors.push(`renderer module '${key}' not found at ${rel}.js or ${rel}.jsx`);
+                if (!FLAG_JSON) console.error(`  ${c.red("✗")} ${c.cyan(prefix)}: ${c.red(`renderer module '${key}' not found at ${rel}.js or ${rel}.jsx`)}`);
                 errors++;
                 continue;
             }
@@ -1642,6 +1724,29 @@ function cmdValidate() {
                 if (!FLAG_JSON) console.error(`  ${c.red("✗")} ${c.cyan(prefix)}: ${c.red(e)}`);
             }
             errors += modErrs.length;
+        }
+
+        if (p.type === "layertypes") {
+            const settingsPath = resolvePluginModulePath(
+                path.join(p.pluginPath, "settings")
+            );
+            if (settingsPath) {
+                const source = readRendererSource(settingsPath);
+                const modErrs = source == null
+                    ? [`${prefix} [settings]: unable to read settings module`]
+                    : validateLayerTypeSettingsModuleShape(
+                          source,
+                          `${prefix} [settings]`
+                      );
+                for (const e of modErrs) {
+                    pluginErrors.push(e);
+                    if (!FLAG_JSON)
+                        console.error(
+                            `  ${c.red("✗")} ${c.cyan(prefix)}: ${c.red(e)}`
+                        );
+                }
+                errors += modErrs.length;
+            }
         }
 
         if (pluginErrors.length > 0) {
