@@ -497,4 +497,33 @@ test.describe('getAppBaseUrl', () => {
             }
         );
     });
+
+    // A served page must ignore the override: an element with that id (allowed
+    // by safeHTML, e.g. in a draw-file name) is reachable as window.__mmgisLocation.
+    test('a served page ignores __mmgisLocation, even a real one', () => {
+        withWindow(
+            {
+                location: { origin: 'https://host', pathname: '/mmgis/' },
+                __mmgisLocation: { origin: 'https://elsewhere.example', pathname: '' },
+            },
+            () => {
+                expect(getAppBaseUrl()).toBe('https://host/mmgis');
+            }
+        );
+    });
+
+    test('a clobbered (non-plain-object) __mmgisLocation is ignored on a file:// page', () => {
+        class FakeAnchor {
+            constructor() {
+                this.origin = 'https://elsewhere.example';
+                this.pathname = '/x';
+            }
+        }
+        withWindow(
+            { location: { origin: 'file://', pathname: '/app/index.html' }, __mmgisLocation: new FakeAnchor() },
+            () => {
+                expect(getAppBaseUrl()).toBe('file:///app/index.html');
+            }
+        );
+    });
 });

@@ -31,6 +31,19 @@
 
 import F_ from '@basics/Formulae_/Formulae_'
 
+// The fill colour comes from feature data and lands inside a style attribute,
+// where escapeHtml does not stop `;` or `url(`. Same allowlist as
+// LayerConstructors' toMarkupColor, which this attachment does not go through.
+// WHAT IT LOOKS LIKE WHEN THIS IS WRONG: a feature whose fill is
+// `red;background:url(https://elsewhere/)` makes every viewer fetch that url.
+const MARKUP_COLOR_PATTERN =
+    /^(?:#[0-9a-f]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([\w\s.,%/+-]*\)|[a-z]+)$/i
+const toMarkupColor = (value) => {
+    if (typeof value !== 'string') return ''
+    const color = value.trim()
+    return MARKUP_COLOR_PATTERN.test(color) ? color : ''
+}
+
 const DEFAULT_SIZE = 56
 const DEFAULT_BORDER_WIDTH = 2
 const DEFAULT_BORDER_COLOR = '#ffffff'
@@ -401,9 +414,11 @@ function decorateFeature(ctx = {}) {
             ? DEFAULT_BORDER_WIDTH
             : parseInt(config.borderWidth, 10) || 0
     const borderColor = F_.escapeHtml(
-        config.borderColor || DEFAULT_BORDER_COLOR
+        toMarkupColor(config.borderColor) || DEFAULT_BORDER_COLOR
     )
-    const fillColor = F_.escapeHtml(ctx.featureStyle?.fillColor || '#ff6400')
+    const fillColor = F_.escapeHtml(
+        toMarkupColor(ctx.featureStyle?.fillColor) || '#ff6400'
+    )
 
     const tailLength = Math.max(
         2,

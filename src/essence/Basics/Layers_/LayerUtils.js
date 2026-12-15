@@ -70,12 +70,20 @@ export function parseExternalStacUrl(afterColon) {
  * An embedding host that loads MMGIS from somewhere other than its server (a
  * mobile app's file:// page, whose origin is "null" or "file://") sets
  * window.__mmgisLocation = { origin, pathname } to name the real server. It is
- * used when no http(s) location is passed, ahead of window.location. Without it,
- * every titiler/STAC url in such a host resolves to `null/titiler/...` and the
- * layer draws nothing, with no error.
+ * consulted ONLY when the page itself is not on http(s), and only as a plain
+ * object. Without it, every titiler/STAC url in such a host resolves to
+ * `null/titiler/...` and the layer draws nothing, with no error.
+ *
+ * Why so narrow: an element with id="__mmgisLocation" is ALSO reachable as
+ * window.__mmgisLocation (named-element access), and an <a> has a string
+ * `origin`. safeHTML allows `a`, `id` and `href`, so a draw-file name like
+ * `<a id="__mmgisLocation" href="https://elsewhere/">` would otherwise send
+ * every desktop user's tile, DEM and STAC requests to that site. A served page
+ * never needs the override, so it never reads it; an element is never a plain
+ * object.
  *
  * @param {object} [location] - { origin, pathname }; defaults to
- *   window.__mmgisLocation, then window.location
+ *   window.location, else (file:// pages) window.__mmgisLocation
  * @returns {string|null} null when no location is available
  *
  * @example
@@ -91,10 +99,18 @@ export function getAppBaseUrl(location = null) {
         l && typeof l.origin === 'string' && /^https?:\/\//i.test(l.origin)
             ? l
             : null
+    const plain = (o) =>
+        o != null &&
+        typeof o === 'object' &&
+        Object.getPrototypeOf(o) === Object.prototype
+            ? o
+            : null
     const loc =
         usable(location) ||
         (typeof window !== 'undefined'
-            ? usable(window.__mmgisLocation) || window.location
+            ? usable(window.location) ||
+              usable(plain(window.__mmgisLocation)) ||
+              window.location
             : null)
     if (!loc) return null
     return `${loc.origin || ''}${(loc.pathname || '').replace(/\/$/g, '')}`

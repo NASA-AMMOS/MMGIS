@@ -1476,7 +1476,7 @@ const DrawTool_Templater = {
      * given plugin renders that field as unsupported rather than dropping the
      * question.
      */
-    customTypes: {},
+    customTypes: Object.create(null),
     /**
      * Does this entry apply to a feature with these properties?
      *
@@ -1610,7 +1610,7 @@ const DrawTool_Templater = {
             DrawTool_Templater._templateInDesign[idx] = {}
             // prettier-ignore
             const liMarkup = [
-                `<li class='drawToolTemplaterLi' id='drawToolTemplaterLi_${idx}' data-carry='${encodeURIComponent(JSON.stringify({ label: options.label, showIf: options.showIf }))}'>`,
+                `<li class='drawToolTemplaterLi' id='drawToolTemplaterLi_${idx}' data-carry='${attr(encodeURIComponent(JSON.stringify({ label: options.label, showIf: options.showIf })))}'>`,
                     "<div class='drawToolTemplaterLiHead'>",
                         "<div class='drawToolTemplaterLiField'>",
                             `<div class='drawToolTemplaterLiIdx'><i class="mdi mdi-drag-vertical mdi-18px"></i></div>`,

@@ -2380,6 +2380,25 @@ function cmdDestroy(pluginIdStr) {
 function _performDestroy(match) {
     const pluginDir = match.pluginPath;
 
+    // Containers may be symlinks into another repo (pluginDiscovery follows
+    // them). Deleting through one removes that repo's real source, which lives
+    // outside MMGIS and is not this command's to delete. Refuse instead.
+    // WHAT IT LOOKS LIKE WHEN THIS IS WRONG: `destroy` succeeds and the plugin
+    // vanishes from the linked repo's working tree too.
+    const typeDir0 = path.dirname(pluginDir);
+    const linked = [pluginDir, typeDir0, path.dirname(typeDir0)].find((d) => {
+        try {
+            return fs.lstatSync(d).isSymbolicLink();
+        } catch (e) {
+            return false;
+        }
+    });
+    if (linked) {
+        console.error(c.red(`  ${linked} is a symlink into another checkout; not deleting through it.`));
+        console.error(c.dim("  Remove the plugin in its own repo, or unlink the container."));
+        process.exit(1);
+    }
+
     // Remove from state file.
     const state = loadState();
     if (state.plugins[match.id]) {
