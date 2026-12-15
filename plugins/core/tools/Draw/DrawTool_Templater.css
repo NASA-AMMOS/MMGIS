@@ -310,11 +310,15 @@
 }
 
 .drawToolTemplaterLiBody {
-    height: 60px;
+    /* Grows with its rows. A fixed 60px let the intersect row's wrapped
+       labels spill below the card, and below the last card, the form. */
+    height: auto;
     padding: 0px 5px 0px 1px;
 }
 .drawToolTemplaterLiBody > div {
     display: flex;
+    flex-wrap: wrap;
+    row-gap: 4px;
     padding-bottom: 4px;
 }
 .drawToolTemplaterLiBody > div > div {
@@ -322,6 +326,7 @@
 }
 .drawToolTemplaterLiBody > div > div > div:first-child {
     margin: 0px 8px 0px 8px;
+    white-space: nowrap;
     line-height: 31px;
     color: var(--color-mh);
     font-size: 13px;

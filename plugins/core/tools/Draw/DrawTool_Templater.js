@@ -1618,7 +1618,11 @@ const DrawTool_Templater = {
             "</div>"
         ].join('\n')
 
-        $(`#${containerId}`).append(markup)
+        // Held as an element, not looked up again by id: every lookup below is
+        // scoped to THIS designer, so a second one elsewhere in the page (or a
+        // duplicated id) cannot hand the field lists someone else's rows.
+        const $design = $(markup)
+        $(`#${containerId}`).append($design)
 
         tippy('#drawToolTemplaterDesignHeadingCancel', {
             content: `Remove New Template`,
@@ -1644,7 +1648,7 @@ const DrawTool_Templater = {
          * says "(missing)" rather than quietly becoming "always show"; saving
          * then refuses with the field's name.
          */
-        const $designContent = $(`#${containerId} #drawToolTemplaterDesignContent`)
+        const $designContent = $design.find('#drawToolTemplaterDesignContent')
         const designLis = () => $designContent.children('li.drawToolTemplaterLi')
         const liIdx = ($li) => ($li.attr('id') || '').split('_').pop()
         const liType = ($li) =>
@@ -1740,6 +1744,13 @@ const DrawTool_Templater = {
                     )
                 $sel.html(opts.join('')).val(chosen)
                 $sel.data('chosen', chosen)
+                // Nothing to test against (the first field, or every other
+                // field is a header or unnamed): no row, rather than a list
+                // holding only "(always show)". A condition already set stays
+                // visible, so a "(missing)" field can still be seen and fixed.
+                $li.find('.drawToolTemplaterLiShowIf').toggle(
+                    names.length > 0 || chosen !== ''
+                )
                 renderShowIfValue($li)
             })
         }
@@ -1853,8 +1864,10 @@ const DrawTool_Templater = {
                 "</li>"
             ].join('\n')
 
-            $(`#drawToolTemplaterDesignContent`).append(liMarkup)
-            $(`#drawToolTemplaterLi_${idx}`)
+            $designContent.append(liMarkup)
+            $designContent
+                .children('li.drawToolTemplaterLi')
+                .last()
                 .data('showIfField', showIfRow.simple ? showIfRow.field : '')
                 .data('showIfValue', initialShowIfValue)
 
