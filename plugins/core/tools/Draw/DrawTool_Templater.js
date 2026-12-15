@@ -26,6 +26,7 @@ import {
 } from './templateLogic'
 
 import tallyType from './DrawTool_tally'
+import { photoType, providers, trackRefType } from './DrawTool_formMedia'
 import { TALLY_MAX_COLS, TALLY_MAX_ROWS, tallyGrid } from './tallyLogic'
 
 import './DrawTool_Templater.css'
@@ -1513,18 +1514,27 @@ const DrawTool_Templater = {
         'header',
         'incrementer',
         'number',
+        'photo',
         'point',
         'slider',
         'tally',
         'text',
         'textarea',
+        'track_ref',
     ],
     /**
      * Built-in types implemented with the same hooks as a contributed one
      * (markup / attach / read), rather than as another case in each switch.
      * A built-in wins over a plugin registering the same name.
      */
-    _builtinImpls: { tally: tallyType },
+    _builtinImpls: { tally: tallyType, photo: photoType, track_ref: trackRefType },
+    /**
+     * Where a client supplies what a built-in type cannot do by itself. Today
+     * only `photo`: MMGIS has no image upload, so without a provider the photo
+     * field lists existing photos and hides "Add photo". See
+     * DrawTool_formMedia.js for the interface. Set before a form opens.
+     */
+    providers: providers,
     _typeImpl: function (type) {
         return (
             DrawTool_Templater._builtinImpls[type] ||
@@ -2223,6 +2233,30 @@ const DrawTool_Templater = {
                             "</div>"
                         ]
                         break
+                    case 'photo':
+                        // prettier-ignore
+                        typeMarkup = [
+                            `<div class='drawToolTemplaterLiBody_${type}'>`,
+                                `<div class='drawToolTemplaterLiBody_${type}_maxPhotos'>`,
+                                    `<div>Max photos: </div>`,
+                                    `<input type='number' min='0' step='1' style='width: 70px;' placeholder='no limit' value='${attr(parseInt(opts.maxPhotos, 10) > 0 ? parseInt(opts.maxPhotos, 10) : '')}'></input>`,
+                                "</div>",
+                                `<div class='drawToolTemplaterLiBody_${type}_note'>`,
+                                    `<div>Photos are added from a device that can take them (the field app); elsewhere the form lists them.</div>`,
+                                "</div>",
+                            "</div>",
+                        ]
+                        break
+                    case 'track_ref':
+                        // prettier-ignore
+                        typeMarkup = [
+                            `<div class='drawToolTemplaterLiBody_${type}'>`,
+                                `<div class='drawToolTemplaterLiBody_${type}_note'>`,
+                                    `<div>Links one recorded track: a line feature from the Draw files on the map.</div>`,
+                                "</div>",
+                            "</div>",
+                        ]
+                        break
                     case 'tally': {
                         const isGrid = tallyGrid(opts) != null
                         const listOf = (v) => (Array.isArray(v) ? v.join(',') : '')
@@ -2692,6 +2726,16 @@ const DrawTool_Templater = {
                             invalids[item.field] =
                                 `'${item.field}' must contain exactly one '#' symbol`
                         }
+                        break
+                    case 'photo': {
+                        const max = parseInt(
+                            $(this).find('.drawToolTemplaterLiBody_photo_maxPhotos input').val(),
+                            10
+                        )
+                        if (max > 0) item.maxPhotos = max
+                        break
+                    }
+                    case 'track_ref':
                         break
                     case 'tally': {
                         const $li = $(this)

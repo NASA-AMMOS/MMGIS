@@ -1034,3 +1034,149 @@
 #drawToolTemplater .drawToolTemplaterSeriesCancel {
     opacity: 0.6;
 }
+
+/* --------------------------------------------------- photo and track_ref
+ * (DrawTool_formMedia.js). Sized for a thumb as well as a cursor.
+ */
+/* ------------------------------------------------------------------ photo */
+
+#drawToolTemplater .drawToolTemplaterPhotoAddBtn,
+#drawToolTemplater .drawToolTemplaterTrackPickBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 4px;
+    background: var(--color-a1, #3a3a3a);
+    color: var(--color-a7, #eee);
+    font-size: 13px;
+    cursor: pointer;
+}
+#drawToolTemplater .drawToolTemplaterPhotoAddBtn[disabled] {
+    opacity: 0.5;
+}
+
+#drawToolTemplater .drawToolTemplaterPhotoHint,
+#drawToolTemplater .drawToolTemplaterTrackChosen {
+    font-size: 12px;
+    opacity: 0.7;
+    min-height: 14px;
+    margin: 2px 0;
+}
+
+#drawToolTemplater .drawToolTemplaterPhotoList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+#drawToolTemplater .drawToolTemplaterPhotoItem {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+#drawToolTemplater .drawToolTemplaterPhotoItem img,
+#drawToolTemplater .drawToolTemplaterPhotoNoThumb {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border-radius: 3px;
+    object-fit: cover;
+    background: #00000044;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.6;
+}
+#drawToolTemplater .drawToolTemplaterPhotoMeta {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+}
+#drawToolTemplater .drawToolTemplaterPhotoSub,
+#drawToolTemplater .drawToolTemplaterTrackSub {
+    font-size: 11px;
+    opacity: 0.6;
+}
+#drawToolTemplater .drawToolTemplaterPhotoRemove,
+#drawToolTemplater .drawToolTemplaterTrackClear {
+    min-width: 34px;
+    min-height: 34px;
+    border: none;
+    background: none;
+    color: var(--color-a7, #eee);
+    opacity: 0.7;
+    cursor: pointer;
+}
+
+/* -------------------------------------------------------------- track_ref */
+
+#drawToolTemplater .drawToolTemplaterTrackList {
+    list-style: none;
+    margin: 4px 0;
+    padding: 0;
+    max-height: 30vh;
+    overflow-y: auto;
+    border: 1px solid #ffffff22;
+    border-radius: 4px;
+}
+#drawToolTemplater .drawToolTemplaterTrackItem {
+    padding: 8px 10px;
+    min-height: 34px;
+    cursor: pointer;
+    font-size: 13px;
+    border-bottom: 1px solid #ffffff11;
+}
+#drawToolTemplater .drawToolTemplaterTrackItem:last-child {
+    border-bottom: none;
+}
+#drawToolTemplater .drawToolTemplaterTrackChip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+
+/*
+ * These types are COLUMNS, not label-and-control rows.
+ *
+ * MMGIS lays every template row out as `display: flex` with a `min-height` and a
+ * ~150px label column beside a single control. That is right for a text box and
+ * wrong for everything here: a photo field is a header plus a list that grows, a
+ * track picker opens a list beneath itself.
+ * Inheriting the row layout squashes both into a single 30px line with
+ * their contents overflowing sideways.
+ *
+ * Selectors carry both the id and the type class so they outrank
+ * `#drawToolTemplater > li > div:first-child`, which would otherwise clamp each
+ * field's header to the 150px label column.
+ */
+#drawToolTemplater > li.drawToolTemplaterphoto,
+#drawToolTemplater > li.drawToolTemplatertrack_ref {
+    display: block;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 12px;
+}
+
+#drawToolTemplater > li.drawToolTemplaterphoto > div:first-child,
+#drawToolTemplater > li.drawToolTemplatertrack_ref > div:first-child {
+    flex: 1 1 auto;
+    width: auto;
+    line-height: 1.25;
+    padding-right: 0;
+    overflow: visible;
+    overflow-wrap: break-word;
+}
+
+/* Designer: the explanatory line under a photo or track_ref row. */
+.drawToolTemplaterLiBody > div > div.drawToolTemplaterLiBody_photo_note > div,
+.drawToolTemplaterLiBody > div > div.drawToolTemplaterLiBody_track_ref_note > div {
+    white-space: normal;
+    font-style: italic;
+    color: var(--color-a5);
+    line-height: 1.3;
+    padding: 6px 0;
+}

@@ -138,6 +138,10 @@ A field of `"type": "tally"` counts things by tapping (or clicking) instead of t
 
 Counts never go below zero. `_total` is every count added together.
 
+A field of `"type": "photo"` holds photographs answering the question, optionally limited by `"maxPhotos"`. Stored as a list of `{ "id", "name", "coords": [lng, lat], "capturedAt", "heading", "url" }`. Each photo with `coords` is drawn on the map as a yellow dot belonging to its feature. MMGIS has no image upload yet, so photos are added by a client that can take them (such as the field-data-collection app, which sets `DrawTool.Templater.providers.photo`). Elsewhere the field lists the photos already attached and hides "Add photo".
+
+A field of `"type": "track_ref"` links one recorded track: a line feature from the Draw files on the map, chosen from a list. Stored as `{ "name", "distance_m", "start_time", "end_time", "local_hint": { "file_id", "feature_id" } }`. The ids in `local_hint` are only meaningful where the link was made.
+
 A text-like field with `"default": "$USER"` fills in the signed-in user's name.
 
 ```javascript
@@ -150,7 +154,7 @@ A text-like field with `"default": "$USER"` fills in the signed-in user's name.
 ]
 ```
 
-The template designer in the Draw tool edits these too. A tally row chooses "by category" or "over a grid of cells", then takes the categories, or the rows, columns and things counted. Each field row has a **Label** box and a **Show only if** row: pick another field, then a test (is, is not, is one of, is not one of, is checked / filled in, is unchecked / empty), then a value. A dropdown field offers its own options to pick from, and a checkbox offers checked or unchecked. Renaming a field carries the conditions that refer to it. A condition the row cannot show, such as several tests written by hand, is kept unchanged and can be replaced. Saving refuses a condition that refers to a field the template no longer has.
+The template designer in the Draw tool edits these too. A tally row chooses "by category" or "over a grid of cells", then takes the categories, or the rows, columns and things counted. A photo row takes an optional maximum. Each field row has a **Label** box and a **Show only if** row: pick another field, then a test (is, is not, is one of, is not one of, is checked / filled in, is unchecked / empty), then a value. A dropdown field offers its own options to pick from, and a checkbox offers checked or unchecked. Renaming a field carries the conditions that refer to it. A condition the row cannot show, such as several tests written by hand, is kept unchanged and can be replaced. Saving refuses a condition that refers to a field the template no longer has.
 
 ## Tool Use
 

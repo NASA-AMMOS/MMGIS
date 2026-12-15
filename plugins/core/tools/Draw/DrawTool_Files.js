@@ -1921,7 +1921,7 @@ var Files = {
         const markerFields = template.filter(
             (t) =>
                 t.type === 'point' ||
-                typeof DrawTool_Templater.customTypes[t.type]?.associatedMarkers === 'function'
+                typeof DrawTool_Templater._typeImpl(t.type)?.associatedMarkers === 'function'
         )
         if (markerFields.length === 0) return
 
@@ -1941,7 +1941,7 @@ var Files = {
             const points = feature.properties[pointField.field]
             if (!points || !Array.isArray(points) || points.length === 0) return
 
-            const custom = DrawTool_Templater.customTypes[pointField.type]
+            const custom = DrawTool_Templater._typeImpl(pointField.type)
             if (pointField.type !== 'point' && custom?.associatedMarkers) {
                 const markers = custom.associatedMarkers(pointField, points, feature) || []
                 markers.forEach((marker) => {
