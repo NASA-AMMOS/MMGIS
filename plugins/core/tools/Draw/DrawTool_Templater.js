@@ -1828,7 +1828,29 @@ const DrawTool_Templater = {
             // tests, written by hand) is CARRIED untouched in data-carry, so
             // opening and saving the template never rewrites or drops it.
             const showIfRow = showIfToEditor(options.showIf)
-            const carry = showIfRow.simple ? {} : { showIf: options.showIf }
+            let initialType = options.type || 'checkbox'
+            if (initialType === 'range') initialType = 'slider'
+            /*
+             * A type the designer has no controls for -- a contributed type
+             * (tally, photo) or one from a plugin this build does not load --
+             * is offered in this row's type list and its settings are CARRIED.
+             *
+             * WHAT IT LOOKS LIKE WHEN THIS IS WRONG: open a template holding a
+             * tally in the browser and press save, and the tally is stored with
+             * type '' and no categories or grid: the form is broken for every
+             * device that uses it, and nothing said so.
+             */
+            const rowTypes = DrawTool_Templater.templateTypes().slice()
+            if (rowTypes.indexOf(initialType) === -1) rowTypes.push(initialType)
+            let extra = null
+            if (DrawTool_Templater._TEMPLATE_TYPES.indexOf(initialType) === -1) {
+                const { field, type, label, showIf, ...keys } = options
+                extra = { type: initialType, keys }
+            }
+            const carry = Object.assign(
+                showIfRow.simple ? {} : { showIf: options.showIf },
+                extra ? { extra } : {}
+            )
             const t0 = Array.isArray(options.showIf) ? options.showIf[0] : options.showIf
             const initialShowIfValue =
                 showIfRow.simple && t0 && Array.isArray(t0[showIfRow.op])
@@ -1885,7 +1907,7 @@ const DrawTool_Templater = {
             const setType = (idx2, opts) => {
                 opts = opts || {}
                 DrawTool_Templater._templateInDesign[idx].type =
-                    DrawTool_Templater.templateTypes()[idx2]
+                    rowTypes[idx2]
 
                 const type = DrawTool_Templater._templateInDesign[idx].type
                 let typeMarkup = []
@@ -2265,14 +2287,10 @@ const DrawTool_Templater = {
                 refreshShowIf()
             }
 
-            let initialType = options.type || 'checkbox'
-            if (initialType === 'range') initialType = 'slider'
-
-            let initialTypeIdx =
-                DrawTool_Templater.templateTypes().indexOf(initialType)
+            let initialTypeIdx = rowTypes.indexOf(initialType)
             $(`#drawToolTemplaterLiTypeDropdown_${idx}`).html(
                 Dropy.construct(
-                    DrawTool_Templater.templateTypes(),
+                    rowTypes,
                     'Types',
                     initialTypeIdx,
                     {
@@ -2350,6 +2368,17 @@ const DrawTool_Templater = {
                     .val()
                 item.type = selectedType($(this))
 
+                let carried = {}
+                try {
+                    carried = JSON.parse(decodeURIComponent($(this).attr('data-carry') || '%7B%7D'))
+                } catch (err) {
+                    carried = {}
+                }
+                // Settings of a type the designer has no controls for, kept
+                // as they came -- unless the row was switched to another type.
+                if (carried.extra && carried.extra.type === item.type)
+                    Object.assign(item, carried.extra.keys)
+
                 const label = (
                     $(this).find('.drawToolTemplaterLiLabel input').val() || ''
                 ).trim()
@@ -2358,12 +2387,6 @@ const DrawTool_Templater = {
                 if ($(this).hasClass('drawToolTemplaterLiShowIfIsAdvanced')) {
                     // A hand-written condition the row cannot show: carried
                     // as it came, never rebuilt from controls it has none of.
-                    let carried = {}
-                    try {
-                        carried = JSON.parse(decodeURIComponent($(this).attr('data-carry') || '%7B%7D'))
-                    } catch (err) {
-                        carried = {}
-                    }
                     if (carried.showIf != null) item.showIf = carried.showIf
                 } else {
                     const row = {
