@@ -174,6 +174,10 @@ All vector layers are flat-file GeoJSON (or KML) stored in `Missions/Reference-M
 For the full layer catalog with per-layer details, see the config file directly:
 `blueprints/Missions/Reference-Mission/config.reference-mission.json`
 
+### STAC Collections
+
+When `WITH_STAC=true`, each directory under `STAC/` becomes a STAC collection named `{mission}_{directory}` (lowercase, underscores), with one item per `.tif` in it. A `collection.json` beside the COGs is merged into the collection document, which is how `USGS_SF_Elevation_Zones` says what its pixel values mean (`classification:classes`) for the *Legend from STAC Classes* layer. That raster is a five-class elevation-zone COG classified from the blueprint's USGS DEM.
+
 ### Tools (14)
 
 Layers, Legend, Info, Draw, Measure, Chemistry, Sites, Search, Viewshed, TimeControl, Identifier, DataShaders, Model, Help.

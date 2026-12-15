@@ -569,6 +569,19 @@
           {
             "components": [
               {
+                "new": true,
+                "field": "variables.legendFromStac",
+                "name": "Legend From STAC Classes",
+                "description": "For a layer served from a STAC collection: read the legend from the classes the collection lists (the STAC classification extension's classification:classes), and name pixel values by them in the Identifier Tool. Used only when no legend is configured for the layer, by URL or below. Uncheck to never read the collection's classes.",
+                "type": "checkbox",
+                "width": 12,
+                "defaultChecked": true
+              }
+            ]
+          },
+          {
+            "components": [
+              {
                 "field": "variables.legend",
                 "name": "Legend",
                 "description": "Configures a legend for the layer. The Legend Tool renders symbologies and gradient scales for any properly configured layer that is on.",
