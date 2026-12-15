@@ -116,10 +116,19 @@
     background: var(--color-b);
     color: var(--color-a6);
     justify-content: center;
+    /* The buttons share the row rather than each taking a fixed width. At
+       the Draw panel's 260px, nine fixed-width buttons ran past the edge,
+       clipping the last one (Mark Me) and squashing the settings cog. */
+    flex: 1 1 auto;
+    min-width: 0;
 }
 #drawToolDrawingTypeDiv div {
     background: var(--color-a2);
-    padding: 6px 7px 2px 7px;
+    padding: 6px 0px 2px 0px;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 40px;
+    text-align: center;
     line-height: 20px;
     cursor: pointer;
     transition: color 0.2s cubic-bezier(0.39, 0.575, 0.565, 1),
@@ -136,6 +145,7 @@
 #drawToolDrawingSettingsToggle {
     color: #aaa;
     width: 46px;
+    flex: none;
     padding-top: 5px;
     text-align: center;
     cursor: pointer;
