@@ -131,6 +131,13 @@ Every template field may also have:
 
 A field of `"type": "header"` is a section title: it shows its `label` (or `field`) and stores nothing.
 
+A field of `"type": "tally"` counts things by tapping (or clicking) instead of typing a number. It has two forms:
+
+- **By category:** `"categories": ["Grass", "Forb", "Shrub"]` gives a counter with − and + for each. Stored as `{ "Grass": 3, "Forb": 1, "Shrub": 0, "_total": 4 }`.
+- **Over a grid**, such as a quadrat frame: `"gridRows": 3, "gridCols": 6` lays out cells named A1 to C6, and each tap adds one to that cell (a +/− switch sets whether taps add or subtract). `"series": ["Seedlings", "Flowering heads"]` lists the things that can be counted over the same cells, one after another. Stored as `{ "Seedlings": { "A1": 2, "C4": 1 }, "Flowering heads": { "B2": 5 }, "_total": 8 }`, with only counted cells kept.
+
+Counts never go below zero. `_total` is every count added together.
+
 A text-like field with `"default": "$USER"` fills in the signed-in user's name.
 
 ```javascript
@@ -143,7 +150,7 @@ A text-like field with `"default": "$USER"` fills in the signed-in user's name.
 ]
 ```
 
-The template designer in the Draw tool edits these too. Each field row has a **Label** box and a **Show only if** row: pick another field, then a test (is, is not, is one of, is not one of, is checked / filled in, is unchecked / empty), then a value. A dropdown field offers its own options to pick from, and a checkbox offers checked or unchecked. Renaming a field carries the conditions that refer to it. A condition the row cannot show, such as several tests written by hand, is kept unchanged and can be replaced. Saving refuses a condition that refers to a field the template no longer has.
+The template designer in the Draw tool edits these too. A tally row chooses "by category" or "over a grid of cells", then takes the categories, or the rows, columns and things counted. Each field row has a **Label** box and a **Show only if** row: pick another field, then a test (is, is not, is one of, is not one of, is checked / filled in, is unchecked / empty), then a value. A dropdown field offers its own options to pick from, and a checkbox offers checked or unchecked. Renaming a field carries the conditions that refer to it. A condition the row cannot show, such as several tests written by hand, is kept unchanged and can be replaced. Saving refuses a condition that refers to a field the template no longer has.
 
 ## Tool Use
 

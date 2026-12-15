@@ -790,7 +790,8 @@
     font-size: 13px;
     min-width: 92px;
 }
-.drawToolTemplaterLiShowIf select {
+.drawToolTemplaterLiShowIf select,
+.drawToolTemplaterLiBody_tally_mode select {
     height: 30px;
     max-width: 220px;
     border: none;
@@ -822,4 +823,214 @@
     padding: 0px 8px;
     line-height: 26px;
     cursor: pointer;
+}
+
+/* ------------------------------------------------------------------ tally
+ *
+ * Counting by tapping (DrawTool_tally.js). Sized for a thumb: a mis-tap on a
+ * counter is not recoverable by looking at the screen, because you have
+ * already lost count.
+ */
+#drawToolTemplater .drawToolTemplaterFieldHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+#drawToolTemplater .drawToolTemplaterTallyRows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 4px 0;
+}
+#drawToolTemplater .drawToolTemplaterTallyRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#drawToolTemplater .drawToolTemplaterTallyName {
+    flex: 1 1 auto;
+    font-size: 13px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#drawToolTemplater .drawToolTemplaterTallyBtn {
+    /* 40px, because a mis-tap on a tally is not recoverable by looking at the
+       screen: you have already lost count. */
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border: none;
+    border-radius: 4px;
+    background: var(--color-a1, #3a3a3a);
+    color: var(--color-a7, #eee);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+#drawToolTemplater .drawToolTemplaterTallyCount {
+    width: 44px;
+    flex: 0 0 44px;
+    text-align: center;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+}
+#drawToolTemplater .drawToolTemplaterTallyTotal {
+    font-size: 12px;
+    opacity: 0.7;
+    text-align: right;
+}
+
+/* A tally is a COLUMN, not a label-and-control row: a header over a stack of
+   counters or a grid. Inheriting the row layout squashes it into one line.
+   The id + type class outranks `#drawToolTemplater > li > div:first-child`,
+   which would otherwise clamp its header to the 150px label column. */
+#drawToolTemplater > li.drawToolTemplatertally {
+    display: block;
+    height: auto;
+    min-height: 0;
+    margin-bottom: 12px;
+}
+#drawToolTemplater > li.drawToolTemplatertally > div:first-child {
+    flex: 1 1 auto;
+    width: auto;
+    line-height: 1.25;
+    padding-right: 0;
+    overflow: visible;
+    overflow-wrap: break-word;
+}
+
+/* The tally's own rows keep a fixed height — they are counters, and a counter
+   that changes height as its number grows is unpleasant to tap repeatedly. */
+#drawToolTemplater .drawToolTemplaterTallyRow {
+    min-height: 40px;
+}
+
+/* ------------------------------------------------------- grid tally (quadrat)
+ *
+ * The frame as it lies on the ground. Cells are square and laid out in the same
+ * arrangement as the physical quadrat, because the person tapping is looking at
+ * the real thing — a list of A1..C3 rows would need a translation step on every
+ * tap, and miscounts follow.
+ */
+#drawToolTemplater .drawToolTemplaterGrid {
+    display: grid;
+    /* 3px, not 4: at six columns in a ~300px panel every pixel of gap is a
+       pixel off the tap target. */
+    gap: 3px;
+    grid-auto-rows: 42px;
+    margin: 6px 0;
+}
+#drawToolTemplater .drawToolTemplaterGridCell {
+    position: relative;
+    /*
+     * A FIXED row height, deliberately not `aspect-ratio: 1 / 1`.
+     *
+     * The right panel is opened (`openRightPanel(360)`) AFTER the form is
+     * rendered, so at first paint the grid's container has no settled width and
+     * an aspect ratio resolves against nothing — cells collapsed and overlapped
+     * the field below, then snapped right the first time anything forced a
+     * reflow. A height that does not depend on a measured width cannot do that.
+     */
+    height: 42px;
+    border: 1px solid #ffffff33;
+    border-radius: 4px;
+    background: var(--color-a1, #3a3a3a);
+    color: var(--color-a7, #eee);
+    cursor: pointer;
+    padding: 0;
+}
+#drawToolTemplater .drawToolTemplaterGridCell.counted {
+    background: #1169d3;
+    border-color: #4a9bff;
+}
+#drawToolTemplater .drawToolTemplaterGridCellName {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font-size: 9px;
+    opacity: 0.6;
+}
+#drawToolTemplater .drawToolTemplaterGridCellCount {
+    display: block;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    padding-top: 14px;
+}
+
+/* Add or subtract. A per-cell minus button would be far too small to hit, so
+   the mode is switched once and every tap follows it. */
+#drawToolTemplater .drawToolTemplaterGridMode {
+    display: flex;
+    gap: 4px;
+}
+#drawToolTemplater .drawToolTemplaterGridMode button {
+    width: 40px;
+    height: 34px;
+    border: 1px solid #ffffff33;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-a7, #eee);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+#drawToolTemplater .drawToolTemplaterGridMode button.active {
+    background: #1169d3;
+    border-color: #4a9bff;
+}
+
+
+/* --------------------------------------------------------- counting series
+ *
+ * One chip per thing being counted in the same frame — seedlings, then
+ * flowering heads, then bare patches, over the same cells. Each carries its own
+ * running total, because "have I counted the seedlings yet" is the question
+ * being asked, and with only the active series on screen that needs a tap per
+ * series to answer.
+ */
+#drawToolTemplater .drawToolTemplaterSeries {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 4px 0;
+}
+#drawToolTemplater .drawToolTemplaterSeriesChip,
+#drawToolTemplater .drawToolTemplaterSeriesAdd,
+#drawToolTemplater .drawToolTemplaterSeriesPicker button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+    padding: 0 9px;
+    border: 1px solid #ffffff33;
+    border-radius: 15px;
+    background: transparent;
+    color: var(--color-a7, #eee);
+    font-size: 12px;
+    cursor: pointer;
+}
+#drawToolTemplater .drawToolTemplaterSeriesChip.active {
+    background: #1169d3;
+    border-color: #4a9bff;
+}
+#drawToolTemplater .drawToolTemplaterSeriesCount {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.75;
+}
+#drawToolTemplater .drawToolTemplaterSeriesAdd {
+    border-style: dashed;
+    opacity: 0.8;
+}
+#drawToolTemplater .drawToolTemplaterSeriesPicker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+#drawToolTemplater .drawToolTemplaterSeriesCancel {
+    opacity: 0.6;
 }

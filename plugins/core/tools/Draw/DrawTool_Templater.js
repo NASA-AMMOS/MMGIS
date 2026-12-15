@@ -25,6 +25,9 @@ import {
     showIfToEditor,
 } from './templateLogic'
 
+import tallyType from './DrawTool_tally'
+import { TALLY_MAX_COLS, TALLY_MAX_ROWS, tallyGrid } from './tallyLogic'
+
 import './DrawTool_Templater.css'
 import { isStepMultiple } from './DrawTool_step'
 
@@ -185,7 +188,7 @@ const DrawTool_Templater = {
                         // that quietly asks fewer questions than it was written
                         // to ask is worse than one that admits it, because the
                         // answers still look complete.
-                        const custom = DrawTool_Templater.customTypes[t.type]
+                        const custom = DrawTool_Templater._typeImpl(t.type)
                         if (custom && typeof custom.markup === 'function')
                             return custom.markup(t, idx, labelOf(t))
                         console.warn(
@@ -377,7 +380,7 @@ const DrawTool_Templater = {
                     })
                     break
                 default:
-                    const customAttach = DrawTool_Templater.customTypes[t.type]
+                    const customAttach = DrawTool_Templater._typeImpl(t.type)
                     if (customAttach && typeof customAttach.attach === 'function')
                         customAttach.attach(t, idx, helperStates, properties)
                     break
@@ -421,7 +424,7 @@ const DrawTool_Templater = {
                 case 'textarea':
                     return $(`#${containerId} #drawToolTemplater_${idx} textarea`).val()
                 default: {
-                    const custom = DrawTool_Templater.customTypes[t.type]
+                    const custom = DrawTool_Templater._typeImpl(t.type)
                     if (custom && typeof custom.read === 'function')
                         return custom.read(t, idx, helperStates, containerId)
                     if (helperStates[idx] !== undefined) return helperStates[idx]
@@ -697,7 +700,7 @@ const DrawTool_Templater = {
                             values[t.field] = helperStates[idx] || []
                             break
                         default: {
-                            const custom = DrawTool_Templater.customTypes[t.type]
+                            const custom = DrawTool_Templater._typeImpl(t.type)
                             if (custom && typeof custom.read === 'function')
                                 values[t.field] = custom.read(t, idx, helperStates, containerId)
                             if (custom && typeof custom.validate === 'function') {
@@ -1512,9 +1515,22 @@ const DrawTool_Templater = {
         'number',
         'point',
         'slider',
+        'tally',
         'text',
         'textarea',
     ],
+    /**
+     * Built-in types implemented with the same hooks as a contributed one
+     * (markup / attach / read), rather than as another case in each switch.
+     * A built-in wins over a plugin registering the same name.
+     */
+    _builtinImpls: { tally: tallyType },
+    _typeImpl: function (type) {
+        return (
+            DrawTool_Templater._builtinImpls[type] ||
+            DrawTool_Templater.customTypes[type]
+        )
+    },
     /**
      * The value in a designer row's "Show only if", whatever control holds it:
      * a dropdown's option checkboxes (an array), a select, or a text box. Before
@@ -2207,6 +2223,43 @@ const DrawTool_Templater = {
                             "</div>"
                         ]
                         break
+                    case 'tally': {
+                        const isGrid = tallyGrid(opts) != null
+                        const listOf = (v) => (Array.isArray(v) ? v.join(',') : '')
+                        // prettier-ignore
+                        typeMarkup = [
+                            `<div class='drawToolTemplaterLiBody_${type}'>`,
+                                `<div class='drawToolTemplaterLiBody_${type}_mode'>`,
+                                    `<div>Count: </div>`,
+                                    `<select class='dropdown'>`,
+                                        `<option value='list'${isGrid ? '' : ' selected'}>by category (a counter for each)</option>`,
+                                        `<option value='grid'${isGrid ? ' selected' : ''}>over a grid of cells (a quadrat)</option>`,
+                                    `</select>`,
+                                "</div>",
+                            "</div>",
+                            `<div class='drawToolTemplaterLiBody_${type} drawToolTemplaterLiBody_tally_list'${isGrid ? " style='display:none'" : ''}>`,
+                                `<div class='drawToolTemplaterLiBody_${type}_categories' style='flex: 1;'>`,
+                                    `<div>Categories: </div>`,
+                                    `<input type='text' placeholder='Comma,separated,things,to,count' value='${attr(listOf(opts.categories))}'></input>`,
+                                "</div>",
+                            "</div>",
+                            `<div class='drawToolTemplaterLiBody_${type} drawToolTemplaterLiBody_tally_grid'${isGrid ? '' : " style='display:none'"}>`,
+                                `<div class='drawToolTemplaterLiBody_${type}_gridRows'>`,
+                                    `<div>Rows: </div>`,
+                                    `<input type='number' min='1' max='${TALLY_MAX_ROWS}' step='1' style='width: 70px;' value='${attr(isGrid ? opts.gridRows : 3)}'></input>`,
+                                "</div>",
+                                `<div class='drawToolTemplaterLiBody_${type}_gridCols'>`,
+                                    `<div>Columns: </div>`,
+                                    `<input type='number' min='1' max='${TALLY_MAX_COLS}' step='1' style='width: 70px;' value='${attr(isGrid ? opts.gridCols : 3)}'></input>`,
+                                "</div>",
+                                `<div class='drawToolTemplaterLiBody_${type}_series' style='flex: 1;'>`,
+                                    `<div title='Things that can be counted over the same cells, one after another'>Things counted: </div>`,
+                                    `<input type='text' placeholder='Comma,separated (empty: just a count)' value='${attr(listOf(opts.series))}'></input>`,
+                                "</div>",
+                            "</div>",
+                        ]
+                        break
+                    }
                     case 'point':
                         const currentColor = opts.defaultColor || '#ff0000'
                         // prettier-ignore
@@ -2240,6 +2293,17 @@ const DrawTool_Templater = {
 
                 // Add html
                 $(`#drawToolTemplaterLiBody_${idx}`).html(typeMarkup.join('\n'))
+
+                if (type === 'tally') {
+                    $(`#drawToolTemplaterLiBody_${idx} .drawToolTemplaterLiBody_tally_mode select`).on(
+                        'change',
+                        function () {
+                            const grid = $(this).val() === 'grid'
+                            $(`#drawToolTemplaterLiBody_${idx} .drawToolTemplaterLiBody_tally_grid`).css('display', grid ? '' : 'none')
+                            $(`#drawToolTemplaterLiBody_${idx} .drawToolTemplaterLiBody_tally_list`).css('display', grid ? 'none' : '')
+                        }
+                    )
+                }
 
                 // Init color selector for point type
                 if (type === 'point') {
@@ -2629,6 +2693,36 @@ const DrawTool_Templater = {
                                 `'${item.field}' must contain exactly one '#' symbol`
                         }
                         break
+                    case 'tally': {
+                        const $li = $(this)
+                        const list = (sel) =>
+                            ($li.find(sel).val() || '')
+                                .split(',')
+                                .map((v) => v.trim())
+                                .filter((v) => v !== '')
+                        const names =
+                            $li.find('.drawToolTemplaterLiBody_tally_mode select').val() === 'grid'
+                                ? null
+                                : list('.drawToolTemplaterLiBody_tally_categories input')
+                        let checked = names
+                        if (names == null) {
+                            const rows = parseInt($li.find('.drawToolTemplaterLiBody_tally_gridRows input').val(), 10)
+                            const cols = parseInt($li.find('.drawToolTemplaterLiBody_tally_gridCols input').val(), 10)
+                            item.gridRows = rows
+                            item.gridCols = cols
+                            item.series = list('.drawToolTemplaterLiBody_tally_series input')
+                            checked = item.series
+                            if (!(rows >= 1 && rows <= TALLY_MAX_ROWS) || !(cols >= 1 && cols <= TALLY_MAX_COLS))
+                                invalids[item.field] = `'${item.field}' needs 1 to ${TALLY_MAX_ROWS} rows and 1 to ${TALLY_MAX_COLS} columns`
+                        } else item.categories = names
+                        // Each name is a key in the stored value; a repeat
+                        // would count two rows into one number.
+                        const dup = checked.find((v, i) => checked.indexOf(v) !== i)
+                        if (dup != null) invalids[item.field] = `'${item.field}' lists '${dup}' twice`
+                        if (checked.some((v) => v === '_total'))
+                            invalids[item.field] = `'${item.field}' cannot count something named '_total'`
+                        break
+                    }
                     case 'point':
                         item.default = []
                         item.defaultName =
