@@ -22,9 +22,11 @@
 import { test, expect } from '@playwright/test'
 import {
     appliesTo,
+    editorToShowIf,
     labelOf,
     passesShowIf,
     resolveDynamicDefault,
+    showIfToEditor,
 } from '../../plugins/core/tools/Draw/templateLogic.js'
 
 /** Read answers out of a plain object, the way a saved feature carries them. */
@@ -180,5 +182,100 @@ test.describe('resolveDynamicDefault', () => {
         expect(resolveDynamicDefault(0, { user: 'Jane' })).toBe(0)
         expect(resolveDynamicDefault(null, { user: 'Jane' })).toBe(null)
         expect(resolveDynamicDefault(undefined, { user: 'Jane' })).toBe(undefined)
+    })
+})
+
+/*
+ * The designer's "Show only if" row. What it saves must be what passesShowIf
+ * tests: a number field reads as a Number and a checkbox as a boolean, and ===
+ * never matches the string "5" or "true". If the row saves the wrong type, the
+ * field is hidden for every answer and nothing says why.
+ */
+test.describe('designer Show-only-if row', () => {
+    const roundTrip = (row, refType, answer) => {
+        const { showIf, error } = editorToShowIf(row, refType)
+        expect(error).toBeNull()
+        return passesShowIf({ showIf }, () => answer)
+    }
+
+    test('an empty field means always show', () => {
+        expect(editorToShowIf({ field: '', op: 'equals', value: 'x' }, 'text')).toEqual({
+            showIf: null,
+            error: null,
+        })
+    })
+
+    test('a number field saves a number, and the condition then passes', () => {
+        expect(editorToShowIf({ field: 'n', op: 'equals', value: ' 5 ' }, 'number').showIf).toEqual({
+            field: 'n',
+            equals: 5,
+        })
+        expect(roundTrip({ field: 'n', op: 'equals', value: '5' }, 'number', 5)).toBe(true)
+        expect(roundTrip({ field: 'n', op: 'in', value: '1, 2' }, 'slider', 2)).toBe(true)
+        expect(editorToShowIf({ field: 'n', op: 'equals', value: 'five' }, 'number').error).toMatch(
+            /not a number/
+        )
+    })
+
+    test('a checkbox saves a boolean', () => {
+        expect(roundTrip({ field: 'c', op: 'equals', value: 'true' }, 'checkbox', true)).toBe(true)
+        expect(roundTrip({ field: 'c', op: 'equals', value: 'false' }, 'checkbox', true)).toBe(false)
+        expect(roundTrip({ field: 'c', op: 'truthy', value: '' }, 'checkbox', true)).toBe(true)
+        expect(roundTrip({ field: 'c', op: 'falsy', value: '' }, 'checkbox', true)).toBe(false)
+    })
+
+    test("a dropdown's options are kept exactly, commas and spaces included", () => {
+        // From the checkbox list: an array, never split or trimmed.
+        expect(
+            editorToShowIf({ field: 'p', op: 'in', value: ['Shrub, dense', ' Forest'] }, 'dropdown')
+                .showIf
+        ).toEqual({ field: 'p', in: ['Shrub, dense', ' Forest'] })
+        expect(roundTrip({ field: 'p', op: 'not', value: ' Forest' }, 'dropdown', ' Forest')).toBe(
+            false
+        )
+    })
+
+    test('a list condition needs at least one value', () => {
+        expect(editorToShowIf({ field: 'p', op: 'in', value: ' , ' }, 'text').error).toMatch(
+            /at least one/
+        )
+    })
+
+    test('a condition opens in the row as it was saved', () => {
+        expect(showIfToEditor(null)).toEqual({ simple: true, field: '', op: 'equals', value: '' })
+        expect(showIfToEditor({ field: 'p', equals: 'Forest' })).toEqual({
+            simple: true,
+            field: 'p',
+            op: 'equals',
+            value: 'Forest',
+        })
+        expect(showIfToEditor([{ field: 'p', in: ['A', 'B'] }])).toEqual({
+            simple: true,
+            field: 'p',
+            op: 'in',
+            value: 'A, B',
+        })
+        expect(showIfToEditor({ field: 'c', truthy: false }).op).toBe('falsy')
+    })
+
+    test('a condition the row cannot show is reported, so the designer carries it untouched', () => {
+        expect(showIfToEditor([{ field: 'a', truthy: true }, { field: 'b', equals: 1 }]).simple).toBe(
+            false
+        )
+        expect(showIfToEditor({ field: 'a', equals: 1, not: 2 }).simple).toBe(false)
+        expect(showIfToEditor({ field: 'a', between: [1, 2] }).simple).toBe(false)
+    })
+
+    test('every condition the row produces opens back into the same row', () => {
+        const rows = [
+            [{ field: 'p', op: 'equals', value: 'Forest' }, 'text'],
+            [{ field: 'p', op: 'notIn', value: 'A, B' }, 'text'],
+            [{ field: 'c', op: 'truthy', value: '' }, 'checkbox'],
+            [{ field: 'n', op: 'not', value: '3' }, 'number'],
+        ]
+        for (const [row, refType] of rows) {
+            const back = showIfToEditor(editorToShowIf(row, refType).showIf)
+            expect(back).toEqual({ simple: true, ...row })
+        }
     })
 })

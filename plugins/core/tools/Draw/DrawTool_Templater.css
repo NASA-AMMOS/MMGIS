@@ -765,3 +765,56 @@
     font-style: italic;
     color: #d98c8c;
 }
+
+/* Label and "Show only if" rows in the template designer */
+.drawToolTemplaterLiExtras {
+    padding: 0px 5px 4px 1px;
+}
+.drawToolTemplaterLiExtras > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    min-height: 30px;
+    padding-bottom: 4px;
+}
+.drawToolTemplaterLiExtras > div > div:first-child {
+    margin: 0px 2px 0px 8px;
+    line-height: 30px;
+    color: var(--color-mh);
+    font-size: 13px;
+    min-width: 92px;
+}
+.drawToolTemplaterLiShowIf select {
+    height: 30px;
+    max-width: 220px;
+    border: none;
+    background: var(--color-a1-5);
+    color: var(--color-a7);
+    font-size: 13px;
+}
+.drawToolTemplaterLiShowIfValue {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+}
+.drawToolTemplaterLiShowIfValue label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--color-a7);
+    cursor: pointer;
+}
+.drawToolTemplaterLiShowIfAdvanced {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--color-a5);
+}
+.drawToolTemplaterLiShowIfReplace {
+    padding: 0px 8px;
+    line-height: 26px;
+    cursor: pointer;
+}

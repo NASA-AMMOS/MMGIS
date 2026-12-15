@@ -15,7 +15,15 @@ import '@eonasdan/tempus-dominus/dist/css/tempus-dominus.css'
 import tippy from 'tippy.js'
 import Sortable from 'sortablejs'
 
-import { appliesTo, labelOf, passesShowIf, resolveDynamicDefault } from './templateLogic'
+import {
+    appliesTo,
+    editorToShowIf,
+    labelOf,
+    passesShowIf,
+    resolveDynamicDefault,
+    SHOW_IF_OPS,
+    showIfToEditor,
+} from './templateLogic'
 
 import './DrawTool_Templater.css'
 import { isStepMultiple } from './DrawTool_step'
@@ -1507,6 +1515,26 @@ const DrawTool_Templater = {
         'text',
         'textarea',
     ],
+    /**
+     * The value in a designer row's "Show only if", whatever control holds it:
+     * a dropdown's option checkboxes (an array), a select, or a text box. Before
+     * the row has rendered a control, the value it was opened with.
+     */
+    _readShowIfValue: function ($li) {
+        const $v = $li.find('.drawToolTemplaterLiShowIfValue')
+        const boxes = $v.find('input[type=checkbox]')
+        if (boxes.length)
+            return boxes
+                .filter(':checked')
+                .map((i, el) => el.value)
+                .get()
+        const $sel = $v.find('select')
+        if ($sel.length) return $sel.val()
+        const $inp = $v.find('input')
+        if ($inp.length) return $inp.val()
+        const init = $li.data('showIfValue')
+        return init == null ? '' : init
+    },
     templateTypes: function () {
         return DrawTool_Templater._TEMPLATE_TYPES.concat(
             Object.keys(DrawTool_Templater.customTypes).filter(
@@ -1603,14 +1631,201 @@ const DrawTool_Templater = {
             e.stopPropagation()
         })
 
+        /*
+         * Label and "Show only if", per field row.
+         *
+         * They sit between a row's head and its body because the body is
+         * rebuilt whenever the type changes, and neither belongs to a type.
+         *
+         * The field list in each "Show only if" is rebuilt from the rows as
+         * they stand — names are typed, renamed, added and removed while the
+         * designer is open — and a rename carries the conditions that point at
+         * it. A condition on a field that no longer exists stays selected and
+         * says "(missing)" rather than quietly becoming "always show"; saving
+         * then refuses with the field's name.
+         */
+        const $designContent = $(`#${containerId} #drawToolTemplaterDesignContent`)
+        const designLis = () => $designContent.children('li.drawToolTemplaterLi')
+        const liIdx = ($li) => ($li.attr('id') || '').split('_').pop()
+        const liType = ($li) =>
+            DrawTool_Templater._templateInDesign[liIdx($li)]?.type
+        const liField = ($li) =>
+            $li.find('.drawToolTemplaterLiField > input').val() || ''
+        // Split exactly as getDesignedTemplate saves them, so a condition
+        // compares against the stored option, not a trimmed copy.
+        const liItems = ($li) =>
+            ($li.find('.drawToolTemplaterLiBody_dropdown_values input').val() || '')
+                .split(',')
+                .filter((v) => v !== '')
+        const findLi = (field) =>
+            designLis()
+                .filter((i, el) => liField($(el)) === field)
+                .first()
+
+        const renderShowIfValue = ($li) => {
+            if ($li.hasClass('drawToolTemplaterLiShowIfIsAdvanced')) return
+            const field = $li.find('.drawToolTemplaterLiShowIfField').val() || ''
+            const op = $li.find('.drawToolTemplaterLiShowIfOp').val()
+            const spec = SHOW_IF_OPS.find((o) => o.op === op) || SHOW_IF_OPS[0]
+            const $ref = field !== '' ? findLi(field) : $()
+            const refType = $ref.length ? liType($ref) : null
+            const items = refType === 'dropdown' ? liItems($ref) : null
+            const sig = JSON.stringify([field, op, refType, items])
+            // Unchanged: leave it alone, or a value being typed loses focus.
+            if ($li.data('showIfSig') === sig) return
+            $li.data('showIfSig', sig)
+
+            // While a template is loading, the field a condition tests may not
+            // have its row yet; keep the value the row was opened with until it
+            // does, rather than whatever a placeholder text box made of it.
+            const resolved = $li.data('showIfResolved') === true
+            const init = $li.data('showIfValue')
+            const cur = resolved
+                ? DrawTool_Templater._readShowIfValue($li)
+                : init == null
+                  ? ''
+                  : init
+            if (field === '' || $ref.length) $li.data('showIfResolved', true)
+            const curArr = Array.isArray(cur)
+                ? cur
+                : String(cur).split(',').map((v) => v.trim())
+            const curStr = Array.isArray(cur) ? cur.join(', ') : String(cur)
+
+            $li.find('.drawToolTemplaterLiShowIfOp').toggle(field !== '')
+            let markup = ''
+            if (field === '' || !spec.needsValue) markup = ''
+            else if (refType === 'dropdown' && spec.list)
+                markup = items
+                    .map(
+                        (it) =>
+                            `<label><input type='checkbox' value='${attr(it)}'${curArr.indexOf(it) !== -1 || curArr.indexOf(it.trim()) !== -1 ? ' checked' : ''}/>${htmlText(it)}</label>`
+                    )
+                    .join('')
+            else if (refType === 'dropdown')
+                markup = `<select class='dropdown'>${items
+                    .map(
+                        (it) =>
+                            `<option value='${attr(it)}'${it === curStr || it.trim() === curStr ? ' selected' : ''}>${htmlText(it)}</option>`
+                    )
+                    .join('')}</select>`
+            else if (refType === 'checkbox' && !spec.list)
+                markup = `<select class='dropdown'><option value='true'${curStr !== 'false' ? ' selected' : ''}>checked</option><option value='false'${curStr === 'false' ? ' selected' : ''}>unchecked</option></select>`
+            else
+                markup = `<input type='text' placeholder='${spec.list ? 'Comma, separated, values' : 'Value'}' value='${attr(curStr)}'/>`
+            $li.find('.drawToolTemplaterLiShowIfValue').html(markup)
+        }
+
+        const refreshShowIf = () => {
+            const lis = designLis()
+            lis.each((i, el) => {
+                const $li = $(el)
+                if ($li.hasClass('drawToolTemplaterLiShowIfIsAdvanced')) return
+                const $sel = $li.find('.drawToolTemplaterLiShowIfField')
+                const chosen = $sel.data('chosen') ?? $li.data('showIfField') ?? ''
+                const names = []
+                lis.each((j, other) => {
+                    if (other === el) return
+                    const $o = $(other)
+                    const n = liField($o)
+                    if (n === '' || liType($o) === 'header' || names.indexOf(n) !== -1)
+                        return
+                    names.push(n)
+                })
+                const opts = [`<option value=''>(always show)</option>`].concat(
+                    names.map((n) => `<option value='${attr(n)}'>${htmlText(n)}</option>`)
+                )
+                if (chosen !== '' && names.indexOf(chosen) === -1)
+                    opts.push(
+                        `<option value='${attr(chosen)}'>${htmlText(chosen)} (missing)</option>`
+                    )
+                $sel.html(opts.join('')).val(chosen)
+                $sel.data('chosen', chosen)
+                renderShowIfValue($li)
+            })
+        }
+
+        const showIfControls = (op) =>
+            [
+                `<select class='drawToolTemplaterLiShowIfField dropdown'></select>`,
+                `<select class='drawToolTemplaterLiShowIfOp dropdown'>`,
+                SHOW_IF_OPS.map(
+                    (o) =>
+                        `<option value='${o.op}'${o.op === op ? ' selected' : ''}>${htmlText(o.label)}</option>`
+                ).join(''),
+                `</select>`,
+                `<div class='drawToolTemplaterLiShowIfValue'></div>`,
+            ].join('')
+
+        $designContent.on('focus', '.drawToolTemplaterLiField > input', function () {
+            $(this).data('prev', $(this).val() || '')
+        })
+        $designContent.on('input', '.drawToolTemplaterLiField > input', function () {
+            // `prev` is the last NON-EMPTY name. Clearing a name to retype it
+            // (select-all, type) passes through '' on the way; following the
+            // rename to '' would cut every condition on this field.
+            const prev = $(this).data('prev') || ''
+            const next = $(this).val() || ''
+            if (next !== '') {
+                if (prev !== '' && prev !== next)
+                    designLis().each((i, el) => {
+                        const $sel = $(el).find('.drawToolTemplaterLiShowIfField')
+                        if ($sel.data('chosen') === prev) $sel.data('chosen', next)
+                        // A hand-written condition follows the rename too.
+                        if ($(el).hasClass('drawToolTemplaterLiShowIfIsAdvanced')) {
+                            try {
+                                const carry = JSON.parse(decodeURIComponent($(el).attr('data-carry') || '%7B%7D'))
+                                const tests = Array.isArray(carry.showIf) ? carry.showIf : [carry.showIf]
+                                tests.forEach((t) => {
+                                    if (t && t.field === prev) t.field = next
+                                })
+                                $(el).attr('data-carry', encodeURIComponent(JSON.stringify(carry)))
+                            } catch (err) {}
+                        }
+                    })
+                $(this).data('prev', next)
+            }
+            refreshShowIf()
+        })
+        $designContent.on(
+            'input change',
+            '.drawToolTemplaterLiBody_dropdown_values input',
+            refreshShowIf
+        )
+        $designContent.on('change', '.drawToolTemplaterLiShowIfField', function () {
+            $(this).data('chosen', $(this).val() || '')
+            renderShowIfValue($(this).closest('li.drawToolTemplaterLi'))
+        })
+        $designContent.on('change', '.drawToolTemplaterLiShowIfOp', function () {
+            renderShowIfValue($(this).closest('li.drawToolTemplaterLi'))
+        })
+        $designContent.on('click', '.drawToolTemplaterLiShowIfReplace', function (e) {
+            const $li = $(this).closest('li.drawToolTemplaterLi')
+            $li.removeClass('drawToolTemplaterLiShowIfIsAdvanced')
+            $li.find('.drawToolTemplaterLiShowIf').html(
+                `<div>Show only if: </div>${showIfControls('equals')}`
+            )
+            refreshShowIf()
+            e.stopPropagation()
+        })
+
         // Options is the inner template configuration object for the component
         const add = (options) => {
             options = options || {}
             const idx = DrawTool_Templater._templateInDesignIdx
             DrawTool_Templater._templateInDesign[idx] = {}
+            // A condition the row can show is edited there. One it cannot (several
+            // tests, written by hand) is CARRIED untouched in data-carry, so
+            // opening and saving the template never rewrites or drops it.
+            const showIfRow = showIfToEditor(options.showIf)
+            const carry = showIfRow.simple ? {} : { showIf: options.showIf }
+            const t0 = Array.isArray(options.showIf) ? options.showIf[0] : options.showIf
+            const initialShowIfValue =
+                showIfRow.simple && t0 && Array.isArray(t0[showIfRow.op])
+                    ? t0[showIfRow.op].map((v) => String(v))
+                    : showIfRow.value || ''
             // prettier-ignore
             const liMarkup = [
-                `<li class='drawToolTemplaterLi' id='drawToolTemplaterLi_${idx}' data-carry='${attr(encodeURIComponent(JSON.stringify({ label: options.label, showIf: options.showIf })))}'>`,
+                `<li class='drawToolTemplaterLi${showIfRow.simple ? '' : ' drawToolTemplaterLiShowIfIsAdvanced'}' id='drawToolTemplaterLi_${idx}' data-carry='${attr(encodeURIComponent(JSON.stringify(carry)))}'>`,
                     "<div class='drawToolTemplaterLiHead'>",
                         "<div class='drawToolTemplaterLiField'>",
                             `<div class='drawToolTemplaterLiIdx'><i class="mdi mdi-drag-vertical mdi-18px"></i></div>`,
@@ -1621,12 +1836,27 @@ const DrawTool_Templater = {
                         "</div>",
                         `<div class='drawToolTemplaterDesignHeadingRemove' id='drawToolTemplaterDesignHeadingRemove_${idx}' class='drawToolButton1'><i class='mdi mdi-close mdi-18px'></i></div>`,
                     "</div>",
+                    "<div class='drawToolTemplaterLiExtras'>",
+                        "<div class='drawToolTemplaterLiLabel'>",
+                            "<div>Label: </div>",
+                            `<input type='text' placeholder='The question as people read it (optional; defaults to the field name)' value='${attr(options.label != null ? options.label : '')}'></input>`,
+                        "</div>",
+                        "<div class='drawToolTemplaterLiShowIf'>",
+                            "<div>Show only if: </div>",
+                            showIfRow.simple
+                                ? showIfControls(showIfRow.op)
+                                : "<div class='drawToolTemplaterLiShowIfAdvanced'>A hand-written condition is kept as is.</div><div class='drawToolTemplaterLiShowIfReplace drawToolButton1'>Replace</div>",
+                        "</div>",
+                    "</div>",
                     `<div id='drawToolTemplaterLiBody_${idx}' class='drawToolTemplaterLiBody'>`,
                     "</div>",
                 "</li>"
             ].join('\n')
 
             $(`#drawToolTemplaterDesignContent`).append(liMarkup)
+            $(`#drawToolTemplaterLi_${idx}`)
+                .data('showIfField', showIfRow.simple ? showIfRow.field : '')
+                .data('showIfValue', initialShowIfValue)
 
             $(`#drawToolTemplaterLiFieldInput_${idx}`).focus()
 
@@ -1634,6 +1864,7 @@ const DrawTool_Templater = {
                 'click',
                 (e) => {
                     $(`#drawToolTemplaterLi_${idx}`).remove()
+                    refreshShowIf()
                     e.stopPropagation()
                 }
             )
@@ -2016,6 +2247,9 @@ const DrawTool_Templater = {
                         )
                     }
                 )
+                // A type change alters what other rows' conditions can offer
+                // (a header cannot be tested; a dropdown offers its options).
+                refreshShowIf()
             }
 
             let initialType = options.type || 'checkbox'
@@ -2086,38 +2320,49 @@ const DrawTool_Templater = {
 
         const items = []
         const invalids = {}
+        const selectedType = ($li) =>
+            $li.find('.drawToolTemplaterLiType .dropy__content li > a.selected').text()
+        // A condition's value is typed by the field it tests (see editorToShowIf).
+        const fieldTypes = {}
+        $(`#${containerId} #drawToolTemplaterDesignContent > li`).each(function () {
+            const f = $(this).find('.drawToolTemplaterLiField > input').val()
+            if (f) fieldTypes[f] = selectedType($(this))
+        })
         $(`#${containerId} #drawToolTemplaterDesignContent > li`).each(
             function () {
                 const item = {}
-                /*
-                 * Keys the designer has no UI for are CARRIED, not dropped.
-                 *
-                 * `getDesignedTemplate` rebuilds each entry from the form
-                 * controls, so anything without a control vanishes on save.
-                 * `label` and `showIf` have none — forms are authored on the
-                 * server, and this designer is hidden in the field app — so
-                 * opening a server-authored template here and pressing save
-                 * would silently strip every question's wording and every
-                 * branch, leaving a form that still looks complete and asks
-                 * everything unconditionally.
-                 */
-                let carried = {}
-                try {
-                    carried = JSON.parse(decodeURIComponent($(this).attr('data-carry') || '%7B%7D'))
-                } catch (err) {
-                    carried = {}
-                }
-                if (carried.label != null) item.label = carried.label
-                if (carried.showIf != null) item.showIf = carried.showIf
 
                 item.field = $(this)
                     .find('.drawToolTemplaterLiField > input')
                     .val()
-                item.type = $(this)
-                    .find(
-                        '.drawToolTemplaterLiType .dropy__content li > a.selected'
-                    )
-                    .text()
+                item.type = selectedType($(this))
+
+                const label = (
+                    $(this).find('.drawToolTemplaterLiLabel input').val() || ''
+                ).trim()
+                if (label !== '') item.label = label
+
+                if ($(this).hasClass('drawToolTemplaterLiShowIfIsAdvanced')) {
+                    // A hand-written condition the row cannot show: carried
+                    // as it came, never rebuilt from controls it has none of.
+                    let carried = {}
+                    try {
+                        carried = JSON.parse(decodeURIComponent($(this).attr('data-carry') || '%7B%7D'))
+                    } catch (err) {
+                        carried = {}
+                    }
+                    if (carried.showIf != null) item.showIf = carried.showIf
+                } else {
+                    const row = {
+                        field: $(this).find('.drawToolTemplaterLiShowIfField').val() || '',
+                        op: $(this).find('.drawToolTemplaterLiShowIfOp').val(),
+                        value: DrawTool_Templater._readShowIfValue($(this)),
+                    }
+                    const res = editorToShowIf(row, fieldTypes[row.field])
+                    if (res.error)
+                        invalids[item.field] = `'${item.field}' show-if condition ${res.error}`
+                    else if (res.showIf != null) item.showIf = res.showIf
+                }
                 switch (item.type) {
                     case 'checkbox':
                         item.default = $(this)
@@ -2420,6 +2665,19 @@ const DrawTool_Templater = {
                 Toast.warning(`Template field name '${t.field}' contains invalid characters. Only letters, numbers, spaces, dashes, underscores, and dots are allowed.`, 6000)
                 return false
             }
+            const tests =
+                t.showIf == null ? [] : Array.isArray(t.showIf) ? t.showIf : [t.showIf]
+            for (const test of tests) {
+                if (test == null || typeof test.field !== 'string') continue
+                if (test.field === t.field) {
+                    Toast.warning(`'${t.field}' cannot be shown only if itself.`, 6000)
+                    return false
+                }
+                if (!template.template.some((o) => o.field === test.field && o.type !== 'header')) {
+                    Toast.warning(`'${t.field}' is shown only if '${test.field}', but this template has no field '${test.field}'.`, 6000)
+                    return false
+                }
+            }
             if (t.type === 'date') {
                 if (t.isStart && t.isEnd) {
                     Toast.warning(`Template cannot use same date field as Start Time and End Time.`, 6000)
@@ -2478,8 +2736,11 @@ const DrawTool_Templater = {
                             // Okay if null vs ''
                         } else {
                             if (
-                                Array.isArray(tA[key]) &&
-                                Array.isArray(tB[key]) &&
+                                // Arrays (items) and objects (showIf) by value.
+                                tA[key] != null &&
+                                tB[key] != null &&
+                                typeof tA[key] === 'object' &&
+                                typeof tB[key] === 'object' &&
                                 JSON.stringify(tA[key]) ===
                                     JSON.stringify(tB[key])
                             ) {
@@ -2507,8 +2768,11 @@ const DrawTool_Templater = {
                             // Okay if null vs ''
                         } else {
                             if (
-                                Array.isArray(tA[key]) &&
-                                Array.isArray(tB[key]) &&
+                                // Arrays (items) and objects (showIf) by value.
+                                tA[key] != null &&
+                                tB[key] != null &&
+                                typeof tA[key] === 'object' &&
+                                typeof tB[key] === 'object' &&
                                 JSON.stringify(tA[key]) ===
                                     JSON.stringify(tB[key])
                             ) {

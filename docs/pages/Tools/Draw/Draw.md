@@ -122,6 +122,29 @@ _"defaultOnFilter"_: When the DrawTool first opens, filter the file list down to
 _"leadsCanEditFileInfo"_: If true, lead roles can edit the file info, (name, description, tags, folder, make private) of any user's public file.
 _"templates"_: Templates create forms for feature properties. For instance, all features in a given draw file could, in the feature's edit panel, have the field "Reviewed" be togglable via a checkbox. Users may make their own templates too but the ones configured here are promoted and cannot be delete.
 
+#### Labels, sections and conditional fields
+
+Every template field may also have:
+
+- `label`: the question as people read it. The form shows it instead of `field`, which stays the short property key stored on the feature. Example: `"field": "canopy_ht", "label": "Canopy height (m)"`.
+- `showIf`: show the field only when another field's answer matches. A hidden field is neither saved nor validated, so a `required` field the user cannot see never blocks a save. One test is `{ "field": "<other field>", <test> }` where the test is one of `"equals": value`, `"not": value`, `"in": [values]`, `"notIn": [values]` or `"truthy": true|false`. An array of tests must all pass. Values are compared exactly, so a number field's test needs a number and a checkbox's a `true`/`false`.
+
+A field of `"type": "header"` is a section title: it shows its `label` (or `field`) and stores nothing.
+
+A text-like field with `"default": "$USER"` fills in the signed-in user's name.
+
+```javascript
+"Vegetation plot": [
+    { "field": "plot_type", "type": "dropdown", "items": ["Grass", "Shrub", "Forest"] },
+    { "field": "canopy", "type": "header", "label": "Canopy" },
+    { "field": "canopy_ht", "type": "number", "label": "Canopy height (m)",
+      "showIf": { "field": "plot_type", "equals": "Forest" } },
+    { "field": "observer", "type": "text", "label": "Observer", "default": "$USER" }
+]
+```
+
+The template designer in the Draw tool edits these too. Each field row has a **Label** box and a **Show only if** row: pick another field, then a test (is, is not, is one of, is not one of, is checked / filled in, is unchecked / empty), then a value. A dropdown field offers its own options to pick from, and a checkbox offers checked or unchecked. Renaming a field carries the conditions that refer to it. A condition the row cannot show, such as several tests written by hand, is kept unchanged and can be replaced. Saving refuses a condition that refers to a field the template no longer has.
+
 ## Tool Use
 
 The Draw Tool has three panels: one for making files and controlling the initial feature creation, another for editing features and their properties, and lastly a panel for controlling the edit history. You can navigate between the panels by clicking on the icons at the top: Pencil icon (default) for panel 1, Shapes icon for panel 2, and Clock icon for panel 3.
