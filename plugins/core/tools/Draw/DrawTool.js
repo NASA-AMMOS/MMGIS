@@ -31,6 +31,7 @@ import './DrawTool.css'
 import tippy from 'tippy.js'
 import hotkeys from 'hotkeys-js'
 import Help from '@basics/UserInterface_/components/Help/Help'
+import { promotedTemplates } from './templateLogic'
 
 // Plugins
 import DrawTool_Geologic from './Plugins/Geologic/DrawTool_Geologic'
@@ -545,6 +546,8 @@ var DrawTool = {
         DrawTool._firstGetFiles = null
 
         this.vars = L_.getToolVars('draw')
+        // Once, here, so every reader below can trust the shape.
+        this.vars.templates = promotedTemplates(this.vars.templates)
 
         //Set up intent mapping if any
         // This just maps the internal intent names to whatever is configured

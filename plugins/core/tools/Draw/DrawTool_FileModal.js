@@ -10,6 +10,14 @@ import tippy from 'tippy.js'
 import shp from '@external/shpjs/shapefile'
 
 import DrawTool_Templater from './DrawTool_Templater'
+import {
+    chosenFolder,
+    defaultFolderIndex,
+    descriptionForFolder,
+    folderChoices,
+    folderToken,
+    preferredFolders,
+} from './folderLogic'
 
 import './DrawTool_FileModal.css'
 
@@ -63,6 +71,12 @@ const DrawTool_FileModal = {
                             "</div>",
                         "</div>",
                     "</div>",
+                    "<div id='drawToolFileModalBodyFolder'>",
+                        "<div>Folder<i id='drawToolFileModalBodyFolderInfo' class='mdi mdi-information mdi-14px'></i></div>",
+                        "<div id='drawToolFileModalFolderDropdown' class='ui dropdown short'></div>",
+                        "<span>or</span>",
+                        "<input id='drawToolFileModalFolderNew' placeholder='New folder' type='text' autocomplete='off' value=''></input>",
+                    "</div>",
                     "<div id='drawToolFileModelUploadedFrom'></div>",
                     "<div id='drawToolFileModalTemplateContainer'></div>",
                 "</div>",
@@ -73,6 +87,24 @@ const DrawTool_FileModal = {
             "</div>"
         ].join('\n')
         const templates = DrawTool.vars.templates || {}
+
+        /*
+         * Which folder the file goes in. Promoted folders first, then any other
+         * folder already in use, defaulting to the folder open in the list —
+         * so a file made with a folder open lands in it. Before this a new file
+         * always landed in "unassigned", whatever was open. See folderLogic.js.
+         */
+        const folderItems = folderChoices(
+            preferredFolders(DrawTool.vars.preferredFolders),
+            (DrawTool.files || []).flatMap((f) =>
+                DrawTool.getTagsFoldersFromFileDescription(f, true, 'folders')
+            )
+        )
+        let folderIndex = defaultFolderIndex(
+            folderItems,
+            DrawTool.Files?.currentOpenFolderName,
+            $('#drawToolDrawGroupingDiv > .active').attr('type')
+        )
 
         let allTemplates = {}
         if (DrawTool.files) {
@@ -339,6 +371,21 @@ const DrawTool_FileModal = {
                 }
             })
 
+            tippy('#drawToolFileModalBodyFolderInfo', {
+                content: `The folder this file is listed in. A folder groups files that belong together; a file can be moved to another folder later from its info.`,
+                placement: 'right',
+                theme: 'blue',
+            })
+            $('#drawToolFileModalFolderDropdown').html(
+                Dropy.construct(folderItems, 'Folder', folderIndex, {
+                    openUp: false,
+                    dark: true,
+                })
+            )
+            Dropy.init($('#drawToolFileModalFolderDropdown'), function (idx) {
+                folderIndex = idx
+            })
+
             DrawTool_FileModal.newFileModalTemplateIndex = 0
             $('#drawToolFileModalTemplateDropdown').html(
                 Dropy.construct(
@@ -410,6 +457,15 @@ const DrawTool_FileModal = {
                         intent: intent,
                         template: chosenTemplate,
                     }
+                // A typed new folder wins over the dropdown: typing one is the
+                // more deliberate act.
+                const folderChoice = chosenFolder(
+                    folderItems[folderIndex],
+                    $('#drawToolFileModalFolderNew').val()
+                )
+                const folderDescription = descriptionForFolder(folderChoice)
+                if (folderDescription !== '')
+                    finalBody.file_description = folderDescription
 
                 // Nothing was designed, so nothing is read back. Skipping this
                 // is not an optimisation: `getDesignedTemplate` RECONSTRUCTS a
@@ -433,6 +489,19 @@ const DrawTool_FileModal = {
                 }
 
                 DrawTool.makeFile(finalBody, function (file_id) {
+                    /*
+                     * Open the folder the file went into before the list is
+                     * rebuilt. populateFiles builds every folder shut and then
+                     * re-opens only `currentOpenFolderName`, so a file made into
+                     * any other folder (a new one especially) is created,
+                     * selected, and hidden inside a closed folder, which reads as
+                     * the create not having worked. The name is stored
+                     * URI-encoded, as the list writes it.
+                     */
+                    if (folderDescription !== '' && DrawTool.Files)
+                        DrawTool.Files.currentOpenFolderName = encodeURIComponent(
+                            folderToken(folderChoice)
+                        )
                     DrawTool.populateFiles(file_id)
 
                     Modal.remove()

@@ -24,6 +24,7 @@ There are five files that are group editable with the correct permission. The gr
         "Line_Alias",
         "Point_Alias"
     ],
+    "preferredFolders": ["Site-A", "Site-B"],
     "preferredTags": [
         "campaign1",
         "campaign2",
@@ -114,13 +115,29 @@ There are five files that are group editable with the correct permission. The gr
 
 _"intents"_: The names in quotes will be the group file names.  
 _"preferredTags"_: Users can attach tags or keyword to files to organize them. Preferred Tags are curated tags and promoted over user generated ones.  
+_"preferredFolders"_: Folders that are always listed when files are grouped by folder, even before any file is in them, and offered first in the New File dialog's Folder choice. Use them to hand out a folder structure, such as one folder per site or survey, where each folder holds files that belong together. A space in a name becomes `-`, because a folder is stored as a `~@Name` token in a file's description. New File puts the file in the folder chosen there, which starts as the folder open in the list. Files can still be moved between folders later from a file's info.  
 _"hoverLengthOnLines"_: If true, the hover text for line features will include the total length of the line in meters.
 _"defaultDrawClipping"_: Default clipping mode for drawing: "over || under || off".
 _"defaultPublicFilter"_: When the DrawTool first opens, filter the file list down to only public files or not. default: false
 _"defaultYoursOnlyFilter"_: When the DrawTool first opens, filter the file list down to only files you own or not. default: true.
 _"defaultOnFilter"_: When the DrawTool first opens, filter the file list down to only files that are on or not. default: false.
 _"leadsCanEditFileInfo"_: If true, lead roles can edit the file info, (name, description, tags, folder, make private) of any user's public file.
+_"templatesLocked"_: If true, templates can be chosen and filled in but not created or edited from the map.  
 _"templates"_: Templates create forms for feature properties. For instance, all features in a given draw file could, in the feature's edit panel, have the field "Reviewed" be togglable via a checkbox. Users may make their own templates too but the ones configured here are promoted and cannot be delete.
+
+In Configure, templates are one JSON object, edited in a JSON box: each key is a template's name and its value is the template's list of fields, as in the example above. The JSON can be kept and versioned outside MMGIS and pasted in. A plain list of fields with no template names, which earlier versions of the Configure page saved, is not read: the Draw tool offers no promoted templates and logs a warning in the browser console. Re-enter such a list as `{ "Template name": [ ...fields ] }`.
+
+#### Field options
+
+Every field has a `field` (the property key stored on the feature) and a `type`. Other options, by type:
+
+- `required` (all types): the feature cannot be saved with this field empty.
+- `default` (all types): the starting value. A date field may use `"NOW"`, `"STARTTIME"` or `"ENDTIME"`; a text-like field may use `"$USER"`.
+- `min`, `max`, `step` (`slider`, `number`).
+- `minLength`, `maxLength`, `regex` (`text`, `textarea`).
+- `items` (`dropdown`): the list of choices.
+- `format` (`date`): for example `"YYYY-MM-DD HH:mm:ss"`.
+- `intersectedGeodataset`, `intersectedProp`, `intersectedConflict` (all types): fill the field in from a GeoDataset the drawn shape intersects. `intersectedProp` is the property (or path) to copy. `intersectedConflict` says what to do when the shape intersects no feature or several: `"default"` (use `default`), `"null"`, `"first"`, `"last"`, or `"array"` (a comma-separated string of every intersected value).
 
 #### Labels, sections and conditional fields
 

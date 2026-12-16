@@ -133,15 +133,18 @@ export const DRAW_INTENTS = [
 ];
 
 /**
- * Draw tool templates.
+ * Draw tool templates: one object mapping each template's name to its fields,
+ * the shape the Draw tool reads (see `promotedTemplates` in templateLogic.js).
  */
-export const DRAW_TEMPLATES = [
-  { name: 'Priority Level', field: 'priority', type: 'dropdown', required: true, items: ['High', 'Medium', 'Low'], default: 'Medium' },
-  { name: 'Confidence Score', field: 'confidence', type: 'slider', min: 0, max: 100, step: 5, default: 50 },
-  { name: 'Notes', field: 'notes', type: 'textarea', maxLength: 500, required: false, default: '' },
-  { name: 'Reviewed', field: 'reviewed', type: 'checkbox', default: false },
-  { name: 'Observation Date', field: 'obs_date', type: 'date', format: 'YYYY-MM-DD HH:mm:ss', default: 'now' },
-];
+export const DRAW_TEMPLATES = {
+  'Feature Review': [
+    { field: 'priority', type: 'dropdown', label: 'Priority Level', required: true, items: ['High', 'Medium', 'Low'], default: 'Medium' },
+    { field: 'confidence', type: 'slider', label: 'Confidence Score', min: 0, max: 100, step: 5, default: 50 },
+    { field: 'notes', type: 'textarea', label: 'Notes', maxLength: 500, required: false, default: '' },
+    { field: 'reviewed', type: 'checkbox', label: 'Reviewed', default: false },
+    { field: 'obs_date', type: 'date', label: 'Observation Date', format: 'YYYY-MM-DD HH:mm:ss', default: 'NOW' },
+  ],
+};
 
 /**
  * Geodataset names used by the Reference Mission.

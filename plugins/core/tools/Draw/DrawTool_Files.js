@@ -13,6 +13,7 @@ import { createRoot } from 'react-dom/client'
 import Modal from '@basics/UserInterface_/components/Modal/Modal'
 
 import DrawTool_Templater from './DrawTool_Templater'
+import { preferredFolders } from './folderLogic'
 
 import '../../../../src/external/JQuery/jquery.autocomplete'
 import * as tokml from '@maphubs/tokml'
@@ -89,6 +90,12 @@ var Files = {
                 }
             }
         }
+        // Promoted folders next, in configured order: after the elevated
+        // folders, before every folder that exists only because a file has it.
+        if (groupingType === 'folders')
+            preferredFolders(DrawTool.vars.preferredFolders).forEach((f) =>
+                ensureGroup(f, 'folders', true)
+            )
         for (var i = 0; i < filesInGroupOrder.length; i++) {
             addFileToList(filesInGroupOrder[i])
         }
@@ -369,6 +376,43 @@ var Files = {
             Files.recalculateFolderCounts()
         }
 
+        /*
+         * A group's header and its (initially empty) list, made once per name.
+         *
+         * `preferred` marks a folder the deployment promotes: it is listed even
+         * with no files in it, which is what lets a folder structure be handed
+         * out before anybody has made a file (see folderLogic.js).
+         */
+        function ensureGroup(g, groupingType, preferred) {
+            const gEnc = encodeURIComponent(g)
+            const group = $(
+                `#drawToolDrawFilesList > .drawToolDrawFilesGroupElem[group_name="${gEnc}"]`
+            )
+            if (group.length > 0) {
+                if (preferred) group.attr('preferred', 'true')
+                return
+            }
+            const iconClass = Files.getGroupingIcons(groupingType).closed
+            // prettier-ignore
+            const groupElem = $('<div>')
+                .attr('class', `drawToolDrawFilesGroupElem`)
+                .attr('group_name', gEnc)
+                .html(
+                    [
+                        `<div class='drawToolDrawFilesGroupElemHead' state='off' group_name='${gEnc}' groupingtype='${groupingType}'>`,
+                            `<div class='${g === 'unassigned' || g === 'untagged' ? 'drawToolDrawFilesGroupElemUn' : ''}'>`,
+                                `<div class='drawToolDrawFilesGroupElemChevron'><i class='mdi ${iconClass} mdi-18px'></i></div>`,
+                                `<div>${escapeText(groupingType === 'alphabetical' ? g.substring(1) : g)}</div>`,
+                            `</div>`,
+                            `<div class='drawToolDrawFilesGroupElemCount' count='0'></div>`,
+                        `</div>`,
+                        '<div class="drawToolDrawFilesGroupListElem" style="display: none;"></div>',
+                    ].join('\n')
+                )
+            if (preferred) groupElem.attr('preferred', 'true')
+            $('#drawToolDrawFilesList').append(groupElem)
+        }
+
         function addFileToList(file, groupingType) {
             const efoldersOnly = groupingType === 'efolders' ? true : false
             groupingType =
@@ -446,31 +490,7 @@ var Files = {
                     file._tagFolders[groupingType].forEach((g) => {
                         const gEnc = encodeURIComponent(g)
 
-                        const group = $(
-                            `#drawToolDrawFilesList > .drawToolDrawFilesGroupElem[group_name="${gEnc}"]`
-                        )
-
-                        let iconClass =
-                            Files.getGroupingIcons(groupingType).closed
-                        if (group.length === 0) {
-                            // prettier-ignore
-                            const groupElem = $('<div>')
-                                .attr('class', `drawToolDrawFilesGroupElem`)
-                                .attr('group_name', gEnc)
-                                .html(
-                                    [
-                                        `<div class='drawToolDrawFilesGroupElemHead' state='off' group_name='${gEnc}' groupingtype='${groupingType}'>`,
-                                            `<div class='${g === 'unassigned' || g === 'untagged' ? 'drawToolDrawFilesGroupElemUn' : ''}'>`,
-                                                `<div class='drawToolDrawFilesGroupElemChevron'><i class='mdi ${iconClass} mdi-18px'></i></div>`,
-                                                `<div>${escapeText(groupingType === 'alphabetical' ? g.substring(1) : g)}</div>`,
-                                            `</div>`,
-                                            `<div class='drawToolDrawFilesGroupElemCount' count='0'></div>`,
-                                        `</div>`,
-                                        '<div class="drawToolDrawFilesGroupListElem" style="display: none;"></div>',
-                                    ].join('\n')
-                                )
-                            $('#drawToolDrawFilesList').append(groupElem)
-                        }
+                        ensureGroup(g, groupingType)
                         if (
                             $(
                                 `.drawToolDrawFilesGroupElem[group_name="${gEnc}"] .drawToolDrawFilesGroupListElem > .drawToolDrawFilesListElem[file_id="${file.id}"]`
@@ -2758,7 +2778,10 @@ var Files = {
             countElm.attr('count', count)
             countElm.text(`${count === 0 ? '' : count}`)
 
-            if (count === 0) {
+            // A promoted folder stays listed when empty: being there before
+            // any file is the point of promoting it. Others hide, which also
+            // hides a folder whose files the filter has removed.
+            if (count === 0 && $(item).attr('preferred') !== 'true') {
                 $(item).addClass('drawToolHideEmptyGroup')
             } else $(item).removeClass('drawToolHideEmptyGroup')
         })

@@ -498,7 +498,7 @@ test.describe('Draw Tool', () => {
     }
 
     // Verify the template dropdown contains template names from the config
-    // Reference config templates: Priority Level, Confidence Score, Notes, Reviewed, Observation Date
+    // Reference config template: "Feature Review" (priority, confidence, notes, reviewed, obs_date)
     const templateText = await templateDropdown.textContent().catch(() => '');
 
     // The template names should be accessible in the dropdown or the config provides them

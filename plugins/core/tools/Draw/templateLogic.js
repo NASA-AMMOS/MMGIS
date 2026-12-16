@@ -217,3 +217,31 @@ export function editorToShowIf(row, refType) {
     if (c.error) return { showIf: null, error: c.error }
     return { showIf: { field, [spec.op]: c.value }, error: null }
 }
+
+/**
+ * The promoted templates, as the Draw tool reads them: an object mapping each
+ * template's name to its list of fields.
+ *
+ * Anything else is ignored, and an ARRAY gets a warning, because an array is
+ * the shape the Configure page used to save. That page edited
+ * `variables.templates` as a flat list of field rows, while everything that
+ * reads it uses `Object.keys(templates)` for names and `templates[name]` for
+ * fields. An array answered both: the template list read "0, 1, 2", each
+ * "template" was a single field object rather than a list, and opening a
+ * feature died in `renderTemplate` on `template.map is not a function`.
+ *
+ * The rows of such an array cannot be turned back into templates: the page
+ * wrote the template's name and the field's key to the same `name` key, so
+ * which fields belonged to which template was never stored.
+ */
+export function promotedTemplates(value) {
+    if (value == null) return {}
+    if (Array.isArray(value)) {
+        console.warn(
+            '[DrawTool] variables.templates is a list, not an object of named templates, so no promoted templates are offered. Re-enter them in Configure as { "Template name": [ ...fields ] }.'
+        )
+        return {}
+    }
+    if (typeof value !== 'object') return {}
+    return value
+}

@@ -180,3 +180,44 @@
         width: 60%;
     }
 }
+
+#drawToolFileModalBodyFolder {
+    display: flex;
+    padding: 8px 12px 0px 12px;
+}
+#drawToolFileModalBodyFolder > div:first-child {
+    padding-right: 8px;
+    line-height: 30px;
+    color: var(--color-blue);
+}
+#drawToolFileModalBodyFolder > div:first-child > i {
+    margin: 0px 4px;
+}
+#drawToolFileModalFolderDropdown {
+    flex: 1;
+    height: 30px;
+    background: var(--color-a1-5);
+}
+#drawToolFileModalFolderDropdown .dropy {
+    margin-bottom: 0;
+}
+#drawToolFileModalFolderDropdown .dropy__title {
+    line-height: 11px;
+    font-size: 14px;
+}
+#drawToolFileModalFolderDropdown .dropy__title > i {
+    transform: translateY(30%);
+}
+#drawToolFileModalBodyFolder > span {
+    margin: 0px 10px;
+    line-height: 30px;
+}
+#drawToolFileModalFolderNew {
+    flex: 1;
+    height: 30px;
+    border: none;
+    padding: 0px 8px;
+    font-size: 14px;
+    background: var(--color-a1-5);
+    color: var(--color-a7);
+}
