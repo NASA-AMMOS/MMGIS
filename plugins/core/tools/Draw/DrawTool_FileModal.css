@@ -221,3 +221,45 @@
     background: var(--color-a1-5);
     color: var(--color-a7);
 }
+/* Phones. The dialog is laid out for a desktop (min-width 800px, the name and
+   template side by side, the folder dropdown, "or" and a new-folder box on one
+   line). On a phone that squeezed the new-folder box to a sliver nobody could
+   type in and cut the folder name off. Full width, one thing per line. */
+@media (max-width: 640px) {
+    .drawToolFileModal {
+        min-width: 0;
+        width: 94vw;
+        max-width: 94vw;
+        margin: 16px auto;
+        box-sizing: border-box;
+    }
+    .drawToolFileModal .flexbetween {
+        flex-direction: column;
+    }
+    #drawToolFileModalBodyName,
+    #drawToolFileModalBodyTemplate {
+        width: 100%;
+        box-sizing: border-box;
+    }
+    #drawToolFileModalBodyFolder {
+        flex-wrap: wrap;
+        row-gap: 8px;
+    }
+    #drawToolFileModalBodyFolder > div:first-child {
+        flex-basis: 100%;
+    }
+    #drawToolFileModalFolderDropdown {
+        flex: 1 1 100%;
+    }
+    #drawToolFileModalBodyFolder > span {
+        margin: 0px 8px 0px 0px;
+    }
+    #drawToolFileModalFolderNew {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    /* 16px or iOS zooms the page when a field takes focus. */
+    .drawToolFileModal input[type='text'] {
+        font-size: 16px;
+    }
+}

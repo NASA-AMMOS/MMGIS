@@ -23,6 +23,36 @@ import './DrawTool_FileModal.css'
 
 const DrawTool_FileModal = {
     newFileModalTemplateIndex: 0,
+    /**
+     * What the designer rebuilt from the chosen template the moment it was
+     * chosen: `{ name, template }`, or null when no existing template is open.
+     * Create compares against this, not against the configured template —
+     * see `_designerUnchanged`.
+     */
+    newFileModalDesignBaseline: null,
+    /** The designer's current template, `{ name, template }`, or null. */
+    _readDesigner: function () {
+        const t = DrawTool_Templater.getDesignedTemplate(
+            'drawToolFileModalTemplateContainer',
+            {}
+        )
+        return t && typeof t === 'object' ? t : null
+    },
+    /**
+     * Was an existing template opened in the designer and left exactly as it
+     * opened? Compared rebuilt-to-rebuilt, because the designer's rebuild of a
+     * configured template is never byte-identical to the configuration.
+     */
+    _designerUnchanged: function () {
+        const base = DrawTool_FileModal.newFileModalDesignBaseline
+        if (!base) return false
+        const now = DrawTool_FileModal._readDesigner()
+        if (!now || now.name !== base.name) return false
+        return (
+            DrawTool_Templater.areTemplatesEqual(base.template, now.template) &&
+            DrawTool_Templater.areTemplatesEqual(now.template, base.template)
+        )
+    },
     newFileModal: function (DrawTool, cb) {
         // prettier-ignore
         /*
@@ -387,6 +417,7 @@ const DrawTool_FileModal = {
             })
 
             DrawTool_FileModal.newFileModalTemplateIndex = 0
+            DrawTool_FileModal.newFileModalDesignBaseline = null
             $('#drawToolFileModalTemplateDropdown').html(
                 Dropy.construct(
                     templateItems,
@@ -414,9 +445,12 @@ const DrawTool_FileModal = {
                         template: allTemplates[templateItems[idx]],
                     }
                 )
+                DrawTool_FileModal.newFileModalDesignBaseline =
+                    DrawTool_FileModal._readDesigner()
             })
 
             $('#drawToolFileModalTemplateNew').on('click', function () {
+                DrawTool_FileModal.newFileModalDesignBaseline = null
                 DrawTool_Templater.renderDesignTemplate(
                     'drawToolFileModalTemplateContainer'
                 )
@@ -473,7 +507,14 @@ const DrawTool_FileModal = {
                 // not byte-identical to the configured one — so a locked
                 // deployment that still ran it refused to create the file at
                 // all, with "a template by the name '...' already exists".
-                const designedTemplate = templatesLocked
+                //
+                // The same reconstruction is why an UNLOCKED deployment refused
+                // an admin template picked and left alone: the rebuilt copy
+                // never equals the configured one, so every file made from a
+                // mission template had to be renamed into a new template. An
+                // untouched designer is a choice, not a design.
+                const designedTemplate = templatesLocked ||
+                    DrawTool_FileModal._designerUnchanged()
                     ? true
                     : DrawTool_Templater.getDesignedTemplate(
                           'drawToolFileModalTemplateContainer',

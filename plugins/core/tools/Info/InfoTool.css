@@ -280,3 +280,42 @@
 #infoTool #infoToolHeader .mmgisHelpButton {
     margin: 11px 4px;
 }
+
+/* Form | Properties (infoFormLogic). Hidden unless the feature names a form. */
+#infoToolView {
+    display: none;
+    height: 30px;
+    border-bottom: 1px solid var(--color-a-5);
+    background: var(--color-a1);
+}
+#infoToolView > div {
+    flex: 1;
+    text-align: center;
+    line-height: 30px;
+    font-size: 13px;
+    color: var(--color-a6);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+}
+#infoToolView > div.active {
+    color: white;
+    border-bottom-color: var(--color-c2);
+}
+#infoToolData > li.infoTool_formSection {
+    background: transparent;
+    padding: 10px 5px 3px 10px;
+    color: var(--color-c2);
+    font-weight: 600;
+    cursor: default;
+}
+#infoToolData > li.infoTool_formSection > div {
+    max-width: none;
+    min-width: 0;
+    color: var(--color-c2);
+}
+#infoToolData > li.infoTool_formField > div:first-child {
+    white-space: normal;
+}
+#infoToolData > li > div.infoTool_unanswered {
+    color: var(--color-a6);
+}

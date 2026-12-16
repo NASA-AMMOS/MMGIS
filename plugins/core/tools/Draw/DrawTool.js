@@ -1882,6 +1882,9 @@ function interfaceWithMMGIS() {
         content: 'New File',
         placement: 'right',
         theme: 'blue',
+        // Not on a tap: the button already says CREATE, and on a touchscreen
+        // the tooltip is left floating over the New File dialog it opened.
+        touch: false,
     })
     //Force intent mappings
     $('#drawToolNewFileAll').html(DrawTool.intentNameMapping.all)

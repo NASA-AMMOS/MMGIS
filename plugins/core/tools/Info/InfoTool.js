@@ -15,6 +15,8 @@ import ConfirmationModal from '@basics/UserInterface_/components/ConfirmationMod
 import TC_ from '@basics/ToolController_/ToolController_'
 import tippy from 'tippy.js'
 
+import { findForm, formRows, missionTemplates } from './infoFormLogic'
+
 import './InfoTool.css'
 
 const helpKey = 'InfoTool'
@@ -46,6 +48,11 @@ var markup = [
         "</div>",
         "<div id='infoToolSelected'>",
             "<div id='infoToolSelectedDropdown'></div>",
+        "</div>",
+        // Shown only when the feature names a form the mission has (infoFormLogic)
+        "<div id='infoToolView'>",
+            "<div data-view='form'>Form</div>",
+            "<div data-view='properties'>Properties</div>",
         "</div>",
         "<div id='infoToolFilter'>",
             "<input type='text' placeholder='Filter'>",
@@ -96,6 +103,8 @@ var InfoTool = {
     hiddenShown: false,
     featureHidden: false,
     hiddenRootFields: ['_', 'style', 'images', 'coord_properties'],
+    // 'form' | 'properties' — remembered across features and visits
+    viewMode: null,
     vars: {},
     MMGISInterface: null,
     initialize: function () {
@@ -556,12 +565,74 @@ var InfoTool = {
             $('#infoToolSelectedDataset').css('display', 'none')
         }
 
-        depthTraversal(
-            props,
-            0,
-            [],
-            this.vars.sortAlphabetically === false ? false : true
+        const sortProps = this.vars.sortAlphabetically === false ? false : true
+
+        // Form view: the feature laid out by the Draw template it names, with
+        // everything the form does not account for under "Other properties".
+        const form = findForm(
+            this.info[this.activeFeatureI].properties,
+            missionTemplates(L_.configData && L_.configData.tools)
         )
+        if (InfoTool.viewMode == null) {
+            let saved = null
+            try {
+                saved = window.localStorage.getItem('mmgis_info_view')
+            } catch (e) {
+                /* storage off: default */
+            }
+            InfoTool.viewMode = saved === 'properties' ? 'properties' : 'form'
+        }
+        $('#infoToolView').css('display', form ? 'flex' : 'none')
+        $('#infoToolView > div').removeClass('active')
+        $(`#infoToolView > div[data-view='${InfoTool.viewMode}']`).addClass('active')
+        $('#infoToolView > div').off('click')
+        $('#infoToolView > div').on('click', function () {
+            InfoTool.viewMode = $(this).attr('data-view')
+            try {
+                window.localStorage.setItem('mmgis_info_view', InfoTool.viewMode)
+            } catch (e) {
+                /* storage off: this visit only */
+            }
+            InfoTool.createInfo()
+        })
+
+        if (form && InfoTool.viewMode === 'form') {
+            const { rows, other } = formRows(form.fields, props)
+            rows.forEach((r) => {
+                if (r.kind === 'section') {
+                    // prettier-ignore
+                    $('#infoToolData').append(
+                        `<li class="infoTool_formSection"><div>${esc(r.label)}</div></li>`
+                    )
+                    return
+                }
+                // prettier-ignore
+                $('#infoToolData').append(
+                    [
+                        `<li class="infoTool_property infoTool_formField" title="${esc(r.key)}">`,
+                            `<div>${esc(r.label)}</div>`,
+                            r.answered
+                                ? `<div>${esc(r.value)}</div>`
+                                : `<div class="infoTool_unanswered">—</div>`,
+                        '</li>',
+                    ].join('\n')
+                )
+            })
+            if (Object.keys(other).length > 0) {
+                $('#infoToolData').append(
+                    `<li class="infoTool_formSection"><div>Other properties</div></li>`
+                )
+                depthTraversal(other, 0, [], sortProps)
+            }
+        } else depthTraversal(props, 0, [], sortProps)
+
+        function esc(v) {
+            return String(v)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+        }
 
         function depthTraversal(node, depth, path, sort) {
             path = path || []
