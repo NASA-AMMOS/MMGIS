@@ -113,7 +113,7 @@ export function distinctValues(npy) {
     for (let i = 0; i < size; i++) {
         if (maskStart >= 0 && npy.data[maskStart + i] === 0) continue
         const value = npy.data[i]
-        if (value === value) values.add(value)
+        if (!Number.isNaN(value)) values.add(value)
     }
     return values
 }

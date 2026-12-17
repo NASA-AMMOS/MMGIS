@@ -13,6 +13,7 @@ import fs from 'fs';
 const {
     REFERENCE_MISSION_VARIANTS,
     resolveVariantBlueprintPath,
+    collectionAdditions,
 } = require('../../plugins/core/backend/Utils/missionTemplates');
 
 test.describe('REFERENCE_MISSION_VARIANTS registry', () => {
@@ -120,5 +121,46 @@ test.describe('Default Earth config has standard projection', () => {
 
     test('projection.epsg is EPSG:3857', () => {
         expect(config.projection.epsg).toBe('EPSG:3857');
+    });
+});
+
+test.describe('collectionAdditions (a blueprint collection.json)', () => {
+    test('takes the STAC metadata fields', () => {
+        const extra = {
+            title: 'Elevation zones',
+            description: 'Classified elevation',
+            license: 'CC-BY-4.0',
+            stac_extensions: ['https://stac-extensions.github.io/classification/v2.0.0/schema.json'],
+            item_assets: { data: { 'classification:classes': [{ value: 1, name: 'Low' }] } },
+        };
+        expect(collectionAdditions(extra)).toEqual(extra);
+    });
+
+    test('never takes the id, type or links, or anything unexpected', () => {
+        const out = collectionAdditions({
+            id: 'other', type: 'Feature', links: [{ href: 'http://elsewhere' }],
+            title: 'Kept', unexpected: true,
+        });
+        expect(out).toEqual({ title: 'Kept' });
+    });
+
+    test('ignores prototype keys', () => {
+        const extra = JSON.parse('{"__proto__": {"polluted": true}, "constructor": {"x": 1}, "prototype": 1, "title": "T"}');
+        const out = collectionAdditions(extra);
+        expect(out).toEqual({ title: 'T' });
+        expect(({}).polluted).toBeUndefined();
+        expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    });
+
+    test('anything that is not a plain object gives nothing', () => {
+        [null, undefined, 'title', 3, ['title']].forEach((extra) => {
+            expect(collectionAdditions(extra)).toEqual({});
+        });
+    });
+
+    test("the Reference Mission's collection.json keeps all of its fields", () => {
+        const file = path.resolve('blueprints/Missions/Reference-Mission/STAC/USGS_SF_Elevation_Zones/collection.json');
+        const extra = JSON.parse(fs.readFileSync(file, 'utf8'));
+        expect(collectionAdditions(extra)).toEqual(extra);
     });
 });

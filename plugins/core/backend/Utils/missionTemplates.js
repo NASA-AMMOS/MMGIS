@@ -269,11 +269,45 @@ async function setupReferenceGeodatasets(missionName, blueprintSourcePath) {
     return { created, errors };
 }
 
+// The parts of a STAC collection document a blueprint's collection.json may
+// set. The id, type and links are always the ones setupReferenceSTAC builds,
+// and anything else in the file is ignored, so it can only describe the
+// collection, never redirect it or reshape the request.
+const COLLECTION_FIELDS = [
+    'title',
+    'description',
+    'license',
+    'keywords',
+    'providers',
+    'stac_extensions',
+    'summaries',
+    'item_assets',
+    'extent',
+];
+
+/**
+ * The fields of a blueprint's collection.json to merge into the collection
+ * document: only COLLECTION_FIELDS, and only the file's own (never inherited)
+ * properties. Anything that is not a plain object gives nothing.
+ * @param {*} extra - the parsed collection.json
+ * @returns {object}
+ */
+function collectionAdditions(extra) {
+    const additions = {};
+    if (extra == null || typeof extra !== 'object' || Array.isArray(extra)) return additions;
+    COLLECTION_FIELDS.forEach((key) => {
+        if (Object.prototype.hasOwnProperty.call(extra, key) && extra[key] !== undefined)
+            additions[key] = extra[key];
+    });
+    return additions;
+}
+
 /**
  * Create or upsert all STAC collections and items for a Reference Mission from blueprint COG files.
  * Each subdirectory in blueprints/Missions/Reference-Mission/STAC/ becomes a STAC collection
  * named "{missionSlug}_{dirName_with_underscores}". Only runs when WITH_STAC=true.
- * A collection.json in the subdirectory is merged into the collection document.
+ * A collection.json in the subdirectory adds to the collection document: only the
+ * fields in COLLECTION_FIELDS are taken from it.
  * @param {string} missionName - Mission name (e.g. "Reference-Mission")
  * @param {string} [blueprintSourcePath] - Blueprint source directory path
  * @returns {Promise<{created: number, errors: number}>}
@@ -333,11 +367,7 @@ async function setupReferenceSTAC(missionName, blueprintSourcePath) {
             // type and links stay the ones built here.
             try {
                 const extra = JSON.parse(await fs.readFile(path.join(dirPath, 'collection.json'), 'utf8'));
-                if (extra != null && typeof extra === 'object' && !Array.isArray(extra)) {
-                    Object.keys(extra).forEach((key) => {
-                        if (!['id', 'type', 'links'].includes(key)) collectionBody[key] = extra[key];
-                    });
-                }
+                Object.assign(collectionBody, collectionAdditions(extra));
             } catch (err) {
                 if (err.code !== 'ENOENT')
                     logger('warn', `Ignoring collection.json for STAC collection '${collectionId}': ${err.message}`, null, null);
@@ -459,4 +489,6 @@ module.exports = {
     createReferenceMission,
     REFERENCE_MISSION_VARIANTS,
     resolveVariantBlueprintPath,
+    collectionAdditions,
+    COLLECTION_FIELDS,
 };

@@ -24,10 +24,39 @@ export const MOVING_HANDLERS = [
     'keyboard',
 ]
 
-// Each frozen map's handlers that were on, to turn back on - and only those:
-// a mission or a tool may have turned one off for its own reasons - and how to
-// let go of its container.
+// Each frozen map's handlers that should be on when it unfreezes, to turn
+// back on - and only those: a mission or a tool may have turned one off for
+// its own reasons - and how to let go of its handlers and its container.
 const frozen = new WeakMap()
+
+// Tools switch these handlers themselves: Draw turns dragging off while an
+// arrow is dragged and back on when it is let go, the measure tool does the
+// same for a vertex. Doing that while the map is frozen would let the map pan
+// with the lock still showing. So while frozen, a handler's enable() and
+// disable() only record what the tool wants, and it gets that on unfreeze.
+// Returns a function that puts the handler's own methods back.
+function holdHandler(handler, name, wants) {
+    if (handler == null) return () => {}
+    const own = {
+        enable: Object.prototype.hasOwnProperty.call(handler, 'enable'),
+        disable: Object.prototype.hasOwnProperty.call(handler, 'disable'),
+    }
+    const original = { enable: handler.enable, disable: handler.disable }
+    handler.enable = function () {
+        wants.add(name)
+        return this
+    }
+    handler.disable = function () {
+        wants.delete(name)
+        return this
+    }
+    return () => {
+        ;['enable', 'disable'].forEach((method) => {
+            if (own[method]) handler[method] = original[method]
+            else delete handler[method]
+        })
+    }
+}
 
 // Keep the browser from zooming the page with a gesture made over the map:
 // a pinch (two touches; Safari's gesture events) or a trackpad pinch (which
@@ -87,19 +116,24 @@ export function setMapFrozen(map, freeze) {
     if (map == null) return false
     if (freeze === true) {
         if (frozen.has(map)) return true
-        const wasOn = MOVING_HANDLERS.filter(
-            (name) => map[name]?.enabled?.() === true
+        const wants = new Set(
+            MOVING_HANDLERS.filter((name) => map[name]?.enabled?.() === true)
         )
-        wasOn.forEach((name) => map[name].disable())
+        wants.forEach((name) => map[name].disable())
+        const restores = MOVING_HANDLERS.map((name) =>
+            holdHandler(map[name], name, wants)
+        )
         frozen.set(map, {
-            wasOn,
+            wants,
+            restores,
             release: swallowPageZoom(map.getContainer?.()),
         })
         return true
     }
     const held = frozen.get(map)
     if (held == null) return false
-    held.wasOn.forEach((name) => map[name]?.enable?.())
+    held.restores.forEach((restore) => restore())
+    held.wants.forEach((name) => map[name]?.enable?.())
     held.release()
     frozen.delete(map)
     return false

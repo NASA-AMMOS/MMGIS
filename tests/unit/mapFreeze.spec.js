@@ -51,6 +51,58 @@ test.describe("mapFreeze", () => {
     expect(state(map)).toEqual(MOVING_HANDLERS);
   });
 
+  test("a tool turning dragging back on while frozen does not unlock the map", () => {
+    // Draw's arrow edit: disable dragging on grab, enable it on release.
+    const map = fakeMap();
+    setMapFrozen(map, true);
+    map.dragging.disable();
+    map.dragging.enable();
+    map.doubleClickZoom.enable();
+    expect(map.dragging.on).toBe(false);
+    expect(map.doubleClickZoom.on).toBe(false);
+    expect(isMapFrozen(map)).toBe(true);
+    setMapFrozen(map, false);
+    expect(state(map)).toEqual(MOVING_HANDLERS);
+  });
+
+  test("a tool turning a gesture off while frozen keeps it off after unfreeze", () => {
+    const map = fakeMap();
+    setMapFrozen(map, true);
+    map.dragging.disable();
+    setMapFrozen(map, false);
+    expect(map.dragging.on).toBe(false);
+    map.dragging.enable();
+    expect(map.dragging.on).toBe(true);
+  });
+
+  test("a tool turning on a gesture the mission had off, while frozen, gets it on unfreeze", () => {
+    const map = fakeMap(["keyboard"]);
+    setMapFrozen(map, true);
+    map.keyboard.enable();
+    expect(map.keyboard.on).toBe(false);
+    setMapFrozen(map, false);
+    expect(map.keyboard.on).toBe(true);
+  });
+
+  test("unfreezing puts the handlers' own methods back", () => {
+    class Handler {
+      constructor() { this.on = true; }
+      enabled() { return this.on; }
+      enable() { this.on = true; return this; }
+      disable() { this.on = false; return this; }
+    }
+    const map = {};
+    MOVING_HANDLERS.forEach((name) => { map[name] = new Handler(); });
+    setMapFrozen(map, true);
+    setMapFrozen(map, false);
+    MOVING_HANDLERS.forEach((name) => {
+      expect(Object.prototype.hasOwnProperty.call(map[name], "enable")).toBe(false);
+      expect(Object.prototype.hasOwnProperty.call(map[name], "disable")).toBe(false);
+    });
+    map.dragging.disable();
+    expect(map.dragging.on).toBe(false);
+  });
+
   test("unfreezing a map that was never frozen changes nothing", () => {
     const map = fakeMap(["dragging"]);
     expect(setMapFrozen(map, false)).toBe(false);
