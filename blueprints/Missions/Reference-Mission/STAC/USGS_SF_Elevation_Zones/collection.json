@@ -1,0 +1,48 @@
+{
+  "title": "USGS SF Elevation Zones",
+  "description": "Elevation zones of the San Francisco hills, classified from the USGS 1/3 arc-second DEM in this blueprint. A small classified raster for class legends.",
+  "license": "PDDL-1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/classification/v2.0.0/schema.json"
+  ],
+  "item_assets": {
+    "asset": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ],
+      "classification:classes": [
+        {
+          "value": 1,
+          "name": "shoreline",
+          "title": "Shoreline (below 10 m)",
+          "color_hint": "4682B4"
+        },
+        {
+          "value": 2,
+          "name": "lowland",
+          "title": "Lowland (10 - 40 m)",
+          "color_hint": "5AAA78"
+        },
+        {
+          "value": 3,
+          "name": "slopes",
+          "title": "Slopes (40 - 100 m)",
+          "color_hint": "DCDC78"
+        },
+        {
+          "value": 4,
+          "name": "hills",
+          "title": "Hills (100 - 180 m)",
+          "color_hint": "D2AA5A"
+        },
+        {
+          "value": 5,
+          "name": "summits",
+          "title": "Summits (above 180 m)",
+          "color_hint": "96643C"
+        }
+      ]
+    }
+  }
+}

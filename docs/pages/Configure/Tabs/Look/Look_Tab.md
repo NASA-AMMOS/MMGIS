@@ -40,6 +40,17 @@ If checked, adds `+` and `-` zoom buttons to the top right of the Map.
 
 Displays a grid of longitudinal and latitudinal lines over the Map.
 
+#### Map Freeze
+
+If checked, adds a lock button to the top right of the Map, with the home and zoom buttons, that freezes the map where it is, so a stray drag or scroll while working with layers and panels can't lose the view. Off unless checked.
+
+- While frozen, the map ignores the gestures that move it: dragging, the scroll wheel, double-click, pinch, and shift-drag box zoom. A pinch over the map does nothing at all: it does not zoom the page either.
+- Hovering and clicking the map still work, so the Identifier, Info and other tools read it as usual.
+- Anything that moves the map on purpose still does: the zoom buttons, search, the home button, and a tool's "go to".
+- Only the 2D map is frozen. The Globe and Viewer are not.
+
+The map always starts unfrozen; the state is not saved in the URL.
+
 #### Miscellaneous
 
 ### Colors

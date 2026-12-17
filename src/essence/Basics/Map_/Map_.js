@@ -1,5 +1,6 @@
 import $ from 'jquery'
 import F_ from '../Formulae_/Formulae_'
+import { isMapFrozen, setMapFrozen } from './mapFreeze'
 import L_ from '../Layers_/Layers_'
 import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
 import LayerAttachmentRegistry from '../Layers_/registry/LayerAttachmentRegistry'
@@ -237,6 +238,54 @@ let Map_ = {
             },
         })
         this.map.addControl(new HomeControl())
+
+        // Freeze button (look.freeze): a lock with the zoom controls. While
+        // on, the map ignores the gestures that move it.
+        if (L_.configData.look && L_.configData.look.freeze === true) {
+            var FreezeControl = L.Control.extend({
+                options: { position: 'topright' },
+                onAdd: function (map) {
+                    var container = L.DomUtil.create(
+                        'div',
+                        'leaflet-control-zoom leaflet-bar leaflet-control'
+                    )
+                    var btn = L.DomUtil.create(
+                        'a',
+                        'leaflet-control-zoom-home leaflet-control-freeze',
+                        container
+                    )
+                    btn.href = '#'
+                    btn.setAttribute('role', 'button')
+                    var show = function () {
+                        var on = isMapFrozen(map)
+                        btn.innerHTML =
+                            '<i class="mdi ' +
+                            (on
+                                ? 'mdi-lock'
+                                : 'mdi-lock-open-variant-outline') +
+                            '" style="font-size:16px;line-height:30px;"></i>'
+                        btn.title = on
+                            ? 'Map is frozen. Click to let it move again'
+                            : 'Freeze the map: ignore drags and zooms'
+                        btn.setAttribute('aria-label', 'Freeze the map')
+                        btn.setAttribute('aria-pressed', on ? 'true' : 'false')
+                        L.DomUtil[on ? 'addClass' : 'removeClass'](
+                            btn,
+                            'leaflet-control-freeze-on'
+                        )
+                    }
+                    show()
+                    L.DomEvent.disableClickPropagation(btn)
+                    L.DomEvent.on(btn, 'click', function (e) {
+                        L.DomEvent.preventDefault(e)
+                        setMapFrozen(map, !isMapFrozen(map))
+                        show()
+                    })
+                    return container
+                },
+            })
+            this.map.addControl(new FreezeControl())
+        }
 
         if (Map_.mapScaleZoom) {
             L.control

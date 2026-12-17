@@ -1,12 +1,25 @@
 
 
 import $ from 'jquery'
+import React from 'react'
+import { createRoot } from 'react-dom/client'
 import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
+import TimeControl from '@basics/TimeControl_/TimeControl'
 import {
     deriveLegend,
     derivesLegend,
+    LEGEND_LOADED_EVENT,
 } from '@basics/Layers_/legend/LayerLegend'
+import { PANEL_RESIZED_EVENT } from '@basics/UserInterface_/components/Panels/panelPlacement'
+import Switch from '@design/components/Switch/Switch'
+import {
+    legendClassKeys,
+    namesClass,
+    setShownClasses,
+    shownClasses,
+    shownColorTable,
+} from '@basics/Layers_/legend/classFilter'
 import { dynamicStyleLegendEntries } from '@basics/Layers_/legend/dynamicStyleLegend'
 import { RESTYLED_EVENT } from '@basics/Layers_/render/dynamicStyleRuntime'
 import { getDynamicStyle } from '@basics/Layers_/render/layerDynamicStyle'
@@ -15,9 +28,27 @@ import {
     resolveCandidateIndex,
     resolveCandidatePosition,
 } from './legendHighlight'
+import {
+    parseNpy,
+    distinctValues,
+    entriesInView,
+    categoriesInView,
+    distinctPropertyValues,
+    viewBoxes,
+    boundsOfPoints,
+    viewValuesUrl,
+    cogViewEntriesUrls,
+    distinctEntryIndexes,
+} from './legendInView'
 import Help from '@basics/UserInterface_/components/Help/Help'
 
 const helpKey = 'LegendTool'
+
+/** How long the map has to be still before the view's classes are re-read. */
+const IN_VIEW_SETTLE_MS = 250
+
+/** Points sampled along each side of a projected map to bound its view. */
+const VIEW_SAMPLE_STEPS = 8
 
 //Add the tool markup if you want to do it this way
 var markup = [].join('\n')
@@ -47,6 +78,9 @@ var LegendTool = {
 
         this.displayOnStart = vars['displayOnStart']
         this.showHeadersInLegend = vars['showHeadersInLegend']
+        // Narrow class legends to the entries on screen. The header's switch
+        // starts from this.
+        this.filterInView = vars['filterInView'] === true
     },
     make: function (targetId) {
         this.targetId =
@@ -64,6 +98,37 @@ var LegendTool = {
         // a current-view domain, and a geodataset's statistics arrive late.
         this._onRestyled = () => refreshLegends()
         document.addEventListener(RESTYLED_EVENT, this._onRestyled)
+        // A layer's legend file arrives after the first draw on a slow load.
+        document.addEventListener(LEGEND_LOADED_EVENT, this._onRestyled)
+        // A horizontal scale fits its labels to the panel's width.
+        window.addEventListener(PANEL_RESIZED_EVENT, this._onRestyled)
+
+        // One listener, and it waits for the map to stop: a drag fires nothing
+        // until it ends, and a run of small moves reads the view once.
+        this._onMapMoved = () => {
+            if (LegendTool.filterInView !== true) return
+            clearTimeout(LegendTool._inViewTimeout)
+            LegendTool._inViewTimeout = setTimeout(
+                updateInView,
+                IN_VIEW_SETTLE_MS
+            )
+        }
+        Map_.map?.on('moveend', this._onMapMoved)
+
+        // A new time window redraws a time-enabled layer where it sits, with
+        // no move to say so. Its reload lands after its time is set, so the
+        // view is read again once that has finished.
+        TimeControl.subscribe('LegendTool', () => {
+            if (LegendTool.filterInView !== true) return
+            LegendTool._onMapMoved()
+            setTimeout(() => {
+                Promise.resolve(TimeControl._reloadPromise)
+                    .catch(() => null)
+                    .then(() => {
+                        if (LegendTool.made === true) LegendTool._onMapMoved()
+                    })
+            }, 0)
+        })
         this._onCogChanged = () => {
             if (this.made) refreshLegends()
         }
@@ -86,6 +151,14 @@ var LegendTool = {
         this.targetId = null
         L_.unsubscribeOnLayerToggle('LegendTool')
         document.removeEventListener(RESTYLED_EVENT, this._onRestyled)
+        document.removeEventListener(LEGEND_LOADED_EVENT, this._onRestyled)
+        window.removeEventListener(PANEL_RESIZED_EVENT, this._onRestyled)
+        Map_.map?.off('moveend', this._onMapMoved)
+        TimeControl.unsubscribe('LegendTool')
+        clearTimeout(this._inViewTimeout)
+        abortInViewReads()
+        unmountInViewSwitch()
+        this._editing = null
         document.removeEventListener(
             'layersToolCogChanged',
             this._onCogChanged
@@ -105,7 +178,7 @@ function interfaceWithMMWebGIS() {
     }
 
     LegendTool._cachedImages = {}
-    $('#LegendTool img').each(function () {
+    legendPanel().find('img').each(function () {
         const src = $(this).attr('src')
         if (src) LegendTool._cachedImages[src] = $(this).detach()
     })
@@ -139,7 +212,14 @@ function interfaceWithMMWebGIS() {
 }
 
 function refreshLegends() {
-    $('#LegendTool').empty()
+    legendPanel().empty()
+
+    // A layer turned off mid-edit comes back as it was, not still being edited.
+    if (
+        LegendTool._editing != null &&
+        L_.layers.on[LegendTool._editing.uuid] !== true
+    )
+        LegendTool._editing = null
 
     function _refreshLegends(node, parent, depth) {
         let shift = LegendTool.showHeadersInLegend === true ? depth : 0
@@ -282,6 +362,465 @@ function refreshLegends() {
     }
 
     reapplyHighlight()
+    updateInView()
+}
+
+// Where the legends are drawn: the container the header was last drawn with.
+// Not looked up by id or through the tool's target - on mobile the tool is
+// handed no target and mounts in #tools, and its toolbar button there carries
+// the id 'LegendTool' as well.
+function legendPanel() {
+    const panel = LegendTool._panel
+    return panel != null && panel[0]?.isConnected === true ? panel : $()
+}
+
+// The legend rows a layer has drawn, keyed by layer.
+function entryRowsByLayer(panel) {
+    const rowsByLayer = new Map()
+    panel.find('.legendEntry').each(function () {
+        const row = $(this)
+        const uuid = row.attr('data-legend-layer-uuid')
+        if (!rowsByLayer.has(uuid)) rowsByLayer.set(uuid, [])
+        rowsByLayer.get(uuid).push(row)
+    })
+    return rowsByLayer
+}
+
+function abortInViewReads() {
+    const reads = LegendTool._inView || {}
+    Object.keys(reads).forEach((uuid) => reads[uuid].controller?.abort())
+    // Forgotten too, so turning the filter back on reads the view afresh.
+    LegendTool._inView = {}
+}
+
+// The view as lon/lat bounds. A map that wraps (the default) is a box, which
+// may run past the antimeridian. A projected one is not: its corners can all
+// sit at one latitude around a pole, so it is bounded from points across it.
+function viewBounds() {
+    const map = Map_.map
+    if (map.options.crs?.wrapLng != null) {
+        const bounds = map.getBounds()
+        return {
+            west: bounds.getWest(),
+            south: bounds.getSouth(),
+            east: bounds.getEast(),
+            north: bounds.getNorth(),
+        }
+    }
+
+    const size = map.getSize()
+    const points = []
+    for (let i = 0; i <= VIEW_SAMPLE_STEPS; i++)
+        for (let j = 0; j <= VIEW_SAMPLE_STEPS; j++) {
+            try {
+                points.push(
+                    map.containerPointToLatLng([
+                        (size.x * i) / VIEW_SAMPLE_STEPS,
+                        (size.y * j) / VIEW_SAMPLE_STEPS,
+                    ])
+                )
+            } catch (e) {
+                // Outside what the projection covers.
+            }
+        }
+    return boundsOfPoints(points, poleInView(map, size))
+}
+
+// The pole on screen, if the projection draws one as a point (a cylindrical
+// projection stretches it along an edge, which bounds longitude as usual).
+function poleInView(map, size) {
+    for (const [pole, lat] of [
+        ['north', 90],
+        ['south', -90],
+    ]) {
+        try {
+            const at = map.latLngToContainerPoint([lat, 0])
+            const other = map.latLngToContainerPoint([lat, 120])
+            if (![at.x, at.y, other.x, other.y].every((n) => isFinite(n)))
+                continue
+            if (Math.abs(at.x - other.x) > 1 || Math.abs(at.y - other.y) > 1)
+                continue
+            if (at.x >= 0 && at.x <= size.x && at.y >= 0 && at.y <= size.y)
+                return pole
+        } catch (e) {
+            // Not a latitude this projection can place.
+        }
+    }
+    return null
+}
+
+// The requests that say which of a raster layer's rows are under the view,
+// or null if it isn't a layer that can be asked. A collection is asked for its
+// values; a COG for the entries themselves (see legendInView).
+function viewRequests(uuid, rows, boxes, options) {
+    const layerObj = L_.layers.data[uuid]
+    const span = boxes.reduce((sum, box) => sum + (box.east - box.west), 0)
+    // Each box is sampled in proportion to its share of the map.
+    const sized = boxes.map((box) =>
+        Object.assign({}, options, {
+            mapSize: {
+                x: (options.mapSize.x * (box.east - box.west)) / span,
+                y: options.mapSize.y,
+            },
+        })
+    )
+
+    let urls = boxes
+        .map((box, i) => viewValuesUrl(layerObj, box, sized[i]))
+        .filter((url) => url != null)
+    if (urls.length > 0) return { urls, byEntry: false }
+
+    const entries = rows.map(legendEntryOfRow)
+    urls = []
+    boxes.forEach((box, i) =>
+        urls.push(
+            ...cogViewEntriesUrls(
+                L_.layers.layer[uuid]?._url,
+                layerObj,
+                box,
+                entries,
+                sized[i]
+            )
+        )
+    )
+    return urls.length > 0 ? { urls, byEntry: true } : null
+}
+
+// Everything the requests found, together, or null if any couldn't be read.
+function readView(request, signal) {
+    return Promise.all(
+        request.urls.map((url) =>
+            fetch(url, signal ? { signal } : undefined).then((response) => {
+                // 204: the layer has nothing under this view.
+                if (response.status === 204) return new Set()
+                if (!response.ok) return null
+                return response.arrayBuffer().then((buffer) => {
+                    const npy = parseNpy(buffer)
+                    if (npy == null) return null
+                    return request.byEntry
+                        ? distinctEntryIndexes(npy)
+                        : distinctValues(npy)
+                })
+            })
+        )
+    )
+        .then((found) => {
+            if (found.some((set) => set == null)) return null
+            const all = new Set()
+            found.forEach((set) => set.forEach((value) => all.add(value)))
+            return all
+        })
+        .catch(() => null)
+}
+
+// True if a vector layer's rows can be matched to its features.
+function vectorRowsNarrow(uuid, rows) {
+    return (
+        typeof L_.layers.layer[uuid]?.eachLayer === 'function' &&
+        rows.some((row) => row.attr('data-legend-property'))
+    )
+}
+
+// Read which classes are under the current view, for each class legend that
+// is showing. A layer whose view hasn't changed is not asked again, and a read
+// the map has since moved on from is cancelled.
+function updateInView() {
+    if (LegendTool._inView == null) LegendTool._inView = {}
+    const reads = LegendTool._inView
+
+    const panel = legendPanel()
+    if (panel.length === 0 || !Map_.map) {
+        abortInViewReads()
+        return
+    }
+
+    const boxes = viewBoxes(viewBounds())
+    const options = {
+        mapSize: Map_.map.getSize(),
+        stac: window.mmgisglobal?.options?.stac,
+    }
+    const requests = new Map()
+    let narrows = false
+    entryRowsByLayer(panel).forEach((rows, uuid) => {
+        const request =
+            boxes.length > 0 ? viewRequests(uuid, rows, boxes, options) : null
+        if (request != null) requests.set(uuid, request)
+        if (request != null || vectorRowsNarrow(uuid, rows)) narrows = true
+    })
+
+    // The switch is only offered while there is a class legend it would
+    // narrow; a scale has no entries to leave out.
+    if (LegendTool._narrows !== narrows) {
+        LegendTool._narrows = narrows
+        renderInViewSwitch()
+    }
+
+    if (LegendTool.filterInView !== true) {
+        abortInViewReads()
+        applyInView()
+        return
+    }
+
+    Object.keys(reads).forEach((uuid) => {
+        if (requests.has(uuid)) return
+        reads[uuid].controller?.abort()
+        delete reads[uuid]
+    })
+    requests.forEach((request, uuid) => {
+        const key = request.urls.join(' ')
+        if (reads[uuid]?.url === key) return
+
+        reads[uuid]?.controller?.abort()
+        const controller =
+            typeof AbortController === 'function' ? new AbortController() : null
+        // The last view's values stay up until this one's arrive.
+        const read = {
+            url: key,
+            controller,
+            values: reads[uuid]?.values,
+            indexes: reads[uuid]?.indexes,
+        }
+        reads[uuid] = read
+        readView(request, controller?.signal).then((found) => {
+            if (reads[uuid] !== read) return
+            // Unreadable: show the whole legend rather than a wrong one.
+            read.values = request.byEntry ? null : found
+            read.indexes = request.byEntry ? found : null
+            applyInView()
+        })
+    })
+    applyInView()
+}
+
+// True if a feature's layer is on screen. On a projected map lon/lat bounds
+// don't describe the view, so it is tested where it is drawn instead.
+function sublayerInView(sublayer, map, bounds, size) {
+    if (bounds != null) {
+        return typeof sublayer.getBounds === 'function'
+            ? bounds.intersects(sublayer.getBounds())
+            : typeof sublayer.getLatLng === 'function'
+            ? bounds.contains(sublayer.getLatLng())
+            : true
+    }
+    let corners = null
+    if (typeof sublayer.getBounds === 'function') {
+        const b = sublayer.getBounds()
+        corners = [
+            b.getSouthWest(),
+            b.getSouthEast(),
+            b.getNorthWest(),
+            b.getNorthEast(),
+            b.getCenter(),
+        ]
+    } else if (typeof sublayer.getLatLng === 'function')
+        corners = [sublayer.getLatLng()]
+    if (corners == null) return true
+    try {
+        const at = corners
+            .map((latlng) => map.latLngToContainerPoint(latlng))
+            .filter((p) => isFinite(p.x) && isFinite(p.y))
+        if (at.length === 0) return false
+        const xs = at.map((p) => p.x)
+        const ys = at.map((p) => p.y)
+        return (
+            Math.max(...xs) >= 0 &&
+            Math.min(...xs) <= size.x &&
+            Math.max(...ys) >= 0 &&
+            Math.min(...ys) <= size.y
+        )
+    } catch (e) {
+        return true
+    }
+}
+
+// The values the features of a vector layer in view hold, for each property
+// its legend rows stand for, or null if the layer has no features to ask.
+function vectorValuesInView(uuid, properties) {
+    const leafletLayer = L_.layers.layer[uuid]
+    if (
+        properties.length === 0 ||
+        leafletLayer == null ||
+        typeof leafletLayer.eachLayer !== 'function' ||
+        !Map_.map
+    )
+        return null
+    const map = Map_.map
+    const bounds = map.options.crs?.wrapLng != null ? map.getBounds() : null
+    const size = map.getSize()
+    const features = []
+    leafletLayer.eachLayer((sublayer) => {
+        if (sublayer?.feature == null) return
+        if (sublayerInView(sublayer, map, bounds, size))
+            features.push(sublayer.feature)
+    })
+    return distinctPropertyValues(features, properties)
+}
+
+// A row as the entry it was drawn from.
+function legendEntryOfRow(row) {
+    return {
+        label: row.attr('data-legend-value'),
+        propertyValue: row.attr('data-legend-property-value'),
+    }
+}
+
+// Show a row or leave it out, and remember which, so a highlight that shows a
+// left-out row can leave it out again afterwards.
+function setRowInView(row, inView) {
+    row.css('display', inView ? 'flex' : 'none')
+    if (inView) row.removeAttr('data-legend-out-of-view')
+    else row.attr('data-legend-out-of-view', 'true')
+}
+
+// Show only the rows whose class is under the view, and say how many that is.
+function applyInView() {
+    const panel = legendPanel()
+    if (panel.length === 0) return
+    const reads = LegendTool._inView || {}
+
+    entryRowsByLayer(panel).forEach((allRows, uuid) => {
+        const container = allRows[0].parent()
+        let note = container.children('.legendInViewNote')
+        const entryOf = legendEntryOfRow
+
+        // Every class is offered while a layer's are being chosen.
+        if (LegendTool._editing?.uuid === uuid) {
+            allRows.forEach((row) => setRowInView(row, true))
+            note.remove()
+            return
+        }
+
+        // A raster's values are read from TiTiler; a vector's rows say which
+        // feature property they stand for, and the features are asked.
+        let rows = allRows
+        let inView = null
+        const values =
+            LegendTool.filterInView === true ? reads[uuid]?.values : null
+        const indexes =
+            LegendTool.filterInView === true ? reads[uuid]?.indexes : null
+        if (values != null) {
+            inView = entriesInView(rows.map(entryOf), values)
+        } else if (indexes != null) {
+            inView = indexes
+        } else if (LegendTool.filterInView === true) {
+            // Rows with no property (a configured legend) can't be matched to
+            // features, so they are left as they are.
+            rows = allRows.filter((row) => row.attr('data-legend-property'))
+            const properties = [
+                ...new Set(rows.map((row) => row.attr('data-legend-property'))),
+            ]
+            const byProperty = vectorValuesInView(uuid, properties)
+            if (byProperty != null) {
+                // Each row is asked on its own: two rules on one property
+                // both keep their row for a category.
+                inView = new Set()
+                rows.forEach((row, i) => {
+                    const held = categoriesInView(
+                        [entryOf(row)],
+                        byProperty.get(row.attr('data-legend-property'))
+                    )
+                    if (held.has(0)) inView.add(i)
+                })
+            }
+        }
+
+        if (inView == null) {
+            allRows.forEach((row) => setRowInView(row, true))
+            note.remove()
+            return
+        }
+
+        rows.forEach((row, i) => setRowInView(row, inView.has(i)))
+
+        if (note.length === 0) {
+            note = $('<div>')
+                .attr('class', 'legendInViewNote')
+                .css({
+                    'font-size': '12px',
+                    'font-style': 'italic',
+                    'color': 'var(--color-a4)',
+                    'padding': '0px 0px 6px 9px',
+                })
+                .appendTo(container)
+        }
+        note.text(
+            inView.size === 0
+                ? 'None in view'
+                : `${inView.size} of ${rows.length} in view`
+        )
+    })
+
+    // Rows were just put back as the view has them; the hovered one goes
+    // back on top of that.
+    const matches = LegendTool._lastMatches
+    if (Array.isArray(matches) && matches.length > 0) highlightEntries(matches)
+}
+
+// The switch that narrows class legends to the view. It sits in the panel's
+// header beside the close button; where the tool has no panel of its own
+// (mobile), in the tool's own header.
+function mountInViewSwitch(ownHeader) {
+    const slot =
+        L_.UserInterface_.isMobile !== true && LegendTool.targetId
+            ? document.getElementById(
+                  LegendTool.targetId.replace(
+                      'toolContentSeparated_',
+                      'toolHeaderActionsSeparated_'
+                  )
+              )
+            : null
+    const parent = slot || ownHeader
+    if (parent == null) return
+    if (LegendTool._inViewHost?.parentNode !== parent) {
+        unmountInViewSwitch()
+        LegendTool._inViewHost = document.createElement('div')
+        LegendTool._inViewHost.id = 'LegendTool_inView'
+        parent.appendChild(LegendTool._inViewHost)
+        LegendTool._inViewRoot = createRoot(LegendTool._inViewHost)
+    }
+    renderInViewSwitch()
+}
+
+function unmountInViewSwitch() {
+    LegendTool._inViewRoot?.unmount()
+    LegendTool._inViewHost?.remove()
+    LegendTool._inViewRoot = null
+    LegendTool._inViewHost = null
+}
+
+function renderInViewSwitch() {
+    if (LegendTool._inViewRoot == null) return
+    const on = LegendTool.filterInView === true
+    LegendTool._inViewRoot.render(
+        LegendTool._narrows === true ? (
+            <label
+                title="Show only the classes in the current map view"
+                style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    margin: '0px 8px 0px 0px',
+                    fontSize: '12px',
+                    lineHeight: '16px',
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    color: on ? 'var(--color-f)' : 'var(--color-a4)',
+                }}
+            >
+                In view
+                <Switch
+                    checked={on}
+                    aria-label="Show only the classes in the current map view"
+                    onCheckedChange={(checked) => {
+                        LegendTool.filterInView = checked
+                        renderInViewSwitch()
+                        updateInView()
+                    }}
+                />
+            </label>
+        ) : null
+    )
 }
 
 // A redraw builds fresh rows, so a highlight has to be put back.
@@ -342,7 +881,7 @@ function highlightEntries(matches) {
     // Kept so a legend redrawn under a resting cursor comes back lit.
     LegendTool._lastMatches = Array.isArray(matches) ? matches : []
 
-    const panel = $(`#${LegendTool.targetId} #LegendTool`)
+    const panel = legendPanel()
     if (panel.length === 0) return
 
     const wantedByLayer = new Map()
@@ -379,6 +918,10 @@ function highlightEntries(matches) {
             : -1
         rows.forEach((row, i) => {
             row.css(i === index ? HIGHLIGHT_CSS : UNHIGHLIGHT_CSS)
+            // A class under the cursor is in view, even if the view's sample
+            // stepped over it - but only shown while it is under the cursor.
+            if (row.attr('data-legend-out-of-view') === 'true')
+                row.css('display', i === index ? 'flex' : 'none')
         })
     })
 
@@ -452,6 +995,56 @@ function clearHighlightedEntries() {
     highlightEntries([])
 }
 
+// Start choosing which of a layer's classes are drawn. Nothing is ticked the
+// first time; after that it starts from the last choice.
+function startClassEdit(uuid) {
+    LegendTool._editing = {
+        uuid,
+        picked: new Set(shownClasses(L_.layers.data[uuid]) || []),
+    }
+    refreshLegends()
+}
+
+// Stop choosing. With `apply`, the layer's tiles are asked for again with only
+// the ticked classes in their color table; all of them, or none, is the whole
+// table.
+function finishClassEdit(apply, choosable) {
+    const editing = LegendTool._editing
+    LegendTool._editing = null
+    if (apply === true && editing != null) {
+        const keys = [...editing.picked]
+        showClasses(editing.uuid, keys.length >= choosable ? null : keys)
+    }
+    refreshLegends()
+}
+
+function showClasses(uuid, keys) {
+    const layerObj = L_.layers.data[uuid]
+    if (layerObj == null) return
+    setShownClasses(layerObj, keys)
+    L_.layers.layer[uuid]?.refresh?.(null, false, {
+        cogColormapJson: shownColorTable(layerObj),
+    })
+}
+
+// A small text button for a legend's title row.
+function legendAction(text, title, strong, onClick) {
+    return $('<div>')
+        .attr({ role: 'button', tabindex: '0', title })
+        .css({
+            'cursor': 'pointer',
+            'user-select': 'none',
+            'color': strong ? 'var(--color-mmgis)' : 'var(--color-a4)',
+        })
+        .text(text)
+        .on('click', onClick)
+        .on('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            onClick()
+        })
+}
+
 function drawLegendHeader() {
     //MMWebGIS should always have a div with id 'tools'
     let divID = '#toolPanel'
@@ -479,6 +1072,8 @@ function drawLegendHeader() {
     tools.append(legendHeader)
     Help.finalize(helpKey)
 
+    mountInViewSwitch(legendHeader.children('div').get(0))
+
     //Add a semantic container
     const legendContainer = $('<div>')
         .attr('id', 'LegendTool')
@@ -490,6 +1085,7 @@ function drawLegendHeader() {
             'overflow-x': 'hidden'
         })
     tools.append(legendContainer)
+    LegendTool._panel = legendContainer
 
     return legendContainer
 }
@@ -558,6 +1154,77 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
 
     if (isHeader) return
 
+    // A classified raster's named classes can be narrowed to a chosen few:
+    // the layer is then drawn from a color table of only those.
+    const classKeys = legendClassKeys(_legend, layerConfig.cogColormapJson)
+    const choosable = new Set(classKeys.filter((key) => key != null)).size
+    // Offered where the classes have names; a row that is only its number is
+    // then chosen like the rest, so it never outstays its class on the map.
+    const named = classKeys.filter(
+        (key, d) => key != null && namesClass(_legend[d])
+    ).length
+    const canChoose =
+        choosable >= 2 &&
+        named >= 1 &&
+        typeof L_.layers.layer[layerUUID]?.refresh === 'function'
+    const editing =
+        canChoose && LegendTool._editing?.uuid === layerUUID
+            ? LegendTool._editing
+            : null
+    const shown = canChoose && editing == null ? shownClasses(layerConfig) : null
+
+    if (canChoose) {
+        rowDiv.css({ 'display': 'flex', 'align-items': 'flex-start' })
+        legendTitle.css({ 'flex': '1 1 auto', 'min-width': '0', 'margin-right': '8px' })
+        const actions = $('<div>')
+            .attr('class', 'legendClassActions')
+            .css({
+                'display': 'flex',
+                'gap': '10px',
+                'margin-left': 'auto',
+                'flex-shrink': '0',
+                'font-size': '12px',
+                'line-height': '19px',
+                'white-space': 'nowrap',
+            })
+        rowDiv.append(actions)
+        if (editing != null) {
+            // On a line of their own: a narrow panel has no room beside the
+            // layer's name for three of them.
+            rowDiv.css('flex-wrap', 'wrap')
+            actions.css({
+                'width': '100%',
+                'justify-content': 'flex-end',
+                'margin-bottom': '5px',
+            })
+            actions.append(
+                $('<div>')
+                    .attr('class', 'legendClassCount')
+                    .css({ 'color': 'var(--color-a4)', 'font-style': 'italic' })
+                    .text(`${editing.picked.size} chosen`),
+                legendAction('Cancel', 'Leave the layer as it was', false, () =>
+                    finishClassEdit(false)
+                ),
+                legendAction('Done', 'Show only the chosen classes on the map', true, () =>
+                    finishClassEdit(true, choosable)
+                )
+            )
+        } else {
+            if (shown != null)
+                actions.append(
+                    legendAction('Show all', 'Show every class on the map again', false, () => {
+                        showClasses(layerUUID, null)
+                        refreshLegends()
+                    })
+                )
+            actions.append(
+                legendAction('Edit', 'Choose which classes to show on the map', shown != null, () =>
+                    startClassEdit(layerUUID)
+                )
+            )
+        }
+    }
+
     let legendEntries = []
     let lastShape = ''
 
@@ -618,6 +1285,10 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
         if (_legend[d].hideFromLegend === true) {
             continue
         }
+        // A class left out of the map is left out of its legend.
+        if (shown != null && classKeys[d] != null && !shown.has(classKeys[d])) {
+            continue
+        }
 
         var shape = _legend[d].shapeImage && _legend[d].shapeImage.trim()
             ? _legend[d].shapeImage : _legend[d].shapeIcon && _legend[d].shapeIcon.trim()
@@ -651,12 +1322,37 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
                 .attr('data-legend-layer-uuid', layerUUID)
                 .attr('data-legend-value', _legend[d].value == null ? '' : String(_legend[d].value))
                 .attr('data-legend-property-value', _legend[d].propertyValue == null ? '' : String(_legend[d].propertyValue))
+                .attr('data-legend-property', _legend[d].property == null ? '' : String(_legend[d].property))
                 .css({
                     'display': 'flex',
                     'margin': orientation === 'horizontal' ? '0px 8px 8px 0px' : '0px 0px 8px 9px',
                     'flex-direction': orientation === 'horizontal' ? 'row' : 'row'
                 })
             c.append(r)
+
+            if (editing != null && classKeys[d] != null) {
+                const key = classKeys[d]
+                const box = $('<input>')
+                    .attr({ 'type': 'checkbox', 'aria-label': `Show ${_legend[d].value}` })
+                    .prop('checked', editing.picked.has(key))
+                    .css({
+                        'margin': '3px 7px 0px 0px',
+                        'flex-shrink': '0',
+                        'cursor': 'pointer',
+                        'accent-color': 'var(--color-mmgis)',
+                    })
+                r.append(box)
+                r.css('cursor', 'pointer').on('click', (e) => {
+                    const on =
+                        e.target === box[0]
+                            ? box.prop('checked')
+                            : !editing.picked.has(key)
+                    if (on) editing.picked.add(key)
+                    else editing.picked.delete(key)
+                    box.prop('checked', on)
+                    c.find('.legendClassCount').text(`${editing.picked.size} chosen`)
+                })
+            }
 
             if (
                 shape == 'circle' ||
@@ -889,7 +1585,7 @@ function drawLegends(tools, _legend, layerUUID, display_name, opacity, shift) {
         // Measure from #LegendTool (already in the DOM) rather than legendContainer
         // (not yet appended), so the measured width is consistent on first render and
         // on subsequent legend toggles. Falls back to 240 if the panel isn't found.
-        const panelNode = document.getElementById('LegendTool')
+        const panelNode = legendPanel()[0]
         const measuredWidth = panelNode ? Math.floor($(panelNode).width()) : 0
         const containerWidth = orientation === 'horizontal' ? (measuredWidth > 0 ? measuredWidth : 240) : 'auto'
 

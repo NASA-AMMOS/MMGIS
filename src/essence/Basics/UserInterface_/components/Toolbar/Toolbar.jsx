@@ -522,7 +522,10 @@ function Toolbar({ userInterface }) {
     // Filter tools for display:
     // - Desktop: exclude separated tools (they render in SeparatedTools.jsx)
     // - Mobile: only show tools in the mobileTools list
+    // - A tool the mission lists but this build has no plugin for (removed, or
+    //   never installed) has nothing to open, so it gets no button
     const toolbarTools = toolsList.filter((t) => {
+        if (toolConfigs[t.name] == null) return false
         if (isMobile) {
             return mobileTools.length === 0 || mobileTools.includes(t.name)
         }

@@ -49,6 +49,12 @@
     transition: background 0.15s !important;
 }
 
+/* --- Freeze button, while the map is frozen --- */
+.leaflet-control-zoom a.leaflet-control-freeze-on,
+.leaflet-control-zoom a.leaflet-control-freeze-on:hover {
+    color: var(--color-mmgis) !important;
+}
+
 /* --- Scale factor (goto button) --- */
 .leaflet-control-scalefactor-goto {
     backdrop-filter: blur(12px) !important;
