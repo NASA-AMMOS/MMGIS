@@ -23,7 +23,7 @@ services:
       retries: 5
       start_period: 15s
       timeout: 8s
-    restart: on-failure
+    restart: unless-stopped
     # Runs as uid/gid 10001 by default; ./Missions and ./ssl must be writable by it.
     # To run as the host owner of ./Missions instead (set MMGIS_UID/MMGIS_GID in .env):
     # user: "${MMGIS_UID}:${MMGIS_GID}"
@@ -37,7 +37,7 @@ services:
     image: ghcr.io/stac-utils/stac-fastapi-pgstac:6.2.2
     ports:
       - 8881
-    restart: on-failure
+    restart: unless-stopped
     environment:
       # Postgres connection
       ## UPDATE ME V============================================================================================V UPDATE ME
@@ -107,7 +107,7 @@ services:
     image: ghcr.io/developmentseed/titiler:2.2.0
     ports:
       - 8883
-    restart: on-failure
+    restart: unless-stopped
     environment:
       # Application
       - HOST=0.0.0.0
@@ -159,7 +159,7 @@ services:
     image: ghcr.io/stac-utils/titiler-pgstac:3.1.0
     ports:
       - 8884
-    restart: on-failure
+    restart: unless-stopped
     # Memory limits to prevent OOM cascade and swap pressure
     deploy:
       resources:
@@ -226,7 +226,7 @@ services:
     image: ghcr.io/nasa-ammos/veloserver:development
     ports:
       - 8104
-    restart: on-failure
+    restart: unless-stopped
 
   db:
     image: postgis/postgis:18-3.6-alpine
@@ -244,7 +244,7 @@ services:
       retries: 10
       start_period: 10s
       timeout: 8s
-    restart: on-failure
+    restart: unless-stopped
     volumes:
       - mmgis-db:/var/lib/postgresql
 volumes:
