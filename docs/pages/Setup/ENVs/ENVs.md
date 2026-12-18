@@ -335,6 +335,14 @@ Space-separated scopes requested during browser OIDC login | string | default `o
 
 Enable per-request Bearer JWT verification via JWKS (`identify(req)`). Verified `(provider, subject)` identities resolve to their linked MMGIS account when present, or fall back to an external group principal | boolean | default `true`
 
+#### `OIDC_JWT_MCP_ONLY=`
+
+When `true`, `oidc` Bearer JWTs are only accepted on `${ROOT_PATH}/api/mcp` and rejected on non-MCP REST routes (such as `/api/configure/*`), while browser OIDC session cookies continue working everywhere. Useful when MMGIS is internet-accessible and gateway-minted JWTs should never bypass `MCP_READ_ONLY` or MCP ceilings | boolean | default `false`
+
+#### `OIDC_JWT_ALLOWED_AZP=`
+
+Optional comma-separated list or JSON array of allowed OAuth `azp` (or `client_id`) claim values on per-request Bearer JWTs, cryptographically pinning JWT auth to specific gateway OAuth client IDs | string \| string[] | default `''`
+
 #### `OIDC_AUDIENCE=`
 
 Accepted `aud` claim value(s) for per-request JWTs (string, comma list, or JSON array). Defaults to `OIDC_CLIENT_ID`. Required when `OIDC_JWT_ENABLED=true` | string \| string[] | default `OIDC_CLIENT_ID`

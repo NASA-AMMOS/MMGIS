@@ -57,6 +57,8 @@ function config(env = process.env) {
     audiences: audiences.length > 0 ? audiences : clientId ? [clientId] : [],
     jwksUri: setting(env.OIDC_JWKS_URI),
     jwtEnabled: boolSetting(env.OIDC_JWT_ENABLED, true),
+    jwtMcpOnly: boolSetting(env.OIDC_JWT_MCP_ONLY, false),
+    jwtAllowedAzp: parseList(env.OIDC_JWT_ALLOWED_AZP),
     jwtHeader: setting(env.OIDC_JWT_HEADER, "Authorization"),
     jwtAlgorithms: algorithms.length > 0 ? algorithms : DEFAULT_ALGORITHMS,
     usernameClaim: setting(env.OIDC_USERNAME_CLAIM, "preferred_username"),
@@ -192,6 +194,14 @@ function extractJwtFromRequest(req, c) {
   return { token: isCompactJws(token) ? token : null, fromBearer: false };
 }
 
+function isMcpRequest(req, rootPath = process.env.ROOT_PATH || "") {
+  const raw = (req && (req.originalUrl || req.url || req.path)) || "";
+  const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
+  const prefix = String(rootPath || "").replace(/\/+$/, "");
+  const mcpPath = `${prefix}/api/mcp`;
+  return pathname === mcpPath || pathname.startsWith(`${mcpPath}/`);
+}
+
 async function verifyJwt(token, c) {
   const jose = await getJose();
   const jwks = await getRemoteJwks(c);
@@ -201,6 +211,17 @@ async function verifyJwt(token, c) {
     algorithms: c.jwtAlgorithms,
     clockTolerance: c.clockTolerance,
   });
+  if (c.jwtAllowedAzp && c.jwtAllowedAzp.length > 0) {
+    const azp =
+      typeof payload.azp === "string" && payload.azp.trim()
+        ? payload.azp.trim()
+        : typeof payload.client_id === "string" && payload.client_id.trim()
+          ? payload.client_id.trim()
+          : "";
+    if (!azp || !c.jwtAllowedAzp.includes(azp)) {
+      throw new Error("JWT azp/client_id is not in OIDC_JWT_ALLOWED_AZP");
+    }
+  }
   return payload;
 }
 
@@ -210,6 +231,7 @@ module.exports = {
   parseGroupsClaim,
   claimsToIdentity,
   isCompactJws,
+  isMcpRequest,
   extractJwtFromRequest,
   verifyJwt,
   resetCaches,
@@ -217,6 +239,7 @@ module.exports = {
   async identify(req) {
     const c = config();
     if (!c.jwtEnabled || !c.issuerUrl || c.audiences.length === 0) return null;
+    if (c.jwtMcpOnly && !isMcpRequest(req)) return null;
     const { token, fromBearer } = extractJwtFromRequest(req, c);
     if (!token) return null;
     try {

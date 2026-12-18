@@ -184,4 +184,54 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
       resolveLinkedUser: true,
     });
   });
+
+  test("OIDC_JWT_MCP_ONLY=true accepts Bearer JWT on /api/mcp and rejects on non-MCP routes", async () => {
+    process.env.OIDC_ISSUER_URL = baseUrl;
+    process.env.OIDC_AUDIENCE = "mmgis-api";
+    process.env.OIDC_ALLOW_INSECURE_HTTP = "true";
+    process.env.OIDC_JWT_MCP_ONLY = "true";
+
+    const token = await signJwt({ sub: "mcp-user", preferred_username: "alice" });
+    const onMcp = await oidc.identify({
+      originalUrl: "/api/mcp",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(onMcp && onMcp.subject).toBe("mcp-user");
+
+    const onConfigure = await oidc.identify({
+      originalUrl: "/api/configure/upsert",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(onConfigure).toBeNull();
+
+    const prevRoot = process.env.ROOT_PATH;
+    process.env.ROOT_PATH = "/mmgis";
+    try {
+      const onPrefixedMcp = await oidc.identify({
+        originalUrl: "/mmgis/api/mcp?foo=1",
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(onPrefixedMcp && onPrefixedMcp.subject).toBe("mcp-user");
+    } finally {
+      if (prevRoot === undefined) delete process.env.ROOT_PATH;
+      else process.env.ROOT_PATH = prevRoot;
+    }
+  });
+
+  test("OIDC_JWT_ALLOWED_AZP pins per-request JWTs to specific gateway client IDs", async () => {
+    process.env.OIDC_ISSUER_URL = baseUrl;
+    process.env.OIDC_AUDIENCE = "mmgis-api";
+    process.env.OIDC_ALLOW_INSECURE_HTTP = "true";
+    process.env.OIDC_JWT_ALLOWED_AZP = '["agentgateway-mmgis"]';
+
+    const okAzp = await signJwt({ sub: "u-ok", azp: "agentgateway-mmgis" });
+    const okClientId = await signJwt({ sub: "u-ok2", client_id: "agentgateway-mmgis" });
+    const wrongAzp = await signJwt({ sub: "u-bad", azp: "some-other-client" });
+    const missingAzp = await signJwt({ sub: "u-none" });
+
+    expect((await oidc.identify({ headers: { authorization: `Bearer ${okAzp}` } }))?.subject).toBe("u-ok");
+    expect((await oidc.identify({ headers: { authorization: `Bearer ${okClientId}` } }))?.subject).toBe("u-ok2");
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${wrongAzp}` } })).toBeNull();
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${missingAzp}` } })).toBeNull();
+  });
 });
