@@ -427,4 +427,8 @@ module.exports = {
     }
     return out;
   },
+
+  displayName() {
+    return config().displayName;
+  },
 };
