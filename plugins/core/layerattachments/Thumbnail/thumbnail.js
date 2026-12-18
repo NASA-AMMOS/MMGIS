@@ -30,6 +30,8 @@
  */
 
 import F_ from '@basics/Formulae_/Formulae_'
+import L_ from '@basics/Layers_/Layers_'
+import { imageRootFor, resolveImageUrl } from '@basics/Layers_/inspect/imageRoot'
 
 // The fill colour comes from feature data and lands inside a style attribute,
 // where escapeHtml does not stop `;` or `url(`. Same allowlist as
@@ -407,7 +409,23 @@ function decorateFeature(ctx = {}) {
 
     ensureTailStyle()
 
-    const url = hasImage ? F_.escapeHtml(rawUrl.trim()) : ''
+    // With an Image Root set on the layer, a relative path resolves the way
+    // the Viewer resolves it (Layers_/inspect/imageRoot.js), so a marker and
+    // its full image come from the same place. Without one the value is used
+    // as written, as it always was.
+    const root = imageRootFor(ctx.layerObj, null)
+    const href =
+        hasImage && root
+            ? resolveImageUrl(
+                  rawUrl.trim(),
+                  root,
+                  L_.missionPath,
+                  F_.isUrlAbsolute
+              )
+            : hasImage
+            ? rawUrl.trim()
+            : ''
+    const url = hasImage ? F_.escapeHtml(href) : ''
     const size = parseInt(config.sizePixels, 10) || DEFAULT_SIZE
     const borderWidth =
         config.borderWidth == null
