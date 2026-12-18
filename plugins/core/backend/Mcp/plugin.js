@@ -21,7 +21,7 @@ const setup = {
 
     logger(
       "info",
-      `MMGIS MCP endpoint mounted at ${s.ROOT_PATH}/api/mcp (readOnly=${cfg.readOnly}, allowedCapabilities=${cfg.allowedCapabilities.join(",")}, allowedMissions=${cfg.allowedMissions ? cfg.allowedMissions.join(",") : "*"})`,
+      `MMGIS MCP endpoint mounted at ${s.ROOT_PATH}/api/mcp (readOnly=${cfg.readOnly}, allowedCapabilities=${cfg.allowedCapabilities.join(",")}, allowedMissions=${cfg.allowedMissions ? cfg.allowedMissions.join(",") : "*"}, allowedAuthProviders=${cfg.allowedAuthProviders ? cfg.allowedAuthProviders.join(",") : "*"})`,
       "Mcp"
     );
   },

@@ -403,6 +403,10 @@ Optional ceiling (JSON array or comma-separated list of MMGIS `CAPABILITIES` nam
 
 Optional JSON array or comma-separated list of mission names that `/api/mcp` may read or modify (empty means all missions the caller can access) | string \| string[] | default `''`
 
+#### `MCP_ALLOWED_AUTH_PROVIDERS=`
+
+Optional JSON array or comma-separated list of authentication sources permitted on `/api/mcp` (e.g. `["oidc"]` or `["proxy"]`; recognized values: `oidc`, `proxy`, `token`/`ltt`, `session`, `anonymous`). When set, browser session cookies, Long-Term Tokens, or other providers not listed are rejected with HTTP `401` on `/api/mcp`. Useful for locking `/api/mcp` to gateway-only access on internet-exposed deployments | string \| string[] | default `''`
+
 #### `MCP_RATE_LIMIT_MAX=`
 
 Maximum MCP JSON-RPC requests per IP per minute on `/api/mcp` | number | default `120`

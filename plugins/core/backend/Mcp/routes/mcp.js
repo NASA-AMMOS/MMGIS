@@ -88,6 +88,20 @@ function createMcpRouter(options = {}) {
         id: null,
       });
     }
+    if (!mcpPolicy.isAuthProviderAllowed(req, getCfg())) {
+      res.setHeader(
+        "WWW-Authenticate",
+        'Bearer error="unauthorized", error_description="Authentication method not permitted for MMGIS MCP."'
+      );
+      return res.status(401).json({
+        jsonrpc: "2.0",
+        error: {
+          code: -32001,
+          message: "Authentication method not permitted by MCP_ALLOWED_AUTH_PROVIDERS.",
+        },
+        id: null,
+      });
+    }
     next();
   }
 

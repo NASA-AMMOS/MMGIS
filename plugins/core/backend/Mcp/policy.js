@@ -51,6 +51,11 @@ function config(env = process.env) {
         ? DEFAULT_READ_CAPABILITIES.slice()
         : DEFAULT_CONFIG_CAPABILITIES.slice();
   const allowedMissions = parseList(env.MCP_ALLOWED_MISSIONS);
+  const rawAuthProviders = parseList(env.MCP_ALLOWED_AUTH_PROVIDERS);
+  const allowedAuthProviders =
+    rawAuthProviders !== null
+      ? rawAuthProviders.map((p) => p.toLowerCase())
+      : null;
   const rateLimitMax = Number(env.MCP_RATE_LIMIT_MAX || 120);
   const maxBodySize =
     env.MCP_MAX_BODY_SIZE && String(env.MCP_MAX_BODY_SIZE).trim()
@@ -62,6 +67,7 @@ function config(env = process.env) {
     readOnly,
     allowedCapabilities,
     allowedMissions,
+    allowedAuthProviders,
     rateLimitMax:
       Number.isFinite(rateLimitMax) && rateLimitMax > 0 ? rateLimitMax : 120,
     maxBodySize,
@@ -96,6 +102,28 @@ function isMissionAllowedByCeiling(missionName, cfg = config()) {
   return cfg.allowedMissions.includes(String(missionName));
 }
 
+function resolveRequestAuthSource(req) {
+  const principal = req && req.principal;
+  if (!principal || principal.kind === "invalid_token") return null;
+  if (req.isLongTermToken || principal.kind === "token") return "token";
+  if (req.identity && req.identity.provider)
+    return String(req.identity.provider).toLowerCase();
+  if (principal.authenticated && principal.kind === "external" && principal.provider)
+    return String(principal.provider).toLowerCase();
+  if (principal.authenticated) return "session";
+  return "anonymous";
+}
+
+function isAuthProviderAllowed(req, cfg = config()) {
+  if (cfg.allowedAuthProviders === null) return true;
+  const source = resolveRequestAuthSource(req);
+  if (!source) return false;
+  const allowed = new Set(
+    cfg.allowedAuthProviders.map((p) => (p === "ltt" ? "token" : p))
+  );
+  return allowed.has(source);
+}
+
 function principalHasAnyCapability(principal, caps) {
   if (!principal || principal.kind === "invalid_token") return false;
   const held = new Set(policy.capabilitiesOf(principal));
@@ -115,5 +143,7 @@ module.exports = {
   validate,
   isToolAllowedByCeiling,
   isMissionAllowedByCeiling,
+  resolveRequestAuthSource,
+  isAuthProviderAllowed,
   canListTool,
 };

@@ -47,10 +47,11 @@ function makeFakeConfigRouter() {
   return { router: r, state };
 }
 
-async function startMcpTestServer({ principal, cfg, configRouter, validateConfig }) {
+async function startMcpTestServer({ principal, reqDecorator, cfg, configRouter, validateConfig }) {
   const app = express();
   app.use((req, _res, next) => {
     req.principal = typeof principal === "function" ? principal(req) : principal;
+    if (reqDecorator) reqDecorator(req);
     next();
   });
   app.use(
@@ -359,6 +360,94 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", () => {
       expect(names).toContain("destroy_mission");
     } finally {
       await srvSuper.close();
+    }
+  });
+
+  test("MCP_ALLOWED_AUTH_PROVIDERS locks /api/mcp to listed auth sources and rejects cookies/LTTs/others with 401", async () => {
+    const fake = makeFakeConfigRouter();
+    const oidcOnlyCfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "true",
+      MCP_ALLOWED_AUTH_PROVIDERS: '["oidc"]',
+    });
+
+    // Browser session cookie (kind: "user", no req.identity) must be rejected with 401
+    const srvSession = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvSession.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+      expect(res.body.error.message).toMatch(/MCP_ALLOWED_AUTH_PROVIDERS/);
+    } finally {
+      await srvSession.close();
+    }
+
+    // Long-Term Token must be rejected with 401
+    const srvLtt = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      reqDecorator: (req) => {
+        req.isLongTermToken = true;
+      },
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvLtt.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+    } finally {
+      await srvLtt.close();
+    }
+
+    // Proxy header auth must be rejected with 401 when only oidc is allowed
+    const srvProxy = await startMcpTestServer({
+      principal: MISSION_ADMIN_PRINCIPAL,
+      reqDecorator: (req) => {
+        req.identity = { provider: "proxy", subject: "alice" };
+      },
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvProxy.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+    } finally {
+      await srvProxy.close();
+    }
+
+    // OIDC Bearer JWT (req.identity.provider === "oidc") must succeed
+    const srvOidc = await startMcpTestServer({
+      principal: { ...SUPERADMIN_PRINCIPAL, provider: "oidc", subject: "sam-1" },
+      reqDecorator: (req) => {
+        req.identity = { provider: "oidc", subject: "sam-1", fromBearer: true };
+      },
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvOidc.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.result.tools.map((t) => t.name)).toContain("list_missions");
+    } finally {
+      await srvOidc.close();
     }
   });
 });
