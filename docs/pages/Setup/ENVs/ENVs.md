@@ -387,6 +387,30 @@ Optional IdP logout URL | string | default `''`
 
 Local testing only: allow `http://` OIDC issuer, JWKS, and redirect URLs | boolean | default `false`
 
+#### `MCP_ENABLED=`
+
+Enable the stateless Streamable HTTP Model Context Protocol (MCP) endpoint at `${ROOT_PATH}/api/mcp` for AI-assisted mission administration. Disabled by default | boolean | default `false`
+
+#### `MCP_READ_ONLY=`
+
+Hard ceiling blocking all mutating MCP tools regardless of the caller's MMGIS role (including SuperAdmin) | boolean | default `true`
+
+#### `MCP_ALLOWED_CAPABILITIES=`
+
+Optional ceiling (JSON array or comma-separated list of MMGIS `CAPABILITIES` names) intersected with every caller's grants on `/api/mcp`. Defaults to `["site.view","mission.view"]` when `MCP_READ_ONLY=true` and `["site.view","mission.view","mission.config.edit","mission.layer.edit"]` when `MCP_READ_ONLY=false`. Keeps `mission.create`, `mission.manage`, `accounts.manage`, `groups.manage`, and `tokens.manage` off over MCP unless explicitly listed | string \| string[] | default role preset
+
+#### `MCP_ALLOWED_MISSIONS=`
+
+Optional JSON array or comma-separated list of mission names that `/api/mcp` may read or modify (empty means all missions the caller can access) | string \| string[] | default `''`
+
+#### `MCP_RATE_LIMIT_MAX=`
+
+Maximum MCP JSON-RPC requests per IP per minute on `/api/mcp` | number | default `120`
+
+#### `MCP_MAX_BODY_SIZE=`
+
+Maximum JSON request body size accepted by `/api/mcp` | string | default `2mb`
+
 #### `VERBOSE_LOGGING=`
 
 Potentially logs a bunch of extra stuff for development purposes | bool | default `false`
