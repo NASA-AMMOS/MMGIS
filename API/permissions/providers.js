@@ -161,6 +161,8 @@ function normalizeIdentity(provider, raw) {
     ...(Array.isArray(raw.strictGroups)
       ? { strictGroups: raw.strictGroups.filter((g) => typeof g === "string" && g !== "") }
       : {}),
+    ...(raw.fromBearer === true ? { fromBearer: true } : {}),
+    ...(raw.resolveLinkedUser === true ? { resolveLinkedUser: true } : {}),
   };
 }
 

@@ -275,12 +275,80 @@ async function tokenPrincipal(authorization) {
   };
 }
 
+// Resolves a verified per-request identity from an account-backed provider (e.g. OIDC JWT)
+// to its linked MMGIS User principal when an AuthIdentity row exists for (provider, subject),
+// replacing provider-sourced groups with the live groups in the token (keeping local/other
+// provider groups and user bindings); falls back to externalPrincipal if unlinked.
+async function linkedIdentityPrincipal(identity) {
+  const { provider, subject, groups: groupNames } = identity;
+  const cacheKey = `linked:${provider}:${subject}:${(groupNames || []).join(",")}`;
+  return cached(cacheKey, async () => {
+    const { AuthIdentity, AuthGroup } = models();
+    const link =
+      typeof AuthIdentity.findOne === "function"
+        ? await AuthIdentity.findOne({
+            where: { provider, subject: String(subject) },
+            attributes: ["user_id"],
+            raw: true,
+          })
+        : null;
+    if (!link || link.user_id == null) return externalPrincipal(identity);
+    const user = await userPrincipal(link.user_id);
+    if (!user) return externalPrincipal(identity);
+    const existingGroupRows =
+      user.groupIds.length > 0
+        ? await AuthGroup.findAll({
+            where: { id: user.groupIds },
+            attributes: ["id", "source"],
+            raw: true,
+          })
+        : [];
+    // Keep non-provider groups (local or other enabled providers); replace this provider's
+    // groups with the live set from the verified token so removals take effect immediately
+    const keptGroupIds = existingGroupRows
+      .filter((g) => g.source !== provider)
+      .map((g) => g.id);
+    const matched =
+      Array.isArray(groupNames) && groupNames.length > 0
+        ? await AuthGroup.findAll({
+            where: { source: provider, external_name: groupNames },
+            attributes: ["id"],
+            raw: true,
+          })
+        : [];
+    const liveGroupIds = matched.map((g) => g.id);
+    const finalGroupIds = Array.from(new Set([...keptGroupIds, ...liveGroupIds]));
+    const subjects = [
+      ["user", user.userId],
+      ["audience", "authenticated"],
+      ["audience", "everyone"],
+      ...finalGroupIds.map((g) => ["group", g]),
+    ];
+    return {
+      ...user,
+      provider,
+      subject: String(subject),
+      groupIds: finalGroupIds,
+      bindings: await bindingsFor(subjects),
+    };
+  });
+}
+
 async function resolvePrincipal(req) {
   // An explicit bearer token takes precedence over the session, so its limits always apply
   const authorization = req.headers && req.headers.authorization;
   if (authorization && /^Bearer/i.test(String(authorization))) {
-    const p = await tokenPrincipal(authorization);
     const session = req.session || {};
+    // A per-request provider (e.g. OIDC) may have already verified a Bearer JWT
+    if (req.identity && req.identity.fromBearer) {
+      const p = req.identity.resolveLinkedUser
+        ? await linkedIdentityPrincipal(req.identity)
+        : await externalPrincipal(req.identity);
+      if (session.uid != null && p.userId != null && String(p.userId) !== String(session.uid))
+        return { kind: "invalid_token", authenticated: false, bindings: [] };
+      return p;
+    }
+    const p = await tokenPrincipal(authorization);
     // An invalid token, or one used inside another user's session, never falls
     // back to the session or anonymous access
     if (!p || (session.uid != null && String(p.userId) !== String(session.uid)))
@@ -319,7 +387,11 @@ async function resolvePrincipal(req) {
     }
     req.staleSession = true;
   }
-  if (req.identity) return externalPrincipal(req.identity);
+  if (req.identity) {
+    return req.identity.resolveLinkedUser
+      ? linkedIdentityPrincipal(req.identity)
+      : externalPrincipal(req.identity);
+  }
   return anonymousPrincipal();
 }
 
