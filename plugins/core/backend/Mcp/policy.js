@@ -2,6 +2,35 @@
 // Effective access for any MCP request is:
 //   principal's MMGIS grants ∩ external gateway policy ∩ MCP server ceiling.
 const policy = require("../../../../API/permissions/policy");
+const providers = require("../../../../API/permissions/providers");
+
+const MAX_BODY_BYTES = 25 * 1024 * 1024;
+const MAX_RATE_LIMIT = 100000;
+const BUILTIN_AUTH_SOURCES = new Set(["session", "token", "ltt"]);
+
+function isMalformedJsonArray(raw) {
+  if (raw == null || String(raw).trim() === "") return false;
+  const s = String(raw).trim();
+  if (!s.startsWith("[")) return false;
+  try {
+    const parsed = JSON.parse(s);
+    return !Array.isArray(parsed) || parsed.some((v) => typeof v !== "string");
+  } catch (_) {
+    return true;
+  }
+}
+
+function parseBodySizeBytes(raw) {
+  const m = String(raw || "")
+    .trim()
+    .toLowerCase()
+    .match(/^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const mult = { b: 1, kb: 1024, mb: 1024 * 1024, gb: 1024 * 1024 * 1024 }[m[2] || "b"];
+  return Math.floor(n * mult);
+}
 
 const DEFAULT_READ_CAPABILITIES = ["site.view", "mission.view"];
 const DEFAULT_CONFIG_CAPABILITIES = [
@@ -78,6 +107,19 @@ function validate(env = process.env) {
   const c = config(env);
   const errors = [];
   if (!c.enabled) return errors;
+
+  for (const [key, raw] of [
+    ["MCP_ALLOWED_CAPABILITIES", env.MCP_ALLOWED_CAPABILITIES],
+    ["MCP_ALLOWED_MISSIONS", env.MCP_ALLOWED_MISSIONS],
+    ["MCP_ALLOWED_AUTH_PROVIDERS", env.MCP_ALLOWED_AUTH_PROVIDERS],
+  ]) {
+    if (isMalformedJsonArray(raw)) {
+      errors.push(
+        `${key} starts with '[' but is not a valid JSON array of strings (use comma-separated values or valid JSON like ["value"]).`
+      );
+    }
+  }
+
   const unknown = c.allowedCapabilities.filter(
     (cap) => !policy.CAPABILITIES[cap]
   );
@@ -86,7 +128,60 @@ function validate(env = process.env) {
       `MCP_ALLOWED_CAPABILITIES contains unknown capability name(s): ${unknown.join(", ")}.`
     );
   }
+
+  if (c.allowedAuthProviders !== null) {
+    const known = new Set([
+      ...BUILTIN_AUTH_SOURCES,
+      ...providers.availableProviders().map((p) => String(p).toLowerCase()),
+    ]);
+    for (const p of c.allowedAuthProviders) {
+      if (p === "anonymous") {
+        errors.push(
+          "MCP_ALLOWED_AUTH_PROVIDERS cannot include 'anonymous' (unauthenticated MCP access is forbidden)."
+        );
+      } else if (!known.has(p)) {
+        errors.push(
+          `MCP_ALLOWED_AUTH_PROVIDERS contains unknown auth source '${p}' (allowed: ${Array.from(known).sort().join(", ")}).`
+        );
+      }
+    }
+  }
+
+  if (env.MCP_RATE_LIMIT_MAX != null && String(env.MCP_RATE_LIMIT_MAX).trim() !== "") {
+    const n = Number(String(env.MCP_RATE_LIMIT_MAX).trim());
+    if (!Number.isFinite(n) || n <= 0 || n > MAX_RATE_LIMIT) {
+      errors.push(
+        `MCP_RATE_LIMIT_MAX must be a positive number <= ${MAX_RATE_LIMIT}.`
+      );
+    }
+  }
+
+  if (env.MCP_MAX_BODY_SIZE != null && String(env.MCP_MAX_BODY_SIZE).trim() !== "") {
+    const bytes = parseBodySizeBytes(env.MCP_MAX_BODY_SIZE);
+    if (bytes === null) {
+      errors.push(
+        "MCP_MAX_BODY_SIZE must be a valid byte size such as '2mb', '512kb', or '1048576'."
+      );
+    } else if (bytes > MAX_BODY_BYTES) {
+      errors.push(
+        `MCP_MAX_BODY_SIZE exceeds maximum allowed limit of 25mb (got '${env.MCP_MAX_BODY_SIZE}').`
+      );
+    }
+  }
+
   return errors;
+}
+
+function warnings(env = process.env) {
+  const c = config(env);
+  const out = [];
+  if (!c.enabled) return out;
+  if (c.allowedAuthProviders === null) {
+    out.push(
+      "MCP_ALLOWED_AUTH_PROVIDERS is unset: any configured auth source (including browser sessions or LTTs) may call /api/mcp. Pin it (e.g. MCP_ALLOWED_AUTH_PROVIDERS=oidc) in production."
+    );
+  }
+  return out;
 }
 
 function isToolAllowedByCeiling(tool, cfg = config()) {
@@ -144,6 +239,7 @@ module.exports = {
   DEFAULT_CONFIG_CAPABILITIES,
   config,
   validate,
+  warnings,
   isToolAllowedByCeiling,
   isMissionAllowedByCeiling,
   resolveRequestAuthSource,

@@ -179,6 +179,47 @@ test.describe("MMGIS MCP policy & tool declarations", { tag: "@unit" }, () => {
     expect(errs[0]).toMatch(/not\.a\.capability/);
   });
 
+  test("validate rejects insecure MCP env configs (anonymous/unknown providers, malformed JSON arrays, huge body/rate limits)", () => {
+    expect(
+      mcpPolicy.validate({
+        MCP_ENABLED: "true",
+        MCP_ALLOWED_AUTH_PROVIDERS: "oidc",
+        MCP_MAX_BODY_SIZE: "2mb",
+        MCP_RATE_LIMIT_MAX: "120",
+      })
+    ).toEqual([]);
+
+    expect(
+      mcpPolicy
+        .validate({ MCP_ENABLED: "true", MCP_ALLOWED_AUTH_PROVIDERS: "anonymous" })
+        .some((e) => /anonymous/.test(e))
+    ).toBe(true);
+    expect(
+      mcpPolicy
+        .validate({ MCP_ENABLED: "true", MCP_ALLOWED_AUTH_PROVIDERS: "oidc_typo" })
+        .some((e) => /oidc_typo/.test(e))
+    ).toBe(true);
+    expect(
+      mcpPolicy
+        .validate({ MCP_ENABLED: "true", MCP_ALLOWED_MISSIONS: "[MarsDemo]" })
+        .some((e) => /MCP_ALLOWED_MISSIONS/.test(e))
+    ).toBe(true);
+    expect(
+      mcpPolicy
+        .validate({ MCP_ENABLED: "true", MCP_MAX_BODY_SIZE: "100gb" })
+        .some((e) => /25mb/.test(e))
+    ).toBe(true);
+    expect(
+      mcpPolicy
+        .validate({ MCP_ENABLED: "true", MCP_RATE_LIMIT_MAX: "abc" })
+        .some((e) => /MCP_RATE_LIMIT_MAX/.test(e))
+    ).toBe(true);
+    expect(mcpPolicy.warnings({ MCP_ENABLED: "true" }).length).toBe(1);
+    expect(
+      mcpPolicy.warnings({ MCP_ENABLED: "true", MCP_ALLOWED_AUTH_PROVIDERS: "oidc" })
+    ).toEqual([]);
+  });
+
   test("all registered MCP tools declare valid MMGIS capabilities", async () => {
     const { z } = await import("zod");
     const tools = buildToolDefinitions(z);

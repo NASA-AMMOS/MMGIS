@@ -9,7 +9,16 @@ const setup = {
 
     const errors = mcpPolicy.validate();
     if (errors.length > 0) {
-      throw new Error(`Invalid MCP configuration:\n- ${errors.join("\n- ")}`);
+      logger(
+        "infrastructure_error",
+        `MMGIS cannot start because of insecure or invalid MCP settings:\n  - ${errors.join("\n  - ")}\nSee docs/pages/Setup/MCP/MCP.md and docs/pages/Setup/ENVs/ENVs.md.`,
+        "Mcp"
+      );
+      process.exit(1);
+    }
+
+    for (const warning of mcpPolicy.warnings()) {
+      logger("warn", warning, "Mcp");
     }
 
     const router = createMcpRouter();
