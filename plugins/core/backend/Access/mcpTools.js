@@ -11,7 +11,7 @@ module.exports = function buildAccessMcpTools(z, { invokeRouter }) {
     {
       name: "list_access_roles",
       description:
-        "List MMGIS roles and their capability sets (e.g. superadmin, mission_admin, editor, viewer).",
+        "List MMGIS roles and their capability sets (e.g. superadmin, data_admin, mission_admin, layer_editor, viewer).",
       capability: "site.view",
       mutating: false,
       missionArg: null,
@@ -97,20 +97,79 @@ module.exports = function buildAccessMcpTools(z, { invokeRouter }) {
           },
           sourceReq: req,
         });
-        if (res.status >= 400 || !args.mission || !Array.isArray(res.body?.body)) {
+        if (res.status >= 400 || !Array.isArray(res.body?.body)) {
           return res;
         }
-        const targetScope = `mission:${args.mission}`;
-        const filtered = res.body.body.filter(
-          (b) => b && (b.scope === targetScope || b.scope === "global")
+        let rows = res.body.body;
+        if (args.mission) {
+          const targetScope = `mission:${args.mission}`;
+          rows = rows.filter(
+            (b) => b && (b.scope === targetScope || b.scope === "global")
+          );
+        }
+
+        // Best-effort enrichment of subject_name (group name / username) so
+        // callers do not have to guess who numeric subject_id values refer to.
+        const groupNames = new Map();
+        if (rows.some((b) => b && b.subject_type === "group")) {
+          try {
+            const gRes = await invokeRouter(router, {
+              method: "GET",
+              path: "/groups",
+              baseUrl: "/api/access",
+              sourceReq: req,
+            });
+            const groups = Array.isArray(gRes.body?.body) ? gRes.body.body : [];
+            for (const g of groups) {
+              if (g && g.id != null) groupNames.set(String(g.id), g.name || g.external_name || null);
+            }
+          } catch (_) {
+            // Optional enrichment
+          }
+        }
+        const userNames = new Map();
+        const userIds = Array.from(
+          new Set(
+            rows
+              .filter((b) => b && b.subject_type === "user" && /^\d+$/.test(String(b.subject_id)))
+              .map((b) => Number(b.subject_id))
+          )
         );
+        if (userIds.length > 0 && !(routers && routers.access)) {
+          try {
+            const { User } = require("../Users/models/user");
+            const users = await User.findAll({
+              where: { id: userIds },
+              attributes: ["id", "username"],
+              raw: true,
+            });
+            for (const u of users) {
+              userNames.set(String(u.id), u.username);
+            }
+          } catch (_) {
+            // Optional enrichment (skipped when DB unavailable in unit tests)
+          }
+        }
+
+        const enriched = rows.map((b) => {
+          if (!b || typeof b !== "object") return b;
+          const sid = String(b.subject_id);
+          const subjectName =
+            b.subject_type === "group"
+              ? groupNames.get(sid) || null
+              : b.subject_type === "user"
+                ? userNames.get(sid) || null
+                : null;
+          return subjectName ? { ...b, subject_name: subjectName } : b;
+        });
+
         return {
           status: 200,
           body: {
             status: "success",
-            mission: args.mission,
-            count: filtered.length,
-            bindings: filtered,
+            ...(args.mission ? { mission: args.mission } : {}),
+            count: enriched.length,
+            bindings: enriched,
           },
         };
       },

@@ -671,31 +671,28 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(upsertRes.body.result.isError).toBe(false);
       expect(fake.state.finishEvents).toBeGreaterThanOrEqual(1);
 
-      // clone_mission destination blocked by MCP_ALLOWED_MISSIONS
-      const cloneDenied = await mcpPost(srv.baseUrl, {
+      // clone_mission must NOT be exposed in MCP
+      const listed = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 5,
-        method: "tools/call",
-        params: {
-          name: "clone_mission",
-          arguments: { existingMission: "Alpha", cloneMission: "Secret", hasPaths: true },
-        },
+        method: "tools/list",
+        params: {},
       });
-      expect(cloneDenied.body.result.isError).toBe(true);
-      expect(JSON.parse(cloneDenied.body.result.content[0].text).code).toBe("mcp_mission_denied");
+      const listedNames = listed.body.result.tools.map((t) => t.name);
+      expect(listedNames).not.toContain("clone_mission");
 
-      // clone_mission converts hasPaths boolean to string "true"
-      const cloneOk = await mcpPost(srv.baseUrl, {
+      // rename_mission destination blocked by MCP_ALLOWED_MISSIONS
+      const renameDenied = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 6,
         method: "tools/call",
         params: {
-          name: "clone_mission",
-          arguments: { existingMission: "Alpha", cloneMission: "Alpha", hasPaths: true },
+          name: "rename_mission",
+          arguments: { mission: "Alpha", newMission: "Secret" },
         },
       });
-      expect(cloneOk.body.result.isError).toBe(false);
-      expect(fake.state.clones[0].hasPaths).toBe("true");
+      expect(renameDenied.body.result.isError).toBe(true);
+      expect(JSON.parse(renameDenied.body.result.content[0].text).code).toBe("mcp_mission_denied");
 
       // rename_mission sends newName (not newMission)
       const renameOk = await mcpPost(srv.baseUrl, {
@@ -709,6 +706,41 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       expect(renameOk.body.result.isError).toBe(false);
       expect(fake.state.renames[0].newName).toBe("Alpha");
+
+      // update_initial_view supports dryRun + expectedVersion + returns structured version
+      const viewDry = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 71,
+        method: "tools/call",
+        params: {
+          name: "update_initial_view",
+          arguments: {
+            mission: "Alpha",
+            latitude: 18.38,
+            longitude: 77.58,
+            zoom: 12,
+            expectedVersion: 4,
+            dryRun: true,
+          },
+        },
+      });
+      expect(viewDry.body.result.isError).toBe(false);
+      const viewDryBody = JSON.parse(viewDry.body.result.content[0].text);
+      expect(viewDryBody.dryRun).toBe(true);
+      expect(viewDryBody.after).toEqual(["18.38", "77.58", "12"]);
+
+      // get_layer accepts uuid alias (returns 404 cleanly after layers cleared)
+      const layerByUuid = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 72,
+        method: "tools/call",
+        params: {
+          name: "get_layer",
+          arguments: { mission: "Alpha", uuid: "u-dem" },
+        },
+      });
+      expect(layerByUuid.body.result.isError).toBe(true);
+      expect(JSON.parse(layerByUuid.body.result.content[0].text).message).toContain("u-dem");
 
       // destroy_mission rejects mismatched confirmMission
       const destroyBad = await mcpPost(srv.baseUrl, {
@@ -806,6 +838,82 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       const bindings = JSON.parse(bindRes.body.result.content[0].text);
       expect(bindings.count).toBe(2);
       expect(bindings.bindings.map((b) => b.scope)).toEqual(["mission:Alpha", "global"]);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("normalizes empty geodatasets, hides list_mission_versions from viewers, and errors on missing missions", async () => {
+    const fakeConfig = express.Router();
+    fakeConfig.get("/get", (req, res) => {
+      res.json({ status: "failure", message: `Mission '${req.query.mission}' not found.` });
+    });
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.post("/entries", (_req, res) => {
+      // Legacy MMGIS empty-table response
+      res.json({ status: "failure" });
+    });
+
+    const viewer = {
+      authenticated: true,
+      authSource: "oidc",
+      userId: 5,
+      username: "bob-viewer",
+      isSuperAdmin: false,
+      groups: ["mmgis-viewers"],
+      grants: [
+        { role: "viewer", scope: "global", capabilities: ["site.view", "mission.view", "data.geodatasets.read"] },
+      ],
+    };
+    const srv = await startMcpTestServer({
+      principal: viewer,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "true",
+        MCP_ALLOWED_CAPABILITIES: '["site.view","mission.view","data.geodatasets.read"]',
+      }),
+      configRouter: fakeConfig,
+      routers: { config: fakeConfig, geodatasets: fakeGeodatasets },
+    });
+    try {
+      const listRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {},
+      });
+      const names = listRes.body.result.tools.map((t) => t.name);
+      expect(names).not.toContain("list_mission_versions");
+      expect(names).not.toContain("clone_mission");
+
+      const gdRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_geodatasets", arguments: {} },
+      });
+      expect(gdRes.body.result.isError).toBe(false);
+      expect(JSON.parse(gdRes.body.result.content[0].text)).toEqual({
+        status: "success",
+        count: 0,
+        entries: [],
+      });
+
+      const sumRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_mission_summary", arguments: { mission: "DoesNotExist" } },
+      });
+      expect(sumRes.body.result.isError).toBe(true);
+
+      const layersRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "list_layers", arguments: { mission: "DoesNotExist" } },
+      });
+      expect(layersRes.body.result.isError).toBe(true);
     } finally {
       await srv.close();
     }

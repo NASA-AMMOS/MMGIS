@@ -40,6 +40,18 @@ module.exports = function buildGeodatasetsMcpTools(z, { invokeRouter }) {
           sourceReq: req,
         });
         if (res.status >= 400 || !res.body) return res;
+        // Legacy /api/geodatasets/entries returns HTTP 200 { status: "failure" } with no
+        // message when the geodatasets table has zero rows; normalize to an empty list.
+        if (res.body.status === "failure" && !res.body.message) {
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              count: 0,
+              entries: [],
+            },
+          };
+        }
         const rawEntries = Array.isArray(res.body?.body?.entries)
           ? res.body.body.entries
           : Array.isArray(res.body?.entries)

@@ -71,11 +71,69 @@ function extractVersionNumber(fullRes) {
 
 function extractConfigObject(fullRes) {
   if (!fullRes || fullRes.status >= 400 || !fullRes.body) return null;
+  if (fullRes.body.status === "failure") return null;
   if (fullRes.body.config && typeof fullRes.body.config === "object") {
     return fullRes.body.config;
   }
   if (typeof fullRes.body === "object" && (fullRes.body.msv || fullRes.body.layers)) {
     return fullRes.body;
+  }
+  return null;
+}
+
+function isMissionReadFailure(res) {
+  return !res || res.status >= 400 || (res.body && res.body.status === "failure");
+}
+
+function normalizeReadFailure(res, mission) {
+  if (!res) {
+    return {
+      status: 404,
+      body: { status: "failure", message: `Mission '${mission}' not found.` },
+    };
+  }
+  if (res.status >= 400) return res;
+  const msg = res.body?.message || `Mission '${mission}' not found.`;
+  return {
+    status: /not found/i.test(msg) ? 404 : 400,
+    body: { ...(res.body || {}), status: "failure", message: msg },
+  };
+}
+
+function canonicalJson(val) {
+  if (val === null || typeof val !== "object") return JSON.stringify(val);
+  if (Array.isArray(val)) return `[${val.map(canonicalJson).join(",")}]`;
+  const keys = Object.keys(val).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(val[k])}`).join(",")}}`;
+}
+
+function deepMergePreview(base, patch) {
+  if (!base || typeof base !== "object" || Array.isArray(base)) return patch;
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    if (
+      v &&
+      typeof v === "object" &&
+      !Array.isArray(v) &&
+      out[k] &&
+      typeof out[k] === "object" &&
+      !Array.isArray(out[k])
+    ) {
+      out[k] = deepMergePreview(out[k], v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function extractVersionFromWriteResponse(res) {
+  if (!res || !res.body || typeof res.body !== "object") return null;
+  if (typeof res.body.version === "number") return res.body.version;
+  if (typeof res.body.message === "string") {
+    const m = res.body.message.match(/versioned\s+(\d+)/i);
+    if (m) return Number(m[1]);
   }
   return null;
 }
@@ -122,6 +180,21 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
       };
     }
     return null;
+  }
+
+  async function attachStructuredVersion(res, mission, ctx) {
+    if (!res || res.status >= 400 || !res.body || res.body.status === "failure") {
+      return res;
+    }
+    let version = extractVersionFromWriteResponse(res);
+    if (version === null) {
+      const fullRes = await fetchFullMissionConfig(mission, ctx);
+      version = extractVersionNumber(fullRes);
+    }
+    if (version !== null && typeof res.body === "object") {
+      return { ...res, body: { ...res.body, version } };
+    }
+    return res;
   }
 
   return [
@@ -177,7 +250,9 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
       },
       async execute(args, ctx) {
         const fullRes = await fetchFullMissionConfig(args.mission, ctx);
-        if (fullRes.status >= 400) return fullRes;
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
         const cfgObj = extractConfigObject(fullRes) || {};
         const flat = flattenLayers(cfgObj.layers || []);
         const layerCountsByType = {};
@@ -243,7 +318,9 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
       },
       async execute(args, ctx) {
         const fullRes = await fetchFullMissionConfig(args.mission, ctx);
-        if (fullRes.status >= 400) return fullRes;
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
         const cfgObj = extractConfigObject(fullRes) || {};
         let layers = flattenLayers(cfgObj.layers || []);
         if (args.type) {
@@ -290,19 +367,40 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        layerUUID: z.string().min(1).describe("Layer UUID (from list_layers)"),
+        layerUUID: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Layer UUID (from list_layers)"),
+        uuid: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Alias for layerUUID"),
       },
       async execute(args, ctx) {
+        const targetUuid = args.layerUUID || args.uuid;
+        if (!targetUuid) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: "Either 'layerUUID' or 'uuid' is required.",
+            },
+          };
+        }
         const fullRes = await fetchFullMissionConfig(args.mission, ctx);
-        if (fullRes.status >= 400) return fullRes;
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
         const cfgObj = extractConfigObject(fullRes) || {};
-        const found = findLayerByUuid(cfgObj.layers || [], args.layerUUID);
+        const found = findLayerByUuid(cfgObj.layers || [], targetUuid);
         if (!found) {
           return {
             status: 404,
             body: {
               status: "failure",
-              message: `Layer '${args.layerUUID}' not found in mission '${args.mission}'.`,
+              message: `Layer '${targetUuid}' not found in mission '${args.mission}'.`,
             },
           };
         }
@@ -338,7 +436,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           .int()
           .nonnegative()
           .optional()
-          .describe("Optional config version number (0 or greater)"),
+          .describe("Optional historical config version number >= 0 (mission admin only; requires mission.config.edit)"),
         full: z
           .boolean()
           .optional()
@@ -361,9 +459,8 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
     {
       name: "list_mission_versions",
       description:
-        "List saved configuration versions and timestamps for an MMGIS mission.",
+        "List saved configuration versions and timestamps for an MMGIS mission (mission admin only; requires mission.config.edit).",
       capability: "mission.config.edit",
-      orCapabilities: ["mission.view"],
       mutating: false,
       missionArg: "mission",
       annotations: {
@@ -480,9 +577,15 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
 
         if (args.dryRun) {
           const currentRes = await fetchFullMissionConfig(args.mission, ctx);
+          if (isMissionReadFailure(currentRes)) {
+            return normalizeReadFailure(currentRes, args.mission);
+          }
           const currentCfg = extractConfigObject(currentRes) || {};
           const beforeCount = flattenLayers(currentCfg.layers || []).length;
           const afterCount = flattenLayers(args.config.layers || []).length;
+          const allKeys = Array.from(
+            new Set([...Object.keys(currentCfg), ...Object.keys(args.config)])
+          );
           return {
             status: 200,
             body: {
@@ -494,15 +597,15 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
               summary: {
                 layerCountBefore: beforeCount,
                 layerCountAfter: afterCount,
-                topLevelKeysChanged: Object.keys(args.config).filter(
-                  (k) => JSON.stringify(currentCfg[k]) !== JSON.stringify(args.config[k])
+                topLevelKeysChanged: allKeys.filter(
+                  (k) => canonicalJson(currentCfg[k]) !== canonicalJson(args.config[k])
                 ),
               },
             },
           };
         }
 
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/upsert",
           baseUrl: "/api/configure",
@@ -512,6 +615,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
+        return attachStructuredVersion(res, args.mission, ctx);
       },
     },
     {
@@ -561,7 +665,9 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
             query: { mission: args.mission, version: args.version, full: "true" },
             sourceReq: ctx.req,
           });
-          if (targetRes.status >= 400) return targetRes;
+          if (isMissionReadFailure(targetRes)) {
+            return normalizeReadFailure(targetRes, args.mission);
+          }
           const targetCfg = extractConfigObject(targetRes) || {};
           return {
             status: 200,
@@ -575,7 +681,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           };
         }
 
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/upsert",
           baseUrl: "/api/configure",
@@ -585,12 +691,13 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
+        return attachStructuredVersion(res, args.mission, ctx);
       },
     },
     {
       name: "add_layer",
       description:
-        `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields depend on type (at minimum: name, type; tile/vector/data/model/image layers typically also need url; header layers can hold sublayers). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
+        `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -661,7 +768,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           };
         }
 
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/addLayer",
           baseUrl: "/api/configure",
@@ -675,6 +782,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
+        return attachStructuredVersion(res, args.mission, ctx);
       },
     },
     {
@@ -727,7 +835,9 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
 
         if (args.dryRun) {
           const fullRes = await fetchFullMissionConfig(args.mission, ctx);
-          if (fullRes.status >= 400) return fullRes;
+          if (isMissionReadFailure(fullRes)) {
+            return normalizeReadFailure(fullRes, args.mission);
+          }
           const cfgObj = extractConfigObject(fullRes) || {};
           const found = findLayerByUuid(cfgObj.layers || [], args.layerUUID);
           if (!found) {
@@ -746,15 +856,17 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
               dryRun: true,
               action: "update_layer",
               mission: args.mission,
+              currentVersion: extractVersionNumber(fullRes),
               layerUUID: args.layerUUID,
               before: found.layer,
               patch: args.layer,
+              after: deepMergePreview(found.layer, args.layer),
               placement: args.placement || null,
             },
           };
         }
 
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/updateLayer",
           baseUrl: "/api/configure",
@@ -769,6 +881,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
+        return attachStructuredVersion(res, args.mission, ctx);
       },
     },
     {
@@ -809,7 +922,9 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
 
         if (args.dryRun) {
           const fullRes = await fetchFullMissionConfig(args.mission, ctx);
-          if (fullRes.status >= 400) return fullRes;
+          if (isMissionReadFailure(fullRes)) {
+            return normalizeReadFailure(fullRes, args.mission);
+          }
           const cfgObj = extractConfigObject(fullRes) || {};
           const found = findLayerByUuid(cfgObj.layers || [], args.layerUUID);
           if (!found) {
@@ -829,6 +944,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
               dryRun: true,
               action: "remove_layer",
               mission: args.mission,
+              currentVersion: extractVersionNumber(fullRes),
               target: {
                 name: found.layer.name,
                 uuid: found.layer.uuid,
@@ -841,7 +957,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           };
         }
 
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/removeLayer",
           baseUrl: "/api/configure",
@@ -854,12 +970,13 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
+        return attachStructuredVersion(res, args.mission, ctx);
       },
     },
     {
       name: "update_initial_view",
       description:
-        "Update the initial latitude, longitude, and zoom of an MMGIS mission.",
+        "Update the initial latitude, longitude, and zoom of an MMGIS mission. Supports expectedVersion for optimistic concurrency and dryRun to preview before saving.",
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -874,9 +991,46 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
         latitude: z.number().describe("Initial latitude"),
         longitude: z.number().describe("Initial longitude"),
         zoom: z.number().describe("Initial zoom level"),
+        expectedVersion: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional optimistic concurrency guard on current mission version"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, preview the view change without saving"),
       },
       async execute(args, ctx) {
-        return invokeRouter(resolveRouter(ctx), {
+        const conflict = await checkExpectedVersion(
+          args.mission,
+          args.expectedVersion,
+          ctx
+        );
+        if (conflict) return conflict;
+
+        if (args.dryRun) {
+          const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+          if (isMissionReadFailure(fullRes)) {
+            return normalizeReadFailure(fullRes, args.mission);
+          }
+          const cfgObj = extractConfigObject(fullRes) || {};
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              action: "update_initial_view",
+              mission: args.mission,
+              currentVersion: extractVersionNumber(fullRes),
+              before: cfgObj.msv?.view || null,
+              after: [String(args.latitude), String(args.longitude), String(args.zoom)],
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/updateInitialView",
           baseUrl: "/api/configure",
@@ -888,6 +1042,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
+        return attachStructuredVersion(res, args.mission, ctx);
       },
     },
     {
@@ -920,43 +1075,6 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
             mission: args.mission,
             ...(args.config ? { config: args.config } : {}),
             ...(args.makedir !== undefined ? { makedir: args.makedir } : {}),
-          },
-          sourceReq: ctx.req,
-        });
-      },
-    },
-    {
-      name: "clone_mission",
-      description:
-        "Clone an existing MMGIS mission to a new mission name (requires SuperAdmin and mission.create). Both existingMission and cloneMission must be allowed by MCP_ALLOWED_MISSIONS if configured.",
-      capability: "mission.create",
-      mutating: true,
-      missionArg: (args) => [args.existingMission, args.cloneMission],
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
-      inputSchema: {
-        existingMission: z.string().min(1).describe("Source mission name"),
-        cloneMission: z.string().min(1).describe("Destination mission name"),
-        hasPaths: z
-          .boolean()
-          .optional()
-          .describe("When true, rewrite mission asset paths to the cloned mission folder"),
-      },
-      async execute(args, ctx) {
-        return invokeRouter(resolveRouter(ctx), {
-          method: "POST",
-          path: "/clone",
-          baseUrl: "/api/configure",
-          body: {
-            existingMission: args.existingMission,
-            cloneMission: args.cloneMission,
-            ...(args.hasPaths !== undefined
-              ? { hasPaths: String(Boolean(args.hasPaths)) }
-              : {}),
           },
           sourceReq: ctx.req,
         });
