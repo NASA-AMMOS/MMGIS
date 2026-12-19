@@ -15,7 +15,7 @@
     "auth": "user"
   },
   "mcp": {
-    "tools": "./mcpTools.js"
+    "routes": "./routes/geodatasets.js"
   },
   "author": "NASA-AMMOS/MMGIS",
   "license": "Apache-2.0",

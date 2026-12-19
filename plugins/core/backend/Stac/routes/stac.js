@@ -5,6 +5,18 @@
 const express = require("express");
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
+
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) filtered[mission] = refs;
+  }
+  return filtered;
+}
 
 const fetch = require("node-fetch");
 const { sequelize } = require("../../../../../API/connection");
@@ -13,7 +25,68 @@ const logger = require("../../../../../API/logger");
 const Utils = require("../../../../../API/utils.js");
 
 // Wraps /stac/collections to include occurrences
-router.get("/collections", authorize("data.stac.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/collections",
+  capability: "data.stac.read",
+  surfaces: {
+    mcp: {
+      name: "list_stac_collections",
+      description:
+        "List STAC collections available through MMGIS's STAC server (id, title, description, spatial/temporal extent, and mission layer occurrences) so you can wire 'stac-collection:<id>' URLs when configuring imagery or mosaic layers.",
+      mutating: false,
+      inputSchema: (z) => ({
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on collection id, title, or description"),
+      }),
+      toRequest: () => ({ query: {} }),
+      formatResult(res, args, { cfg, mcpPolicy }) {
+        if (res.status >= 400 || !res.body) {
+          if (res.status === 502) {
+            return {
+              status: 502,
+              body: {
+                status: "failure",
+                code: "stac_unavailable",
+                message:
+                  "STAC service is unreachable or not configured in this MMGIS deployment (adjacent STAC FastAPI server returned 502).",
+              },
+            };
+          }
+          return res;
+        }
+        const raw = Array.isArray(res.body?.body?.collections)
+          ? res.body.body.collections
+          : Array.isArray(res.body?.collections)
+          ? res.body.collections
+          : null;
+        if (!raw) return res;
+        let collections = raw;
+        if (args.query) {
+          const q = args.query.toLowerCase();
+          collections = collections.filter(
+            (c) =>
+              c &&
+              ((c.id && String(c.id).toLowerCase().includes(q)) ||
+                (c.title && String(c.title).toLowerCase().includes(q)) ||
+                (c.description && String(c.description).toLowerCase().includes(q)))
+          );
+        }
+        collections = collections.map((c) =>
+          c && typeof c === "object" && c.occurrences
+            ? { ...c, occurrences: filterOccurrences(c.occurrences, mcpPolicy, cfg) }
+            : c
+        );
+        return {
+          status: 200,
+          body: { status: "success", count: collections.length, collections },
+        };
+      },
+    },
+  },
+  handler(req, res, next) {
   // Pass a query parameters along
   const queryString = req.originalUrl.split("?")[1] || "";
   const fullQueryString = queryString ? `?${queryString}` : "";
@@ -113,6 +186,7 @@ router.get("/collections", authorize("data.stac.read"), function (req, res, next
       });
       return null;
     });
+  },
 });
 
 // Export collection with all items

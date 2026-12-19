@@ -77,49 +77,47 @@ Tools are dynamically discovered from installed backend plugins:
 
 Write tools support `dryRun: true` previews and `expectedVersion` optimistic concurrency checks; `rollback_mission_config` appends a new version without erasing history; `destroy_mission` requires `confirmMission` to match `mission`.
 
-## Contributing MCP Tools from External Plugins
+## Contributing MCP Tools from Plugins
 
-Any backend plugin under `plugins/<container>/backend/<PluginName>/` can expose MCP tools without modifying core `server.js` by declaring `"mcp"` in its `plugin.json`:
+Any backend plugin under `plugins/<container>/backend/<PluginName>/` can expose MCP tools without modifying core `server.js` by declaring `"mcp"` in its `plugin.json`. Two complementary styles are supported (and can be combined):
+
+1. **Co-located 1-to-1 routes (`"routes"` + `API/routeBuilder.js`):** Use `defineRoute(router, { method, path, capability, handler, surfaces: { mcp: { ... } } })` right where the Express route is declared so HTTP `authorize()` and MCP share a single capability and stay in sync. Routes not exposed to MCP remain plain `router.get(...)`/`router.post(...)`.
+2. **Composite tools (`"tools"`):** For multi-step or tree-transforming tools that don't map 1-to-1 to a single REST route (such as `Config/mcp/`), export a factory `(z, { invokeRouter, mcpPolicy }) => [...]`.
 
 ```json
 {
   "id": "my-backend",
   "name": "MyBackend",
   "mcp": {
-    "tools": "./mcpTools.js"
+    "routes": "./routes/myRouter.js",
+    "tools": "./mcp/index.js"
   }
 }
 ```
 
-Export a factory function `(z, { invokeRouter, mcpPolicy }) => [...]` returning tool declarations with explicit Zod `inputSchema`, MMGIS `capability`, `mutating` flag, and MCP `annotations`:
+Example co-located route in `routes/myRouter.js`:
 
 ```js
-module.exports = function buildMyMcpTools(z, { invokeRouter }) {
-  return [
-    {
+const { defineRoute } = require("../../../../../API/routeBuilder");
+
+defineRoute(router, {
+  method: "get",
+  path: "/items",
+  capability: "site.view",
+  surfaces: {
+    mcp: {
       name: "list_items",
       description: "List items managed by MyBackend.",
-      capability: "site.view",
       mutating: false,
-      missionArg: null,
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      inputSchema: {},
-      async execute(_args, ctx) {
-        return invokeRouter(myRouter, {
-          method: "GET",
-          path: "/items",
-          baseUrl: "/api/my-backend",
-          sourceReq: ctx.req,
-        });
-      },
+      inputSchema: (z) => ({
+        query: z.string().optional().describe("Optional filter"),
+      }),
     },
-  ];
-};
+  },
+  handler(req, res) {
+    res.json({ status: "success", items: [] });
+  },
+});
 ```
 
 Non-core plugin tool names are automatically prefixed with `<plugin-slug>_` to prevent naming collisions, and every declared `capability` is validated against `API/permissions/policy.js` at startup.

@@ -1,0 +1,535 @@
+// Composite progressive-read and layer-tree MCP tools.
+const policy = require("../../../../../API/permissions/policy");
+const {
+  discoverInstalledLayerTypes,
+  flattenLayers,
+  findLayerByUuid,
+  extractVersionNumber,
+  extractConfigObject,
+  isMissionReadFailure,
+  normalizeReadFailure,
+  deepMergePreview,
+  createConfigRuntimeHelpers,
+} = require("./helpers");
+
+module.exports = function buildLayerTools(z, { invokeRouter }) {
+  const installedLayerTypes = discoverInstalledLayerTypes();
+  const layerTypesDoc =
+    installedLayerTypes.length > 0
+      ? installedLayerTypes.join(", ")
+      : "any installed layertype plugin";
+
+  const {
+    resolveRouter,
+    fetchFullMissionConfig,
+    checkExpectedVersion,
+    attachStructuredVersion,
+  } = createConfigRuntimeHelpers(invokeRouter);
+
+  return [
+    {
+      name: "get_mission_summary",
+      description:
+        "Fetch a compact summary of an MMGIS mission (latest version, initial view/msv, enabled tools, layer counts by type, and top-level headers) without dumping the entire config JSON. Prefer this and list_layers/get_layer over get_mission_config to save context tokens.",
+      capability: "mission.view",
+      mutating: false,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+      },
+      async execute(args, ctx) {
+        const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
+        const cfgObj = extractConfigObject(fullRes) || {};
+        const flat = flattenLayers(cfgObj.layers || []);
+        const layerCountsByType = {};
+        for (const l of flat) {
+          const t = l.type || "unknown";
+          layerCountsByType[t] = (layerCountsByType[t] || 0) + 1;
+        }
+        const tools = Array.isArray(cfgObj.tools)
+          ? cfgObj.tools.map((t) => ({ name: t.name, on: t.on !== false }))
+          : [];
+        const topLevelHeaders = (cfgObj.layers || [])
+          .filter((l) => l && l.type === "header")
+          .map((l) => ({ name: l.name, uuid: l.uuid }));
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            mission: args.mission,
+            version: extractVersionNumber(fullRes),
+            msv: cfgObj.msv || null,
+            look: cfgObj.look
+              ? { missionname: cfgObj.look.missionname, pagename: cfgObj.look.pagename }
+              : null,
+            totalLayers: flat.length,
+            layerCountsByType,
+            topLevelHeaders,
+            tools,
+          },
+        };
+      },
+    },
+    {
+      name: "list_layers",
+      description:
+        "List layers in an MMGIS mission as a compact flat array of { name, uuid, type, path, visibility, sublayerCount }. Optionally filter by layer type, substring query on name/uuid, or header path prefix.",
+      capability: "mission.view",
+      mutating: false,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        type: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(`Optional filter by MMGIS layer type (installed: ${layerTypesDoc})`),
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on layer name or UUID"),
+        path: z
+          .string()
+          .optional()
+          .describe("Optional dot-separated header path prefix (e.g. 'Imagery' or 'Imagery.Basemaps')"),
+      },
+      async execute(args, ctx) {
+        const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
+        const cfgObj = extractConfigObject(fullRes) || {};
+        let layers = flattenLayers(cfgObj.layers || []);
+        if (args.type) layers = layers.filter((l) => l.type === args.type);
+        if (args.query) {
+          const q = args.query.toLowerCase();
+          layers = layers.filter(
+            (l) =>
+              (l.name && l.name.toLowerCase().includes(q)) ||
+              (l.uuid && l.uuid.toLowerCase().includes(q))
+          );
+        }
+        if (args.path) {
+          const p = args.path;
+          layers = layers.filter(
+            (l) => l.path === p || (l.path && l.path.startsWith(`${p}.`))
+          );
+        }
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            mission: args.mission,
+            version: extractVersionNumber(fullRes),
+            count: layers.length,
+            layers,
+          },
+        };
+      },
+    },
+    {
+      name: "get_layer",
+      description:
+        "Fetch the full JSON definition of a single layer by its UUID in an MMGIS mission, along with its dot-separated header path and current mission config version.",
+      capability: "mission.view",
+      mutating: false,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        layerUUID: z.string().min(1).optional().describe("Layer UUID (from list_layers)"),
+        uuid: z.string().min(1).optional().describe("Alias for layerUUID"),
+      },
+      async execute(args, ctx) {
+        const targetUuid = args.layerUUID || args.uuid;
+        if (!targetUuid) {
+          return {
+            status: 400,
+            body: { status: "failure", message: "Either 'layerUUID' or 'uuid' is required." },
+          };
+        }
+        const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
+        const cfgObj = extractConfigObject(fullRes) || {};
+        const found = findLayerByUuid(cfgObj.layers || [], targetUuid);
+        if (!found) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: `Layer '${targetUuid}' not found in mission '${args.mission}'.`,
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            mission: args.mission,
+            version: extractVersionNumber(fullRes),
+            path: found.path,
+            layer: found.layer,
+          },
+        };
+      },
+    },
+    {
+      name: "add_layer",
+      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
+      capability: "mission.config.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        layer: z
+          .object({
+            name: z.string().min(1).describe("Display name of the layer"),
+            type: z.string().min(1).describe(`MMGIS layer type (installed: ${layerTypesDoc})`),
+          })
+          .passthrough()
+          .describe("Layer definition object (name and type required; additional type-specific fields like url, visibility, initialOpacity, style are preserved)"),
+        placement: z
+          .object({
+            path: z
+              .string()
+              .optional()
+              .describe("Dot-separated header names (e.g. 'Imagery.Basemaps'); omit for root level"),
+            index: z
+              .number()
+              .int()
+              .nonnegative()
+              .optional()
+              .describe("0-based insertion index within the target parent"),
+          })
+          .optional()
+          .describe("Optional placement path and index in layer tree"),
+        expectedVersion: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional optimistic concurrency guard on current mission version"),
+        dryRun: z.boolean().optional().describe("When true, preview the addition without persisting"),
+        forceClientUpdate: z.boolean().optional(),
+      },
+      async execute(args, ctx) {
+        const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
+        if (conflict) return conflict;
+
+        if (args.dryRun) {
+          if (!policy.can(ctx.req.principal, "mission.config.edit", { mission: args.mission })) {
+            return {
+              status: 403,
+              body: {
+                status: "failure",
+                message: `Forbidden: caller lacks mission.config.edit on mission '${args.mission}'.`,
+              },
+            };
+          }
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              action: "add_layer",
+              mission: args.mission,
+              layer: args.layer,
+              placement: args.placement || null,
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/addLayer",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            layer: args.layer,
+            ...(args.placement ? { placement: args.placement } : {}),
+            ...(args.forceClientUpdate !== undefined
+              ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+          },
+          sourceReq: ctx.req,
+        });
+        return attachStructuredVersion(res, args.mission, ctx);
+      },
+    },
+    {
+      name: "update_layer",
+      description:
+        "Update an existing layer by UUID in an MMGIS mission. Note: MMGIS deep-merges provided fields into the existing layer (arrays may be merged/concatenated by the underlying handler; call get_layer first if replacing nested arrays). Supports optional placement to move the layer.",
+      capability: "mission.layer.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        layerUUID: z.string().min(1).describe("Target layer UUID (from list_layers)"),
+        layer: z.record(z.string(), z.any()).describe("Partial or full layer fields to update"),
+        placement: z
+          .object({
+            path: z
+              .string()
+              .optional()
+              .describe("Optional new dot-separated header path to move the layer to"),
+            index: z.number().int().nonnegative().optional(),
+          })
+          .optional(),
+        expectedVersion: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional optimistic concurrency guard on current mission version"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, show the current layer and proposed patch without saving"),
+        forceClientUpdate: z.boolean().optional(),
+      },
+      async execute(args, ctx) {
+        const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
+        if (conflict) return conflict;
+
+        if (args.dryRun) {
+          const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+          if (isMissionReadFailure(fullRes)) {
+            return normalizeReadFailure(fullRes, args.mission);
+          }
+          const cfgObj = extractConfigObject(fullRes) || {};
+          const found = findLayerByUuid(cfgObj.layers || [], args.layerUUID);
+          if (!found) {
+            return {
+              status: 404,
+              body: {
+                status: "failure",
+                message: `Layer '${args.layerUUID}' not found in mission '${args.mission}'.`,
+              },
+            };
+          }
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              action: "update_layer",
+              mission: args.mission,
+              currentVersion: extractVersionNumber(fullRes),
+              uuid: args.layerUUID,
+              layerUUID: args.layerUUID,
+              before: found.layer,
+              patch: args.layer,
+              after: deepMergePreview(found.layer, args.layer),
+              placement: args.placement || null,
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/updateLayer",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            layerUUID: args.layerUUID,
+            layer: args.layer,
+            ...(args.placement ? { placement: args.placement } : {}),
+            ...(args.forceClientUpdate !== undefined
+              ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+          },
+          sourceReq: ctx.req,
+        });
+        return attachStructuredVersion(res, args.mission, ctx, { uuid: args.layerUUID });
+      },
+    },
+    {
+      name: "remove_layer",
+      description:
+        "Remove a layer by UUID from an MMGIS mission. Warning: removing a 'header' layer also removes all of its nested sublayers; use get_layer or dryRun=true first to inspect what will be removed.",
+      capability: "mission.layer.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        layerUUID: z.string().min(1).describe("Target layer UUID"),
+        expectedVersion: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional optimistic concurrency guard on current mission version"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, show the layer (and any sublayers) that would be removed without deleting"),
+        forceClientUpdate: z.boolean().optional(),
+      },
+      async execute(args, ctx) {
+        const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
+        if (conflict) return conflict;
+
+        if (args.dryRun) {
+          const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+          if (isMissionReadFailure(fullRes)) {
+            return normalizeReadFailure(fullRes, args.mission);
+          }
+          const cfgObj = extractConfigObject(fullRes) || {};
+          const found = findLayerByUuid(cfgObj.layers || [], args.layerUUID);
+          if (!found) {
+            return {
+              status: 404,
+              body: {
+                status: "failure",
+                message: `Layer '${args.layerUUID}' not found in mission '${args.mission}'.`,
+              },
+            };
+          }
+          const nested = flattenLayers(found.layer.sublayers || []);
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              action: "remove_layer",
+              mission: args.mission,
+              currentVersion: extractVersionNumber(fullRes),
+              target: {
+                name: found.layer.name,
+                uuid: found.layer.uuid,
+                type: found.layer.type,
+                path: found.path,
+              },
+              nestedSublayersRemoved: nested.length,
+              nestedSublayers: nested,
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/removeLayer",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            layerUUID: args.layerUUID,
+            ...(args.forceClientUpdate !== undefined
+              ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+          },
+          sourceReq: ctx.req,
+        });
+        return attachStructuredVersion(res, args.mission, ctx);
+      },
+    },
+    {
+      name: "update_initial_view",
+      description:
+        "Update the initial latitude, longitude, and zoom of an MMGIS mission. Supports expectedVersion for optimistic concurrency and dryRun to preview before saving.",
+      capability: "mission.config.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        latitude: z.number().describe("Initial latitude"),
+        longitude: z.number().describe("Initial longitude"),
+        zoom: z.number().describe("Initial zoom level"),
+        expectedVersion: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional optimistic concurrency guard on current mission version"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, preview the view change without saving"),
+      },
+      async execute(args, ctx) {
+        const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
+        if (conflict) return conflict;
+
+        if (args.dryRun) {
+          const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+          if (isMissionReadFailure(fullRes)) {
+            return normalizeReadFailure(fullRes, args.mission);
+          }
+          const cfgObj = extractConfigObject(fullRes) || {};
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              action: "update_initial_view",
+              mission: args.mission,
+              currentVersion: extractVersionNumber(fullRes),
+              before: cfgObj.msv?.view || null,
+              after: [String(args.latitude), String(args.longitude), String(args.zoom)],
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/updateInitialView",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            latitude: args.latitude,
+            longitude: args.longitude,
+            zoom: args.zoom,
+          },
+          sourceReq: ctx.req,
+        });
+        return attachStructuredVersion(res, args.mission, ctx);
+      },
+    },
+  ];
+};

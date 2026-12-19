@@ -5,6 +5,31 @@
 const express = require("express");
 const router = express.Router();
 const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
+
+const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
+const SAFE_SPICE_MSG = "Must contain only letters, digits, underscores, and hyphens.";
+
+function extractMissionFromPath(rawPath) {
+  if (typeof rawPath !== "string" || !rawPath.trim()) return null;
+  if (rawPath.includes("\0")) return "__invalid_path__";
+  const m = rawPath.trim().match(/^\/?Missions\/([^/\\]+)(?:\/|$)/i);
+  return m ? m[1] : null;
+}
+
+function rejectNullBytePath(rawPath) {
+  if (typeof rawPath === "string" && rawPath.includes("\0")) {
+    return {
+      status: 400,
+      body: {
+        status: "failure",
+        code: "invalid_path",
+        message: "Path must not contain null bytes.",
+      },
+    };
+  }
+  return null;
+}
 const fs = require("fs");
 const path = require("path");
 const execFile = require("child_process").execFile;
@@ -232,247 +257,625 @@ function queryTilesetTimesStac(req, res) {
   });
 }
 
-router.get("/queryTilesetTimes", apilimiter, authorize("site.view"), function (req, res) {
-  if (req.query.stacCollection != null) queryTilesetTimesStac(req, res);
-  else queryTilesetTimesDir(req, res);
+defineRoute(router, {
+  method: "get",
+  path: "/queryTilesetTimes",
+  capability: "site.view",
+  middleware: [apilimiter],
+  surfaces: {
+    mcp: {
+      name: "query_tileset_times",
+      description:
+        "List available timestamps for a time-enabled tileset directory (path must contain '_time_' and include starttime & endtime) or a STAC collection.",
+      mutating: false,
+      missionArg: (args) =>
+        args && args.path ? extractMissionFromPath(args.path) || "__unknown_mission__" : null,
+      inputSchema: (z) => ({
+        path: z
+          .string()
+          .optional()
+          .describe("Mission tileset path template containing '_time_' (e.g. '/Missions/<Mission>/Layers/Tiles/_time_/{z}/{x}/{y}.png')"),
+        stacCollection: z
+          .string()
+          .optional()
+          .describe("STAC collection ID (when querying times from STAC instead of a directory)"),
+        starttime: z.string().optional().describe("ISO start time filter (required for directory-based tilesets)"),
+        endtime: z.string().optional().describe("ISO end time filter (required for directory-based tilesets)"),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest(args) {
+        const query = {};
+        if (args.path != null) query.path = args.path;
+        if (args.stacCollection != null) query.stacCollection = args.stacCollection;
+        if (args.starttime != null) query.starttime = args.starttime;
+        if (args.endtime != null) query.endtime = args.endtime;
+        return { query };
+      },
+      formatResult(res) {
+        if (res.body && typeof res.body.message === "object" && res.body.message !== null) {
+          const code = res.body.message.code || "fs_error";
+          return {
+            status: code === "ENOENT" ? 404 : 400,
+            body: {
+              status: "failure",
+              code,
+              message:
+                code === "ENOENT"
+                  ? "Tileset directory not found for the requested path."
+                  : `Tileset time query failed (${code}).`,
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res) {
+    if (req.query.stacCollection != null) queryTilesetTimesStac(req, res);
+    else queryTilesetTimesDir(req, res);
+  },
 });
 
 // API
 // TODO: move to API/Backend
 //TEST
-router.get("/healthcheck", authorize.public("health check"), function (req, res) {
-  res.send("Alive and Well!");
+defineRoute(router, {
+  method: "get",
+  path: "/healthcheck",
+  auth: "public",
+  authReason: "health check",
+  surfaces: {
+    mcp: {
+      name: "healthcheck",
+      description: "Check MMGIS backend liveness via /api/utils/healthcheck.",
+      capability: "site.view",
+      mutating: false,
+      inputSchema: {},
+    },
+  },
+  handler(req, res) {
+    res.send("Alive and Well!");
+  },
 });
 
 // TODO: Remove or move to Setup structure. Some are definitely still used.
 
 //utils getprofile
-router.post("/getprofile", authorize("site.view"), computeLimiter, function (req, res) {
-  const pathResult = validateGdalDatasetPath(req.body.path);
-  if (pathResult.error) {
-    return res.status(400).json({ error: true, message: pathResult.error });
-  }
-  const rasterPath = encodeURIComponent(pathResult.resolved);
-  const lat1 = encodeURIComponent(req.body.lat1);
-  const lon1 = encodeURIComponent(req.body.lon1);
-  const lat2 = encodeURIComponent(req.body.lat2);
-  const lon2 = encodeURIComponent(req.body.lon2);
-  const steps = encodeURIComponent(req.body.steps);
-  const axes = encodeURIComponent(req.body.axes);
-
-  execFile(
-    "python",
-    [
-      "private/api/2ptsToProfile.py",
-      rasterPath,
-      lat1,
-      lon1,
-      lat2,
-      lon2,
-      steps,
-      axes,
-      1,
-    ],
-    function (error, stdout, stderr) {
-      if (error) {
-        logger("warn", error);
-        res.status(400).send();
-      } else {
-        res.send(stdout.replace(/None/g, null));
-      }
+defineRoute(router, {
+  method: "post",
+  path: "/getprofile",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "get_elevation_profile",
+      description:
+        "Sample an elevation or raster profile between two coordinates (lat1, lon1) and (lat2, lon2) from a mission raster dataset.",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
+      inputSchema: (z) => ({
+        path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
+        lat1: z.number().describe("Start latitude"),
+        lon1: z.number().describe("Start longitude"),
+        lat2: z.number().describe("End latitude"),
+        lon2: z.number().describe("End longitude"),
+        steps: z.number().int().positive().max(10000).describe("Number of sample steps along the profile (max 10,000)"),
+        axes: z.string().optional().describe("Optional axes specification (e.g. 'xyz')"),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({
+        body: {
+          path: args.path,
+          lat1: args.lat1,
+          lon1: args.lon1,
+          lat2: args.lat2,
+          lon2: args.lon2,
+          steps: args.steps,
+          axes: args.axes ?? "xyz",
+        },
+      }),
+      formatResult(res) {
+        if (res.status >= 400 && (!res.body || res.body === "")) {
+          return {
+            status: res.status,
+            body: {
+              status: "failure",
+              message:
+                "Elevation profile failed: verify the raster file exists under '/Missions/...' and Python/GDAL is available.",
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res) {
+    const pathResult = validateGdalDatasetPath(req.body.path);
+    if (pathResult.error) {
+      return res.status(400).json({ error: true, message: pathResult.error });
     }
-  );
+    const rasterPath = encodeURIComponent(pathResult.resolved);
+    const lat1 = encodeURIComponent(req.body.lat1);
+    const lon1 = encodeURIComponent(req.body.lon1);
+    const lat2 = encodeURIComponent(req.body.lat2);
+    const lon2 = encodeURIComponent(req.body.lon2);
+    const steps = encodeURIComponent(req.body.steps);
+    const axes = encodeURIComponent(req.body.axes);
+
+    execFile(
+      "python",
+      [
+        "private/api/2ptsToProfile.py",
+        rasterPath,
+        lat1,
+        lon1,
+        lat2,
+        lon2,
+        steps,
+        axes,
+        1,
+      ],
+      function (error, stdout, stderr) {
+        if (error) {
+          logger("warn", error);
+          res.status(400).send();
+        } else {
+          res.send(stdout.replace(/None/g, null));
+        }
+      }
+    );
+  },
 });
 
 //utils getbands
-router.post("/getbands", authorize("site.view"), computeLimiter, function (req, res) {
-  const pathResult = validateGdalDatasetPath(req.body.path);
-  if (pathResult.error) {
-    return res.status(400).json({ error: true, message: pathResult.error });
-  }
-  const rasterPath = encodeURIComponent(pathResult.resolved);
-  const x = encodeURIComponent(req.body.x);
-  const y = encodeURIComponent(req.body.y);
-  const xyorll = encodeURIComponent(req.body.xyorll);
-  const bands = encodeURIComponent(req.body.bands);
-
-  execFile(
-    "python",
-    ["private/api/BandsToProfile.py", rasterPath, x, y, xyorll, bands],
-    function (error, stdout, stderr) {
-      if (error) {
-        logger("warn", error);
-        res.status(400).send();
-      } else {
-        res.send(stdout);
-      }
+defineRoute(router, {
+  method: "post",
+  path: "/getbands",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "get_raster_bands",
+      description:
+        "Sample raster band values at a point (x, y) from a mission raster dataset.",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
+      inputSchema: (z) => ({
+        path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
+        x: z.number().describe("X coordinate or longitude"),
+        y: z.number().describe("Y coordinate or latitude"),
+        xyorll: z
+          .enum(["xy", "ll"])
+          .optional()
+          .describe("Coordinate mode: 'll' for lon/lat or 'xy' for pixel/projected coords (default 'll')"),
+        bands: z
+          .string()
+          .optional()
+          .describe("Optional comma-separated band list (default '[[1,1]]')"),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({
+        body: {
+          path: args.path,
+          x: args.x,
+          y: args.y,
+          xyorll: args.xyorll ?? "ll",
+          bands: args.bands ?? "[[1,1]]",
+        },
+      }),
+      formatResult(res) {
+        if (res.status >= 400 && (!res.body || res.body === "")) {
+          return {
+            status: res.status,
+            body: {
+              status: "failure",
+              message:
+                "Raster band sampling failed: verify the raster file exists under '/Missions/...' and Python/GDAL is available.",
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res) {
+    const pathResult = validateGdalDatasetPath(req.body.path);
+    if (pathResult.error) {
+      return res.status(400).json({ error: true, message: pathResult.error });
     }
-  );
+    const rasterPath = encodeURIComponent(pathResult.resolved);
+    const x = encodeURIComponent(req.body.x);
+    const y = encodeURIComponent(req.body.y);
+    const xyorll = encodeURIComponent(req.body.xyorll);
+    const bands = encodeURIComponent(req.body.bands);
+
+    execFile(
+      "python",
+      ["private/api/BandsToProfile.py", rasterPath, x, y, xyorll, bands],
+      function (error, stdout, stderr) {
+        if (error) {
+          logger("warn", error);
+          res.status(400).send();
+        } else {
+          res.send(stdout);
+        }
+      }
+    );
+  },
 });
 
 //utils getminmax
-router.post("/getminmax", authorize("site.view"), computeLimiter, function (req, res) {
-  const pathResult = validateGdalDatasetPath(req.body.path);
-  if (pathResult.error) {
-    return res.status(400).json({ error: true, message: pathResult.error });
-  }
-  const rasterPath = encodeURIComponent(pathResult.resolved);
-  const bands = encodeURIComponent(req.body.bands);
-
-  execFile(
-    "python",
-    ["private/api/gdalinfoMinMax.py", rasterPath, bands],
-    function (error, stdout, stderr) {
-      if (error) {
-        logger("warn", error);
-        res.status(400).send();
-      } else {
-        res.send(stdout);
-      }
+defineRoute(router, {
+  method: "post",
+  path: "/getminmax",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "get_raster_minmax",
+      description:
+        "Compute min/max statistics for bands of a mission raster dataset via gdalinfo.",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
+      inputSchema: (z) => ({
+        path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
+        bands: z.string().optional().describe("Optional band selector (default '1')"),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({
+        body: { path: args.path, bands: args.bands ?? "1" },
+      }),
+      formatResult(res) {
+        if (res.status >= 400 && (!res.body || res.body === "")) {
+          return {
+            status: res.status,
+            body: {
+              status: "failure",
+              message:
+                "Raster min/max failed: verify the raster file exists under '/Missions/...' and Python/GDAL is available.",
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res) {
+    const pathResult = validateGdalDatasetPath(req.body.path);
+    if (pathResult.error) {
+      return res.status(400).json({ error: true, message: pathResult.error });
     }
-  );
+    const rasterPath = encodeURIComponent(pathResult.resolved);
+    const bands = encodeURIComponent(req.body.bands);
+
+    execFile(
+      "python",
+      ["private/api/gdalinfoMinMax.py", rasterPath, bands],
+      function (error, stdout, stderr) {
+        if (error) {
+          logger("warn", error);
+          res.status(400).send();
+        } else {
+          res.send(stdout);
+        }
+      }
+    );
+  },
 });
 
 //utils ll2aerll
-router.post("/ll2aerll", authorize("site.view"), computeLimiter, function (req, res) {
-  const lng = encodeURIComponent(req.body.lng);
-  const lat = encodeURIComponent(req.body.lat);
-  const height = encodeURIComponent(req.body.height);
-  const target = encodeURIComponent(req.body.target);
-  const time = encodeURIComponent(req.body.time)
-    .replace(/%20/g, " ")
-    .replace(/%3A/g, ":");
-  const obsRefFrame = encodeURIComponent(req.body.obsRefFrame) || "IAU_MARS";
-  const obsBody = encodeURIComponent(req.body.obsBody) || "MARS";
-  const includeSunEarth =
-    encodeURIComponent(req.body.includeSunEarth) || "False";
+defineRoute(router, {
+  method: "post",
+  path: "/ll2aerll",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "spice_ll2aerll",
+      description:
+        "Compute planetary SPICE azimuth, elevation, and range from an observer (lng, lat, height) to a target body at a single timestamp.",
+      mutating: false,
+      inputSchema: (z) => ({
+        lng: z.number().describe("Observer longitude (degrees)"),
+        lat: z.number().describe("Observer latitude (degrees)"),
+        height: z.number().describe("Observer height/elevation (meters)"),
+        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("SPICE target body name (e.g. 'SUN', 'EARTH')"),
+        time: z.string().min(1).describe("Timestamp string (e.g. ISO UTC)"),
+        obsRefFrame: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer reference frame (default 'IAU_MARS')"),
+        obsBody: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer planetary body (default 'MARS')"),
+        includeSunEarth: z.boolean().optional().describe("Include Sun/Earth vectors (default false)"),
+        isCustom: z.boolean().optional().describe("Use custom azimuth/elevation/range mode (default false)"),
+        customAz: z.number().optional(),
+        customEl: z.number().optional(),
+        customRange: z.number().optional(),
+      }),
+      toRequest: (args) => ({
+        body: {
+          lng: args.lng,
+          lat: args.lat,
+          height: args.height,
+          target: args.target,
+          time: args.time,
+          obsRefFrame: args.obsRefFrame ?? "IAU_MARS",
+          obsBody: args.obsBody ?? "MARS",
+          includeSunEarth: args.includeSunEarth ? "True" : "False",
+          isCustom: args.isCustom ? "True" : "False",
+          customAz: args.customAz ?? 0,
+          customEl: args.customEl ?? 0,
+          customRange: args.customRange ?? 0,
+        },
+      }),
+      formatResult(res) {
+        if (res.status < 400 && (res.body === "" || res.body == null)) {
+          return {
+            status: 502,
+            body: {
+              status: "failure",
+              message:
+                "SPICE ll2aerll returned empty output: verify Python/SpiceyPy and planetary SPICE kernels are installed on this server.",
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res) {
+    const lng = encodeURIComponent(req.body.lng);
+    const lat = encodeURIComponent(req.body.lat);
+    const height = encodeURIComponent(req.body.height);
+    const target = encodeURIComponent(req.body.target);
+    const time = encodeURIComponent(req.body.time)
+      .replace(/%20/g, " ")
+      .replace(/%3A/g, ":");
+    const obsRefFrame = encodeURIComponent(req.body.obsRefFrame) || "IAU_MARS";
+    const obsBody = encodeURIComponent(req.body.obsBody) || "MARS";
+    const includeSunEarth =
+      encodeURIComponent(req.body.includeSunEarth) || "False";
 
-  const isCustom = encodeURIComponent(req.body.isCustom) || "False";
-  const customAz = encodeURIComponent(req.body.customAz);
-  const customEl = encodeURIComponent(req.body.customEl);
-  const customRange = encodeURIComponent(req.body.customRange);
+    const isCustom = encodeURIComponent(req.body.isCustom) || "False";
+    const customAz = encodeURIComponent(req.body.customAz);
+    const customEl = encodeURIComponent(req.body.customEl);
+    const customRange = encodeURIComponent(req.body.customRange);
 
-  execFile(
-    "python",
-    [
-      "private/api/ll2aerll.py",
-      lng,
-      lat,
-      height,
-      target,
-      time,
-      obsRefFrame,
-      obsBody,
-      includeSunEarth,
-      isCustom,
-      customAz,
-      customEl,
-      customRange,
-    ],
-    function (error, stdout, stderr) {
-      if (error) logger("error", "ll2aerll failure:", "server", null, error);
-      res.send(stdout);
-    }
-  );
+    execFile(
+      "python",
+      [
+        "private/api/ll2aerll.py",
+        lng,
+        lat,
+        height,
+        target,
+        time,
+        obsRefFrame,
+        obsBody,
+        includeSunEarth,
+        isCustom,
+        customAz,
+        customEl,
+        customRange,
+      ],
+      function (error, stdout, stderr) {
+        if (error) logger("error", "ll2aerll failure:", "server", null, error);
+        res.send(stdout);
+      }
+    );
+  },
 });
 
 
 //utils ll2aerll_bulk (batch time queries, kernels loaded once)
-router.post("/ll2aerll_bulk", authorize("site.view"), computeLimiter, function (req, res) {
-  const MAX_TIMES = 1000;
-  if (!Array.isArray(req.body.times) || req.body.times.length === 0) {
-    return res.status(400).json({ error: true, message: "times must be a non-empty array" });
-  }
-  if (req.body.times.length > MAX_TIMES) {
-    return res.status(400).json({ error: true, message: "times array exceeds maximum of " + MAX_TIMES + " entries" });
-  }
-  if (req.body.lng == null || req.body.lat == null || req.body.height == null || !req.body.target) {
-    return res.status(400).json({ error: true, message: "lng, lat, height, and target are required" });
-  }
-  // Validate string fields used in filesystem path construction in Python.
-  // Only allow alphanumeric, underscore, hyphen (SPICE body/frame names).
-  const SAFE_NAME_RE = /^[A-Za-z0-9_-]+$/;
-  const target = String(req.body.target);
-  const obsRefFrame = String(req.body.obsRefFrame || "IAU_MARS");
-  const obsBody = String(req.body.obsBody || "MARS");
-  if (!SAFE_NAME_RE.test(target) || !SAFE_NAME_RE.test(obsRefFrame) || !SAFE_NAME_RE.test(obsBody)) {
-    return res.status(400).json({ error: true, message: "target, obsRefFrame, and obsBody must contain only alphanumeric, underscore, or hyphen characters" });
-  }
-  const inputData = {
-    lng: req.body.lng,
-    lat: req.body.lat,
-    height: req.body.height,
-    target: target,
-    times: req.body.times,
-    obsRefFrame: obsRefFrame,
-    obsBody: obsBody,
-    includeSunEarth: String(req.body.includeSunEarth || "false"),
-    isCustom: String(req.body.isCustom || "false"),
-    customAz: req.body.customAz || 0,
-    customEl: req.body.customEl || 0,
-    customRange: req.body.customRange || 0,
-  };
-
-  const child = spawn("python", ["private/api/ll2aerll.py", "--bulk"]);
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (data) => { stdout += data.toString(); });
-  child.stderr.on("data", (data) => { stderr += data.toString(); });
-  child.on("error", (err) => {
-    logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
-    if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
-  });
-  child.on("close", (code) => {
-    if (code !== 0) {
-      logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
-      if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
-      return;
+defineRoute(router, {
+  method: "post",
+  path: "/ll2aerll_bulk",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "spice_ll2aerll_bulk",
+      description:
+        "Batch-compute planetary SPICE azimuth, elevation, and range for up to 1,000 timestamps in a single kernel load.",
+      mutating: false,
+      inputSchema: (z) => ({
+        lng: z.number().describe("Observer longitude (degrees)"),
+        lat: z.number().describe("Observer latitude (degrees)"),
+        height: z.number().describe("Observer height/elevation (meters)"),
+        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("SPICE target body name (alphanumeric/underscore/hyphen)"),
+        times: z
+          .array(z.string().min(1))
+          .min(1)
+          .max(1000)
+          .describe("Non-empty list of timestamps (max 1,000)"),
+        obsRefFrame: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer reference frame (default 'IAU_MARS')"),
+        obsBody: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer planetary body (default 'MARS')"),
+        includeSunEarth: z.boolean().optional(),
+        isCustom: z.boolean().optional(),
+        customAz: z.number().optional(),
+        customEl: z.number().optional(),
+        customRange: z.number().optional(),
+      }),
+      toRequest: (args) => ({
+        body: {
+          lng: args.lng,
+          lat: args.lat,
+          height: args.height,
+          target: args.target,
+          times: args.times,
+          obsRefFrame: args.obsRefFrame ?? "IAU_MARS",
+          obsBody: args.obsBody ?? "MARS",
+          includeSunEarth: Boolean(args.includeSunEarth),
+          isCustom: Boolean(args.isCustom),
+          customAz: args.customAz ?? 0,
+          customEl: args.customEl ?? 0,
+          customRange: args.customRange ?? 0,
+        },
+      }),
+    },
+  },
+  handler(req, res) {
+    const MAX_TIMES = 1000;
+    if (!Array.isArray(req.body.times) || req.body.times.length === 0) {
+      return res.status(400).json({ error: true, message: "times must be a non-empty array" });
     }
-    if (!res.headersSent) res.send(stdout);
-  });
-  child.stdin.on("error", (err) => {
-    logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
-  });
-  child.stdin.write(JSON.stringify(inputData));
-  child.stdin.end();
+    if (req.body.times.length > MAX_TIMES) {
+      return res.status(400).json({ error: true, message: "times array exceeds maximum of " + MAX_TIMES + " entries" });
+    }
+    if (req.body.lng == null || req.body.lat == null || req.body.height == null || !req.body.target) {
+      return res.status(400).json({ error: true, message: "lng, lat, height, and target are required" });
+    }
+    const SAFE_NAME_RE = /^[A-Za-z0-9_-]+$/;
+    const target = String(req.body.target);
+    const obsRefFrame = String(req.body.obsRefFrame || "IAU_MARS");
+    const obsBody = String(req.body.obsBody || "MARS");
+    if (!SAFE_NAME_RE.test(target) || !SAFE_NAME_RE.test(obsRefFrame) || !SAFE_NAME_RE.test(obsBody)) {
+      return res.status(400).json({ error: true, message: "target, obsRefFrame, and obsBody must contain only alphanumeric, underscore, or hyphen characters" });
+    }
+    const inputData = {
+      lng: req.body.lng,
+      lat: req.body.lat,
+      height: req.body.height,
+      target: target,
+      times: req.body.times,
+      obsRefFrame: obsRefFrame,
+      obsBody: obsBody,
+      includeSunEarth: String(req.body.includeSunEarth || "false"),
+      isCustom: String(req.body.isCustom || "false"),
+      customAz: req.body.customAz || 0,
+      customEl: req.body.customEl || 0,
+      customRange: req.body.customRange || 0,
+    };
+
+    const child = spawn("python", ["private/api/ll2aerll.py", "--bulk"]);
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (data) => { stdout += data.toString(); });
+    child.stderr.on("data", (data) => { stderr += data.toString(); });
+    child.on("error", (err) => {
+      logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
+      if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+    });
+    child.on("close", (code) => {
+      if (code !== 0) {
+        logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
+        if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
+        return;
+      }
+      if (!res.headersSent) res.send(stdout);
+    });
+    child.stdin.on("error", (err) => {
+      logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
+    });
+    child.stdin.write(JSON.stringify(inputData));
+    child.stdin.end();
+  },
 });
 
 //utils chronos (spice time converter)
-router.post("/chronice", authorize("site.view"), computeLimiter, function (req, res) {
-  const body = encodeURIComponent(req.body.body);
-  const target = encodeURIComponent(req.body.target);
-  const fromFormat = encodeURIComponent(req.body.from);
-  const time = encodeURIComponent(req.body.time)
-    .replace(/%20/g, " ")
-    .replace(/%3A/g, ":");
+defineRoute(router, {
+  method: "post",
+  path: "/chronice",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "spice_chronice",
+      description:
+        "Convert planetary mission timestamps across SPICE time formats (e.g. UTC, SCLK, LMST) using Chronos.",
+      mutating: false,
+      inputSchema: (z) => ({
+        body: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Planetary body (e.g. 'MARS')"),
+        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Target time format or spacecraft/mission identifier"),
+        from: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Source time format (e.g. 'UTC', 'SCLK', 'LMST')"),
+        time: z.string().min(1).describe("Input timestamp string"),
+        lng: z.number().optional().describe("Optional longitude for local solar time calculations"),
+      }),
+      toRequest(args) {
+        const body = { body: args.body, target: args.target, from: args.from, time: args.time };
+        if (args.lng != null) body.lng = args.lng;
+        return { body };
+      },
+      formatResult(res) {
+        if (res.status < 400 && (res.body === "" || res.body == null)) {
+          return {
+            status: 502,
+            body: {
+              status: "failure",
+              message:
+                "SPICE chronice returned empty output: verify Python/SpiceyPy and mission SPICE kernels are installed on this server.",
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res) {
+    const body = encodeURIComponent(req.body.body);
+    const target = encodeURIComponent(req.body.target);
+    const fromFormat = encodeURIComponent(req.body.from);
+    const time = encodeURIComponent(req.body.time)
+      .replace(/%20/g, " ")
+      .replace(/%3A/g, ":");
 
-  const args = ["private/api/chronice.py", body, target, fromFormat, time];
-  if (req.body.lng != null) {
-    args.push(encodeURIComponent(String(req.body.lng)));
-  }
-
-  execFile(
-    "python",
-    args,
-    function (error, stdout, stderr) {
-      if (error) logger("error", "chronice failure:", "server", null, error);
-      res.send(stdout);
+    const args = ["private/api/chronice.py", body, target, fromFormat, time];
+    if (req.body.lng != null) {
+      args.push(encodeURIComponent(String(req.body.lng)));
     }
-  );
+
+    execFile(
+      "python",
+      args,
+      function (error, stdout, stderr) {
+        if (error) logger("error", "chronice failure:", "server", null, error);
+        res.send(stdout);
+      }
+    );
+  },
 });
 
-//utils chronos (spice time converter)
-router.get("/proj42wkt", authorize("site.view"), computeLimiter, function (req, res) {
-  const proj4 = encodeURIComponent(req.query.proj4);
+//utils proj42wkt
+defineRoute(router, {
+  method: "get",
+  path: "/proj42wkt",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "proj4_to_wkt",
+      description:
+        "Convert a PROJ.4 projection definition string into WKT format (useful when configuring custom planetary CRS).",
+      mutating: false,
+      inputSchema: (z) => ({
+        proj4: z.string().min(1).describe("PROJ.4 projection definition string"),
+      }),
+      toRequest: (args) => ({ query: { proj4: args.proj4 } }),
+      formatResult(res) {
+        if (res.status < 400 && (res.body === "" || res.body == null)) {
+          return {
+            status: 502,
+            body: {
+              status: "failure",
+              message:
+                "proj4_to_wkt returned empty output: verify Python/GDAL (osgeo) is installed on this server and the PROJ.4 string is valid.",
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res) {
+    const proj4 = encodeURIComponent(req.query.proj4);
 
-  execFile(
-    "python",
-    ["private/api/proj42wkt.py", proj4],
-    function (error, stdout, stderr) {
-      if (error) logger("error", "proj42wkt failure:", "server", null, error);
-      res.send(stdout);
-    }
-  );
+    execFile(
+      "python",
+      ["private/api/proj42wkt.py", proj4],
+      function (error, stdout, stderr) {
+        if (error) logger("error", "proj42wkt failure:", "server", null, error);
+        res.send(stdout);
+      }
+    );
+  },
 });
 
 

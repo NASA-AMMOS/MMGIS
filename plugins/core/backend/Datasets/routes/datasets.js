@@ -5,6 +5,18 @@
 const express = require("express");
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
+
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) filtered[mission] = refs;
+  }
+  return filtered;
+}
 
 const Busboy = require("busboy");
 const inspect = require("util").inspect;
@@ -19,8 +31,76 @@ const Datasets = datasets.Datasets;
 const makeNewDatasetTable = datasets.makeNewDatasetTable;
 
 //Returns dataset rows based on search
-router.post("/get", authorize("data.datasets.read"), function (req, res, next) {
-  get(req, res, next);
+defineRoute(router, {
+  method: "post",
+  path: "/get",
+  capability: "data.datasets.read",
+  handler(req, res, next) {
+    get(req, res, next);
+  },
+  surfaces: {
+    mcp: {
+      name: "search_dataset",
+      description:
+        "Search rows in a hosted MMGIS tabular dataset by exact column value match (returns up to 100 matching rows).",
+      mutating: false,
+      inputSchema: (z) => ({
+        dataset: z.string().min(1).describe("Dataset name (from list_datasets)"),
+        column: z.string().min(1).describe("Column name to filter on"),
+        search: z.string().describe("Exact value to match in the specified column"),
+      }),
+      toRequest: (args) => ({
+        body: {
+          queries: JSON.stringify([
+            { dataset: args.dataset, column: args.column, search: args.search },
+          ]),
+        },
+      }),
+      async formatResult(res, args, { req, router: targetRouter, baseUrl, invokeRouter }) {
+        if (res.status < 400 && Array.isArray(res.body?.body) && res.body.body.length === 0) {
+          const listRes = await invokeRouter(targetRouter, {
+            method: "POST",
+            path: "/entries",
+            baseUrl,
+            body: {},
+            sourceReq: req,
+          });
+          const entries = Array.isArray(listRes.body?.body?.entries) ? listRes.body.body.entries : [];
+          if (!entries.some((e) => e && e.name === args.dataset)) {
+            return {
+              status: 404,
+              body: {
+                status: "failure",
+                message: `Dataset '${args.dataset}' not found. Call list_datasets to see available datasets.`,
+              },
+            };
+          }
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: `Query failed for dataset '${args.dataset}' on column '${args.column}'. Verify that column '${args.column}' exists.`,
+            },
+          };
+        }
+        // Omit internal PostgreSQL table name from MCP response.
+        if (res.status < 400 && Array.isArray(res.body?.body)) {
+          return {
+            status: res.status,
+            body: {
+              ...res.body,
+              body: res.body.body.map((item) => {
+                if (!item || typeof item !== "object" || !("table" in item)) return item;
+                const { table: _omitted, ...rest } = item;
+                return rest;
+              }),
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
 });
 function get(req, res, next) {
   const queries = JSON.parse(req.body.queries);
@@ -80,7 +160,49 @@ function get(req, res, next) {
 }
 
 //Returns a list of entries in the datasets table
-router.post("/entries", authorize("data.datasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/entries",
+  capability: "data.datasets.read",
+  surfaces: {
+    mcp: {
+      name: "list_datasets",
+      description:
+        "List tabular CSV datasets hosted in MMGIS (name, updated timestamp, and mission layer occurrences) so you can wire real 'datasets:<name>' links when configuring layers.",
+      mutating: false,
+      inputSchema: (z) => ({
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on dataset name"),
+      }),
+      toRequest: () => ({ body: {} }),
+      formatResult(res, args, { cfg, mcpPolicy }) {
+        if (res.status >= 400 || !res.body) return res;
+        if (res.body.status === "failure" && !res.body.message) {
+          return { status: 200, body: { status: "success", count: 0, entries: [] } };
+        }
+        const rawEntries = Array.isArray(res.body?.body?.entries)
+          ? res.body.body.entries
+          : Array.isArray(res.body?.entries)
+          ? res.body.entries
+          : null;
+        if (!rawEntries) return res;
+        let entries = rawEntries;
+        if (args.query) {
+          const q = args.query.toLowerCase();
+          entries = entries.filter((e) => e && e.name && String(e.name).toLowerCase().includes(q));
+        }
+        entries = entries.map((e) =>
+          e && typeof e === "object" && e.occurrences
+            ? { ...e, occurrences: filterOccurrences(e.occurrences, mcpPolicy, cfg) }
+            : e
+        );
+        return { status: 200, body: { status: "success", count: entries.length, entries } };
+      },
+    },
+  },
+  handler(req, res, next) {
   Datasets.findAll()
     .then((sets) => {
       if (sets) {
@@ -159,6 +281,7 @@ router.post("/entries", authorize("data.datasets.read"), function (req, res, nex
         status: "failure",
       });
     });
+  },
 });
 
 /*

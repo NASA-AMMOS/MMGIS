@@ -109,45 +109,197 @@ function slugifyPluginPrefix(plugin) {
   return raw || "plugin";
 }
 
-function loadPluginMcpTools(plugin, z, helpers) {
-  const toolsRel = plugin.manifest?.mcp?.tools;
-  if (typeof toolsRel !== "string" || !toolsRel.trim()) return [];
-
+function resolvePluginModule(plugin, relPath, kind) {
   const pluginRoot = path.resolve(plugin.pluginPath);
-  const resolved = path.resolve(pluginRoot, toolsRel);
+  const resolved = path.resolve(pluginRoot, relPath);
   if (resolved !== pluginRoot && !resolved.startsWith(pluginRoot + path.sep)) {
     logger(
       "error",
-      `MCP tool path '${toolsRel}' escapes plugin directory for backend '${plugin.name}' — skipping`,
+      `MCP ${kind} path '${relPath}' escapes plugin directory for backend '${plugin.name}' — skipping`,
       "Mcp"
     );
-    return [];
+    return null;
   }
-
-  let mod;
   try {
-    mod = require(resolved);
+    return { resolved, mod: require(resolved) };
   } catch (err) {
     logger(
       "error",
-      `Failed to load MCP tools from '${resolved}' for backend '${plugin.name}': ${err.message}`,
+      `Failed to load MCP ${kind} from '${resolved}' for backend '${plugin.name}': ${err.message}`,
       "Mcp"
     );
-    return [];
+    return null;
+  }
+}
+
+function defaultRouterKeyForPlugin(plugin) {
+  const explicit = plugin.manifest?.mcp?.routerKey;
+  if (typeof explicit === "string" && explicit.trim()) return explicit.trim();
+  const alias = plugin.manifest?.aliases?.[0] || plugin.name || "";
+  return String(alias).toLowerCase();
+}
+
+function compileRouteMcpTool(entry, routerKey, defaultRouter, baseUrl, z, helpers) {
+  const mcpSpec = entry.surfaces?.mcp;
+  if (!mcpSpec || typeof mcpSpec !== "object") return null;
+
+  const mutating =
+    mcpSpec.mutating !== undefined
+      ? Boolean(mcpSpec.mutating)
+      : entry.method !== "GET";
+
+  const annotations = mcpSpec.annotations || {
+    readOnlyHint: !mutating,
+    destructiveHint: false,
+    idempotentHint: !mutating,
+    openWorldHint: false,
+  };
+
+  const inputSchema =
+    typeof mcpSpec.inputSchema === "function"
+      ? mcpSpec.inputSchema(z)
+      : mcpSpec.inputSchema || {};
+
+  const capability = mcpSpec.capability || entry.capability;
+
+  return {
+    name: mcpSpec.name,
+    description: mcpSpec.description,
+    capability,
+    ...(mcpSpec.orCapabilities ? { orCapabilities: mcpSpec.orCapabilities } : {}),
+    mutating,
+    missionArg: mcpSpec.missionArg !== undefined ? mcpSpec.missionArg : null,
+    annotations,
+    inputSchema,
+    async execute(args, ctx) {
+      const injectedRouter =
+        routerKey === "config"
+          ? ctx.configRouter
+          : ctx.routers && ctx.routers[routerKey];
+      const targetRouter = injectedRouter || defaultRouter;
+
+      if (typeof mcpSpec.execute === "function") {
+        return mcpSpec.execute(args, {
+          ...ctx,
+          router: targetRouter,
+          hasInjectedRouter: Boolean(injectedRouter),
+          baseUrl,
+          invokeRouter: helpers.invokeRouter,
+          mcpPolicy: helpers.mcpPolicy,
+        });
+      }
+
+      if (typeof mcpSpec.beforeExecute === "function") {
+        const early = await mcpSpec.beforeExecute(args, {
+          ...ctx,
+          router: targetRouter,
+          hasInjectedRouter: Boolean(injectedRouter),
+          baseUrl,
+          invokeRouter: helpers.invokeRouter,
+          mcpPolicy: helpers.mcpPolicy,
+        });
+        if (early) return early;
+      }
+
+      if (!targetRouter) {
+        return {
+          status: 503,
+          body: {
+            status: "failure",
+            code: `${routerKey}_unavailable`,
+            message: `Backend router '${routerKey}' is not mounted.`,
+          },
+        };
+      }
+
+      const reqSpec =
+        typeof mcpSpec.toRequest === "function"
+          ? mcpSpec.toRequest(args, ctx)
+          : entry.method === "GET"
+          ? { query: args || {} }
+          : { body: args || {} };
+
+      const res = await helpers.invokeRouter(targetRouter, {
+        method: reqSpec.method || entry.method,
+        path: reqSpec.path || entry.path,
+        baseUrl: reqSpec.baseUrl || baseUrl,
+        query: reqSpec.query,
+        body: reqSpec.body,
+        sourceReq: ctx.req,
+      });
+
+      if (typeof mcpSpec.formatResult === "function") {
+        return mcpSpec.formatResult(res, args, {
+          ...ctx,
+          router: targetRouter,
+          hasInjectedRouter: Boolean(injectedRouter),
+          baseUrl,
+          invokeRouter: helpers.invokeRouter,
+          mcpPolicy: helpers.mcpPolicy,
+        });
+      }
+      return res;
+    },
+  };
+}
+
+function loadPluginMcpTools(plugin, z, helpers) {
+  const mcpManifest = plugin.manifest?.mcp;
+  if (!mcpManifest || typeof mcpManifest !== "object") return [];
+
+  const rawTools = [];
+  const routerKey = defaultRouterKeyForPlugin(plugin);
+  const baseUrl =
+    mcpManifest.baseUrl ||
+    (routerKey === "config" ? "/api/configure" : `/api/${routerKey}`);
+
+  // 1) Co-located route surface descriptors registered via API/routeBuilder.js (defineRoute)
+  const routeEntries = Array.isArray(mcpManifest.routes)
+    ? mcpManifest.routes
+    : typeof mcpManifest.routes === "string" && mcpManifest.routes.trim()
+    ? [mcpManifest.routes]
+    : [];
+
+  for (const relRoute of routeEntries) {
+    const loaded = resolvePluginModule(plugin, relRoute, "routes");
+    if (!loaded) continue;
+    const defaultRouter =
+      typeof loaded.mod === "function" ? loaded.mod : loaded.mod?.router || null;
+    const meta =
+      loaded.mod?._routeMetadata || loaded.mod?.router?._routeMetadata || [];
+    if (!Array.isArray(meta)) continue;
+    for (const entry of meta) {
+      const compiled = compileRouteMcpTool(
+        entry,
+        routerKey,
+        defaultRouter,
+        baseUrl,
+        z,
+        helpers
+      );
+      if (compiled) rawTools.push(compiled);
+    }
   }
 
-  const builder = typeof mod === "function" ? mod : mod?.buildMcpTools;
-  if (typeof builder !== "function") {
-    logger(
-      "error",
-      `MCP tools module '${resolved}' for backend '${plugin.name}' must export a function — skipping`,
-      "Mcp"
-    );
-    return [];
+  // 2) Composite MCP tool builders (e.g. multi-step tree/diff/metaconfig tools)
+  const toolsRel = mcpManifest.tools;
+  if (typeof toolsRel === "string" && toolsRel.trim()) {
+    const loaded = resolvePluginModule(plugin, toolsRel, "tools");
+    if (loaded) {
+      const builder =
+        typeof loaded.mod === "function" ? loaded.mod : loaded.mod?.buildMcpTools;
+      if (typeof builder !== "function") {
+        logger(
+          "error",
+          `MCP tools module '${loaded.resolved}' for backend '${plugin.name}' must export a function — skipping`,
+          "Mcp"
+        );
+      } else {
+        const built = builder(z, helpers) || [];
+        if (Array.isArray(built)) rawTools.push(...built);
+      }
+    }
   }
-
-  const rawTools = builder(z, helpers) || [];
-  if (!Array.isArray(rawTools)) return [];
 
   const isCore = plugin.manifest?.tier === "core" || plugin.container === "core";
   const prefix = slugifyPluginPrefix(plugin);
@@ -174,7 +326,7 @@ function buildToolDefinitions(z, options = {}) {
     loggerCategory: "Mcp",
   });
   for (const plugin of backends) {
-    if (!plugin.manifest?.mcp?.tools) continue;
+    if (!plugin.manifest?.mcp) continue;
     const contributed = loadPluginMcpTools(plugin, z, helpers);
     tools.push(...contributed);
   }

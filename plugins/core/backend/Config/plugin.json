@@ -17,7 +17,8 @@
     "auth": "admin"
   },
   "mcp": {
-    "tools": "./mcpTools.js"
+    "routes": "./routes/configs.js",
+    "tools": "./mcp/index.js"
   },
   "author": "NASA-AMMOS/MMGIS",
   "license": "Apache-2.0",
