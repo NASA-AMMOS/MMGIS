@@ -1298,4 +1298,144 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("Shortener, Geodatasets spatial/QA, and new Utils compute tools work and enforce ceilings", async () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const utilsRouter = require("../../Utils/routes/utils");
+
+    const fakeShortener = express.Router();
+    fakeShortener.post("/shorten", (req, res) =>
+      res.json({ status: "success", body: { url: "abc12" } })
+    );
+    fakeShortener.post("/expand", (req, res) =>
+      res.json({ status: "success", body: { url: "https://mmgis.example/?mission=Alpha" } })
+    );
+
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.get("/validate/:name", (req, res) =>
+      res.json({
+        status: "success",
+        body: { name: req.params.name, valid: true, totalFeatures: 12, warnings: [] },
+      })
+    );
+
+    const tmpMission = "__mcp_test_tiles__";
+    const tmpDir = path.resolve(__dirname, "../../../../../Missions", tmpMission, "Layers", "tiles");
+    fs.mkdirSync(path.join(tmpDir, "2", "1"), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, "5", "10"), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, "2", "1", "0.png"), "");
+    fs.writeFileSync(path.join(tmpDir, "5", "10", "12.png"), "");
+    fs.writeFileSync(path.join(tmpDir, "tilemapresource.xml"), "<TileMap/>");
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_MISSIONS: `Alpha,${tmpMission}`,
+        MCP_ALLOWED_CAPABILITIES: "site.view,mission.view,data.geodatasets.read",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      routers: {
+        shortener: fakeShortener,
+        geodatasets: fakeGeodatasets,
+        utils: utilsRouter,
+      },
+    });
+    try {
+      const listed = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      const names = listed.body.result.tools.map((t) => t.name);
+      for (const expected of [
+        "shorten_url",
+        "expand_url",
+        "intersect_geodataset",
+        "aggregate_geodataset",
+        "search_geodataset",
+        "validate_geodataset",
+        "transform_coordinates",
+        "inspect_raster_metadata",
+        "sample_raster_points",
+        "inspect_tile_pyramid",
+      ]) {
+        expect(names).toContain(expected);
+      }
+
+      // 1. Live proj4 coordinate transform
+      const txRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "transform_coordinates",
+          arguments: {
+            fromProj: "EPSG:4326",
+            toProj: "EPSG:3857",
+            points: [[0, 0]],
+          },
+        },
+      });
+      expect(txRes.body.result.isError).toBe(false);
+      const txBody = JSON.parse(txRes.body.result.content[0].text);
+      expect(txBody.body.points[0][0]).toBeCloseTo(0, 4);
+      expect(txBody.body.points[0][1]).toBeCloseTo(0, 4);
+
+      // 2. Live inspect_tile_pyramid on temp pyramid
+      const tileRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "inspect_tile_pyramid",
+          arguments: { path: `/Missions/${tmpMission}/Layers/tiles` },
+        },
+      });
+      expect(tileRes.body.result.isError).toBe(false);
+      const tileBody = JSON.parse(tileRes.body.result.content[0].text).body;
+      expect(tileBody.zoomLevels).toEqual([2, 5]);
+      expect(tileBody.minZoom).toBe(2);
+      expect(tileBody.maxNativeZoom).toBe(5);
+      expect(tileBody.extensions).toEqual([".png"]);
+      expect(tileBody.tmsHint).toBe(true);
+
+      // 3. MCP_ALLOWED_MISSIONS blocks SecretMission on new raster/tile tools
+      for (const [id, toolName] of [
+        [4, "inspect_raster_metadata"],
+        [5, "inspect_tile_pyramid"],
+      ]) {
+        const denied = await mcpPost(srv.baseUrl, {
+          jsonrpc: "2.0",
+          id,
+          method: "tools/call",
+          params: { name: toolName, arguments: { path: "/Missions/SecretMission/Layers/dem.tif" } },
+        });
+        expect(denied.body.result.isError).toBe(true);
+        expect(JSON.parse(denied.body.result.content[0].text).code).toBe("mcp_mission_denied");
+      }
+
+      // 4. Shortener & validate_geodataset round-trip
+      const shortRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "shorten_url", arguments: { url: "https://mmgis.example/?mission=Alpha" } },
+      });
+      expect(shortRes.body.result.isError).toBe(false);
+      expect(JSON.parse(shortRes.body.result.content[0].text).body.url).toBe("abc12");
+
+      const valRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "validate_geodataset", arguments: { name: "rover_waypoints" } },
+      });
+      expect(valRes.body.result.isError).toBe(false);
+      expect(JSON.parse(valRes.body.result.content[0].text).body.valid).toBe(true);
+    } finally {
+      await srv.close();
+      fs.rmSync(path.resolve(__dirname, "../../../../../Missions", tmpMission), {
+        recursive: true,
+        force: true,
+      });
+    }
+  });
 });

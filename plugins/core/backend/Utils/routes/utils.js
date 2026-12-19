@@ -50,6 +50,7 @@ const fs = require("fs");
 const path = require("path");
 const execFile = require("child_process").execFile;
 const spawn = require("child_process").spawn;
+const proj4 = require("proj4");
 
 const Sequelize = require("sequelize");
 const { sequelizeSTAC } = require("../../../../../API/connection");
@@ -891,6 +892,357 @@ defineRoute(router, {
         res.send(stdout);
       }
     );
+  },
+});
+
+//utils transformCoordinates
+defineRoute(router, {
+  method: "post",
+  path: "/transformCoordinates",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "transform_coordinates",
+      description:
+        "Transform an array of [x, y] (or [x, y, z]) coordinates between two CRS definitions (e.g. 'EPSG:4326' and a custom planetary PROJ.4 string).",
+      mutating: false,
+      inputSchema: (z) => ({
+        fromProj: z
+          .string()
+          .min(1)
+          .describe("Source CRS (e.g. 'EPSG:4326', 'EPSG:3857', or a PROJ.4 string)."),
+        toProj: z
+          .string()
+          .min(1)
+          .describe("Destination CRS (e.g. 'EPSG:4326', 'EPSG:3857', or a PROJ.4 string)."),
+        points: z
+          .array(z.array(z.number()).min(2).max(3))
+          .min(1)
+          .max(500)
+          .describe("Array of [x, y] or [x, y, z] coordinate tuples (max 500)."),
+      }),
+      toRequest: (args) => ({
+        body: {
+          fromProj: args.fromProj,
+          toProj: args.toProj,
+          points: args.points,
+        },
+      }),
+    },
+  },
+  handler(req, res) {
+    const { fromProj, toProj, points } = req.body || {};
+    if (
+      typeof fromProj !== "string" ||
+      !fromProj.trim() ||
+      typeof toProj !== "string" ||
+      !toProj.trim() ||
+      !Array.isArray(points) ||
+      points.length === 0 ||
+      points.length > 500
+    ) {
+      return res.status(400).json({
+        status: "failure",
+        message: "Provide non-empty 'fromProj', 'toProj', and 'points' (1..500 tuples).",
+      });
+    }
+    try {
+      const converter = proj4(fromProj.trim(), toProj.trim());
+      const transformed = points.map((pt) => {
+        if (!Array.isArray(pt) || pt.length < 2 || pt.length > 3 || !pt.every(Number.isFinite)) {
+          throw new Error("Each point must be a finite [x, y] or [x, y, z] tuple.");
+        }
+        return converter.forward(pt);
+      });
+      return res.json({
+        status: "success",
+        body: {
+          fromProj: fromProj.trim(),
+          toProj: toProj.trim(),
+          points: transformed,
+        },
+      });
+    } catch (err) {
+      return res.status(400).json({
+        status: "failure",
+        message: `Coordinate transformation failed: ${err.message}`,
+      });
+    }
+  },
+});
+
+//utils rasterMetadata
+defineRoute(router, {
+  method: "post",
+  path: "/rasterMetadata",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "inspect_raster_metadata",
+      description:
+        "Inspect full GDAL raster metadata (dimensions, CRS/PROJ.4/WKT, native & WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band info) for a raster under '/Missions/...'.",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args.path),
+      inputSchema: (z) => ({
+        path: z
+          .string()
+          .min(1)
+          .describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')."),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({ body: { path: args.path } }),
+    },
+  },
+  handler(req, res) {
+    const pathResult = validateGdalDatasetPath(req.body?.path);
+    if (pathResult.error) {
+      return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    const rasterPath = encodeURIComponent(pathResult.resolved);
+    execFile(
+      "python",
+      ["private/api/gdalinfoMetadata.py", rasterPath],
+      function (error, stdout, stderr) {
+        if (error) {
+          logger("warn", error);
+          return res.status(400).json({
+            status: "failure",
+            message: "Raster metadata inspection failed: verify the raster exists under '/Missions/...' and Python/GDAL is available.",
+          });
+        }
+        try {
+          return res.json(JSON.parse(stdout));
+        } catch (_parseErr) {
+          return res.status(502).json({
+            status: "failure",
+            message: "Failed to parse raster metadata output.",
+          });
+        }
+      }
+    );
+  },
+});
+
+//utils sampleRasterPoints
+defineRoute(router, {
+  method: "post",
+  path: "/sampleRasterPoints",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "sample_raster_points",
+      description:
+        "Sample single-pixel raster values (e.g. elevation or temperature) at up to 200 [lng, lat] points from a GeoTIFF/DEM under '/Missions/...'.",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args.path),
+      inputSchema: (z) => ({
+        path: z
+          .string()
+          .min(1)
+          .describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')."),
+        points: z
+          .array(z.tuple([z.number(), z.number()]))
+          .min(1)
+          .max(200)
+          .describe("Array of [lng, lat] tuples in degrees (max 200)."),
+        band: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("1-based raster band number to sample (defaults to 1)."),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({
+        body: {
+          path: args.path,
+          points: args.points,
+          band: args.band ?? 1,
+        },
+      }),
+    },
+  },
+  handler(req, res) {
+    const pathResult = validateGdalDatasetPath(req.body?.path);
+    if (pathResult.error) {
+      return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    const points = req.body?.points;
+    if (
+      !Array.isArray(points) ||
+      points.length === 0 ||
+      points.length > 200 ||
+      !points.every(
+        (pt) => Array.isArray(pt) && pt.length === 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1])
+      )
+    ) {
+      return res.status(400).json({
+        status: "failure",
+        message: "Provide 'points' as an array of 1..200 finite [lng, lat] tuples.",
+      });
+    }
+    const band = req.body?.band != null ? parseInt(req.body.band, 10) : 1;
+    if (!Number.isInteger(band) || band < 1) {
+      return res.status(400).json({
+        status: "failure",
+        message: "'band' must be a positive integer.",
+      });
+    }
+
+    const rasterPath = encodeURIComponent(pathResult.resolved);
+    const encodedPoints = encodeURIComponent(JSON.stringify(points));
+    execFile(
+      "python",
+      ["private/api/sampleRasterPoints.py", rasterPath, encodedPoints, String(band)],
+      function (error, stdout, stderr) {
+        if (error) {
+          logger("warn", error);
+          return res.status(400).json({
+            status: "failure",
+            message: "Raster point sampling failed: verify the raster exists under '/Missions/...' and Python/GDAL is available.",
+          });
+        }
+        try {
+          return res.json(JSON.parse(stdout));
+        } catch (_parseErr) {
+          return res.status(502).json({
+            status: "failure",
+            message: "Failed to parse raster sample output.",
+          });
+        }
+      }
+    );
+  },
+});
+
+//utils inspectTilePyramid
+defineRoute(router, {
+  method: "post",
+  path: "/inspectTilePyramid",
+  capability: "site.view",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "inspect_tile_pyramid",
+      description:
+        "Inspect a local '{z}/{x}/{y}' tile directory under '/Missions/...' (bounded & non-recursive) to detect zoomLevels, minZoom, maxNativeZoom, tile file extensions, and TMS/metadata hints.",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args.path),
+      inputSchema: (z) => ({
+        path: z
+          .string()
+          .min(1)
+          .describe("Tile pyramid directory path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/tiles')."),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({ body: { path: args.path } }),
+    },
+  },
+  handler(req, res) {
+    const rawPath = req.body?.path;
+    if (typeof rawPath !== "string" || !rawPath.trim() || hasEncodedOrLiteralNull(rawPath)) {
+      return res.status(400).json({
+        status: "failure",
+        message: "Provide a valid '/Missions/...' tile directory path.",
+      });
+    }
+    const pathResult = validateMissionsPath(rawPath);
+    if (pathResult.error) {
+      return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+
+    try {
+      const missionsRootReal = fs.realpathSync(path.resolve(rootDir, "Missions"));
+      const targetReal = fs.realpathSync(pathResult.resolved);
+      if (
+        targetReal !== missionsRootReal &&
+        !targetReal.startsWith(missionsRootReal + path.sep)
+      ) {
+        return res.status(400).json({
+          status: "failure",
+          message: "Invalid path: symlink escapes Missions directory.",
+        });
+      }
+      const stat = fs.statSync(targetReal);
+      if (!stat.isDirectory()) {
+        return res.status(400).json({
+          status: "failure",
+          message: "Target path is not a directory.",
+        });
+      }
+
+      const topEntries = fs.readdirSync(targetReal, { withFileTypes: true });
+      const zoomLevels = [];
+      let hasTilemapResourceXml = false;
+      let hasMetadataJson = false;
+
+      for (const entry of topEntries) {
+        if (entry.name === "tilemapresource.xml") hasTilemapResourceXml = true;
+        if (entry.name === "metadata.json") hasMetadataJson = true;
+        if (entry.isDirectory() && /^\d{1,2}$/.test(entry.name)) {
+          const z = parseInt(entry.name, 10);
+          if (z >= 0 && z <= 24) zoomLevels.push(z);
+        }
+      }
+      zoomLevels.sort((a, b) => a - b);
+
+      const sampleZooms =
+        zoomLevels.length <= 3
+          ? zoomLevels
+          : [zoomLevels[0], zoomLevels[Math.floor(zoomLevels.length / 2)], zoomLevels[zoomLevels.length - 1]];
+
+      const extensions = new Set();
+      const sampleTiles = [];
+      for (const z of sampleZooms) {
+        const zDir = path.join(targetReal, String(z));
+        const xEntries = fs
+          .readdirSync(zDir, { withFileTypes: true })
+          .filter((e) => e.isDirectory() && /^\d+$/.test(e.name))
+          .slice(0, 25);
+        for (const xEntry of xEntries) {
+          const xDir = path.join(zDir, xEntry.name);
+          const yEntries = fs.readdirSync(xDir, { withFileTypes: true }).slice(0, 25);
+          for (const yEntry of yEntries) {
+            if (!yEntry.isFile()) continue;
+            const ext = path.extname(yEntry.name).toLowerCase();
+            if (ext) extensions.add(ext);
+            if (sampleTiles.length < 10) {
+              sampleTiles.push(`${z}/${xEntry.name}/${yEntry.name}`);
+            }
+          }
+        }
+      }
+
+      return res.json({
+        status: "success",
+        body: {
+          path: pathResult.decoded,
+          zoomLevels,
+          minZoom: zoomLevels.length > 0 ? zoomLevels[0] : null,
+          maxNativeZoom: zoomLevels.length > 0 ? zoomLevels[zoomLevels.length - 1] : null,
+          extensions: Array.from(extensions).sort(),
+          hasTilemapResourceXml,
+          hasMetadataJson,
+          tmsHint: hasTilemapResourceXml ? true : null,
+          sampleTiles,
+        },
+      });
+    } catch (err) {
+      if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+        return res.status(404).json({
+          status: "failure",
+          message: "Tile pyramid directory not found.",
+        });
+      }
+      logger("warn", "inspectTilePyramid failed:", "Utils", null, err);
+      return res.status(500).json({
+        status: "failure",
+        message: "Failed to inspect tile pyramid directory.",
+      });
+    }
   },
 });
 

@@ -28,7 +28,9 @@
             }
           }
         },
-        "tags": ["Webpages"]
+        "tags": [
+          "Webpages"
+        ]
       }
     },
     "/configure": {
@@ -47,7 +49,9 @@
             }
           }
         },
-        "tags": ["Webpages"]
+        "tags": [
+          "Webpages"
+        ]
       }
     },
     "/api/docs": {
@@ -66,13 +70,17 @@
             }
           }
         },
-        "tags": ["Webpages"]
+        "tags": [
+          "Webpages"
+        ]
       }
     },
     "/api/configure/get": {
       "get": {
         "summary": "Get mission configuration",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "parameters": [
           {
             "name": "mission",
@@ -150,7 +158,9 @@
       "post": {
         "summary": "Add a new mission configuration",
         "description": "Creates a new mission configuration. Requires the mission.create capability (SuperAdmin).",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -174,10 +184,19 @@
                   },
                   "setupReferenceMission": {
                     "description": "Optional. Boolean true, or a variant key string, to instead scaffold a Reference Mission variant rather than a blank mission.",
-                    "oneOf": [{ "type": "boolean" }, { "type": "string" }]
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
                   }
                 },
-                "required": ["mission"]
+                "required": [
+                  "mission"
+                ]
               }
             }
           }
@@ -242,7 +261,9 @@
       "post": {
         "summary": "Upsert a mission configuration",
         "description": "Updates or creates a mission configuration. SuperAdmins can access all missions, regular Admins can only access missions they manage.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -263,7 +284,9 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["mission"]
+                "required": [
+                  "mission"
+                ]
               }
             }
           }
@@ -316,7 +339,9 @@
       "get": {
         "summary": "Get all missions",
         "description": "Lists missions the caller may view. The reserved shared folder name 'shared' is never listed.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "responses": {
           "200": {
             "description": "Get missions response",
@@ -341,7 +366,10 @@
                     "summary": "Success",
                     "value": {
                       "status": "success",
-                      "missions": ["example_mission_1", "example_mission_2"]
+                      "missions": [
+                        "example_mission_1",
+                        "example_mission_2"
+                      ]
                     }
                   },
                   "failure": {
@@ -362,7 +390,9 @@
       "get": {
         "summary": "Export mission configurations",
         "description": "Exports the latest configuration for each viewable mission.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "parameters": [
           {
             "name": "mission",
@@ -442,7 +472,9 @@
       "get": {
         "summary": "Get current user's mission permissions",
         "description": "Returns the current user's permission level and which missions they can manage (for Configure page UI).",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "responses": {
           "200": {
             "description": "User permissions response",
@@ -462,7 +494,10 @@
                     "value": {
                       "status": "success",
                       "role": "mission_admin",
-                      "missions_managing": ["mission1", "mission2"]
+                      "missions_managing": [
+                        "mission1",
+                        "mission2"
+                      ]
                     }
                   },
                   "user": {
@@ -490,7 +525,9 @@
     "/api/configure/versions": {
       "get": {
         "summary": "Get all versions of a mission",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "parameters": [
           {
             "name": "mission",
@@ -544,7 +581,9 @@
     "/api/configure/clone": {
       "post": {
         "summary": "Clone a mission configuration",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -562,7 +601,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["existingMission", "cloneMission"]
+                "required": [
+                  "existingMission",
+                  "cloneMission"
+                ]
               }
             }
           }
@@ -599,7 +641,9 @@
       "post": {
         "summary": "Delete a mission configuration",
         "description": "The reserved shared folder name 'shared' cannot be destroyed.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -611,7 +655,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["mission"]
+                "required": [
+                  "mission"
+                ]
               }
             }
           }
@@ -647,7 +693,9 @@
       "post": {
         "summary": "Rename a mission configuration",
         "description": "The reserved shared folder name 'shared' can be neither renamed nor renamed into.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -662,7 +710,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["mission", "newName"]
+                "required": [
+                  "mission",
+                  "newName"
+                ]
               }
             }
           }
@@ -707,7 +758,9 @@
     "/api/configure/validate": {
       "post": {
         "summary": "Validate a mission configuration",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -719,7 +772,9 @@
                     "type": "object"
                   }
                 },
-                "required": ["config"]
+                "required": [
+                  "config"
+                ]
               }
             }
           }
@@ -756,7 +811,9 @@
       "post": {
         "summary": "Add a layer to a mission configuration",
         "description": "Adds a layer to the specified mission configuration. SuperAdmins can access all missions, regular Admins can only access missions they manage.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -785,7 +842,10 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["mission", "layer"]
+                "required": [
+                  "mission",
+                  "layer"
+                ]
               }
             }
           }
@@ -824,7 +884,9 @@
       "post": {
         "summary": "Update a layer in a mission configuration",
         "description": "Updates an existing layer in the specified mission configuration. SuperAdmins can access all missions, regular Admins can only access missions they manage.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -856,7 +918,11 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["mission", "layerUUID", "layer"]
+                "required": [
+                  "mission",
+                  "layerUUID",
+                  "layer"
+                ]
               }
             }
           }
@@ -892,7 +958,9 @@
       "post": {
         "summary": "Remove a layer from a mission configuration",
         "description": "Removes a layer from the specified mission configuration. SuperAdmins can access all missions, regular Admins can only access missions they manage.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -910,7 +978,10 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["mission", "layerUUID"]
+                "required": [
+                  "mission",
+                  "layerUUID"
+                ]
               }
             }
           }
@@ -948,7 +1019,9 @@
     "/api/configure/reference-mission/save-to-base": {
       "post": {
         "summary": "Save a Reference Mission's current working config back to its blueprint template file. Development mode only.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "description": "Only available when NODE_ENV is 'development' and only for missions that are Reference Mission variants; requires mission-level admin permission. Writes the latest config for the mission to its blueprints/Missions/<variant>/<configFile>.",
         "requestBody": {
           "required": true,
@@ -963,7 +1036,9 @@
                     "example": "ReferenceMission"
                   }
                 },
-                "required": ["mission"]
+                "required": [
+                  "mission"
+                ]
               }
             }
           }
@@ -976,11 +1051,17 @@
                 "examples": {
                   "success": {
                     "summary": "Success",
-                    "value": { "status": "success", "message": "Config saved to ./blueprints/Missions/Earth/config.json" }
+                    "value": {
+                      "status": "success",
+                      "message": "Config saved to ./blueprints/Missions/Earth/config.json"
+                    }
                   },
                   "failure": {
                     "summary": "Failure",
-                    "value": { "status": "failure", "message": "This endpoint is only available for Reference Mission variants." }
+                    "value": {
+                      "status": "failure",
+                      "message": "This endpoint is only available for Reference Mission variants."
+                    }
                   }
                 }
               }
@@ -992,7 +1073,9 @@
     "/api/configure/getGeneralOptions": {
       "get": {
         "summary": "Get the system-wide configured options",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -1014,7 +1097,9 @@
     "/api/configure/updateGeneralOptions": {
       "post": {
         "summary": "Update the system-wide configured options. Fully replaces the existing general options.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1024,10 +1109,19 @@
                 "properties": {
                   "options": {
                     "description": "The general options object (or a JSON-encoded string of it). This FULLY REPLACES the existing system-wide general options.",
-                    "oneOf": [{ "type": "object" }, { "type": "string" }]
+                    "oneOf": [
+                      {
+                        "type": "object"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
                   }
                 },
-                "required": ["options"]
+                "required": [
+                  "options"
+                ]
               }
             }
           }
@@ -1056,7 +1150,9 @@
       "post": {
         "summary": "Update the initial view of a mission configuration",
         "description": "Updates the initial view (lat, lng, zoom) of the specified mission configuration. SuperAdmins can access all missions, regular Admins can only access missions they manage.",
-        "tags": ["Configure"],
+        "tags": [
+          "Configure"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1077,7 +1173,9 @@
                     "type": "integer"
                   }
                 },
-                "required": ["mission"]
+                "required": [
+                  "mission"
+                ]
               }
             }
           }
@@ -1119,7 +1217,9 @@
     "/api/datasets/get": {
       "post": {
         "summary": "Get dataset rows based on search",
-        "tags": ["Datasets"],
+        "tags": [
+          "Datasets"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1142,11 +1242,17 @@
                           "type": "string"
                         }
                       },
-                      "required": ["dataset", "column", "search"]
+                      "required": [
+                        "dataset",
+                        "column",
+                        "search"
+                      ]
                     }
                   }
                 },
-                "required": ["queries"]
+                "required": [
+                  "queries"
+                ]
               }
             }
           }
@@ -1188,7 +1294,9 @@
     "/api/datasets/entries": {
       "post": {
         "summary": "Get a list of entries in the datasets table",
-        "tags": ["Datasets"],
+        "tags": [
+          "Datasets"
+        ],
         "responses": {
           "200": {
             "description": "Get entries response",
@@ -1226,7 +1334,9 @@
     "/api/datasets/search": {
       "post": {
         "summary": "Search through a dataset",
-        "tags": ["Datasets"],
+        "tags": [
+          "Datasets"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1244,7 +1354,11 @@
                     "type": "string"
                   }
                 },
-                "required": ["layer", "key", "value"]
+                "required": [
+                  "layer",
+                  "key",
+                  "value"
+                ]
               }
             }
           }
@@ -1286,7 +1400,9 @@
     "/api/datasets/download": {
       "get": {
         "summary": "Download a dataset",
-        "tags": ["Datasets"],
+        "tags": [
+          "Datasets"
+        ],
         "parameters": [
           {
             "name": "layer",
@@ -1336,7 +1452,9 @@
     "/api/datasets/upload": {
       "post": {
         "summary": "Upload a dataset",
-        "tags": ["Datasets"],
+        "tags": [
+          "Datasets"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1358,7 +1476,12 @@
                     "format": "binary"
                   }
                 },
-                "required": ["name", "header", "upsert", "file"]
+                "required": [
+                  "name",
+                  "header",
+                  "upsert",
+                  "file"
+                ]
               }
             }
           }
@@ -1401,7 +1524,9 @@
     "/api/datasets/recreate": {
       "post": {
         "summary": "Recreate a dataset",
-        "tags": ["Datasets"],
+        "tags": [
+          "Datasets"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1420,13 +1545,21 @@
                   },
                   "mode": {
                     "type": "string",
-                    "enum": ["full", "append"]
+                    "enum": [
+                      "full",
+                      "append"
+                    ]
                   },
                   "csv": {
                     "type": "string"
                   }
                 },
-                "required": ["name", "header", "mode", "csv"]
+                "required": [
+                  "name",
+                  "header",
+                  "mode",
+                  "csv"
+                ]
               }
             }
           }
@@ -1468,7 +1601,9 @@
     "/api/draw": {
       "post": {
         "summary": "Test draw endpoint",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "responses": {
           "200": {
             "description": "Test draw response",
@@ -1484,7 +1619,9 @@
     "/api/draw/add": {
       "post": {
         "summary": "Add a feature",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1500,7 +1637,10 @@
                   },
                   "order": {
                     "type": "string",
-                    "enum": ["min", "max"]
+                    "enum": [
+                      "min",
+                      "max"
+                    ]
                   },
                   "keywords": {
                     "type": "array",
@@ -1519,7 +1659,10 @@
                   },
                   "clip": {
                     "type": "string",
-                    "enum": ["under", "over"]
+                    "enum": [
+                      "under",
+                      "over"
+                    ]
                   },
                   "to_history": {
                     "type": "boolean"
@@ -1528,7 +1671,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["file_id", "geometry"]
+                "required": [
+                  "file_id",
+                  "geometry"
+                ]
               }
             }
           }
@@ -1576,7 +1722,9 @@
     "/api/draw/edit": {
       "post": {
         "summary": "Edit a feature",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1613,7 +1761,10 @@
                   },
                   "reassignUUID": {
                     "type": "string",
-                    "enum": ["true", "false"]
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
                   },
                   "addIfNotFound": {
                     "type": "boolean"
@@ -1622,7 +1773,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["file_id", "feature_id"]
+                "required": [
+                  "file_id",
+                  "feature_id"
+                ]
               }
             }
           }
@@ -1665,7 +1819,9 @@
     "/api/draw/remove": {
       "post": {
         "summary": "Remove a feature",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1683,7 +1839,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["file_id", "feature_id"]
+                "required": [
+                  "file_id",
+                  "feature_id"
+                ]
               }
             }
           }
@@ -1728,7 +1887,9 @@
     "/api/draw/undo": {
       "post": {
         "summary": "Undo drawings",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1746,7 +1907,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["file_id", "undo_time"]
+                "required": [
+                  "file_id",
+                  "undo_time"
+                ]
               }
             }
           }
@@ -1791,7 +1955,9 @@
     "/api/draw/merge": {
       "post": {
         "summary": "Merge features",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1815,7 +1981,11 @@
                     "type": "string"
                   }
                 },
-                "required": ["file_id", "prop_id", "ids"]
+                "required": [
+                  "file_id",
+                  "prop_id",
+                  "ids"
+                ]
               }
             }
           }
@@ -1862,7 +2032,9 @@
     "/api/draw/aggregations": {
       "post": {
         "summary": "Return property value histograms/aggregations for a random sample of features in Draw file(s).",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1873,11 +2045,22 @@
                   "id": {
                     "description": "A single Draw file ID or an array of file IDs to aggregate over. May be sent as a JSON array or a JSON-encoded string.",
                     "oneOf": [
-                      { "type": "integer" },
-                      { "type": "array", "items": { "type": "integer" } },
-                      { "type": "string" }
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "integer"
+                        }
+                      },
+                      {
+                        "type": "string"
+                      }
                     ],
-                    "example": [12]
+                    "example": [
+                      12
+                    ]
                   },
                   "test": {
                     "type": "string",
@@ -1922,7 +2105,9 @@
                     "description": "Name of the feature property holding the time value for temporal filtering. Default 'time'."
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -1938,14 +2123,28 @@
                     "value": {
                       "status": "success",
                       "aggregations": {
-                        "geometry.type": { "type": "string", "aggs": { "Point": 3 } },
-                        "status": { "type": "string", "aggs": { "open": 2, "closed": 1 } }
+                        "geometry.type": {
+                          "type": "string",
+                          "aggs": {
+                            "Point": 3
+                          }
+                        },
+                        "status": {
+                          "type": "string",
+                          "aggs": {
+                            "open": 2,
+                            "closed": 1
+                          }
+                        }
                       }
                     }
                   },
                   "failure": {
                     "summary": "Failure",
-                    "value": { "status": "failure", "message": "No file IDs provided." }
+                    "value": {
+                      "status": "failure",
+                      "message": "No file IDs provided."
+                    }
                   }
                 }
               }
@@ -1957,7 +2156,9 @@
     "/api/draw/split": {
       "post": {
         "summary": "Split features",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1981,7 +2182,11 @@
                     "type": "string"
                   }
                 },
-                "required": ["file_id", "split", "ids"]
+                "required": [
+                  "file_id",
+                  "split",
+                  "ids"
+                ]
               }
             }
           }
@@ -2028,7 +2233,9 @@
     "/api/draw/replace": {
       "post": {
         "summary": "Replace features",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "responses": {
           "200": {
             "description": "Replace features response",
@@ -2044,7 +2251,9 @@
     "/api/draw/sendtofront": {
       "post": {
         "summary": "Send feature to front",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "responses": {
           "200": {
             "description": "Send feature to front response",
@@ -2060,7 +2269,9 @@
     "/api/draw/sendtoback": {
       "post": {
         "summary": "Send feature to back",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "responses": {
           "200": {
             "description": "Send feature to back response",
@@ -2076,7 +2287,9 @@
     "/api/draw/clear_test": {
       "post": {
         "summary": "Clear testing tables",
-        "tags": ["Drawing"],
+        "tags": [
+          "Drawing"
+        ],
         "responses": {
           "200": {
             "description": "Clear testing tables response",
@@ -2109,7 +2322,9 @@
     "/api/files": {
       "post": {
         "summary": "Test files endpoint",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "responses": {
           "200": {
             "description": "Test files response",
@@ -2125,7 +2340,9 @@
     "/api/files/getfiles": {
       "post": {
         "summary": "Get all owned or public files",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": false
         },
@@ -2161,7 +2378,9 @@
     "/api/files/getfile": {
       "post": {
         "summary": "Get a geojson of a file",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2179,7 +2398,9 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -2216,7 +2437,9 @@
     "/api/files/make": {
       "post": {
         "summary": "Make a new file",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2246,7 +2469,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["file_owner", "file_name"]
+                "required": [
+                  "file_owner",
+                  "file_name"
+                ]
               }
             }
           }
@@ -2319,7 +2545,9 @@
     "/api/files/remove": {
       "post": {
         "summary": "Remove/Hide a file",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2334,7 +2562,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -2371,7 +2601,9 @@
     "/api/files/restore": {
       "post": {
         "summary": "Restore/Unhide a file",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2386,7 +2618,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -2423,7 +2657,9 @@
     "/api/files/change": {
       "post": {
         "summary": "Update a file's name and/or description",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2442,14 +2678,22 @@
                   },
                   "public": {
                     "type": "integer",
-                    "enum": [0, 1]
+                    "enum": [
+                      0,
+                      1
+                    ]
                   },
                   "template": {
                     "type": "string"
                   },
                   "publicity_type": {
                     "type": "string",
-                    "enum": [null, "read_only", "list_edit", "all_edit"]
+                    "enum": [
+                      null,
+                      "read_only",
+                      "list_edit",
+                      "all_edit"
+                    ]
                   },
                   "public_editors": {
                     "type": "array",
@@ -2461,7 +2705,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -2498,7 +2744,9 @@
     "/api/files/modifykeyword": {
       "post": {
         "summary": "Rename tags/folders/efolders",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2511,7 +2759,11 @@
                   },
                   "type": {
                     "type": "string",
-                    "enum": ["tags", "folders", "efolders"]
+                    "enum": [
+                      "tags",
+                      "folders",
+                      "efolders"
+                    ]
                   },
                   "newKeyword": {
                     "type": "string"
@@ -2520,7 +2772,10 @@
                     "type": "string"
                   }
                 },
-                "required": ["keyword", "type"]
+                "required": [
+                  "keyword",
+                  "type"
+                ]
               }
             }
           }
@@ -2557,7 +2812,9 @@
     "/api/files/compile": {
       "get": {
         "summary": "Compile Lead file",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "parameters": [
           {
             "name": "time",
@@ -2616,7 +2873,9 @@
     "/api/files/publish": {
       "post": {
         "summary": "Publish Lead file",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": false
         },
@@ -2668,7 +2927,9 @@
     "/api/files/gethistory": {
       "post": {
         "summary": "Get a file's history",
-        "tags": ["Drawing Files"],
+        "tags": [
+          "Drawing Files"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2683,7 +2944,9 @@
                     "type": "string"
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -2720,7 +2983,9 @@
     "/api/geodatasets/get/{layer}": {
       "get": {
         "summary": "Get a geodataset table as geojson",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "layer",
@@ -2740,7 +3005,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["geojson", "mvt"]
+              "enum": [
+                "geojson",
+                "mvt"
+              ]
             }
           },
           {
@@ -2981,7 +3249,10 @@
                           "type": "Feature",
                           "geometry": {
                             "type": "Point",
-                            "coordinates": [102.0, 0.5]
+                            "coordinates": [
+                              102.0,
+                              0.5
+                            ]
                           },
                           "properties": {
                             "name": "example_feature",
@@ -3024,7 +3295,9 @@
     "/api/geodatasets/get": {
       "get": {
         "summary": "Get a geodataset table as geojson",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "layer",
@@ -3044,7 +3317,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["geojson", "mvt"]
+              "enum": [
+                "geojson",
+                "mvt"
+              ]
             }
           },
           {
@@ -3285,7 +3561,10 @@
                           "type": "Feature",
                           "geometry": {
                             "type": "Point",
-                            "coordinates": [102.0, 0.5]
+                            "coordinates": [
+                              102.0,
+                              0.5
+                            ]
                           },
                           "properties": {
                             "name": "example_feature",
@@ -3328,7 +3607,9 @@
     "/api/geodatasets/entries": {
       "post": {
         "summary": "Get list of entries in the geodatasets table",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "responses": {
           "200": {
             "description": "List of geodataset entries",
@@ -3391,7 +3672,9 @@
     "/api/geodatasets/search": {
       "post": {
         "summary": "Search through a geodataset",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3443,19 +3726,39 @@
                   "operator": {
                     "type": "string",
                     "description": "Comparison operator applied to 'key'/'value'. Defaults to '='. Anything invalid falls back to '='.",
-                    "enum": ["=", "!=", "<", ">", "<=", ">=", "contains", "beginswith", "endswith", "in", ",", "isnull", "isnotnull", "regex"]
+                    "enum": [
+                      "=",
+                      "!=",
+                      "<",
+                      ">",
+                      "<=",
+                      ">=",
+                      "contains",
+                      "beginswith",
+                      "endswith",
+                      "in",
+                      ",",
+                      "isnull",
+                      "isnotnull",
+                      "regex"
+                    ]
                   },
                   "type": {
                     "type": "string",
                     "description": "When set to 'number', numeric operators (<, >, <=, >=) cast the field and value to NUMERIC for comparison.",
-                    "enum": ["string", "number"]
+                    "enum": [
+                      "string",
+                      "number"
+                    ]
                   },
                   "last": {
                     "type": "boolean",
                     "description": "If true, ignore key/value matching and return only the most recent feature (highest id), honoring any bounding box / geometry-type filters."
                   }
                 },
-                "required": ["layer"]
+                "required": [
+                  "layer"
+                ]
               }
             }
           }
@@ -3475,7 +3778,10 @@
                           "type": "Feature",
                           "geometry": {
                             "type": "Point",
-                            "coordinates": [102.0, 0.5]
+                            "coordinates": [
+                              102.0,
+                              0.5
+                            ]
                           },
                           "properties": {
                             "name": "example_feature",
@@ -3518,7 +3824,9 @@
     "/api/geodatasets/intersect": {
       "post": {
         "summary": "Return the features of a GeoDataset that spatially intersect a supplied geometry.",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3532,7 +3840,14 @@
                   },
                   "intersect": {
                     "description": "The GeoJSON geometry (object or stringified) to intersect features against.",
-                    "oneOf": [{ "type": "object" }, { "type": "string" }]
+                    "oneOf": [
+                      {
+                        "type": "object"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
                   },
                   "noDuplicates": {
                     "type": "boolean",
@@ -3559,7 +3874,10 @@
                     "description": "For a temporal query, the PostgreSQL date format string used to interpret 'starttime'/'endtime'. Defaults to 'YYYY-MM-DDTHH:MI:SSZ'."
                   }
                 },
-                "required": ["layer", "intersect"]
+                "required": [
+                  "layer",
+                  "intersect"
+                ]
               }
             }
           }
@@ -3581,11 +3899,16 @@
                             "type": "Feature",
                             "geometry": {
                               "type": "Point",
-                              "coordinates": [102.0, 0.5]
+                              "coordinates": [
+                                102.0,
+                                0.5
+                              ]
                             },
                             "properties": {
                               "name": "example_feature",
-                              "_": { "idx": 1 }
+                              "_": {
+                                "idx": 1
+                              }
                             }
                           }
                         ]
@@ -3616,7 +3939,9 @@
     "/api/geodatasets/aggregations": {
       "get": {
         "summary": "Return the histograms/aggregations of values for the feature properties within a GeoDataset.",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "layer",
@@ -3743,13 +4068,19 @@
                         {
                           "passDirection": {
                             "type": "string",
-                            "aggs": { "Descending": 252, "Ascending": 248 }
+                            "aggs": {
+                              "Descending": 252,
+                              "Ascending": 248
+                            }
                           }
                         },
                         {
                           "crossesDateline": {
                             "type": "boolean",
-                            "aggs": { "true": 2, "false": 498 }
+                            "aggs": {
+                              "true": 2,
+                              "false": 498
+                            }
                           }
                         }
                       ]
@@ -3779,7 +4110,9 @@
     "/api/geodatasets/schema": {
       "get": {
         "summary": "Return field names, types, and source layers for multiple geodataset layers in bulk.",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "in": "query",
@@ -3805,15 +4138,22 @@
                       "schema": {
                         "name": {
                           "type": "string",
-                          "layers": ["reference_mission_basic", "reference_mission_time_series"]
+                          "layers": [
+                            "reference_mission_basic",
+                            "reference_mission_time_series"
+                          ]
                         },
                         "category": {
                           "type": "string",
-                          "layers": ["reference_mission_basic"]
+                          "layers": [
+                            "reference_mission_basic"
+                          ]
                         },
                         "elevation": {
                           "type": "number",
-                          "layers": ["reference_mission_basic"]
+                          "layers": [
+                            "reference_mission_basic"
+                          ]
                         }
                       },
                       "field_stats": {
@@ -3850,7 +4190,9 @@
     "/api/geodatasets/bulk_aggregations": {
       "get": {
         "summary": "Return aggregated feature-property values across multiple GeoDataset layers in a single call.",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "layers",
@@ -3928,7 +4270,10 @@
                       "aggregations": {
                         "passDirection": {
                           "type": "string",
-                          "aggs": { "Descending": 252, "Ascending": 248 }
+                          "aggs": {
+                            "Descending": 252,
+                            "Ascending": 248
+                          }
                         }
                       }
                     }
@@ -3950,7 +4295,9 @@
     "/api/geodatasets/append/{name}": {
       "post": {
         "summary": "Append to a geodataset",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -3963,7 +4310,7 @@
           {
             "name": "start_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its start time. Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'startProp') on every append or the appended features get a NULL start_time and won't match temporal queries.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its start time. Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'startProp') on every append or the appended features get a NULL start_time and won't match temporal queries.",
             "example": "start_time",
             "required": false,
             "schema": {
@@ -3973,7 +4320,7 @@
           {
             "name": "end_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its end time. Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'endProp') on every append or the appended features get a NULL end_time and won't match temporal queries.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its end time. Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'endProp') on every append or the appended features get a NULL end_time and won't match temporal queries.",
             "example": "end_time",
             "required": false,
             "schema": {
@@ -3983,7 +4330,7 @@
           {
             "name": "group_id_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its group id. Comma-separated to merge multiple properties (e.g. 'track,frame'). Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'groupIdProp') on every append or the appended features get a NULL group_id.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its group id. Comma-separated to merge multiple properties (e.g. 'track,frame'). Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'groupIdProp') on every append or the appended features get a NULL group_id.",
             "example": "track",
             "required": false,
             "schema": {
@@ -3993,7 +4340,7 @@
           {
             "name": "feature_id_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its feature id. Comma-separated to merge multiple properties (e.g. 'track,id'). Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'featureIdProp') on every append or the appended features get a NULL feature_id.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its feature id. Comma-separated to merge multiple properties (e.g. 'track,id'). Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'featureIdProp') on every append or the appended features get a NULL feature_id.",
             "example": "id",
             "required": false,
             "schema": {
@@ -4046,7 +4393,9 @@
                     "description": "Optional. Property key (comma-separated to merge) to use as each feature's feature id. Takes precedence over the 'feature_id_prop' query parameter."
                   }
                 },
-                "required": ["features"]
+                "required": [
+                  "features"
+                ]
               },
               "example": {
                 "type": "FeatureCollection",
@@ -4057,7 +4406,13 @@
                 "features": [
                   {
                     "type": "Feature",
-                    "geometry": { "type": "Point", "coordinates": [-95.4, 29.7] },
+                    "geometry": {
+                      "type": "Point",
+                      "coordinates": [
+                        -95.4,
+                        29.7
+                      ]
+                    },
                     "properties": {
                       "start_time": "2024-03-13T21:26:22.090Z",
                       "end_time": "2024-03-13T21:30:00.000Z",
@@ -4102,7 +4457,9 @@
     "/api/geodatasets/append/{name}/{start_end_prop}": {
       "post": {
         "summary": "Append to a geodataset with start and end properties",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -4115,7 +4472,7 @@
           {
             "name": "start_end_prop",
             "in": "path",
-            "description": "Comma-separated 'startProp,endProp' — the property keys to use as each feature's start and end time. To set group id / feature id on this route, include body-level 'groupIdProp'/'featureIdProp' members instead.",
+            "description": "Comma-separated 'startProp,endProp' \u2014 the property keys to use as each feature's start and end time. To set group id / feature id on this route, include body-level 'groupIdProp'/'featureIdProp' members instead.",
             "example": "start_time,end_time",
             "required": true,
             "schema": {
@@ -4142,7 +4499,9 @@
                     }
                   }
                 },
-                "required": ["features"]
+                "required": [
+                  "features"
+                ]
               }
             }
           }
@@ -4179,7 +4538,9 @@
     "/api/geodatasets/recreate": {
       "post": {
         "summary": "Recreate a geodataset",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4216,10 +4577,16 @@
                   "action": {
                     "type": "string",
                     "description": "'recreate' (default) truncates and replaces all features; 'append' adds to the existing features. On 'append', the *_field configuration is preserved but the appended features only get start_time/end_time/group_id/feature_id populated if the corresponding prop is supplied.",
-                    "enum": ["append", "recreate"]
+                    "enum": [
+                      "append",
+                      "recreate"
+                    ]
                   }
                 },
-                "required": ["name", "geojson"]
+                "required": [
+                  "name",
+                  "geojson"
+                ]
               }
             }
           }
@@ -4256,7 +4623,9 @@
     "/api/geodatasets/recreate/{name}": {
       "post": {
         "summary": "Recreate a geodataset",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -4285,10 +4654,15 @@
                   },
                   "action": {
                     "type": "string",
-                    "enum": ["append", "recreate"]
+                    "enum": [
+                      "append",
+                      "recreate"
+                    ]
                   }
                 },
-                "required": ["geojson"]
+                "required": [
+                  "geojson"
+                ]
               }
             }
           }
@@ -4325,7 +4699,9 @@
     "/api/geodatasets/recreate/{name}/{start_end_prop}": {
       "post": {
         "summary": "Recreate a geodataset with start and end properties",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -4356,10 +4732,15 @@
                   },
                   "action": {
                     "type": "string",
-                    "enum": ["append", "recreate"]
+                    "enum": [
+                      "append",
+                      "recreate"
+                    ]
                   }
                 },
-                "required": ["geojson"]
+                "required": [
+                  "geojson"
+                ]
               }
             }
           }
@@ -4397,7 +4778,9 @@
       "post": {
         "summary": "Recompute a geodataset's dataset-wide field statistics",
         "description": "Recomputes `field_stats` from the features already in the geodataset, in one pass over its table. Needed only for a geodataset written before those statistics were kept, since an append summarizes just the features it appends.",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -4459,13 +4842,17 @@
       "post": {
         "summary": "Convert a geodataset's properties column to jsonb",
         "description": "Converts a geodataset's `properties` column from `json` to `jsonb`. `json` is stored as text and reparsed on every property read; `jsonb` is stored parsed, which is several times faster for `stats=` and every other property read. Geodatasets created since this was added are already `jsonb`. The table is rewritten under an exclusive lock, so it is unavailable while the conversion runs.",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "name",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4507,7 +4894,9 @@
     "/api/geodatasets/remove/{name}": {
       "delete": {
         "summary": "Remove a geodataset",
-        "tags": ["GeoDatasets"],
+        "tags": [
+          "GeoDatasets"
+        ],
         "parameters": [
           {
             "name": "name",
@@ -4728,7 +5117,9 @@
       "post": {
         "summary": "Clear (delete) a long term token",
         "description": "A signed-in account may delete its own API token by ID, even when it cannot create tokens; users with tokens.manage may delete any token. Needs a signed-in session, not a token.",
-        "tags": ["API Tokens"],
+        "tags": [
+          "API Tokens"
+        ],
         "security": [
           {
             "adminAuth": []
@@ -4747,7 +5138,9 @@
                     "example": 1
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -4792,7 +5185,9 @@
     "/api/shortener/shorten": {
       "post": {
         "summary": "Create and save a shortened URL",
-        "tags": ["URL Shortener"],
+        "tags": [
+          "URL Shortener"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4810,7 +5205,9 @@
                     "description": "Optional; not currently persisted by the server."
                   }
                 },
-                "required": ["url"]
+                "required": [
+                  "url"
+                ]
               }
             }
           }
@@ -4857,7 +5254,9 @@
     "/api/shortener/expand": {
       "post": {
         "summary": "Expand a shortened URL",
-        "tags": ["URL Shortener"],
+        "tags": [
+          "URL Shortener"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4871,7 +5270,9 @@
                     "example": "a1b2c"
                   }
                 },
-                "required": ["short"]
+                "required": [
+                  "short"
+                ]
               }
             }
           }
@@ -4926,7 +5327,9 @@
     "/api/users/has": {
       "post": {
         "summary": "Check if any user exists",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "responses": {
           "200": {
             "description": "Check users response",
@@ -4956,7 +5359,9 @@
     "/api/users/first_signup": {
       "post": {
         "summary": "Sign up the first user",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4975,7 +5380,10 @@
                     "example": "ChangeMe1!"
                   }
                 },
-                "required": ["username", "password"]
+                "required": [
+                  "username",
+                  "password"
+                ]
               }
             }
           }
@@ -5024,7 +5432,9 @@
     "/api/users/signup": {
       "post": {
         "summary": "Sign up a new user",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5053,11 +5463,16 @@
                   "missions_viewing": {
                     "type": "array",
                     "nullable": true,
-                    "items": { "type": "string" },
+                    "items": {
+                      "type": "string"
+                    },
                     "description": "SuperAdmin-only override of the site-wide default viewable missions for this new account (null = all, [] = none). Ignored for non-SuperAdmin sessions, which receive the default. Only enforced when AUTH=local."
                   }
                 },
-                "required": ["username", "password"]
+                "required": [
+                  "username",
+                  "password"
+                ]
               }
             }
           }
@@ -5115,7 +5530,9 @@
     "/api/users/login": {
       "post": {
         "summary": "User login",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5137,7 +5554,9 @@
                     "description": "If true, re-authenticate using the token from the MMGISUser cookie instead of a password (used on page reload). Session regeneration and token rotation are intentionally skipped for multi-tab compatibility."
                   }
                 },
-                "required": ["username"]
+                "required": [
+                  "username"
+                ]
               }
             }
           }
@@ -5203,7 +5622,9 @@
     "/api/users/logout": {
       "post": {
         "summary": "User logout",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "responses": {
           "200": {
             "description": "Logout response",
@@ -5240,7 +5661,9 @@
     "/api/users/logged_in": {
       "get": {
         "summary": "Check if a user is logged in",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "responses": {
           "200": {
             "description": "Check login response",
@@ -5279,7 +5702,9 @@
     "/api/users/resetPassword": {
       "post": {
         "summary": "Reset a Password",
-        "tags": ["Users"],
+        "tags": [
+          "Users"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5300,7 +5725,11 @@
                     "description": "The reset token string (from the reset link). Must match the stored token and not be expired."
                   }
                 },
-                "required": ["username", "password", "resetToken"]
+                "required": [
+                  "username",
+                  "password",
+                  "resetToken"
+                ]
               }
             }
           }
@@ -5377,7 +5806,9 @@
     "/api/accounts/entries": {
       "get": {
         "summary": "Get a list of current user accounts. Requires administrator permissions.",
-        "tags": ["Accounts"],
+        "tags": [
+          "Accounts"
+        ],
         "responses": {
           "200": {
             "description": "Returned user account entries.",
@@ -5396,7 +5827,9 @@
                             "email": "my@email.com",
                             "permission": "001",
                             "missions_managing": null,
-                            "missions_viewing": ["mission1"],
+                            "missions_viewing": [
+                              "mission1"
+                            ],
                             "createdAt": "2023-02-10T01:48:24.961Z",
                             "updatedAt": "2025-01-14T07:32:30.857Z"
                           },
@@ -5405,7 +5838,10 @@
                             "username": "admin_user",
                             "email": "admin@email.com",
                             "role": "mission_admin",
-                            "missions_managing": ["mission1", "mission2"],
+                            "missions_managing": [
+                              "mission1",
+                              "mission2"
+                            ],
                             "missions_viewing": null,
                             "createdAt": "2023-02-10T01:48:24.961Z",
                             "updatedAt": "2025-01-14T07:32:30.857Z"
@@ -5431,7 +5867,9 @@
     "/api/accounts/remove/{id}": {
       "delete": {
         "summary": "Remove a user account. Requires administrator permissions.",
-        "tags": ["Accounts"],
+        "tags": [
+          "Accounts"
+        ],
         "parameters": [
           {
             "name": "id",
@@ -5486,7 +5924,9 @@
     "/api/accounts/update": {
       "post": {
         "summary": "Update a user account. Requires administrator permissions.",
-        "tags": ["Accounts"],
+        "tags": [
+          "Accounts"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5502,7 +5942,11 @@
                   },
                   "role": {
                     "type": "string",
-                    "enum": ["superadmin", "mission_admin", "user"],
+                    "enum": [
+                      "superadmin",
+                      "mission_admin",
+                      "user"
+                    ],
                     "description": "Account role; granting superadmin requires a SuperAdmin"
                   },
                   "missions_managing": {
@@ -5521,7 +5965,9 @@
                     "description": "Array of mission names this user may view when AUTH=local. null means unrestricted (all missions visible); an empty array means no missions."
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -5566,7 +6012,9 @@
     "/api/accounts/defaults": {
       "get": {
         "summary": "Get the site-wide default missions_viewing applied to newly created accounts. Stored in every AUTH mode but only enforced when AUTH=local. null = unrestricted, [] = no missions. Requires administrator permissions.",
-        "tags": ["Accounts"],
+        "tags": [
+          "Accounts"
+        ],
         "responses": {
           "200": {
             "description": "Account defaults response",
@@ -5577,7 +6025,11 @@
                     "summary": "Success",
                     "value": {
                       "status": "success",
-                      "body": { "missions_viewing": ["MissionA"] }
+                      "body": {
+                        "missions_viewing": [
+                          "MissionA"
+                        ]
+                      }
                     }
                   }
                 }
@@ -5590,7 +6042,9 @@
     "/api/accounts/updateDefaults": {
       "post": {
         "summary": "Set the site-wide default missions_viewing applied to newly created accounts. Requires SuperAdmin permissions.",
-        "tags": ["Accounts"],
+        "tags": [
+          "Accounts"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5600,12 +6054,16 @@
                 "properties": {
                   "missions_viewing": {
                     "type": "array",
-                    "items": { "type": "string" },
+                    "items": {
+                      "type": "string"
+                    },
                     "nullable": true,
                     "description": "null = new accounts see all missions, [] = new accounts see no missions"
                   }
                 },
-                "required": ["missions_viewing"]
+                "required": [
+                  "missions_viewing"
+                ]
               }
             }
           }
@@ -5620,7 +6078,11 @@
                     "summary": "Success",
                     "value": {
                       "status": "success",
-                      "body": { "missions_viewing": ["MissionA"] }
+                      "body": {
+                        "missions_viewing": [
+                          "MissionA"
+                        ]
+                      }
                     }
                   },
                   "forbidden": {
@@ -5640,7 +6102,9 @@
     "/api/accounts/generateResetPasswordLink": {
       "post": {
         "summary": "Generate a password reset link for a user. Requires administrator permissions.",
-        "tags": ["Accounts"],
+        "tags": [
+          "Accounts"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5655,7 +6119,9 @@
                     "type": "integer"
                   }
                 },
-                "required": ["id"]
+                "required": [
+                  "id"
+                ]
               }
             }
           }
@@ -5701,7 +6167,9 @@
     "/api/utils/queryTilesetTimes": {
       "get": {
         "summary": "Query tileset times",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "parameters": [
           {
             "name": "path",
@@ -5796,7 +6264,9 @@
     "/api/utils/healthcheck": {
       "get": {
         "summary": "Health check",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "responses": {
           "200": {
             "description": "Health check response",
@@ -5812,7 +6282,9 @@
     "/api/utils/getprofile": {
       "post": {
         "summary": "Get profile",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5874,11 +6346,13 @@
                     "summary": "Success",
                     "value": [
                       [
-                        137.3841404914856, -4.788970052851372,
+                        137.3841404914856,
+                        -4.788970052851372,
                         -3719.488525390625
                       ],
                       [
-                        137.38425731647186, -4.788977073412585,
+                        137.38425731647186,
+                        -4.788977073412585,
                         -3718.595947265625
                       ]
                     ]
@@ -5899,7 +6373,9 @@
     "/api/utils/getbands": {
       "post": {
         "summary": "Get bands",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5931,7 +6407,13 @@
                     "example": "1"
                   }
                 },
-                "required": ["path", "x", "y", "xyorll", "bands"]
+                "required": [
+                  "path",
+                  "x",
+                  "y",
+                  "xyorll",
+                  "bands"
+                ]
               }
             }
           }
@@ -5944,7 +6426,12 @@
                 "examples": {
                   "success": {
                     "summary": "Success",
-                    "value": [[1.0, -3709.4365234375]]
+                    "value": [
+                      [
+                        1.0,
+                        -3709.4365234375
+                      ]
+                    ]
                   },
                   "failure": {
                     "summary": "Failure",
@@ -5962,7 +6449,9 @@
     "/api/utils/getminmax": {
       "post": {
         "summary": "Get the minimum and maximum pixel values of a raster's band(s)",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5981,7 +6470,10 @@
                     "example": "1"
                   }
                 },
-                "required": ["path", "bands"]
+                "required": [
+                  "path",
+                  "bands"
+                ]
               }
             }
           }
@@ -5994,7 +6486,13 @@
                 "examples": {
                   "success": {
                     "summary": "Success",
-                    "value": [[1, -4229.0, 21229.0]]
+                    "value": [
+                      [
+                        1,
+                        -4229.0,
+                        21229.0
+                      ]
+                    ]
                   }
                 }
               }
@@ -6006,7 +6504,9 @@
     "/api/utils/ll2aerll": {
       "post": {
         "summary": "Convert Lat/Lon to aeronautical Lat/Lon",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6051,7 +6551,13 @@
                     "type": "string"
                   }
                 },
-                "required": ["lng", "lat", "height", "target", "time"]
+                "required": [
+                  "lng",
+                  "lat",
+                  "height",
+                  "target",
+                  "time"
+                ]
               }
             }
           }
@@ -6096,7 +6602,9 @@
     "/api/utils/ll2aerll_bulk": {
       "post": {
         "summary": "Convert Lat/Lon to Azimuth/Elevation/Range for many times in a single request (SPICE kernels are loaded once).",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6126,9 +6634,14 @@
                   },
                   "times": {
                     "type": "array",
-                    "items": { "type": "string" },
+                    "items": {
+                      "type": "string"
+                    },
                     "description": "Non-empty array of time strings to evaluate (maximum 1000 entries).",
-                    "example": ["2024-06-01T00:00:00", "2024-06-01T01:00:00"]
+                    "example": [
+                      "2024-06-01T00:00:00",
+                      "2024-06-01T01:00:00"
+                    ]
                   },
                   "obsRefFrame": {
                     "type": "string",
@@ -6163,7 +6676,13 @@
                     "description": "Custom range (used only when isCustom is 'true')."
                   }
                 },
-                "required": ["lng", "lat", "height", "target", "times"]
+                "required": [
+                  "lng",
+                  "lat",
+                  "height",
+                  "target",
+                  "times"
+                ]
               }
             }
           }
@@ -6177,7 +6696,11 @@
                   "success": {
                     "summary": "Success",
                     "value": [
-                      { "azimuth": 191.18, "elevation": -45.49, "range": 5166.63 }
+                      {
+                        "azimuth": 191.18,
+                        "elevation": -45.49,
+                        "range": 5166.63
+                      }
                     ]
                   }
                 }
@@ -6191,7 +6714,10 @@
                 "examples": {
                   "failure": {
                     "summary": "Failure",
-                    "value": { "error": true, "message": "times must be a non-empty array" }
+                    "value": {
+                      "error": true,
+                      "message": "times must be a non-empty array"
+                    }
                   }
                 }
               }
@@ -6203,7 +6729,9 @@
     "/api/utils/chronice": {
       "post": {
         "summary": "SPICE time converter",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6224,7 +6752,12 @@
                     "type": "string"
                   }
                 },
-                "required": ["body", "target", "from", "time"]
+                "required": [
+                  "body",
+                  "target",
+                  "from",
+                  "time"
+                ]
               }
             }
           }
@@ -6237,7 +6770,9 @@
                 "examples": {
                   "success": {
                     "summary": "Success",
-                    "value": { "result": "SOL-04471M11:09:24" }
+                    "value": {
+                      "result": "SOL-04471M11:09:24"
+                    }
                   },
                   "failure": {
                     "summary": "Failure",
@@ -6255,7 +6790,9 @@
     "/api/utils/proj42wkt": {
       "get": {
         "summary": "Convert Proj4 to WKT",
-        "tags": ["Utilities"],
+        "tags": [
+          "Utilities"
+        ],
         "parameters": [
           {
             "name": "proj4",
@@ -6294,7 +6831,9 @@
     "/api/stac/collections": {
       "get": {
         "summary": "List STAC collections, each annotated with the MMGIS missions/layers that reference it.",
-        "tags": ["STAC"],
+        "tags": [
+          "STAC"
+        ],
         "description": "Proxies the adjacent STAC server's GET /collections (any supplied query string is forwarded) and augments each collection with an 'occurrences' map of the mission layers (from the latest configs) whose layer url is 'stac-collection:<id>'.",
         "responses": {
           "200": {
@@ -6312,7 +6851,11 @@
                             "id": "example_collection",
                             "occurrences": {
                               "ExampleMission": [
-                                { "name": "Example Layer", "uuid": "abc-123", "path": "Group/Example Layer" }
+                                {
+                                  "name": "Example Layer",
+                                  "uuid": "abc-123",
+                                  "path": "Group/Example Layer"
+                                }
                               ]
                             }
                           }
@@ -6323,7 +6866,10 @@
                   },
                   "failure": {
                     "summary": "Failure",
-                    "value": { "status": "failure", "message": "Failed to find missions for STAC Collections." }
+                    "value": {
+                      "status": "failure",
+                      "message": "Failed to find missions for STAC Collections."
+                    }
                   }
                 }
               }
@@ -6335,7 +6881,9 @@
     "/api/stac/collections/{collection}/export": {
       "get": {
         "summary": "Export a single STAC collection together with all of its items.",
-        "tags": ["STAC"],
+        "tags": [
+          "STAC"
+        ],
         "description": "Fetches the collection metadata and pages through all of its items from the adjacent STAC server, returning them combined.",
         "parameters": [
           {
@@ -6343,7 +6891,9 @@
             "in": "path",
             "required": true,
             "description": "The STAC collection id to export.",
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "example": "example_collection"
           }
         ],
@@ -6358,8 +6908,16 @@
                     "value": {
                       "status": "success",
                       "body": {
-                        "collection": { "id": "example_collection", "type": "Collection" },
-                        "items": [{ "type": "Feature", "id": "item-1" }]
+                        "collection": {
+                          "id": "example_collection",
+                          "type": "Collection"
+                        },
+                        "items": [
+                          {
+                            "type": "Feature",
+                            "id": "item-1"
+                          }
+                        ]
                       }
                     }
                   }
@@ -6374,7 +6932,10 @@
                 "examples": {
                   "failure": {
                     "summary": "Failure",
-                    "value": { "status": "failure", "message": "Collection not found" }
+                    "value": {
+                      "status": "failure",
+                      "message": "Collection not found"
+                    }
                   }
                 }
               }
@@ -6387,7 +6948,9 @@
       "post": {
         "summary": "Broadcast a layer refresh notification",
         "description": "Notify-only. Pushes `{ info: { type: 'refreshLayer', layerName }, body: { mission } }` over the websocket to every connected client so that clients viewing `mission` re-query the named layer(s) immediately (any configured refresh interval polling continues unchanged). No layer data or config is sent. Clients re-query time-enabled layers (any type) and non-time vector layers; non-time tile, vectortile, image, video and data layers have no client-side reload path and are not refreshed. Layers that are turned off are re-queried when next turned on. Requires admin (Admins must manage the mission). If ENABLE_MMGIS_WEBSOCKETS is not 'true', responds with success and `broadcasted: false`.",
-        "tags": ["Broadcast"],
+        "tags": [
+          "Broadcast"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6402,12 +6965,23 @@
                   "layerName": {
                     "description": "Layer name/UUID or an array of them.",
                     "oneOf": [
-                      { "type": "string" },
-                      { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1
+                      }
                     ]
                   }
                 },
-                "required": ["mission", "layerName"]
+                "required": [
+                  "mission",
+                  "layerName"
+                ]
               }
             }
           }
@@ -6451,7 +7025,9 @@
     "/api/webhooks/save": {
       "post": {
         "summary": "Save webhooks config",
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6463,7 +7039,9 @@
                     "type": "object"
                   }
                 },
-                "required": ["config"]
+                "required": [
+                  "config"
+                ]
               }
             }
           }
@@ -6501,7 +7079,9 @@
     "/api/webhooks/entries": {
       "get": {
         "summary": "Get webhook entries",
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "responses": {
           "200": {
             "description": "Get webhook entries response",
@@ -6530,7 +7110,9 @@
     "/api/webhooks/config": {
       "post": {
         "summary": "Update webhooks config",
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "responses": {
           "200": {
             "description": "Update webhooks config response",
@@ -6547,6 +7129,222 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/geodatasets/validate/{name}": {
+      "get": {
+        "summary": "Validate a GeoDataset (PostGIS geometry and coordinate-range diagnostics)",
+        "description": "Runs read-only PostGIS ST_IsValid, null/empty geometry, SRID, bounding-box, and inverted lat/lon coordinate checks on a GeoDataset.",
+        "tags": [
+          "Geodatasets"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "GeoDataset name (without geodatasets: prefix)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Validation summary returned"
+          },
+          "404": {
+            "description": "GeoDataset not found"
+          },
+          "500": {
+            "description": "Validation query failed"
+          }
+        }
+      }
+    },
+    "/api/utils/transformCoordinates": {
+      "post": {
+        "summary": "Transform coordinates between two CRS definitions",
+        "description": "Transforms up to 500 [x, y] or [x, y, z] coordinate tuples between two CRS/PROJ.4 definitions.",
+        "tags": [
+          "Utilities"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fromProj",
+                  "toProj",
+                  "points"
+                ],
+                "properties": {
+                  "fromProj": {
+                    "type": "string",
+                    "example": "EPSG:4326"
+                  },
+                  "toProj": {
+                    "type": "string",
+                    "example": "EPSG:3857"
+                  },
+                  "points": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 3
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transformed coordinates returned"
+          },
+          "400": {
+            "description": "Invalid CRS definition or points payload"
+          }
+        }
+      }
+    },
+    "/api/utils/rasterMetadata": {
+      "post": {
+        "summary": "Inspect full GDAL raster metadata",
+        "description": "Returns dimensions, CRS/PROJ.4/WKT, native and WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band details for a raster under /Missions/.",
+        "tags": [
+          "Utilities"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "example": "/Missions/MarsDemo/Layers/dem.tif"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Raster metadata returned"
+          },
+          "400": {
+            "description": "Invalid path or GDAL open failure"
+          }
+        }
+      }
+    },
+    "/api/utils/sampleRasterPoints": {
+      "post": {
+        "summary": "Sample raster pixel values at [lng, lat] points",
+        "description": "Samples single-pixel raster values at up to 200 [lng, lat] coordinates from a raster dataset under /Missions/.",
+        "tags": [
+          "Utilities"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "points"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "example": "/Missions/MarsDemo/Layers/dem.tif"
+                  },
+                  "points": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "band": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sampled raster values returned"
+          },
+          "400": {
+            "description": "Invalid path, band, or points payload"
+          }
+        }
+      }
+    },
+    "/api/utils/inspectTilePyramid": {
+      "post": {
+        "summary": "Inspect a local {z}/{x}/{y} tile pyramid directory",
+        "description": "Non-recursively inspects a tile directory under /Missions/ to report zoomLevels, minZoom, maxNativeZoom, file extensions, and TMS/metadata hints.",
+        "tags": [
+          "Utilities"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "example": "/Missions/MarsDemo/Layers/tiles"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tile pyramid summary returned"
+          },
+          "400": {
+            "description": "Invalid path or symlink escape"
+          },
+          "404": {
+            "description": "Tile directory not found"
           }
         }
       }
