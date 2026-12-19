@@ -17,6 +17,7 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
     fetchFullMissionConfig,
     checkExpectedVersion,
     attachStructuredVersion,
+    assertMissionCapability,
   } = createConfigRuntimeHelpers(invokeRouter);
 
   return [
@@ -99,6 +100,12 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
         if (conflict) return conflict;
 
         if (args.dryRun) {
+          const denied = await assertMissionCapability(
+            ctx,
+            "mission.config.edit",
+            args.mission
+          );
+          if (denied) return denied;
           const currentRes = await fetchFullMissionConfig(args.mission, ctx);
           if (isMissionReadFailure(currentRes)) {
             return normalizeReadFailure(currentRes, args.mission);

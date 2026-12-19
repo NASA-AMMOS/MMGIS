@@ -50,6 +50,21 @@ function isMcpOriginAllowed(origin, req) {
   return false;
 }
 
+function hasForbiddenJsonKeys(val, depth = 0) {
+  if (depth > MAX_JSON_DEPTH) return true;
+  if (!val || typeof val !== "object") return false;
+  if (Array.isArray(val)) {
+    return val.some((item) => hasForbiddenJsonKeys(item, depth + 1));
+  }
+  for (const key of Object.keys(val)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      return true;
+    }
+    if (hasForbiddenJsonKeys(val[key], depth + 1)) return true;
+  }
+  return false;
+}
+
 function exceedsJsonDepth(val, maxDepth = MAX_JSON_DEPTH, depth = 0) {
   if (depth > maxDepth) return true;
   if (!val || typeof val !== "object") return false;
@@ -127,6 +142,8 @@ function createMcpRouter(options = {}) {
   router.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin && !isMcpOriginAllowed(origin, req)) {
+      res.removeHeader("Access-Control-Allow-Origin");
+      res.removeHeader("Access-Control-Allow-Credentials");
       return res.status(403).json({
         jsonrpc: "2.0",
         error: { code: -32003, message: "Origin not allowed." },
@@ -187,6 +204,16 @@ function createMcpRouter(options = {}) {
           error: {
             code: -32600,
             message: `Request JSON nesting exceeds maximum depth (${MAX_JSON_DEPTH}).`,
+          },
+          id: null,
+        });
+      }
+      if (hasForbiddenJsonKeys(req.body)) {
+        return res.status(400).json({
+          jsonrpc: "2.0",
+          error: {
+            code: -32600,
+            message: "Request JSON contains forbidden property names.",
           },
           id: null,
         });

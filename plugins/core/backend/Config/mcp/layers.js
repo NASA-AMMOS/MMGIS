@@ -1,5 +1,4 @@
 // Composite progressive-read and layer-tree MCP tools.
-const policy = require("../../../../../API/permissions/policy");
 const {
   discoverInstalledLayerTypes,
   flattenLayers,
@@ -24,6 +23,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     fetchFullMissionConfig,
     checkExpectedVersion,
     attachStructuredVersion,
+    assertMissionCapability,
   } = createConfigRuntimeHelpers(invokeRouter);
 
   return [
@@ -245,15 +245,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         if (conflict) return conflict;
 
         if (args.dryRun) {
-          if (!policy.can(ctx.req.principal, "mission.config.edit", { mission: args.mission })) {
-            return {
-              status: 403,
-              body: {
-                status: "failure",
-                message: `Forbidden: caller lacks mission.config.edit on mission '${args.mission}'.`,
-              },
-            };
-          }
+          const denied = await assertMissionCapability(
+            ctx,
+            "mission.config.edit",
+            args.mission
+          );
+          if (denied) return denied;
           return {
             status: 200,
             body: {
@@ -327,6 +324,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         if (conflict) return conflict;
 
         if (args.dryRun) {
+          const denied = await assertMissionCapability(
+            ctx,
+            "mission.layer.edit",
+            args.mission
+          );
+          if (denied) return denied;
           const fullRes = await fetchFullMissionConfig(args.mission, ctx);
           if (isMissionReadFailure(fullRes)) {
             return normalizeReadFailure(fullRes, args.mission);
@@ -411,6 +414,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         if (conflict) return conflict;
 
         if (args.dryRun) {
+          const denied = await assertMissionCapability(
+            ctx,
+            "mission.layer.edit",
+            args.mission
+          );
+          if (denied) return denied;
           const fullRes = await fetchFullMissionConfig(args.mission, ctx);
           if (isMissionReadFailure(fullRes)) {
             return normalizeReadFailure(fullRes, args.mission);
@@ -497,6 +506,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         if (conflict) return conflict;
 
         if (args.dryRun) {
+          const denied = await assertMissionCapability(
+            ctx,
+            "mission.config.edit",
+            args.mission
+          );
+          if (denied) return denied;
           const fullRes = await fetchFullMissionConfig(args.mission, ctx);
           if (isMissionReadFailure(fullRes)) {
             return normalizeReadFailure(fullRes, args.mission);

@@ -10,15 +10,31 @@ const { defineRoute } = require("../../../../../API/routeBuilder");
 const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
 const SAFE_SPICE_MSG = "Must contain only letters, digits, underscores, and hyphens.";
 
+function hasEncodedOrLiteralNull(rawPath) {
+  if (typeof rawPath !== "string") return false;
+  return rawPath.includes("\0") || /%00/i.test(rawPath);
+}
+
 function extractMissionFromPath(rawPath) {
   if (typeof rawPath !== "string" || !rawPath.trim()) return null;
-  if (rawPath.includes("\0")) return "__invalid_path__";
-  const m = rawPath.trim().match(/^\/?Missions\/([^/\\]+)(?:\/|$)/i);
+  if (hasEncodedOrLiteralNull(rawPath)) return "__invalid_path__";
+  let decoded = rawPath.trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch (_) {
+    return "__invalid_path__";
+  }
+  if (decoded.includes("\0") || decoded.includes("\\")) return "__invalid_path__";
+  // Reject any explicit '..' traversal segment before normalizing so cross-mission
+  // '/Missions/Allowed/../Other/...' cannot bypass MCP_ALLOWED_MISSIONS.
+  if (decoded.split("/").some((seg) => seg === "..")) return "__invalid_path__";
+  const normalized = path.posix.normalize(decoded);
+  const m = normalized.match(/^\/?Missions\/([^/]+)(?:\/|$)/i);
   return m ? m[1] : null;
 }
 
 function rejectNullBytePath(rawPath) {
-  if (typeof rawPath === "string" && rawPath.includes("\0")) {
+  if (hasEncodedOrLiteralNull(rawPath)) {
     return {
       status: 400,
       body: {

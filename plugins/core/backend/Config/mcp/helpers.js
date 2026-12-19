@@ -1,6 +1,8 @@
 // Shared helpers for Config composite MCP tools.
 const path = require("node:path");
 const { discoverPlugins } = require("../../../../../API/pluginDiscovery");
+const policy = require("../../../../../API/permissions/policy");
+const { resolvers } = require("../../../../../API/permissions/authorize");
 
 const PLUGINS_ROOT = path.resolve(__dirname, "../../../..");
 const FORBIDDEN_MERGE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -201,12 +203,33 @@ function createConfigRuntimeHelpers(invokeRouter) {
     return res;
   }
 
+  async function assertMissionCapability(ctx, capability, mission) {
+    let resource = { mission };
+    try {
+      const resolved = await resolvers.mission(() => mission)(ctx.req);
+      if (resolved) resource = resolved;
+    } catch (_) {
+      // Fallback when mission table is unavailable in unit tests
+    }
+    if (!policy.can(ctx.req.principal, capability, resource)) {
+      return {
+        status: 403,
+        body: {
+          status: "failure",
+          message: `Forbidden: caller lacks ${capability} on mission '${mission}'.`,
+        },
+      };
+    }
+    return null;
+  }
+
   return {
     resolveRouter,
     resolveValidator,
     fetchFullMissionConfig,
     checkExpectedVersion,
     attachStructuredVersion,
+    assertMissionCapability,
   };
 }
 

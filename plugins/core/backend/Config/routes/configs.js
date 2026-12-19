@@ -738,6 +738,10 @@ if (fullAccess)
               /^[A-Za-z0-9_ -]+$/,
               "Mission name must contain only letters, digits, spaces, underscores, and hyphens."
             )
+            .refine(
+              (v) => !["__proto__", "constructor", "prototype"].includes(v.trim()),
+              "Mission name is reserved."
+            )
             .describe("New mission name"),
           config: z
             .record(z.string(), z.any())
@@ -1350,7 +1354,18 @@ if (fullAccess)
         },
         inputSchema: (z) => ({
           mission: z.string().min(1).describe("Current mission name"),
-          newMission: z.string().min(1).describe("New mission name"),
+          newMission: z
+            .string()
+            .min(1)
+            .regex(
+              /^[A-Za-z0-9_ -]+$/,
+              "Mission name must contain only letters, digits, spaces, underscores, and hyphens."
+            )
+            .refine(
+              (v) => !["__proto__", "constructor", "prototype"].includes(v.trim()),
+              "Mission name is reserved."
+            )
+            .describe("New mission name"),
         }),
         toRequest: (args) => ({
           body: { mission: args.mission, newName: args.newMission },
