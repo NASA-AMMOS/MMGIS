@@ -914,6 +914,48 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         params: { name: "list_layers", arguments: { mission: "DoesNotExist" } },
       });
       expect(layersRes.body.result.isError).toBe(true);
+
+      // describe_config_options: index mode, mission tab, plugin metaconfig, query, and 404
+      const idxRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: {} },
+      });
+      expect(idxRes.body.result.isError).toBe(false);
+      const idx = JSON.parse(idxRes.body.result.content[0].text);
+      const secNames = idx.sections.map((s) => s.section);
+      expect(secNames).toContain("home");
+      expect(secNames).toContain("ui");
+      expect(secNames).toContain("tool:Layers");
+      expect(secNames).toContain("attachment:Labels");
+      expect(secNames).toContain("layertypes");
+
+      const homeRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: { section: "home" } },
+      });
+      const home = JSON.parse(homeRes.body.result.content[0].text);
+      expect(home.options.some((o) => o.field === "look.card.status")).toBe(true);
+
+      const qRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: { query: "expanded" } },
+      });
+      const qBody = JSON.parse(qRes.body.result.content[0].text);
+      expect(qBody.options.some((o) => o.section === "tool:Layers")).toBe(true);
+
+      const badSec = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: { section: "nonexistent" } },
+      });
+      expect(badSec.body.result.isError).toBe(true);
     } finally {
       await srv.close();
     }

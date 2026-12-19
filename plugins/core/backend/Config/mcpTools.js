@@ -1,9 +1,163 @@
 // MCP tools contributed by the Config backend plugin (Pattern A).
 // Advertised via plugin.json: "mcp": { "tools": "./mcpTools.js" }.
+const fs = require("node:fs");
 const path = require("node:path");
 const { discoverPlugins } = require("../../../../API/pluginDiscovery");
 
 const PLUGINS_ROOT = path.resolve(__dirname, "../../..");
+const REPO_ROOT = path.resolve(PLUGINS_ROOT, "..");
+const METACONFIGS_DIR = path.join(REPO_ROOT, "configure", "src", "metaconfigs");
+
+function stripHtml(text) {
+  if (typeof text !== "string" || !text) return "";
+  return text
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function normalizeMetaconfigComponent(comp, section, group) {
+  if (!comp || typeof comp !== "object" || !comp.field) return null;
+  const desc = stripHtml(comp.description || "");
+  const defaultVal =
+    comp.default !== undefined
+      ? comp.default
+      : comp.defaultChecked !== undefined
+        ? comp.defaultChecked
+        : undefined;
+  return {
+    section,
+    ...(group ? { group } : {}),
+    field: comp.field,
+    ...(comp.name ? { name: comp.name } : {}),
+    ...(comp.type ? { type: comp.type } : {}),
+    ...(Array.isArray(comp.options) && comp.options.length > 0
+      ? { options: comp.options }
+      : {}),
+    ...(comp.min !== undefined ? { min: comp.min } : {}),
+    ...(comp.max !== undefined ? { max: comp.max } : {}),
+    ...(comp.required ? { required: true } : {}),
+    ...(defaultVal !== undefined ? { default: defaultVal } : {}),
+    ...(desc ? { description: desc } : {}),
+  };
+}
+
+function extractMetaconfigOptions(metaObj, section) {
+  if (!metaObj || typeof metaObj !== "object") return [];
+  const out = [];
+  const collectRows = (rows, tabPrefix = "") => {
+    if (!Array.isArray(rows)) return;
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const group = [tabPrefix, row.name].filter(Boolean).join(" / ") || null;
+      const comps = Array.isArray(row.components) ? row.components : [];
+      for (const comp of comps) {
+        const norm = normalizeMetaconfigComponent(comp, section, group);
+        if (norm) out.push(norm);
+      }
+    }
+  };
+  collectRows(metaObj.rows);
+  if (Array.isArray(metaObj.tabs)) {
+    for (const tab of metaObj.tabs) {
+      if (tab && typeof tab === "object") collectRows(tab.rows, tab.name || "");
+    }
+  }
+  return out;
+}
+
+let cachedConfigOptionSections = null;
+
+function loadConfigOptionSections() {
+  if (cachedConfigOptionSections) return cachedConfigOptionSections;
+  const sections = [];
+
+  // 1. Mission-level tab metaconfigs (configure/src/metaconfigs/tab-*-config.json)
+  if (fs.existsSync(METACONFIGS_DIR)) {
+    const files = fs
+      .readdirSync(METACONFIGS_DIR)
+      .filter((f) => /^tab-.*-config\.json$/.test(f))
+      .sort();
+    for (const f of files) {
+      try {
+        const id = f.replace(/^tab-/, "").replace(/-config\.json$/, "");
+        const parsed = JSON.parse(fs.readFileSync(path.join(METACONFIGS_DIR, f), "utf8"));
+        const options = extractMetaconfigOptions(parsed, id);
+        sections.push({
+          section: id,
+          category: "mission",
+          title: `Mission ${id} tab`,
+          description: `Mission-level configuration options from ${f}.`,
+          optionCount: options.length,
+          options,
+        });
+      } catch (_) {
+        // Skip unreadable metaconfig
+      }
+    }
+  }
+
+  // 2. Installed tool, layerattachment, and component plugins (core + external)
+  const pluginGroups = [
+    { kind: "tools", prefix: "tool", category: "tool" },
+    { kind: "layerattachments", prefix: "attachment", category: "layerattachment" },
+    { kind: "components", prefix: "component", category: "component" },
+  ];
+  for (const { kind, prefix, category } of pluginGroups) {
+    const found = discoverPlugins(PLUGINS_ROOT, kind, "plugin.json", {
+      loggerCategory: "Mcp",
+    });
+    for (const p of found) {
+      const m = p.manifest || {};
+      const name = m.name || p.name;
+      const section = `${prefix}:${name}`;
+      const options = extractMetaconfigOptions(m.config, section);
+      if (options.length === 0 && !m.descriptionFull) continue;
+      sections.push({
+        section,
+        category,
+        title: name,
+        description: stripHtml(m.descriptionFull?.title || m.description || ""),
+        ...(m.descriptionFull?.example ? { example: m.descriptionFull.example } : {}),
+        optionCount: options.length,
+        options,
+      });
+    }
+  }
+
+  // 3. Installed layertype plugins (core + external)
+  const layerTypes = discoverPlugins(PLUGINS_ROOT, "layertypes", "plugin.json", {
+    loggerCategory: "Mcp",
+  });
+  const layerTypeOptions = [];
+  for (const p of layerTypes) {
+    const m = p.manifest || {};
+    const typeId = m.typeId || p.name?.toLowerCase();
+    if (!typeId) continue;
+    layerTypeOptions.push({
+      section: "layertypes",
+      field: `layer.type=${typeId}`,
+      name: m.name || typeId,
+      type: "layertype",
+      description: stripHtml(m.description || `Installed MMGIS layertype plugin '${typeId}'.`),
+    });
+    const extra = extractMetaconfigOptions(m.config, `layertype:${typeId}`);
+    for (const opt of extra) layerTypeOptions.push(opt);
+  }
+  sections.push({
+    section: "layertypes",
+    category: "layertype",
+    title: "Installed Layer Types",
+    description: "Dynamically discovered MMGIS layertype plugins and any declared metaconfig fields.",
+    optionCount: layerTypeOptions.length,
+    options: layerTypeOptions,
+  });
+
+  cachedConfigOptionSections = sections;
+  return sections;
+}
 
 function discoverInstalledLayerTypes() {
   const found = discoverPlugins(PLUGINS_ROOT, "layertypes", "plugin.json", {
@@ -486,6 +640,109 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           query: { mission: args.mission },
           sourceReq: ctx.req,
         });
+      },
+    },
+    {
+      name: "describe_config_options",
+      description:
+        "Inspect MMGIS configuration metaconfig options (field names, types, allowed enum options, min/max bounds, defaults, and descriptions) dynamically discovered from mission tab metaconfigs (home, ui, coordinates, time) and installed tool, layerattachment, component, and layertype plugins. Call with no arguments or section='list' to see all available sections, or pass section and/or query to search.",
+      capability: "site.view",
+      orCapabilities: ["mission.view", "mission.config.edit"],
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        section: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Section to inspect: 'list' (default when query omitted), mission tabs ('home', 'ui', 'coordinates', 'time'), 'tool:<Name>', 'attachment:<Name>', 'component:<Name>', or 'layertypes'"
+          ),
+        query: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Optional case-insensitive substring filter across field path, name, and description (searches all sections when section is omitted)"
+          ),
+      },
+      async execute(args) {
+        const allSections = loadConfigOptionSections();
+        const rawSection = args.section ? args.section.trim() : "";
+        const q = args.query ? args.query.trim().toLowerCase() : "";
+
+        // Index mode: no section (or 'list') and no query
+        if ((!rawSection || rawSection.toLowerCase() === "list") && !q) {
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              sectionCount: allSections.length,
+              sections: allSections.map((s) => ({
+                section: s.section,
+                category: s.category,
+                title: s.title,
+                optionCount: s.optionCount,
+                description: s.description,
+              })),
+            },
+          };
+        }
+
+        let matchedSections = allSections;
+        if (rawSection && rawSection.toLowerCase() !== "list") {
+          const target = rawSection.toLowerCase();
+          matchedSections = allSections.filter(
+            (s) => s.section.toLowerCase() === target
+          );
+          if (matchedSections.length === 0) {
+            return {
+              status: 404,
+              body: {
+                status: "failure",
+                message: `Config option section '${rawSection}' not found. Call describe_config_options with section='list' to see available sections.`,
+                availableSections: allSections.map((s) => s.section),
+              },
+            };
+          }
+        }
+
+        let options = matchedSections.flatMap((s) => s.options);
+        if (q) {
+          options = options.filter(
+            (o) =>
+              (o.field && o.field.toLowerCase().includes(q)) ||
+              (o.name && o.name.toLowerCase().includes(q)) ||
+              (o.description && o.description.toLowerCase().includes(q)) ||
+              (o.section && o.section.toLowerCase().includes(q))
+          );
+        }
+
+        const single = matchedSections.length === 1 ? matchedSections[0] : null;
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...(single
+              ? {
+                  section: single.section,
+                  category: single.category,
+                  title: single.title,
+                  description: single.description,
+                  ...(single.example ? { example: single.example } : {}),
+                }
+              : { sectionsSearched: matchedSections.length }),
+            ...(q ? { query: args.query } : {}),
+            count: options.length,
+            options,
+          },
+        };
       },
     },
     {
