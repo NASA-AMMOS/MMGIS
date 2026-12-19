@@ -239,15 +239,38 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     expect(await oidc.identify({ headers: { authorization: `Bearer ${missingAzp}` } })).toBeNull();
   });
 
-  test("identify rejects OIDC ID tokens replayed as Bearer access tokens (nonce / at_hash)", async () => {
+  test("identify rejects OIDC ID tokens replayed as Bearer access tokens (nonce / at_hash / typ=ID) and missing exp", async () => {
     process.env.OIDC_ISSUER_URL = baseUrl;
     process.env.OIDC_AUDIENCE = "mmgis-api";
     process.env.OIDC_ALLOW_INSECURE_HTTP = "true";
 
     const withNonce = await signJwt({ sub: "u1", nonce: "abc123" });
     const withAtHash = await signJwt({ sub: "u1", at_hash: "xyz789" });
+    const withTypId = await signJwt({ sub: "u1", typ: "ID" });
+    const withoutExp = await new jose.SignJWT({ sub: "u1" })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
+      .setIssuer(baseUrl)
+      .setAudience("mmgis-api")
+      .setIssuedAt()
+      .sign(privateKey);
+
     expect(await oidc.identify({ headers: { authorization: `Bearer ${withNonce}` } })).toBeNull();
     expect(await oidc.identify({ headers: { authorization: `Bearer ${withAtHash}` } })).toBeNull();
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${withTypId}` } })).toBeNull();
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${withoutExp}` } })).toBeNull();
+  });
+
+  test("OIDC_JWT_MCP_ONLY=true marks custom OIDC_JWT_HEADER invalid on non-MCP routes", async () => {
+    process.env.OIDC_ISSUER_URL = baseUrl;
+    process.env.OIDC_AUDIENCE = "mmgis-api";
+    process.env.OIDC_ALLOW_INSECURE_HTTP = "true";
+    process.env.OIDC_JWT_MCP_ONLY = "true";
+    process.env.OIDC_JWT_HEADER = "x-oidc-jwt";
+
+    const tok = await signJwt({ sub: "u1" });
+    const nonMcpReq = { originalUrl: "/api/configure/missions", headers: { "x-oidc-jwt": tok } };
+    expect(await oidc.identify(nonMcpReq)).toBeNull();
+    expect(nonMcpReq.invalidJwtHeader).toBe(true);
   });
 
   test("browserLoginEnabled hides login button in JWT-only mode and logoutUrl honors OIDC_LOGOUT_URL", () => {

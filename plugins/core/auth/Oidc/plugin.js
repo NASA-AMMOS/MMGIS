@@ -219,14 +219,24 @@ function isMcpRequest(req, rootPath = process.env.ROOT_PATH || "") {
 async function verifyJwt(token, c) {
   const jose = await getJose();
   const jwks = await getRemoteJwks(c);
-  const { payload } = await jose.jwtVerify(token, jwks, {
+  const { payload, protectedHeader } = await jose.jwtVerify(token, jwks, {
     issuer: c.issuerUrl,
     audience: c.audiences.length === 1 ? c.audiences[0] : c.audiences,
     algorithms: c.jwtAlgorithms,
     clockTolerance: c.clockTolerance,
+    requiredClaims: ["exp", "sub"],
   });
   // Reject OIDC ID tokens replayed as Bearer access tokens
-  if (payload.nonce !== undefined || payload.at_hash !== undefined) {
+  const payloadTyp = String(payload.typ || "").trim().toUpperCase();
+  const headerTyp = String((protectedHeader && protectedHeader.typ) || "")
+    .trim()
+    .toLowerCase();
+  if (
+    payload.nonce !== undefined ||
+    payload.at_hash !== undefined ||
+    payloadTyp === "ID" ||
+    headerTyp === "id+jwt"
+  ) {
     throw new Error("ID tokens cannot be used as Bearer access tokens");
   }
   if (c.jwtAllowedAzp && c.jwtAllowedAzp.length > 0) {
