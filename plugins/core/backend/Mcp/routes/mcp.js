@@ -103,6 +103,27 @@ function createMcpRouter(options = {}) {
     next();
   });
 
+  // Per-principal rate limit (req.principal is already resolved by server.js middleware,
+  // so placing rateLimit before requireMcpAuth rate-limits both auth checks and tool calls
+  // without collapsing users behind agentgateway onto one IP bucket).
+  if (!options.disableRateLimit) {
+    router.use(
+      rateLimit({
+        windowMs: 60 * 1000,
+        max: initialCfg.rateLimitMax,
+        keyGenerator: principalRateKey,
+        validate: { ip: false, keyGeneratorIpFallback: false },
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: {
+          jsonrpc: "2.0",
+          error: { code: -32029, message: "Too many MCP requests." },
+          id: null,
+        },
+      })
+    );
+  }
+
   // MCP-compliant HTTP 401 when unauthenticated or token is invalid.
   function requireMcpAuth(req, res, next) {
     const principal = req.principal;
@@ -145,27 +166,9 @@ function createMcpRouter(options = {}) {
     next();
   }
 
-  // Per-principal rate limit (runs after auth so users behind agentgateway do not share one IP bucket).
-  const mcpLimiter = options.disableRateLimit
-    ? (_req, _res, next) => next()
-    : rateLimit({
-        windowMs: 60 * 1000,
-        max: initialCfg.rateLimitMax,
-        keyGenerator: principalRateKey,
-        validate: { ip: false, keyGeneratorIpFallback: false },
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: {
-          jsonrpc: "2.0",
-          error: { code: -32029, message: "Too many MCP requests." },
-          id: null,
-        },
-      });
-
   router.post(
     "/",
     requireMcpAuth,
-    mcpLimiter,
     authorize.inHandler(
       "site.view",
       "MCP endpoint enforces per-tool MMGIS capability and ceiling checks on every JSON-RPC call"

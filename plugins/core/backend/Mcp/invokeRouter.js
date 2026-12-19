@@ -1,47 +1,58 @@
 // Dispatches an in-process synthetic Express request against an existing
 // MMGIS router (e.g. Config/routes/configs.js) while preserving the caller's
 // resolved req.principal, session, identity, and headers.
-const { EventEmitter } = require("events");
+const { EventEmitter } = require("node:events");
+
+function buildSynthReq({ method, path, query, body, sourceReq }) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query || {})) {
+    if (v !== undefined && v !== null) qs.set(k, String(v));
+  }
+  const queryStr = qs.toString();
+  const url = queryStr ? `${path}?${queryStr}` : path;
+  const reqHeaders = { ...(sourceReq?.headers || {}) };
+  if (body !== undefined) reqHeaders["content-type"] = "application/json";
+
+  return {
+    method: method.toUpperCase(),
+    url,
+    originalUrl: `/api/configure${url}`,
+    baseUrl: "/api/configure",
+    path,
+    query: Object.fromEntries(qs.entries()),
+    params: {},
+    body: body !== undefined ? body : {},
+    headers: reqHeaders,
+    principal: sourceReq?.principal,
+    user: sourceReq?.user,
+    groups: sourceReq?.groups,
+    identity: sourceReq?.identity,
+    session: sourceReq?.session || {},
+    isLongTermToken: Boolean(sourceReq?.isLongTermToken),
+    ip: sourceReq?.ip || "127.0.0.1",
+    socket: sourceReq?.socket || { remoteAddress: "127.0.0.1" },
+    app: sourceReq?.app,
+    get(name) {
+      return reqHeaders[String(name).toLowerCase()];
+    },
+    header(name) {
+      return reqHeaders[String(name).toLowerCase()];
+    },
+  };
+}
+
+function parsePayload(payload) {
+  if (typeof payload !== "string") return payload;
+  try {
+    return JSON.parse(payload);
+  } catch (_) {
+    return payload;
+  }
+}
 
 function invokeRouter(router, { method = "GET", path = "/", query = {}, body = undefined, sourceReq }) {
   return new Promise((resolve, reject) => {
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(query || {})) {
-      if (v !== undefined && v !== null) qs.set(k, String(v));
-    }
-    const queryStr = qs.toString();
-    const url = queryStr ? `${path}?${queryStr}` : path;
-
-    const reqHeaders = Object.assign({}, (sourceReq && sourceReq.headers) || {});
-    if (body !== undefined) reqHeaders["content-type"] = "application/json";
-
-    const synthReq = {
-      method: method.toUpperCase(),
-      url,
-      originalUrl: `/api/configure${url}`,
-      baseUrl: "/api/configure",
-      path,
-      query: Object.fromEntries(qs.entries()),
-      params: {},
-      body: body !== undefined ? body : {},
-      headers: reqHeaders,
-      principal: sourceReq ? sourceReq.principal : undefined,
-      user: sourceReq ? sourceReq.user : undefined,
-      groups: sourceReq ? sourceReq.groups : undefined,
-      identity: sourceReq ? sourceReq.identity : undefined,
-      session: sourceReq ? sourceReq.session : {},
-      isLongTermToken: sourceReq ? sourceReq.isLongTermToken : false,
-      ip: sourceReq ? sourceReq.ip : "127.0.0.1",
-      socket: sourceReq ? sourceReq.socket : { remoteAddress: "127.0.0.1" },
-      app: sourceReq ? sourceReq.app : undefined,
-      get(name) {
-        return reqHeaders[String(name).toLowerCase()];
-      },
-      header(name) {
-        return reqHeaders[String(name).toLowerCase()];
-      },
-    };
-
+    const synthReq = buildSynthReq({ method, path, query, body, sourceReq });
     const resHeaders = {};
     let settled = false;
     let statusCode = 200;
@@ -58,15 +69,7 @@ function invokeRouter(router, { method = "GET", path = "/", query = {}, body = u
       } catch (_) {
         // Ignore post-response cache hook errors
       }
-      let parsed = payload;
-      if (typeof payload === "string") {
-        try {
-          parsed = JSON.parse(payload);
-        } catch (_) {
-          parsed = payload;
-        }
-      }
-      resolve({ status: statusCode, body: parsed, headers: resHeaders });
+      resolve({ status: statusCode, body: parsePayload(payload), headers: resHeaders });
     };
 
     Object.assign(synthRes, {
