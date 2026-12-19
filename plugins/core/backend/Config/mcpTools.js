@@ -1,18 +1,19 @@
 // MCP tools contributed by the Config backend plugin (Pattern A).
 // Advertised via plugin.json: "mcp": { "tools": "./mcpTools.js" }.
+const path = require("node:path");
+const { discoverPlugins } = require("../../../../API/pluginDiscovery");
 
-const CORE_LAYER_TYPES = [
-  "vector",
-  "tile",
-  "data",
-  "model",
-  "image",
-  "vectortile",
-  "velocity",
-  "video",
-  "header",
-  "query",
-];
+const PLUGINS_ROOT = path.resolve(__dirname, "../../..");
+
+function discoverInstalledLayerTypes() {
+  const found = discoverPlugins(PLUGINS_ROOT, "layertypes", "plugin.json", {
+    loggerCategory: "Mcp",
+  });
+  const ids = found
+    .map((p) => p.manifest?.typeId || p.name?.toLowerCase())
+    .filter(Boolean);
+  return Array.from(new Set(ids)).sort();
+}
 
 function getConfigRouter() {
   return require("./routes/configs");
@@ -80,6 +81,11 @@ function extractConfigObject(fullRes) {
 }
 
 module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
+  const installedLayerTypes = discoverInstalledLayerTypes();
+  const layerTypesDoc =
+    installedLayerTypes.length > 0
+      ? installedLayerTypes.join(", ")
+      : "any installed layertype plugin";
   function resolveRouter(ctx) {
     return ctx.configRouter || ctx.routers?.config || getConfigRouter();
   }
@@ -225,7 +231,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           .string()
           .min(1)
           .optional()
-          .describe(`Optional filter by MMGIS layer type (core types: ${CORE_LAYER_TYPES.join(", ")}; custom layertype plugins also supported)`),
+          .describe(`Optional filter by MMGIS layer type (installed: ${layerTypesDoc})`),
         query: z
           .string()
           .optional()
@@ -584,7 +590,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
     {
       name: "add_layer",
       description:
-        `Add a new layer (or header group) to an MMGIS mission. Core layer.type values: ${CORE_LAYER_TYPES.join(", ")} (custom layertype plugins are also accepted). Required fields depend on type (at minimum: name, type; tile/vector/data/model/image layers typically also need url; header layers can hold sublayers). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
+        `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields depend on type (at minimum: name, type; tile/vector/data/model/image layers typically also need url; header layers can hold sublayers). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -602,7 +608,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
             type: z
               .string()
               .min(1)
-              .describe(`MMGIS layer type (core: ${CORE_LAYER_TYPES.join(" | ")}, or any installed layertype plugin)`),
+              .describe(`MMGIS layer type (installed: ${layerTypesDoc})`),
           })
           .passthrough()
           .describe("Layer definition object (name and type required; additional type-specific fields like url, visibility, initialOpacity, style are preserved)"),
