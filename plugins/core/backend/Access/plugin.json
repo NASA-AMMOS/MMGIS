@@ -15,6 +15,9 @@
     "prefix": "/api/access",
     "auth": "user"
   },
+  "mcp": {
+    "tools": "./mcpTools.js"
+  },
   "author": "NASA-AMMOS/MMGIS",
   "license": "Apache-2.0",
   "repository": "https://github.com/NASA-AMMOS/MMGIS"

@@ -98,7 +98,7 @@ function makeFakeConfigRouter() {
   return { router: r, state };
 }
 
-async function startMcpTestServer({ principal, reqDecorator, cfg, configRouter, validateConfig }) {
+async function startMcpTestServer({ principal, reqDecorator, cfg, configRouter, routers, validateConfig }) {
   const app = express();
   app.use((req, _res, next) => {
     req.principal = typeof principal === "function" ? principal(req) : principal;
@@ -110,6 +110,7 @@ async function startMcpTestServer({ principal, reqDecorator, cfg, configRouter, 
     createMcpRouter({
       config: cfg,
       configRouter,
+      routers,
       validateConfig,
       disableRateLimit: true,
     })
@@ -733,6 +734,78 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         },
       });
       expect(bigRes.status).toBe(413);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("Pattern A plugin discovery exposes Geodatasets and Access read-only tools", async () => {
+    const fakeConfig = makeFakeConfigRouter();
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.post("/entries", (_req, res) => {
+      res.json({
+        status: "success",
+        body: {
+          entries: [
+            { name: "mars_waypoints", filename: "wp.geojson", num_features: 42, occurrences: { Alpha: [] } },
+            { name: "lunar_craters", filename: "craters.geojson", num_features: 100, occurrences: {} },
+          ],
+        },
+      });
+    });
+
+    const fakeAccess = express.Router();
+    fakeAccess.get("/roles", (_req, res) => {
+      res.json({ status: "success", body: { roles: ["superadmin", "mission_admin", "viewer"] } });
+    });
+    fakeAccess.get("/bindings", (_req, res) => {
+      res.json({
+        status: "success",
+        body: [
+          { id: 1, role: "mission_admin", scope: "mission:Alpha", subject_type: "group", subject_id: "g1" },
+          { id: 2, role: "mission_admin", scope: "mission:Beta", subject_type: "group", subject_id: "g2" },
+          { id: 3, role: "superadmin", scope: "global", subject_type: "user", subject_id: "1" },
+        ],
+      });
+    });
+
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "true",
+        MCP_ALLOWED_CAPABILITIES: '["site.view","mission.view","data.geodatasets.read","groups.manage"]',
+      }),
+      configRouter: fakeConfig.router,
+      routers: { geodatasets: fakeGeodatasets, access: fakeAccess },
+    });
+    try {
+      const listRes = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+      const names = listRes.body.result.tools.map((t) => t.name);
+      expect(names).toContain("list_geodatasets");
+      expect(names).toContain("list_access_roles");
+      expect(names).toContain("list_access_groups");
+      expect(names).toContain("list_access_bindings");
+
+      const gdRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_geodatasets", arguments: { query: "mars" } },
+      });
+      const gd = JSON.parse(gdRes.body.result.content[0].text);
+      expect(gd.count).toBe(1);
+      expect(gd.entries[0]).toMatchObject({ name: "mars_waypoints", url: "geodatasets:mars_waypoints" });
+
+      const bindRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "list_access_bindings", arguments: { mission: "Alpha" } },
+      });
+      const bindings = JSON.parse(bindRes.body.result.content[0].text);
+      expect(bindings.count).toBe(2);
+      expect(bindings.bindings.map((b) => b.scope)).toEqual(["mission:Alpha", "global"]);
     } finally {
       await srv.close();
     }

@@ -3,7 +3,7 @@
 // resolved req.principal, session, identity, and headers.
 const { EventEmitter } = require("node:events");
 
-function buildSynthReq({ method, path, query, body, sourceReq }) {
+function buildSynthReq({ method, path, baseUrl = "/api/configure", query, body, sourceReq }) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query || {})) {
     if (v !== undefined && v !== null) qs.set(k, String(v));
@@ -16,8 +16,8 @@ function buildSynthReq({ method, path, query, body, sourceReq }) {
   return {
     method: method.toUpperCase(),
     url,
-    originalUrl: `/api/configure${url}`,
-    baseUrl: "/api/configure",
+    originalUrl: `${baseUrl}${url}`,
+    baseUrl,
     path,
     query: Object.fromEntries(qs.entries()),
     params: {},
@@ -50,9 +50,9 @@ function parsePayload(payload) {
   }
 }
 
-function invokeRouter(router, { method = "GET", path = "/", query = {}, body = undefined, sourceReq }) {
+function invokeRouter(router, { method = "GET", path = "/", baseUrl = "/api/configure", query = {}, body = undefined, sourceReq }) {
   return new Promise((resolve, reject) => {
-    const synthReq = buildSynthReq({ method, path, query, body, sourceReq });
+    const synthReq = buildSynthReq({ method, path, baseUrl, query, body, sourceReq });
     const resHeaders = {};
     let settled = false;
     let statusCode = 200;

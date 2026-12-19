@@ -188,7 +188,9 @@ function createMcpRouter(options = {}) {
       try {
         const { McpServer, StreamableHTTPServerTransport, z } =
           await loadMcpDeps();
-        const allTools = buildToolDefinitions(z);
+        const allTools = buildToolDefinitions(z, {
+          pluginsRoot: options.pluginsRoot,
+        });
         assertToolDeclarations(allTools);
 
         server = new McpServer(
@@ -212,6 +214,7 @@ function createMcpRouter(options = {}) {
                 req,
                 cfg,
                 configRouter: options.configRouter,
+                routers: options.routers,
                 validateConfig: options.validateConfig,
               })
           );
