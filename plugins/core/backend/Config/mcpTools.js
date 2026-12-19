@@ -10,9 +10,20 @@ const METACONFIGS_DIR = path.join(REPO_ROOT, "configure", "src", "metaconfigs");
 
 function stripHtml(text) {
   if (typeof text !== "string" || !text) return "";
-  return text
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
+  const normalized = text.replace(/<br\s*\/?>/gi, "\n");
+  let out = "";
+  let inTag = false;
+  for (let i = 0; i < normalized.length; i++) {
+    const ch = normalized[i];
+    if (ch === "<") {
+      inTag = true;
+    } else if (ch === ">") {
+      inTag = false;
+    } else if (!inTag) {
+      out += ch;
+    }
+  }
+  return out
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
