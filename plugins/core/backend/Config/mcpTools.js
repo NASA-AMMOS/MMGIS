@@ -38,6 +38,17 @@ function normalizeMetaconfigComponent(comp, section, group) {
       : comp.defaultChecked !== undefined
         ? comp.defaultChecked
         : undefined;
+  const itemFields =
+    comp.type === "objectarray" && Array.isArray(comp.object) && comp.object.length > 0
+      ? comp.object
+          .filter((f) => f && typeof f === "object" && f.field)
+          .map((f) => ({
+            field: f.field,
+            ...(f.name ? { name: f.name } : {}),
+            ...(f.type ? { type: f.type } : {}),
+            ...(f.description ? { description: stripHtml(f.description) } : {}),
+          }))
+      : null;
   return {
     section,
     ...(group ? { group } : {}),
@@ -47,6 +58,7 @@ function normalizeMetaconfigComponent(comp, section, group) {
     ...(Array.isArray(comp.options) && comp.options.length > 0
       ? { options: comp.options }
       : {}),
+    ...(itemFields && itemFields.length > 0 ? { itemFields } : {}),
     ...(comp.min !== undefined ? { min: comp.min } : {}),
     ...(comp.max !== undefined ? { max: comp.max } : {}),
     ...(comp.required ? { required: true } : {}),
@@ -975,15 +987,29 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           const removedLayers = curLayers
             .filter((l) => !tgtById.has(l.uuid || `${l.path}.${l.name}`))
             .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
-          const modifiedLayers = tgtLayers
-            .filter((l) => {
-              const key = l.uuid || `${l.path}.${l.name}`;
-              if (!curById.has(key)) return false;
-              const curFull = findLayerByUuid(currentCfg.layers || [], l.uuid)?.layer;
-              const tgtFull = findLayerByUuid(targetCfg.layers || [], l.uuid)?.layer;
-              return canonicalJson(curFull) !== canonicalJson(tgtFull);
-            })
-            .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
+          const modifiedLayers = [];
+          for (const l of tgtLayers) {
+            const key = l.uuid || `${l.path}.${l.name}`;
+            if (!curById.has(key)) continue;
+            const curFull = findLayerByUuid(currentCfg.layers || [], l.uuid)?.layer;
+            const tgtFull = findLayerByUuid(targetCfg.layers || [], l.uuid)?.layer;
+            const { sublayers: _curSub, ...curOwn } = curFull || {};
+            const { sublayers: _tgtSub, ...tgtOwn } = tgtFull || {};
+            if (canonicalJson(curOwn) === canonicalJson(tgtOwn)) continue;
+            const layerKeys = Array.from(
+              new Set([...Object.keys(curOwn), ...Object.keys(tgtOwn)])
+            );
+            const changedFields = layerKeys.filter(
+              (k) => canonicalJson(curOwn[k]) !== canonicalJson(tgtOwn[k])
+            );
+            modifiedLayers.push({
+              name: l.name,
+              uuid: l.uuid,
+              type: l.type,
+              path: l.path,
+              changedFields,
+            });
+          }
           const allKeys = Array.from(
             new Set([...Object.keys(currentCfg), ...Object.keys(targetCfg)])
           );
@@ -1191,6 +1217,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
               action: "update_layer",
               mission: args.mission,
               currentVersion: extractVersionNumber(fullRes),
+              uuid: args.layerUUID,
               layerUUID: args.layerUUID,
               before: found.layer,
               patch: args.layer,
@@ -1215,7 +1242,9 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
-        return attachStructuredVersion(res, args.mission, ctx);
+        return attachStructuredVersion(res, args.mission, ctx, {
+          uuid: args.layerUUID,
+        });
       },
     },
     {
