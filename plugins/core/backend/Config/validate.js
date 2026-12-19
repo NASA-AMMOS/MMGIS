@@ -73,7 +73,7 @@ const validate = (config) => {
   if (config) {
     errs = errs.concat(validateStructure(config));
 
-    if (errs.length === 0) {
+    if (Array.isArray(config.layers)) {
       errs = errs.concat(validateLayers(config));
     }
   } else errs.push(err(`Configuration object is missing.`));

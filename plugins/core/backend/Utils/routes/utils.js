@@ -127,7 +127,15 @@ function queryTilesetTimesDir(req, res) {
               return;
             }
           } else {
-            res.send({ status: "failure", message: error });
+            logger("warn", "Failed to read tileset time directory.", "server", null, error);
+            const code = error && error.code;
+            res.send({
+              status: "failure",
+              message:
+                code === "ENOENT"
+                  ? "Tileset directory not found."
+                  : "Failed to read tileset directory.",
+            });
             return;
           }
         }
@@ -276,7 +284,10 @@ router.post("/getprofile", authorize("site.view"), computeLimiter, function (req
     function (error, stdout, stderr) {
       if (error) {
         logger("warn", error);
-        res.status(400).send();
+        res.status(400).json({
+          error: true,
+          message: "Failed to compute elevation profile for the requested raster.",
+        });
       } else {
         res.send(stdout.replace(/None/g, null));
       }
@@ -302,7 +313,10 @@ router.post("/getbands", authorize("site.view"), computeLimiter, function (req, 
     function (error, stdout, stderr) {
       if (error) {
         logger("warn", error);
-        res.status(400).send();
+        res.status(400).json({
+          error: true,
+          message: "Failed to sample raster bands for the requested raster.",
+        });
       } else {
         res.send(stdout);
       }
@@ -325,7 +339,10 @@ router.post("/getminmax", authorize("site.view"), computeLimiter, function (req,
     function (error, stdout, stderr) {
       if (error) {
         logger("warn", error);
-        res.status(400).send();
+        res.status(400).json({
+          error: true,
+          message: "Failed to compute min/max statistics for the requested raster.",
+        });
       } else {
         res.send(stdout);
       }
@@ -370,7 +387,13 @@ router.post("/ll2aerll", authorize("site.view"), computeLimiter, function (req, 
       customRange,
     ],
     function (error, stdout, stderr) {
-      if (error) logger("error", "ll2aerll failure:", "server", null, error);
+      if (error) {
+        logger("error", "ll2aerll failure:", "server", null, error);
+        return res.status(500).json({
+          error: true,
+          message: "SPICE ll2aerll calculation failed.",
+        });
+      }
       res.send(stdout);
     }
   );
@@ -455,7 +478,13 @@ router.post("/chronice", authorize("site.view"), computeLimiter, function (req, 
     "python",
     args,
     function (error, stdout, stderr) {
-      if (error) logger("error", "chronice failure:", "server", null, error);
+      if (error) {
+        logger("error", "chronice failure:", "server", null, error);
+        return res.status(500).json({
+          error: true,
+          message: "SPICE chronice time conversion failed.",
+        });
+      }
       res.send(stdout);
     }
   );
@@ -469,7 +498,13 @@ router.get("/proj42wkt", authorize("site.view"), computeLimiter, function (req, 
     "python",
     ["private/api/proj42wkt.py", proj4],
     function (error, stdout, stderr) {
-      if (error) logger("error", "proj42wkt failure:", "server", null, error);
+      if (error) {
+        logger("error", "proj42wkt failure:", "server", null, error);
+        return res.status(500).json({
+          error: true,
+          message: "PROJ.4 to WKT conversion failed.",
+        });
+      }
       res.send(stdout);
     }
   );
