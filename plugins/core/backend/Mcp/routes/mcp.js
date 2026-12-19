@@ -1,5 +1,5 @@
 const express = require("express");
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const { authorize } = require("../../../../../API/permissions/authorize");
 const siteAccess = require("../../../../../API/permissions/siteAccess");
 const { isOriginAllowed, getRequestHost } = require("../../../../../API/origin");
@@ -10,6 +10,29 @@ const {
   assertToolDeclarations,
   runTool,
 } = require("../tools");
+
+function parseByteLimit(raw, fallbackBytes = 2 * 1024 * 1024) {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return raw;
+  const m = String(raw || "")
+    .trim()
+    .toLowerCase()
+    .match(/^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?$/);
+  if (!m) return fallbackBytes;
+  const n = Number(m[1]);
+  const unit = m[2] || "b";
+  const mult = { b: 1, kb: 1024, mb: 1024 * 1024, gb: 1024 * 1024 * 1024 }[unit] || 1;
+  return Math.floor(n * mult);
+}
+
+function principalRateKey(req) {
+  const p = req && req.principal;
+  if (p && p.authenticated) {
+    if (p.provider && p.subject) return `p:${p.provider}:${p.subject}`;
+    if (p.userId != null) return `u:${p.userId}`;
+    if (p.username) return `n:${p.username}`;
+  }
+  return `ip:${(req && req.ip) || "unknown"}`;
+}
 
 let sdkPromise = null;
 async function loadMcpDeps() {
@@ -31,6 +54,7 @@ function createMcpRouter(options = {}) {
   const router = express.Router();
   const getCfg = () => options.config || mcpPolicy.config();
   const initialCfg = getCfg();
+  const maxBodyBytes = parseByteLimit(initialCfg.maxBodySize);
 
   // Origin check (prevents DNS rebinding / cross-origin browser calls to /api/mcp).
   router.use((req, res, next) => {
@@ -45,23 +69,39 @@ function createMcpRouter(options = {}) {
     next();
   });
 
-  // Rate limit + tight JSON body size (never inherit /api/configure's 500mb limit).
-  if (!options.disableRateLimit) {
-    router.use(
-      rateLimit({
-        windowMs: 60 * 1000,
-        max: initialCfg.rateLimitMax,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: {
-          jsonrpc: "2.0",
-          error: { code: -32029, message: "Too many MCP requests." },
-          id: null,
+  // Enforce MCP_MAX_BODY_SIZE even when an earlier global body parser (e.g. 10mb)
+  // already parsed req.body.
+  router.use((req, res, next) => {
+    const cl = Number(req.headers["content-length"]);
+    if (Number.isFinite(cl) && cl > maxBodyBytes) {
+      return res.status(413).json({
+        jsonrpc: "2.0",
+        error: {
+          code: -32013,
+          message: `Request body exceeds MCP_MAX_BODY_SIZE (${initialCfg.maxBodySize}).`,
         },
-      })
-    );
-  }
+        id: null,
+      });
+    }
+    next();
+  });
   router.use(express.json({ limit: initialCfg.maxBodySize }));
+  router.use((req, res, next) => {
+    if (req.body && typeof req.body === "object") {
+      const bytes = Buffer.byteLength(JSON.stringify(req.body), "utf8");
+      if (bytes > maxBodyBytes) {
+        return res.status(413).json({
+          jsonrpc: "2.0",
+          error: {
+            code: -32013,
+            message: `Request body exceeds MCP_MAX_BODY_SIZE (${initialCfg.maxBodySize}).`,
+          },
+          id: null,
+        });
+      }
+    }
+    next();
+  });
 
   // MCP-compliant HTTP 401 when unauthenticated or token is invalid.
   function requireMcpAuth(req, res, next) {
@@ -105,9 +145,27 @@ function createMcpRouter(options = {}) {
     next();
   }
 
+  // Per-principal rate limit (runs after auth so users behind agentgateway do not share one IP bucket).
+  const mcpLimiter = options.disableRateLimit
+    ? (_req, _res, next) => next()
+    : rateLimit({
+        windowMs: 60 * 1000,
+        max: initialCfg.rateLimitMax,
+        keyGenerator: principalRateKey,
+        validate: { ip: false, keyGeneratorIpFallback: false },
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: {
+          jsonrpc: "2.0",
+          error: { code: -32029, message: "Too many MCP requests." },
+          id: null,
+        },
+      });
+
   router.post(
     "/",
     requireMcpAuth,
+    mcpLimiter,
     authorize.inHandler(
       "site.view",
       "MCP endpoint enforces per-tool MMGIS capability and ceiling checks on every JSON-RPC call"
@@ -144,6 +202,7 @@ function createMcpRouter(options = {}) {
             {
               description: tool.description,
               inputSchema: tool.inputSchema,
+              ...(tool.annotations ? { annotations: tool.annotations } : {}),
             },
             async (args) =>
               runTool(tool, args, {
@@ -194,7 +253,7 @@ function createMcpRouter(options = {}) {
     res.setHeader("Allow", "POST");
     res.status(405).json({
       jsonrpc: "2.0",
-      error: { code: -32000, message: "Method not allowed; stateless MCP endpoint." },
+      error: { code: -32000, message: "Stateless MCP server; sessions cannot be deleted." },
       id: null,
     });
   });

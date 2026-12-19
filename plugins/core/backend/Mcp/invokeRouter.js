@@ -1,6 +1,8 @@
 // Dispatches an in-process synthetic Express request against an existing
 // MMGIS router (e.g. Config/routes/configs.js) while preserving the caller's
 // resolved req.principal, session, identity, and headers.
+const { EventEmitter } = require("events");
+
 function invokeRouter(router, { method = "GET", path = "/", query = {}, body = undefined, sourceReq }) {
   return new Promise((resolve, reject) => {
     const qs = new URLSearchParams();
@@ -44,10 +46,18 @@ function invokeRouter(router, { method = "GET", path = "/", query = {}, body = u
     let settled = false;
     let statusCode = 200;
 
+    const synthRes = new EventEmitter();
+
     const finish = (payload) => {
       if (settled) return;
       settled = true;
       synthRes.headersSent = true;
+      synthRes.statusCode = statusCode;
+      try {
+        synthRes.emit("finish");
+      } catch (_) {
+        // Ignore post-response cache hook errors
+      }
       let parsed = payload;
       if (typeof payload === "string") {
         try {
@@ -59,11 +69,13 @@ function invokeRouter(router, { method = "GET", path = "/", query = {}, body = u
       resolve({ status: statusCode, body: parsed, headers: resHeaders });
     };
 
-    const synthRes = {
+    Object.assign(synthRes, {
       headersSent: false,
+      statusCode: 200,
       locals: {},
       status(code) {
         statusCode = code;
+        synthRes.statusCode = code;
         return synthRes;
       },
       set(k, v) {
@@ -98,7 +110,7 @@ function invokeRouter(router, { method = "GET", path = "/", query = {}, body = u
         finish(payload);
         return synthRes;
       },
-    };
+    });
 
     try {
       router.handle(synthReq, synthRes, (err) => {

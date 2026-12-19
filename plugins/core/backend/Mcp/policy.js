@@ -105,6 +105,9 @@ function isMissionAllowedByCeiling(missionName, cfg = config()) {
 function resolveRequestAuthSource(req) {
   const principal = req && req.principal;
   if (!principal || principal.kind === "invalid_token") return null;
+  if (typeof principal.authSource === "string" && principal.authSource.trim()) {
+    return principal.authSource.trim().toLowerCase();
+  }
   if (req.isLongTermToken || principal.kind === "token") return "token";
   if (req.identity && req.identity.provider)
     return String(req.identity.provider).toLowerCase();
