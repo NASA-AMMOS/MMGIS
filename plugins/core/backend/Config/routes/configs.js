@@ -391,19 +391,20 @@ function get(req, res, next, cb, options) {
             return null;
           })
           .catch((err) => {
+            const versionSuffix =
+              req.query.version != null ? ` v${version}` : "";
+            const notFoundMessage = `Mission '${sanitizeInput(
+              qMission
+            )}${versionSuffix}' not found.`;
             if (cb)
               cb({
                 status: "failure",
-                message: `Mission '${sanitizeInput(
-                  qMission
-                )} v${version}' not found.`,
+                message: notFoundMessage,
               });
             else
               res.send({
                 status: "failure",
-                message: `Mission '${sanitizeInput(
-                  qMission
-                )} v${version}' not found.`,
+                message: notFoundMessage,
               });
             return null;
           });

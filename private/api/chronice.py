@@ -39,9 +39,17 @@ def _load_kernels(body, target):
     PATH_TO_KERNELS = '../../spice/kernels/'
 
     kernels_to_load = []
+    kernels_root = os.path.realpath(os.path.join(package_dir, PATH_TO_KERNELS))
+
+    def _safe_kernel_dir(rel_path):
+        cand = os.path.realpath(os.path.join(package_dir, rel_path))
+        if cand != kernels_root and not cand.startswith(kernels_root + os.sep):
+            raise ValueError("Invalid SPICE kernel directory path")
+        return cand
+
     try:
         path = PATH_TO_KERNELS
-        for x in os.listdir(os.path.join(package_dir, path)):
+        for x in os.listdir(_safe_kernel_dir(path)):
             if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                 kernels_to_load.append(path + x)
     except:
@@ -49,7 +57,7 @@ def _load_kernels(body, target):
 
     try:
         path = PATH_TO_KERNELS + body + '/'
-        for x in os.listdir(os.path.join(package_dir, path)):
+        for x in os.listdir(_safe_kernel_dir(path)):
             if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                 kernels_to_load.append(path + x)
     except:
@@ -57,7 +65,7 @@ def _load_kernels(body, target):
 
     try:
         path = PATH_TO_KERNELS + body + '/' + target + '/'
-        for x in os.listdir(os.path.join(package_dir, path)):
+        for x in os.listdir(_safe_kernel_dir(path)):
             if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                 kernels_to_load.append(path + x)
     except:
@@ -215,5 +223,6 @@ lon_deg = float(unquote(sys.argv[5])) if len(sys.argv) > 5 else None
 
 try:
     print(chronice(body, target, fromFormat, time, lon_deg))
-except:
-    print(json.dumps({"error": True, "message": 'Error: ' + str(sys.exc_info()[0])}))
+except Exception as exc:
+    sys.stderr.write(f"chronice error: {exc}\n")
+    print(json.dumps({"error": True, "message": "SPICE time conversion failed."}))
