@@ -95,15 +95,25 @@ function addTile(layerObj, spec, mctx) {
 
     L_._layersLoaded[L_._layersOrdered.indexOf(name)] = true
 
+    // Keyed by this layer instance, not just its name: a time-enabled layer is
+    // swapped for a new one under the same name, and removing the old one must
+    // not clear the new one's loading.
+    const loadingId = `${name}_${L.stamp(layer)}`
     layer.off('loading')
     layer.on('loading', () => {
-        L_.setGlobalLoading(name)
+        L_.setGlobalLoading(loadingId)
         if (spec.onLoading) spec.onLoading()
     })
     layer.off('load')
     layer.on('load', () => {
         if (spec.onLoad) spec.onLoad()
-        L_.setGlobalLoaded(name)
+        L_.setGlobalLoaded(loadingId)
+    })
+    // A layer taken off the map while its tiles are still loading never fires
+    // 'load', which left the loading spinner turning forever.
+    layer.off('remove')
+    layer.on('remove', () => {
+        L_.setGlobalLoaded(loadingId)
     })
 
     L_.Map_.allLayersLoaded()
