@@ -35,7 +35,20 @@ module.exports = function buildStacMcpTools(z, { invokeRouter }) {
           query: {},
           sourceReq: req,
         });
-        if (res.status >= 400 || !res.body) return res;
+        if (res.status >= 400 || !res.body) {
+          if (res.status === 502) {
+            return {
+              status: 502,
+              body: {
+                status: "failure",
+                code: "stac_unavailable",
+                message:
+                  "STAC service is unreachable or not configured in this MMGIS deployment (adjacent STAC FastAPI server returned 502).",
+              },
+            };
+          }
+          return res;
+        }
         const raw = Array.isArray(res.body?.body?.collections)
           ? res.body.body.collections
           : Array.isArray(res.body?.collections)

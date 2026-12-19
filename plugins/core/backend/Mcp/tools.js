@@ -286,8 +286,10 @@ async function runTool(
     validateConfig,
   });
 
-  const isError =
-    res.status >= 400 || (res.body && res.body.status === "failure");
+  const isError = Boolean(
+    res.status >= 400 ||
+      (res.body && typeof res.body === "object" && (res.body.status === "failure" || res.body.error === true))
+  );
   logger(
     isError ? "warn" : "info",
     `MCP tool=${tool.name} actor=${actor} mission=${mission || "-"} status=${res.status}`,

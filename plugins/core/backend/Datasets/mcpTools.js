@@ -93,13 +93,47 @@ module.exports = function buildDatasetsMcpTools(z, { invokeRouter }) {
             search: args.search,
           },
         ];
-        return invokeRouter(router, {
+        const res = await invokeRouter(router, {
           method: "POST",
           path: "/get",
           baseUrl: "/api/datasets",
           body: { queries: JSON.stringify(queries) },
           sourceReq: req,
         });
+        if (
+          res.status < 400 &&
+          Array.isArray(res.body?.body) &&
+          res.body.body.length === 0
+        ) {
+          const listRes = await invokeRouter(router, {
+            method: "POST",
+            path: "/entries",
+            baseUrl: "/api/datasets",
+            body: {},
+            sourceReq: req,
+          });
+          const entries = Array.isArray(listRes.body?.body?.entries)
+            ? listRes.body.body.entries
+            : [];
+          const exists = entries.some((e) => e && e.name === args.dataset);
+          if (!exists) {
+            return {
+              status: 404,
+              body: {
+                status: "failure",
+                message: `Dataset '${args.dataset}' not found. Call list_datasets to see available datasets.`,
+              },
+            };
+          }
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: `Query failed for dataset '${args.dataset}' on column '${args.column}'. Verify that column '${args.column}' exists.`,
+            },
+          };
+        }
+        return res;
       },
     },
   ];

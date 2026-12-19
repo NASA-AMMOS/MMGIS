@@ -38,7 +38,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
     {
       name: "query_tileset_times",
       description:
-        "List available timestamps for a time-enabled tileset directory or STAC collection.",
+        "List available timestamps for a time-enabled tileset directory (path must contain '_time_' and include starttime & endtime) or a STAC collection.",
       capability: "site.view",
       mutating: false,
       missionArg: null,
@@ -47,13 +47,13 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         path: z
           .string()
           .optional()
-          .describe("Mission-relative tileset URL/path template (for directory-based tilesets)"),
+          .describe("Mission tileset path template containing '_time_' (e.g. '/Missions/<Mission>/Layers/Tiles/_time_/{z}/{x}/{y}.png')"),
         stacCollection: z
           .string()
           .optional()
           .describe("STAC collection ID (when querying times from STAC instead of a directory)"),
-        starttime: z.string().optional().describe("Optional ISO start time filter"),
-        endtime: z.string().optional().describe("Optional ISO end time filter"),
+        starttime: z.string().optional().describe("ISO start time filter (required for directory-based tilesets)"),
+        endtime: z.string().optional().describe("ISO end time filter (required for directory-based tilesets)"),
       },
       async execute(args, ctx) {
         const query = {};
@@ -61,13 +61,29 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         if (args.stacCollection != null) query.stacCollection = args.stacCollection;
         if (args.starttime != null) query.starttime = args.starttime;
         if (args.endtime != null) query.endtime = args.endtime;
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "GET",
           path: "/queryTilesetTimes",
           baseUrl: "/api/utils",
           query,
           sourceReq: ctx.req,
         });
+        // Sanitize raw Node fs error objects (e.g. ENOENT) so server filesystem paths are never leaked.
+        if (res.body && typeof res.body.message === "object" && res.body.message !== null) {
+          const code = res.body.message.code || "fs_error";
+          return {
+            status: code === "ENOENT" ? 404 : 400,
+            body: {
+              status: "failure",
+              code,
+              message:
+                code === "ENOENT"
+                  ? "Tileset directory not found for the requested path."
+                  : `Tileset time query failed (${code}).`,
+            },
+          };
+        }
+        return res;
       },
     },
     {
@@ -79,7 +95,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
       missionArg: null,
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
-        path: z.string().min(1).describe("Mission-relative raster dataset path"),
+        path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         lat1: z.number().describe("Start latitude"),
         lon1: z.number().describe("Start longitude"),
         lat2: z.number().describe("End latitude"),
@@ -88,7 +104,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         axes: z.string().optional().describe("Optional axes specification (e.g. 'xyz')"),
       },
       async execute(args, ctx) {
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/getprofile",
           baseUrl: "/api/utils",
@@ -103,6 +119,17 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
           },
           sourceReq: ctx.req,
         });
+        if (res.status >= 400 && (!res.body || res.body === "")) {
+          return {
+            status: res.status,
+            body: {
+              status: "failure",
+              message:
+                "Elevation profile failed: verify the raster file exists under '/Missions/...' and Python/GDAL is available.",
+            },
+          };
+        }
+        return res;
       },
     },
     {
@@ -114,7 +141,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
       missionArg: null,
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
-        path: z.string().min(1).describe("Mission-relative raster dataset path"),
+        path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         x: z.number().describe("X coordinate or longitude"),
         y: z.number().describe("Y coordinate or latitude"),
         xyorll: z
@@ -127,7 +154,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
           .describe("Optional comma-separated band list (default '[[1,1]]')"),
       },
       async execute(args, ctx) {
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/getbands",
           baseUrl: "/api/utils",
@@ -140,6 +167,17 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
           },
           sourceReq: ctx.req,
         });
+        if (res.status >= 400 && (!res.body || res.body === "")) {
+          return {
+            status: res.status,
+            body: {
+              status: "failure",
+              message:
+                "Raster band sampling failed: verify the raster file exists under '/Missions/...' and Python/GDAL is available.",
+            },
+          };
+        }
+        return res;
       },
     },
     {
@@ -151,11 +189,11 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
       missionArg: null,
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
-        path: z.string().min(1).describe("Mission-relative raster dataset path"),
+        path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         bands: z.string().optional().describe("Optional band selector (default '1')"),
       },
       async execute(args, ctx) {
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/getminmax",
           baseUrl: "/api/utils",
@@ -165,6 +203,17 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
           },
           sourceReq: ctx.req,
         });
+        if (res.status >= 400 && (!res.body || res.body === "")) {
+          return {
+            status: res.status,
+            body: {
+              status: "failure",
+              message:
+                "Raster min/max failed: verify the raster file exists under '/Missions/...' and Python/GDAL is available.",
+            },
+          };
+        }
+        return res;
       },
     },
     {
@@ -190,7 +239,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         customRange: z.number().optional(),
       },
       async execute(args, ctx) {
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/ll2aerll",
           baseUrl: "/api/utils",
@@ -210,6 +259,17 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
           },
           sourceReq: ctx.req,
         });
+        if (res.status < 400 && (res.body === "" || res.body == null)) {
+          return {
+            status: 502,
+            body: {
+              status: "failure",
+              message:
+                "SPICE ll2aerll returned empty output: verify Python/SpiceyPy and planetary SPICE kernels are installed on this server.",
+            },
+          };
+        }
+        return res;
       },
     },
     {
@@ -284,13 +344,24 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
           time: args.time,
         };
         if (args.lng != null) body.lng = args.lng;
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/chronice",
           baseUrl: "/api/utils",
           body,
           sourceReq: ctx.req,
         });
+        if (res.status < 400 && (res.body === "" || res.body == null)) {
+          return {
+            status: 502,
+            body: {
+              status: "failure",
+              message:
+                "SPICE chronice returned empty output: verify Python/SpiceyPy and mission SPICE kernels are installed on this server.",
+            },
+          };
+        }
+        return res;
       },
     },
     {
@@ -305,13 +376,24 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         proj4: z.string().min(1).describe("PROJ.4 projection definition string"),
       },
       async execute(args, ctx) {
-        return invokeRouter(resolveRouter(ctx), {
+        const res = await invokeRouter(resolveRouter(ctx), {
           method: "GET",
           path: "/proj42wkt",
           baseUrl: "/api/utils",
           query: { proj4: args.proj4 },
           sourceReq: ctx.req,
         });
+        if (res.status < 400 && (res.body === "" || res.body == null)) {
+          return {
+            status: 502,
+            body: {
+              status: "failure",
+              message:
+                "proj4_to_wkt returned empty output: verify Python/GDAL (osgeo) is installed on this server and the PROJ.4 string is valid.",
+            },
+          };
+        }
+        return res;
       },
     },
   ];
