@@ -11,7 +11,7 @@
   "type": "backend",
   "tier": "core",
   "overridable": false,
-  "required": true,
+  "required": false,
   "routes": {
     "prefix": "/api/mcp",
     "auth": "user"

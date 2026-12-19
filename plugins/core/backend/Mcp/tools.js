@@ -6,7 +6,7 @@ const logger = require("../../../../API/logger");
 const mcpPolicy = require("./policy");
 const { invokeRouter } = require("./invokeRouter");
 
-const VALID_LAYER_TYPES = [
+const CORE_LAYER_TYPES = [
   "vector",
   "tile",
   "data",
@@ -300,9 +300,10 @@ function buildToolDefinitions(z) {
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
         type: z
-          .enum(VALID_LAYER_TYPES)
+          .string()
+          .min(1)
           .optional()
-          .describe("Optional filter by MMGIS layer type"),
+          .describe(`Optional filter by MMGIS layer type (core types: ${CORE_LAYER_TYPES.join(", ")}; custom layertype plugins also supported)`),
         query: z
           .string()
           .optional()
@@ -662,7 +663,7 @@ function buildToolDefinitions(z) {
     {
       name: "add_layer",
       description:
-        `Add a new layer (or header group) to an MMGIS mission. Valid layer.type values: ${VALID_LAYER_TYPES.join(", ")}. Required fields depend on type (at minimum: name, type; tile/vector/data/model/image layers typically also need url; header layers can hold sublayers). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
+        `Add a new layer (or header group) to an MMGIS mission. Core layer.type values: ${CORE_LAYER_TYPES.join(", ")} (custom layertype plugins are also accepted). Required fields depend on type (at minimum: name, type; tile/vector/data/model/image layers typically also need url; header layers can hold sublayers). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -678,8 +679,9 @@ function buildToolDefinitions(z) {
           .object({
             name: z.string().min(1).describe("Display name of the layer"),
             type: z
-              .enum(VALID_LAYER_TYPES)
-              .describe(`MMGIS layer type: ${VALID_LAYER_TYPES.join(" | ")}`),
+              .string()
+              .min(1)
+              .describe(`MMGIS layer type (core: ${CORE_LAYER_TYPES.join(" | ")}, or any installed layertype plugin)`),
           })
           .passthrough()
           .describe("Layer definition object (name and type required; additional type-specific fields like url, visibility, initialOpacity, style are preserved)"),
@@ -1217,7 +1219,7 @@ async function runTool(tool, args, { req, cfg, configRouter, validateConfig }) {
 }
 
 module.exports = {
-  VALID_LAYER_TYPES,
+  CORE_LAYER_TYPES,
   buildToolDefinitions,
   assertToolDeclarations,
   runTool,
