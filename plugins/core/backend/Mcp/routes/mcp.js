@@ -50,6 +50,17 @@ async function loadMcpDeps() {
   return sdkPromise;
 }
 
+const MCP_SERVER_INSTRUCTIONS = [
+  "MMGIS (Multi-Mission Geographic Information System) manages planetary and Earth GIS missions, each backed by a versioned JSON configuration containing map settings, tools, and a nested tree of header groups and map layers.",
+  "",
+  "Recommended workflow:",
+  "- Call whoami first if you need to check your resolved identity, capabilities, or active MCP ceilings (readOnly, allowedMissions).",
+  "- Prefer progressive reads (list_missions -> get_mission_summary -> list_layers -> get_layer) over get_mission_config, since full mission configs can be 100+ KB.",
+  "- Use dot-separated header names for placement.path (e.g. \"Imagery.Basemaps\").",
+  "- For writes, pass dryRun: true to preview changes and chain the returned numeric version into expectedVersion to prevent lost updates.",
+  "- Historical rollbacks (rollback_mission_config) append a new version and preserve history; permanent deletes (destroy_mission) require confirmMission to match mission.",
+].join("\n");
+
 function createMcpRouter(options = {}) {
   const router = express.Router();
   const getCfg = () => options.config || mcpPolicy.config();
@@ -195,7 +206,10 @@ function createMcpRouter(options = {}) {
 
         server = new McpServer(
           { name: "mmgis-mcp", version: "1.0.0" },
-          { capabilities: { tools: {} } }
+          {
+            capabilities: { tools: {} },
+            instructions: MCP_SERVER_INSTRUCTIONS,
+          }
         );
 
         // Register only the tools the caller is allowed to see under both

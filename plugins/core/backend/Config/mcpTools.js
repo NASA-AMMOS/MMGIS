@@ -182,7 +182,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
     return null;
   }
 
-  async function attachStructuredVersion(res, mission, ctx) {
+  async function attachStructuredVersion(res, mission, ctx, extraFields = {}) {
     if (!res || res.status >= 400 || !res.body || res.body.status === "failure") {
       return res;
     }
@@ -191,8 +191,14 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
       const fullRes = await fetchFullMissionConfig(mission, ctx);
       version = extractVersionNumber(fullRes);
     }
-    if (version !== null && typeof res.body === "object") {
-      return { ...res, body: { ...res.body, version } };
+    if (typeof res.body === "object") {
+      const nextBody = {
+        mission,
+        ...res.body,
+        ...(version !== null ? { version } : {}),
+        ...extraFields,
+      };
+      return { ...res, body: nextBody };
     }
     return res;
   }
@@ -658,25 +664,60 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
         if (conflict) return conflict;
 
         if (args.dryRun) {
-          const targetRes = await invokeRouter(resolveRouter(ctx), {
-            method: "GET",
-            path: "/get",
-            baseUrl: "/api/configure",
-            query: { mission: args.mission, version: args.version, full: "true" },
-            sourceReq: ctx.req,
-          });
+          const [currentRes, targetRes] = await Promise.all([
+            fetchFullMissionConfig(args.mission, ctx),
+            invokeRouter(resolveRouter(ctx), {
+              method: "GET",
+              path: "/get",
+              baseUrl: "/api/configure",
+              query: { mission: args.mission, version: args.version, full: "true" },
+              sourceReq: ctx.req,
+            }),
+          ]);
           if (isMissionReadFailure(targetRes)) {
             return normalizeReadFailure(targetRes, args.mission);
           }
+          const currentCfg = extractConfigObject(currentRes) || {};
           const targetCfg = extractConfigObject(targetRes) || {};
+          const curLayers = flattenLayers(currentCfg.layers || []);
+          const tgtLayers = flattenLayers(targetCfg.layers || []);
+          const curById = new Map(curLayers.map((l) => [l.uuid || `${l.path}.${l.name}`, l]));
+          const tgtById = new Map(tgtLayers.map((l) => [l.uuid || `${l.path}.${l.name}`, l]));
+          const addedLayers = tgtLayers
+            .filter((l) => !curById.has(l.uuid || `${l.path}.${l.name}`))
+            .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
+          const removedLayers = curLayers
+            .filter((l) => !tgtById.has(l.uuid || `${l.path}.${l.name}`))
+            .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
+          const modifiedLayers = tgtLayers
+            .filter((l) => {
+              const key = l.uuid || `${l.path}.${l.name}`;
+              if (!curById.has(key)) return false;
+              const curFull = findLayerByUuid(currentCfg.layers || [], l.uuid)?.layer;
+              const tgtFull = findLayerByUuid(targetCfg.layers || [], l.uuid)?.layer;
+              return canonicalJson(curFull) !== canonicalJson(tgtFull);
+            })
+            .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
+          const allKeys = Array.from(
+            new Set([...Object.keys(currentCfg), ...Object.keys(targetCfg)])
+          );
+          const topLevelKeysChanged = allKeys.filter(
+            (k) => canonicalJson(currentCfg[k]) !== canonicalJson(targetCfg[k])
+          );
           return {
             status: 200,
             body: {
               status: "success",
               dryRun: true,
               mission: args.mission,
+              currentVersion: extractVersionNumber(currentRes),
               targetVersion: args.version,
-              targetLayerCount: flattenLayers(targetCfg.layers || []).length,
+              currentLayerCount: curLayers.length,
+              targetLayerCount: tgtLayers.length,
+              addedLayers,
+              removedLayers,
+              modifiedLayers,
+              topLevelKeysChanged,
             },
           };
         }
@@ -691,7 +732,14 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           },
           sourceReq: ctx.req,
         });
-        return attachStructuredVersion(res, args.mission, ctx);
+        const enriched = await attachStructuredVersion(res, args.mission, ctx, {
+          restoredVersion: args.version,
+        });
+        if (enriched && enriched.body && typeof enriched.body === "object") {
+          const { newlyAddedUUIDs: _drop, ...cleanBody } = enriched.body;
+          return { ...enriched, body: cleanBody };
+        }
+        return enriched;
       },
     },
     {

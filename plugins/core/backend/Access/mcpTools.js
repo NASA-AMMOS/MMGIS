@@ -103,9 +103,12 @@ module.exports = function buildAccessMcpTools(z, { invokeRouter }) {
         let rows = res.body.body;
         if (args.mission) {
           const targetScope = `mission:${args.mission}`;
-          rows = rows.filter(
-            (b) => b && (b.scope === targetScope || b.scope === "global")
-          );
+          rows = rows.filter((b) => {
+            if (!b) return false;
+            if (b.scope_type === "global" || b.scope === "global") return true;
+            if (b.scope_type === "mission" && b.scope_value === args.mission) return true;
+            return b.scope === targetScope;
+          });
         }
 
         // Best-effort enrichment of subject_name (group name / username) so

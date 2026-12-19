@@ -69,6 +69,9 @@ function buildBuiltinTools() {
       inputSchema: {},
       async execute(_args, { req, cfg }) {
         const p = req.principal || {};
+        const heldCaps = policy.capabilitiesOf(p);
+        const allowedSet = new Set(cfg.allowedCapabilities || []);
+        const effectiveCapabilities = heldCaps.filter((c) => allowedSet.has(c));
         return {
           status: 200,
           body: {
@@ -82,7 +85,8 @@ function buildBuiltinTools() {
               subject: p.subject || null,
               linkedUser: p.kind === "user" && p.userId != null,
             },
-            capabilities: policy.capabilitiesOf(p),
+            capabilities: heldCaps,
+            effectiveCapabilities,
             mcpCeiling: {
               readOnly: cfg.readOnly,
               allowedCapabilities: cfg.allowedCapabilities,

@@ -794,9 +794,9 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       res.json({
         status: "success",
         body: [
-          { id: 1, role: "mission_admin", scope: "mission:Alpha", subject_type: "group", subject_id: "g1" },
-          { id: 2, role: "mission_admin", scope: "mission:Beta", subject_type: "group", subject_id: "g2" },
-          { id: 3, role: "superadmin", scope: "global", subject_type: "user", subject_id: "1" },
+          { id: 1, role: "mission_admin", scope_type: "mission", scope_value: "Alpha", subject_type: "group", subject_id: "g1" },
+          { id: 2, role: "mission_admin", scope_type: "mission", scope_value: "Beta", subject_type: "group", subject_id: "g2" },
+          { id: 3, role: "superadmin", scope_type: "global", scope_value: null, subject_type: "user", subject_id: "1" },
         ],
       });
     });
@@ -837,7 +837,7 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       const bindings = JSON.parse(bindRes.body.result.content[0].text);
       expect(bindings.count).toBe(2);
-      expect(bindings.bindings.map((b) => b.scope)).toEqual(["mission:Alpha", "global"]);
+      expect(bindings.bindings.map((b) => b.id)).toEqual([1, 3]);
     } finally {
       await srv.close();
     }
