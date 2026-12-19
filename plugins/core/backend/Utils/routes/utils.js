@@ -62,6 +62,18 @@ const { parseTilesetTimeDir } = require("./timeTiles");
 
 const rootDir = `${__dirname}/../../../../..`;
 
+const PYTHON_CANDIDATES = [
+  "/opt/micromamba/envs/mmgis/bin/python",
+  "/opt/conda/envs/mmgis/bin/python",
+  "/opt/conda/bin/python",
+  "/usr/local/bin/python3",
+  "/usr/bin/python3",
+  "/usr/bin/python",
+];
+const PYTHON_BIN =
+  PYTHON_CANDIDATES.find((candidate) => fs.existsSync(candidate)) ||
+  "/usr/bin/python3";
+
 const dirStore = {};
 const DIR_STORE_MAX_AGE = 3600000 / 2; // 1hours / 2
 
@@ -1002,7 +1014,7 @@ defineRoute(router, {
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     execFile(
-      "python",
+      PYTHON_BIN,
       ["private/api/gdalinfoMetadata.py", rasterPath],
       function (error, stdout, stderr) {
         if (error) {
@@ -1095,7 +1107,7 @@ defineRoute(router, {
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const encodedPoints = encodeURIComponent(JSON.stringify(points));
     execFile(
-      "python",
+      PYTHON_BIN,
       ["private/api/sampleRasterPoints.py", rasterPath, encodedPoints, String(band)],
       function (error, stdout, stderr) {
         if (error) {
@@ -1223,7 +1235,7 @@ defineRoute(router, {
           zoomLevels,
           minZoom: zoomLevels.length > 0 ? zoomLevels[0] : null,
           maxNativeZoom: zoomLevels.length > 0 ? zoomLevels[zoomLevels.length - 1] : null,
-          extensions: Array.from(extensions).sort(),
+          extensions: Array.from(extensions).sort((a, b) => a.localeCompare(b)),
           hasTilemapResourceXml,
           hasMetadataJson,
           tmsHint: hasTilemapResourceXml ? true : null,
