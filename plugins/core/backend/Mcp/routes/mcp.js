@@ -100,16 +100,21 @@ function createMcpRouter(options = {}) {
   router.use(express.json({ limit: initialCfg.maxBodySize }));
   router.use((req, res, next) => {
     if (req.body && typeof req.body === "object") {
-      const bytes = Buffer.byteLength(JSON.stringify(req.body), "utf8");
-      if (bytes > maxBodyBytes) {
-        return res.status(413).json({
-          jsonrpc: "2.0",
-          error: {
-            code: -32013,
-            message: `Request body exceeds MCP_MAX_BODY_SIZE (${initialCfg.maxBodySize}).`,
-          },
-          id: null,
-        });
+      const cl = Number(req.headers["content-length"]);
+      const needsSerializedCheck =
+        !Number.isFinite(cl) || Boolean(req.headers["content-encoding"]);
+      if (needsSerializedCheck) {
+        const bytes = Buffer.byteLength(JSON.stringify(req.body), "utf8");
+        if (bytes > maxBodyBytes) {
+          return res.status(413).json({
+            jsonrpc: "2.0",
+            error: {
+              code: -32013,
+              message: `Request body exceeds MCP_MAX_BODY_SIZE (${initialCfg.maxBodySize}).`,
+            },
+            id: null,
+          });
+        }
       }
     }
     next();
@@ -178,6 +183,10 @@ function createMcpRouter(options = {}) {
     next();
   }
 
+  // Cache discovered + validated tool definitions once per router so POST /api/mcp
+  // does not rescan plugins on disk or rebuild Zod schemas on every JSON-RPC request.
+  let cachedTools = null;
+
   router.post(
     "/",
     requireMcpAuth,
@@ -200,10 +209,14 @@ function createMcpRouter(options = {}) {
       try {
         const { McpServer, StreamableHTTPServerTransport, z } =
           await loadMcpDeps();
-        const allTools = buildToolDefinitions(z, {
-          pluginsRoot: options.pluginsRoot,
-        });
-        assertToolDeclarations(allTools);
+        if (!cachedTools) {
+          const discovered = buildToolDefinitions(z, {
+            pluginsRoot: options.pluginsRoot,
+          });
+          assertToolDeclarations(discovered);
+          cachedTools = discovered;
+        }
+        const allTools = cachedTools;
 
         server = new McpServer(
           { name: "mmgis-mcp", version: "1.0.0" },
