@@ -223,7 +223,8 @@ function clearViewableFoldersCacheAfter(req, res, next) {
 function principalCacheKey(req) {
   const p = req.principal || {};
   if (p.kind === "token") return `token:${p.token.id}`;
-  if (p.kind === "user") return `user:${p.userId}`;
+  if (p.kind === "user")
+    return `user:${p.userId}:${(p.groupIds || []).join(",")}`;
   if (p.kind === "external")
     return `${p.provider}:${p.username}:${(p.groupIds || []).join(",")}`;
   return p.kind || "anonymous";

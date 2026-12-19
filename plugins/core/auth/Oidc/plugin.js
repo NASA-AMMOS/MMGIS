@@ -107,17 +107,19 @@ function parseGroupsClaim(val) {
 function claimsToIdentity(claims, c, extra = {}) {
   if (!claims || typeof claims.sub !== "string" || claims.sub.trim() === "")
     return null;
-  const sub = claims.sub.trim();
+  const rawSub = claims.sub.trim();
+  const issuer = c && c.issuerUrl ? c.issuerUrl.replace(/\/+$/, "") : "";
+  const subject = issuer ? `${issuer}|${rawSub}` : rawSub;
   const rawUser = extractClaim(claims, c.usernameClaim);
   const rawEmail = extractClaim(claims, c.emailClaim);
   const username =
     (typeof rawUser === "string" && rawUser.trim()) ||
     (typeof rawEmail === "string" && rawEmail.trim()) ||
-    sub;
+    rawSub;
   const email = typeof rawEmail === "string" && rawEmail.trim() ? rawEmail.trim() : undefined;
   const groups = parseGroupsClaim(extractClaim(claims, c.groupsClaim));
   return {
-    subject: sub,
+    subject,
     username,
     ...(email ? { email } : {}),
     groups,
@@ -148,10 +150,21 @@ async function resolveJwksUri(c) {
   const hit = discoveryCache.get(cacheKey);
   if (hit && Date.now() - hit.ts < DISCOVERY_TTL_MS) return hit.value;
   const wellKnown = `${c.issuerUrl.replace(/\/+$/, "")}/.well-known/openid-configuration`;
-  const res = await fetch(wellKnown, { headers: { accept: "application/json" } });
+  const res = await fetch(wellKnown, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(5000),
+  });
   if (!res.ok) throw new Error(`OIDC discovery failed (${res.status}) at ${wellKnown}`);
   const meta = await res.json();
-  if (!meta || typeof meta.jwks_uri !== "string" || !isValidUrl(meta.jwks_uri, c.allowInsecureHttp))
+  const expectedIssuer = c.issuerUrl.replace(/\/+$/, "");
+  if (
+    !meta ||
+    typeof meta.issuer !== "string" ||
+    meta.issuer.replace(/\/+$/, "") !== expectedIssuer
+  ) {
+    throw new Error("OIDC discovery document issuer does not match OIDC_ISSUER_URL.");
+  }
+  if (typeof meta.jwks_uri !== "string" || !isValidUrl(meta.jwks_uri, c.allowInsecureHttp))
     throw new Error("OIDC discovery document did not return a valid jwks_uri.");
   discoveryCache.set(cacheKey, { ts: Date.now(), value: meta.jwks_uri });
   return meta.jwks_uri;
@@ -183,15 +196,16 @@ async function getOidcConfig(c) {
 function extractJwtFromRequest(req, c) {
   const headerName = c.jwtHeader.toLowerCase();
   const raw = req && req.headers ? req.headers[headerName] : undefined;
-  if (!raw || typeof raw !== "string") return { token: null, fromBearer: false };
+  if (!raw || typeof raw !== "string" || !raw.trim())
+    return { token: null, fromBearer: false, present: false };
   const isAuthHeader = headerName === "authorization";
   if (isAuthHeader) {
-    if (!/^Bearer\s+/i.test(raw)) return { token: null, fromBearer: false };
+    if (!/^Bearer\s+/i.test(raw)) return { token: null, fromBearer: false, present: false };
     const token = raw.replace(/^Bearer\s+/i, "").trim();
-    return { token: isCompactJws(token) ? token : null, fromBearer: true };
+    return { token: isCompactJws(token) ? token : null, fromBearer: true, present: true };
   }
   const token = raw.replace(/^Bearer\s+/i, "").trim();
-  return { token: isCompactJws(token) ? token : null, fromBearer: false };
+  return { token: isCompactJws(token) ? token : null, fromBearer: false, present: true };
 }
 
 function isMcpRequest(req, rootPath = process.env.ROOT_PATH || "") {
@@ -211,6 +225,10 @@ async function verifyJwt(token, c) {
     algorithms: c.jwtAlgorithms,
     clockTolerance: c.clockTolerance,
   });
+  // Reject OIDC ID tokens replayed as Bearer access tokens
+  if (payload.nonce !== undefined || payload.at_hash !== undefined) {
+    throw new Error("ID tokens cannot be used as Bearer access tokens");
+  }
   if (c.jwtAllowedAzp && c.jwtAllowedAzp.length > 0) {
     const azp =
       typeof payload.azp === "string" && payload.azp.trim()
@@ -240,8 +258,11 @@ module.exports = {
     const c = config();
     if (!c.jwtEnabled || !c.issuerUrl || c.audiences.length === 0) return null;
     if (c.jwtMcpOnly && !isMcpRequest(req)) return null;
-    const { token, fromBearer } = extractJwtFromRequest(req, c);
-    if (!token) return null;
+    const { token, fromBearer, present } = extractJwtFromRequest(req, c);
+    if (!token) {
+      if (present && !fromBearer && req) req.invalidJwtHeader = true;
+      return null;
+    }
     try {
       const payload = await verifyJwt(token, c);
       return claimsToIdentity(payload, c, {
@@ -249,8 +270,8 @@ module.exports = {
         resolveLinkedUser: true,
       });
     } catch (_) {
-      // Fail closed: do not return an identity; if this came via Authorization: Bearer,
-      // principal.js will treat it as invalid_token rather than falling back to session/guest.
+      // Fail closed: mark custom JWT headers as invalid so principal.js does not fall back to session/guest.
+      if (present && !fromBearer && req) req.invalidJwtHeader = true;
       return null;
     }
   },
@@ -337,7 +358,11 @@ module.exports = {
         ) {
           try {
             const userinfo = await client.fetchUserInfo(cfg, tokens.access_token, claims.sub);
-            claims = { ...userinfo, ...claims, [c.groupsClaim]: extractClaim(claims, c.groupsClaim) ?? extractClaim(userinfo, c.groupsClaim) };
+            const merged = { ...userinfo };
+            for (const [k, v] of Object.entries(claims)) {
+              if (v !== undefined && v !== "") merged[k] = v;
+            }
+            claims = merged;
           } catch (uiErr) {
             ctx.logger("warn", "OIDC userinfo lookup failed; proceeding with ID token claims.", "Oidc", req, uiErr);
           }
@@ -349,12 +374,6 @@ module.exports = {
         }
 
         await ctx.completeLogin(req, identity);
-        if (tokens.id_token) {
-          req.session.oidcIdToken = tokens.id_token;
-          await new Promise((resolve, reject) =>
-            req.session.save((err) => (err ? reject(err) : resolve()))
-          );
-        }
         res.redirect(ctx.returnTo(pending.returnTo));
       } catch (err) {
         if (err instanceof ctx.LinkError) {
@@ -395,6 +414,13 @@ module.exports = {
           : "OIDC_REDIRECT_URI must be an https:// URL (set OIDC_ALLOW_INSECURE_HTTP=true only for local testing)."
       );
     }
+    if (c.logoutUrl && !isValidUrl(c.logoutUrl, c.allowInsecureHttp)) {
+      errors.push(
+        c.allowInsecureHttp
+          ? "OIDC_LOGOUT_URL must be a valid http(s) URL."
+          : "OIDC_LOGOUT_URL must be an https:// URL (set OIDC_ALLOW_INSECURE_HTTP=true only for local testing)."
+      );
+    }
     if (!c.clientId && !c.jwtEnabled) {
       errors.push("OIDC must enable browser login (OIDC_CLIENT_ID) or JWT auth (OIDC_JWT_ENABLED=true).");
     }
@@ -430,5 +456,14 @@ module.exports = {
 
   displayName() {
     return config().displayName;
+  },
+
+  browserLoginEnabled(env = process.env) {
+    const c = config(env);
+    return Boolean(c.clientId && c.redirectUri);
+  },
+
+  logoutUrl(env = process.env) {
+    return config(env).logoutUrl || null;
   },
 };

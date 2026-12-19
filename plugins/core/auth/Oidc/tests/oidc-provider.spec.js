@@ -132,7 +132,7 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
 
     const id = await oidc.identify({ headers: { authorization: `Bearer ${token}` } });
     expect(id).toEqual({
-      subject: "user-abc-123",
+      subject: `${baseUrl}|user-abc-123`,
       username: "alice",
       email: "alice@example.org",
       groups: ["mmgis-mission-admins", "science"],
@@ -177,12 +177,16 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     const token = await signJwt({ sub: "u-custom", preferred_username: "bob", groups: ["ops"] });
     const id = await oidc.identify({ headers: { "x-oidc-jwt": token } });
     expect(id).toEqual({
-      subject: "u-custom",
+      subject: `${baseUrl}|u-custom`,
       username: "bob",
       groups: ["ops"],
       fromBearer: false,
       resolveLinkedUser: true,
     });
+
+    const badReq = { headers: { "x-oidc-jwt": "not-a-jwt" } };
+    expect(await oidc.identify(badReq)).toBeNull();
+    expect(badReq.invalidJwtHeader).toBe(true);
   });
 
   test("OIDC_JWT_MCP_ONLY=true accepts Bearer JWT on /api/mcp and rejects on non-MCP routes", async () => {
@@ -196,7 +200,7 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
       originalUrl: "/api/mcp",
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(onMcp && onMcp.subject).toBe("mcp-user");
+    expect(onMcp && onMcp.subject).toBe(`${baseUrl}|mcp-user`);
 
     const onConfigure = await oidc.identify({
       originalUrl: "/api/configure/upsert",
@@ -211,7 +215,7 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
         originalUrl: "/mmgis/api/mcp?foo=1",
         headers: { authorization: `Bearer ${token}` },
       });
-      expect(onPrefixedMcp && onPrefixedMcp.subject).toBe("mcp-user");
+      expect(onPrefixedMcp && onPrefixedMcp.subject).toBe(`${baseUrl}|mcp-user`);
     } finally {
       if (prevRoot === undefined) delete process.env.ROOT_PATH;
       else process.env.ROOT_PATH = prevRoot;
@@ -229,9 +233,35 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     const wrongAzp = await signJwt({ sub: "u-bad", azp: "some-other-client" });
     const missingAzp = await signJwt({ sub: "u-none" });
 
-    expect((await oidc.identify({ headers: { authorization: `Bearer ${okAzp}` } }))?.subject).toBe("u-ok");
-    expect((await oidc.identify({ headers: { authorization: `Bearer ${okClientId}` } }))?.subject).toBe("u-ok2");
+    expect((await oidc.identify({ headers: { authorization: `Bearer ${okAzp}` } }))?.subject).toBe(`${baseUrl}|u-ok`);
+    expect((await oidc.identify({ headers: { authorization: `Bearer ${okClientId}` } }))?.subject).toBe(`${baseUrl}|u-ok2`);
     expect(await oidc.identify({ headers: { authorization: `Bearer ${wrongAzp}` } })).toBeNull();
     expect(await oidc.identify({ headers: { authorization: `Bearer ${missingAzp}` } })).toBeNull();
+  });
+
+  test("identify rejects OIDC ID tokens replayed as Bearer access tokens (nonce / at_hash)", async () => {
+    process.env.OIDC_ISSUER_URL = baseUrl;
+    process.env.OIDC_AUDIENCE = "mmgis-api";
+    process.env.OIDC_ALLOW_INSECURE_HTTP = "true";
+
+    const withNonce = await signJwt({ sub: "u1", nonce: "abc123" });
+    const withAtHash = await signJwt({ sub: "u1", at_hash: "xyz789" });
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${withNonce}` } })).toBeNull();
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${withAtHash}` } })).toBeNull();
+  });
+
+  test("browserLoginEnabled hides login button in JWT-only mode and logoutUrl honors OIDC_LOGOUT_URL", () => {
+    expect(oidc.browserLoginEnabled({ OIDC_ISSUER_URL: "https://idp.example.org", OIDC_AUDIENCE: "mmgis" })).toBe(false);
+    expect(
+      oidc.browserLoginEnabled({
+        OIDC_ISSUER_URL: "https://idp.example.org",
+        OIDC_CLIENT_ID: "mmgis-web",
+        OIDC_REDIRECT_URI: "https://mmgis.example.org/api/auth/oidc/callback",
+      })
+    ).toBe(true);
+    expect(oidc.logoutUrl({ OIDC_LOGOUT_URL: "https://idp.example.org/logout" })).toBe(
+      "https://idp.example.org/logout"
+    );
+    expect(oidc.logoutUrl({})).toBeNull();
   });
 });

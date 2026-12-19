@@ -1256,6 +1256,13 @@ function loginLinks(ids = siteAccess.getProviders()) {
   enabledProviders(ids).forEach((p) => {
     const m = p.manifest;
     if (m.login_form === true) return;
+    if (
+      p.impl &&
+      typeof p.impl.browserLoginEnabled === "function" &&
+      !p.impl.browserLoginEnabled()
+    ) {
+      return;
+    }
     const label = m.login_label || `Log in with ${dynamicLabel(p)}`;
     if (typeof m.login_path === "string" && m.login_path.startsWith("/"))
       out.push({ id: p.id, label, path: `api/auth/${p.id}${m.login_path}` });
@@ -1265,9 +1272,17 @@ function loginLinks(ids = siteAccess.getProviders()) {
   return out;
 }
 
-// Where "Sign out" sends a user signed in by this provider (plugin.json "logout_url"), if anywhere
+// Where "Sign out" sends a user signed in by this provider (dynamic logoutUrl() hook or plugin.json "logout_url")
 function logoutUrl(id) {
   const p = getProvider(id);
+  if (p && p.impl && typeof p.impl.logoutUrl === "function") {
+    try {
+      const dynamic = p.impl.logoutUrl();
+      if (typeof dynamic === "string" && dynamic.trim() !== "") return dynamic.trim();
+    } catch (_) {
+      // Fall back to static manifest logout_url
+    }
+  }
   const url = p && p.manifest.logout_url;
   return typeof url === "string" && url !== "" ? url : null;
 }
