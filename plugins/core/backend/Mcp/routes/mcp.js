@@ -112,7 +112,7 @@ function createMcpRouter(options = {}) {
         windowMs: 60 * 1000,
         max: initialCfg.rateLimitMax,
         keyGenerator: principalRateKey,
-        validate: { ip: false, keyGeneratorIpFallback: false },
+        validate: { ip: false },
         standardHeaders: true,
         legacyHeaders: false,
         message: {
