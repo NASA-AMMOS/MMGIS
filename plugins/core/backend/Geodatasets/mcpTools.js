@@ -5,7 +5,20 @@ function getGeodatasetsRouter() {
   return require("./routes/geodatasets");
 }
 
-module.exports = function buildGeodatasetsMcpTools(z, { invokeRouter }) {
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) {
+      filtered[mission] = refs;
+    }
+  }
+  return filtered;
+}
+
+module.exports = function buildGeodatasetsMcpTools(z, { invokeRouter, mcpPolicy }) {
   return [
     {
       name: "list_geodatasets",
@@ -30,7 +43,7 @@ module.exports = function buildGeodatasetsMcpTools(z, { invokeRouter }) {
           .optional()
           .describe("When true, include full field_stats and properties_type metadata (default false for compact output)"),
       },
-      async execute(args, { req, routers }) {
+      async execute(args, { req, cfg, routers }) {
         const router = (routers && routers.geodatasets) || getGeodatasetsRouter();
         const res = await invokeRouter(router, {
           method: "POST",
@@ -70,14 +83,18 @@ module.exports = function buildGeodatasetsMcpTools(z, { invokeRouter }) {
         }
 
         const entries = args.includeFieldStats
-          ? filtered
+          ? filtered.map((e) =>
+              e && typeof e === "object" && e.occurrences
+                ? { ...e, occurrences: filterOccurrences(e.occurrences, mcpPolicy, cfg) }
+                : e
+            )
           : filtered.map((e) => ({
               name: e.name,
               url: `geodatasets:${e.name}`,
               filename: e.filename || null,
               num_features: e.num_features ?? null,
               updated: e.updated || null,
-              occurrences: e.occurrences || {},
+              occurrences: filterOccurrences(e.occurrences || {}, mcpPolicy, cfg),
             }));
 
         return {

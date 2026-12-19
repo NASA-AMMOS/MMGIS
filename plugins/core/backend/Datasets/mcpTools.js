@@ -5,7 +5,20 @@ function getDatasetsRouter() {
   return require("./routes/datasets");
 }
 
-module.exports = function buildDatasetsMcpTools(z, { invokeRouter }) {
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) {
+      filtered[mission] = refs;
+    }
+  }
+  return filtered;
+}
+
+module.exports = function buildDatasetsMcpTools(z, { invokeRouter, mcpPolicy }) {
   return [
     {
       name: "list_datasets",
@@ -26,7 +39,7 @@ module.exports = function buildDatasetsMcpTools(z, { invokeRouter }) {
           .optional()
           .describe("Optional case-insensitive substring filter on dataset name"),
       },
-      async execute(args, { req, routers }) {
+      async execute(args, { req, cfg, routers }) {
         const router = (routers && routers.datasets) || getDatasetsRouter();
         const res = await invokeRouter(router, {
           method: "POST",
@@ -56,6 +69,11 @@ module.exports = function buildDatasetsMcpTools(z, { invokeRouter }) {
             (e) => e && e.name && String(e.name).toLowerCase().includes(q)
           );
         }
+        entries = entries.map((e) =>
+          e && typeof e === "object" && e.occurrences
+            ? { ...e, occurrences: filterOccurrences(e.occurrences, mcpPolicy, cfg) }
+            : e
+        );
         return {
           status: 200,
           body: {
@@ -130,6 +148,20 @@ module.exports = function buildDatasetsMcpTools(z, { invokeRouter }) {
             body: {
               status: "failure",
               message: `Query failed for dataset '${args.dataset}' on column '${args.column}'. Verify that column '${args.column}' exists.`,
+            },
+          };
+        }
+        // Omit internal PostgreSQL table name from MCP response.
+        if (res.status < 400 && Array.isArray(res.body?.body)) {
+          return {
+            status: res.status,
+            body: {
+              ...res.body,
+              body: res.body.body.map((item) => {
+                if (!item || typeof item !== "object" || !("table" in item)) return item;
+                const { table: _omitted, ...rest } = item;
+                return rest;
+              }),
             },
           };
         }

@@ -300,11 +300,14 @@ function canonicalJson(val) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(val[k])}`).join(",")}}`;
 }
 
+const FORBIDDEN_MERGE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 function deepMergePreview(base, patch) {
   if (!base || typeof base !== "object" || Array.isArray(base)) return patch;
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
   const out = { ...base };
   for (const [k, v] of Object.entries(patch)) {
+    if (FORBIDDEN_MERGE_KEYS.has(k)) continue;
     if (
       v &&
       typeof v === "object" &&
@@ -845,6 +848,20 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           .describe("When true, validate and return a change summary without persisting"),
       },
       async execute(args, ctx) {
+        const msvMission =
+          typeof args.config?.msv?.mission === "string"
+            ? args.config.msv.mission.trim()
+            : "";
+        if (msvMission && msvMission !== args.mission) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              code: "mission_mismatch",
+              message: `config.msv.mission '${msvMission}' must match target mission '${args.mission}'.`,
+            },
+          };
+        }
         const folderName =
           typeof args.config?.msv?.missionFolderName === "string"
             ? args.config.msv.missionFolderName.trim()
@@ -1115,6 +1132,16 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
         if (conflict) return conflict;
 
         if (args.dryRun) {
+          const policy = require("../../../../API/permissions/policy");
+          if (!policy.can(ctx.req.principal, "mission.config.edit", { mission: args.mission })) {
+            return {
+              status: 403,
+              body: {
+                status: "failure",
+                message: `Forbidden: caller lacks mission.config.edit on mission '${args.mission}'.`,
+              },
+            };
+          }
           return {
             status: 200,
             body: {
@@ -1422,7 +1449,14 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
         openWorldHint: false,
       },
       inputSchema: {
-        mission: z.string().min(1).describe("New mission name"),
+        mission: z
+          .string()
+          .min(1)
+          .regex(
+            /^[A-Za-z0-9_ -]+$/,
+            "Mission name must contain only letters, digits, spaces, underscores, and hyphens."
+          )
+          .describe("New mission name"),
         config: z
           .record(z.string(), z.any())
           .optional()

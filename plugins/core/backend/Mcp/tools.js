@@ -25,7 +25,8 @@ function principalLabel(principal) {
 }
 
 function hasForbiddenKeys(val, depth = 0) {
-  if (!val || typeof val !== "object" || depth > 25) return false;
+  if (!val || typeof val !== "object") return false;
+  if (depth > 25) return true;
   if (Array.isArray(val)) return val.some((item) => hasForbiddenKeys(item, depth + 1));
   for (const key of Object.keys(val)) {
     if (FORBIDDEN_KEYS.has(key)) return true;
@@ -278,13 +279,36 @@ async function runTool(
     }
   }
 
-  const res = await tool.execute(args || {}, {
-    req,
-    cfg,
-    configRouter,
-    routers: routers || {},
-    validateConfig,
-  });
+  let res;
+  try {
+    res = await tool.execute(args || {}, {
+      req,
+      cfg,
+      configRouter,
+      routers: routers || {},
+      validateConfig,
+    });
+  } catch (err) {
+    logger(
+      "error",
+      `MCP tool=${tool.name} actor=${actor} mission=${mission || "-"} unhandled error: ${err && err.message ? err.message : err}`,
+      "Mcp",
+      req
+    );
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            status: "failure",
+            code: "tool_execution_error",
+            message: "Internal error while executing MCP tool.",
+          }),
+        },
+      ],
+    };
+  }
 
   const isError = Boolean(
     res.status >= 400 ||

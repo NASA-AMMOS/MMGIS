@@ -6,7 +6,7 @@ function getAccessRouter() {
   return require("./routes/access");
 }
 
-module.exports = function buildAccessMcpTools(z, { invokeRouter }) {
+module.exports = function buildAccessMcpTools(z, { invokeRouter, mcpPolicy }) {
   return [
     {
       name: "list_access_roles",
@@ -85,7 +85,7 @@ module.exports = function buildAccessMcpTools(z, { invokeRouter }) {
           .optional()
           .describe("Optional filter by subject_id"),
       },
-      async execute(args, { req, routers }) {
+      async execute(args, { req, cfg, routers }) {
         const router = (routers && routers.access) || getAccessRouter();
         const res = await invokeRouter(router, {
           method: "GET",
@@ -101,11 +101,25 @@ module.exports = function buildAccessMcpTools(z, { invokeRouter }) {
           return res;
         }
         let rows = res.body.body;
+        if (cfg && cfg.allowedMissions !== null) {
+          rows = rows.filter((b) => {
+            if (!b) return false;
+            if (b.scope_type === "global" || b.scope === "global") return true;
+            const bMission =
+              b.mission ||
+              b.scope_value ||
+              (typeof b.scope === "string" && b.scope.startsWith("mission:")
+                ? b.scope.slice("mission:".length)
+                : null);
+            return bMission ? mcpPolicy.isMissionAllowedByCeiling(bMission, cfg) : false;
+          });
+        }
         if (args.mission) {
           const targetScope = `mission:${args.mission}`;
           rows = rows.filter((b) => {
             if (!b) return false;
             if (b.scope_type === "global" || b.scope === "global") return true;
+            if (b.mission === args.mission) return true;
             if (b.scope_type === "mission" && b.scope_value === args.mission) return true;
             return b.scope === targetScope;
           });

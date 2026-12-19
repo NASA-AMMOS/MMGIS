@@ -2,7 +2,6 @@ const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 const { authorize } = require("../../../../../API/permissions/authorize");
 const siteAccess = require("../../../../../API/permissions/siteAccess");
-const { isOriginAllowed, getRequestHost } = require("../../../../../API/origin");
 const logger = require("../../../../../API/logger");
 const mcpPolicy = require("../policy");
 const {
@@ -10,6 +9,62 @@ const {
   assertToolDeclarations,
   runTool,
 } = require("../tools");
+
+const MAX_JSON_DEPTH = 64;
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+function isMcpOriginAllowed(origin, req) {
+  if (!origin || typeof origin !== "string") return false;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+
+  // Explicit CORS_ORIGINS allowlist (exact origin match).
+  const corsOrigins = (process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (corsOrigins.includes(origin)) return true;
+
+  // Explicit EXTERNAL_HOST allowlist (host[:port] match).
+  const externalHost = (process.env.EXTERNAL_HOST || "").trim().toLowerCase();
+  if (externalHost && parsed.host.toLowerCase() === externalHost) return true;
+
+  // Same-origin match against raw Host header ONLY for loopback hosts
+  // (never trust spoofed X-Forwarded-Host or arbitrary DNS-rebound Host headers).
+  const rawHost = String((req && req.headers && req.headers.host) || "")
+    .trim()
+    .toLowerCase();
+  if (
+    rawHost &&
+    parsed.host.toLowerCase() === rawHost &&
+    LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function exceedsJsonDepth(val, maxDepth = MAX_JSON_DEPTH, depth = 0) {
+  if (depth > maxDepth) return true;
+  if (!val || typeof val !== "object") return false;
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) {
+      if (exceedsJsonDepth(val[i], maxDepth, depth + 1)) return true;
+    }
+    return false;
+  }
+  const keys = Object.keys(val);
+  for (let i = 0; i < keys.length; i++) {
+    if (exceedsJsonDepth(val[keys[i]], maxDepth, depth + 1)) return true;
+  }
+  return false;
+}
 
 function parseByteLimit(raw, fallbackBytes = 2 * 1024 * 1024) {
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return raw;
@@ -68,10 +123,10 @@ function createMcpRouter(options = {}) {
   const initialCfg = getCfg();
   const maxBodyBytes = parseByteLimit(initialCfg.maxBodySize);
 
-  // Origin check (prevents DNS rebinding / cross-origin browser calls to /api/mcp).
+  // Origin check (prevents DNS rebinding / X-Forwarded-Host spoofing / cross-origin calls).
   router.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && !isOriginAllowed(origin, getRequestHost(req))) {
+    if (origin && !isMcpOriginAllowed(origin, req)) {
       return res.status(403).json({
         jsonrpc: "2.0",
         error: { code: -32003, message: "Origin not allowed." },
@@ -115,6 +170,26 @@ function createMcpRouter(options = {}) {
             id: null,
           });
         }
+      }
+      if (Array.isArray(req.body)) {
+        return res.status(400).json({
+          jsonrpc: "2.0",
+          error: {
+            code: -32600,
+            message: "JSON-RPC batch arrays are not supported on /api/mcp.",
+          },
+          id: null,
+        });
+      }
+      if (exceedsJsonDepth(req.body, MAX_JSON_DEPTH)) {
+        return res.status(400).json({
+          jsonrpc: "2.0",
+          error: {
+            code: -32600,
+            message: `Request JSON nesting exceeds maximum depth (${MAX_JSON_DEPTH}).`,
+          },
+          id: null,
+        });
       }
     }
     next();
@@ -273,21 +348,16 @@ function createMcpRouter(options = {}) {
     }
   );
 
-  // Stateless Streamable HTTP: GET/DELETE are not supported.
-  router.get("/", authorize.public("MCP stateless 405 Method Not Allowed"), (_req, res) => {
+  // Stateless Streamable HTTP: only POST is supported; return 405 JSON-RPC for all other verbs.
+  router.all("/", authorize.public("MCP stateless 405 Method Not Allowed"), (req, res) => {
     res.setHeader("Allow", "POST");
+    const msg =
+      req.method === "DELETE"
+        ? "Stateless MCP server; sessions cannot be deleted."
+        : "Method not allowed; use POST /api/mcp.";
     res.status(405).json({
       jsonrpc: "2.0",
-      error: { code: -32000, message: "Method not allowed; use POST /api/mcp." },
-      id: null,
-    });
-  });
-
-  router.delete("/", authorize.public("MCP stateless 405 Method Not Allowed"), (_req, res) => {
-    res.setHeader("Allow", "POST");
-    res.status(405).json({
-      jsonrpc: "2.0",
-      error: { code: -32000, message: "Stateless MCP server; sessions cannot be deleted." },
+      error: { code: -32000, message: msg },
       id: null,
     });
   });

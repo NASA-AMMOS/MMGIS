@@ -5,7 +5,20 @@ function getStacRouter() {
   return require("./routes/stac");
 }
 
-module.exports = function buildStacMcpTools(z, { invokeRouter }) {
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) {
+      filtered[mission] = refs;
+    }
+  }
+  return filtered;
+}
+
+module.exports = function buildStacMcpTools(z, { invokeRouter, mcpPolicy }) {
   return [
     {
       name: "list_stac_collections",
@@ -26,7 +39,7 @@ module.exports = function buildStacMcpTools(z, { invokeRouter }) {
           .optional()
           .describe("Optional case-insensitive substring filter on collection id, title, or description"),
       },
-      async execute(args, { req, routers }) {
+      async execute(args, { req, cfg, routers }) {
         const router = (routers && routers.stac) || getStacRouter();
         const res = await invokeRouter(router, {
           method: "GET",
@@ -67,6 +80,11 @@ module.exports = function buildStacMcpTools(z, { invokeRouter }) {
                 (c.description && String(c.description).toLowerCase().includes(q)))
           );
         }
+        collections = collections.map((c) =>
+          c && typeof c === "object" && c.occurrences
+            ? { ...c, occurrences: filterOccurrences(c.occurrences, mcpPolicy, cfg) }
+            : c
+        );
         return {
           status: 200,
           body: {

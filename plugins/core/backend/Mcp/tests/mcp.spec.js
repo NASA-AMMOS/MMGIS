@@ -1117,4 +1117,144 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("pen-test hardening: rejects JSON-RPC batches, deep nesting, DNS-rebound Origin, PUT/PATCH, SPICE traversal, and ceiling leaks", async () => {
+    const datasetsRouter = express.Router();
+    datasetsRouter.post("/entries", (_req, res) =>
+      res.json({
+        status: "success",
+        body: {
+          entries: [
+            { name: "samples", occurrences: { Alpha: [], SecretMission: [{ name: "L1" }] } },
+          ],
+        },
+      })
+    );
+    const accessRouter = express.Router();
+    accessRouter.get("/bindings", (_req, res) =>
+      res.json({
+        status: "success",
+        body: [
+          { id: 1, scope_type: "global", role: "viewer", subject_type: "group", subject_id: "1" },
+          { id: 2, scope_type: "mission", mission: "Alpha", role: "viewer", subject_type: "group", subject_id: "2" },
+          { id: 3, scope_type: "mission", mission: "SecretMission", role: "viewer", subject_type: "group", subject_id: "3" },
+        ],
+      })
+    );
+    accessRouter.get("/groups", (_req, res) => res.json({ status: "success", body: [] }));
+    const utilsRouter = express.Router();
+    utilsRouter.get("/queryTilesetTimes", (_req, res) => res.json({ status: "success", body: { times: [] } }));
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          "site.view,mission.view,mission.config.edit,data.datasets.read,groups.manage",
+        MCP_ALLOWED_MISSIONS: "Alpha",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      routers: { datasets: datasetsRouter, access: accessRouter, utils: utilsRouter },
+    });
+    try {
+      // 1. JSON-RPC batch arrays rejected with 400 -32600
+      const batchRes = await mcpPost(srv.baseUrl, [
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "whoami", arguments: {} } },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "whoami", arguments: {} } },
+      ]);
+      expect(batchRes.status).toBe(400);
+      expect(batchRes.body.error.code).toBe(-32600);
+
+      // 2. Deep JSON nesting (>64) rejected with 400 -32600
+      let deep = { leaf: 1 };
+      for (let i = 0; i < 70; i++) deep = { a: deep };
+      const deepRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "whoami", arguments: deep },
+      });
+      expect(deepRes.status).toBe(400);
+      expect(deepRes.body.error.code).toBe(-32600);
+
+      // 3. DNS rebinding / X-Forwarded-Host Origin bypass rejected with 403
+      const rebindRes = await fetch(`${srv.baseUrl}/api/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          origin: "http://evil.example:8888",
+          "x-forwarded-host": "evil.example:8888",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list", params: {} }),
+      });
+      expect(rebindRes.status).toBe(403);
+
+      // 4. PUT / PATCH return 405 JSON-RPC
+      const putRes = await fetch(`${srv.baseUrl}/api/mcp`, { method: "PUT" });
+      expect(putRes.status).toBe(405);
+      const patchRes = await fetch(`${srv.baseUrl}/api/mcp`, { method: "PATCH" });
+      expect(patchRes.status).toBe(405);
+
+      // 5. Utils path tools enforce MCP_ALLOWED_MISSIONS
+      const utilDenied = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "query_tileset_times",
+          arguments: { path: "/Missions/SecretMission/Layers/_time_/{z}/{x}/{y}.png" },
+        },
+      });
+      expect(utilDenied.body.result.isError).toBe(true);
+      expect(JSON.parse(utilDenied.body.result.content[0].text).code).toBe("mcp_mission_denied");
+
+      // 6. SPICE path traversal rejected by Zod schema
+      const spiceRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: {
+          name: "spice_ll2aerll",
+          arguments: { lng: 0, lat: 0, height: 0, target: "../../etc", time: "2025-01-01T00:00:00Z" },
+        },
+      });
+      expect(spiceRes.body.error || spiceRes.body.result?.isError).toBeTruthy();
+
+      // 7. list_datasets filters occurrences by MCP_ALLOWED_MISSIONS
+      const dsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "list_datasets", arguments: {} },
+      });
+      const dsPayload = JSON.parse(dsRes.body.result.content[0].text);
+      expect(Object.keys(dsPayload.entries[0].occurrences)).toEqual(["Alpha"]);
+
+      // 8. list_access_bindings filters out SecretMission under MCP_ALLOWED_MISSIONS
+      const bindRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "list_access_bindings", arguments: {} },
+      });
+      const bindPayload = JSON.parse(bindRes.body.result.content[0].text);
+      expect(bindPayload.bindings.map((b) => b.id)).toEqual([1, 2]);
+
+      // 9. upsert_mission_config rejects mismatched config.msv.mission
+      const mismatchRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: { mission: "Alpha", config: { msv: { mission: "SecretMission" } } },
+        },
+      });
+      expect(mismatchRes.body.result.isError).toBe(true);
+      expect(JSON.parse(mismatchRes.body.result.content[0].text).code).toBe("mission_mismatch");
+    } finally {
+      await srv.close();
+    }
+  });
 });

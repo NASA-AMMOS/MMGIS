@@ -5,6 +5,30 @@ function getUtilsRouter() {
   return require("./routes/utils");
 }
 
+const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
+const SAFE_SPICE_MSG = "Must contain only letters, digits, underscores, and hyphens.";
+
+function extractMissionFromPath(rawPath) {
+  if (typeof rawPath !== "string" || !rawPath.trim()) return null;
+  if (rawPath.includes("\0")) return "__invalid_path__";
+  const m = rawPath.trim().match(/^\/?Missions\/([^/\\]+)(?:\/|$)/i);
+  return m ? m[1] : null;
+}
+
+function rejectNullBytePath(rawPath) {
+  if (typeof rawPath === "string" && rawPath.includes("\0")) {
+    return {
+      status: 400,
+      body: {
+        status: "failure",
+        code: "invalid_path",
+        message: "Path must not contain null bytes.",
+      },
+    };
+  }
+  return null;
+}
+
 module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
   const resolveRouter = (ctx) =>
     (ctx && ctx.routers && ctx.routers.utils) || getUtilsRouter();
@@ -41,7 +65,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         "List available timestamps for a time-enabled tileset directory (path must contain '_time_' and include starttime & endtime) or a STAC collection.",
       capability: "site.view",
       mutating: false,
-      missionArg: null,
+      missionArg: (args) => (args && args.path ? extractMissionFromPath(args.path) || "__unknown_mission__" : null),
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
         path: z
@@ -56,6 +80,8 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         endtime: z.string().optional().describe("ISO end time filter (required for directory-based tilesets)"),
       },
       async execute(args, ctx) {
+        const nullErr = rejectNullBytePath(args.path);
+        if (nullErr) return nullErr;
         const query = {};
         if (args.path != null) query.path = args.path;
         if (args.stacCollection != null) query.stacCollection = args.stacCollection;
@@ -92,7 +118,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         "Sample an elevation or raster profile between two coordinates (lat1, lon1) and (lat2, lon2) from a mission raster dataset.",
       capability: "site.view",
       mutating: false,
-      missionArg: null,
+      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
@@ -100,10 +126,12 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         lon1: z.number().describe("Start longitude"),
         lat2: z.number().describe("End latitude"),
         lon2: z.number().describe("End longitude"),
-        steps: z.number().int().positive().describe("Number of sample steps along the profile"),
+        steps: z.number().int().positive().max(10000).describe("Number of sample steps along the profile (max 10,000)"),
         axes: z.string().optional().describe("Optional axes specification (e.g. 'xyz')"),
       },
       async execute(args, ctx) {
+        const nullErr = rejectNullBytePath(args.path);
+        if (nullErr) return nullErr;
         const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/getprofile",
@@ -138,7 +166,7 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         "Sample raster band values at a point (x, y) from a mission raster dataset.",
       capability: "site.view",
       mutating: false,
-      missionArg: null,
+      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
@@ -154,6 +182,8 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
           .describe("Optional comma-separated band list (default '[[1,1]]')"),
       },
       async execute(args, ctx) {
+        const nullErr = rejectNullBytePath(args.path);
+        if (nullErr) return nullErr;
         const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/getbands",
@@ -186,13 +216,15 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         "Compute min/max statistics for bands of a mission raster dataset via gdalinfo.",
       capability: "site.view",
       mutating: false,
-      missionArg: null,
+      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         bands: z.string().optional().describe("Optional band selector (default '1')"),
       },
       async execute(args, ctx) {
+        const nullErr = rejectNullBytePath(args.path);
+        if (nullErr) return nullErr;
         const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
           path: "/getminmax",
@@ -228,10 +260,10 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         lng: z.number().describe("Observer longitude (degrees)"),
         lat: z.number().describe("Observer latitude (degrees)"),
         height: z.number().describe("Observer height/elevation (meters)"),
-        target: z.string().min(1).describe("SPICE target body name (e.g. 'SUN', 'EARTH')"),
+        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("SPICE target body name (e.g. 'SUN', 'EARTH')"),
         time: z.string().min(1).describe("Timestamp string (e.g. ISO UTC)"),
-        obsRefFrame: z.string().optional().describe("Observer reference frame (default 'IAU_MARS')"),
-        obsBody: z.string().optional().describe("Observer planetary body (default 'MARS')"),
+        obsRefFrame: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer reference frame (default 'IAU_MARS')"),
+        obsBody: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer planetary body (default 'MARS')"),
         includeSunEarth: z.boolean().optional().describe("Include Sun/Earth vectors (default false)"),
         isCustom: z.boolean().optional().describe("Use custom azimuth/elevation/range mode (default false)"),
         customAz: z.number().optional(),
@@ -284,14 +316,14 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
         lng: z.number().describe("Observer longitude (degrees)"),
         lat: z.number().describe("Observer latitude (degrees)"),
         height: z.number().describe("Observer height/elevation (meters)"),
-        target: z.string().min(1).describe("SPICE target body name (alphanumeric/underscore/hyphen)"),
+        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("SPICE target body name (alphanumeric/underscore/hyphen)"),
         times: z
           .array(z.string().min(1))
           .min(1)
           .max(1000)
           .describe("Non-empty list of timestamps (max 1,000)"),
-        obsRefFrame: z.string().optional().describe("Observer reference frame (default 'IAU_MARS')"),
-        obsBody: z.string().optional().describe("Observer planetary body (default 'MARS')"),
+        obsRefFrame: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer reference frame (default 'IAU_MARS')"),
+        obsBody: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer planetary body (default 'MARS')"),
         includeSunEarth: z.boolean().optional(),
         isCustom: z.boolean().optional(),
         customAz: z.number().optional(),
@@ -330,9 +362,9 @@ module.exports = function buildUtilsMcpTools(z, { invokeRouter }) {
       missionArg: null,
       annotations: READ_ONLY_ANNOTATIONS,
       inputSchema: {
-        body: z.string().min(1).describe("Planetary body (e.g. 'MARS')"),
-        target: z.string().min(1).describe("Target time format or spacecraft/mission identifier"),
-        from: z.string().min(1).describe("Source time format (e.g. 'UTC', 'SCLK', 'LMST')"),
+        body: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Planetary body (e.g. 'MARS')"),
+        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Target time format or spacecraft/mission identifier"),
+        from: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Source time format (e.g. 'UTC', 'SCLK', 'LMST')"),
         time: z.string().min(1).describe("Input timestamp string"),
         lng: z.number().optional().describe("Optional longitude for local solar time calculations"),
       },
