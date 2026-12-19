@@ -1,0 +1,106 @@
+// MCP tools contributed by the Datasets backend plugin (Pattern A).
+// Advertised via plugin.json: "mcp": { "tools": "./mcpTools.js" }.
+
+function getDatasetsRouter() {
+  return require("./routes/datasets");
+}
+
+module.exports = function buildDatasetsMcpTools(z, { invokeRouter }) {
+  return [
+    {
+      name: "list_datasets",
+      description:
+        "List tabular CSV datasets hosted in MMGIS (name, updated timestamp, and mission layer occurrences) so you can wire real 'datasets:<name>' links when configuring layers.",
+      capability: "data.datasets.read",
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on dataset name"),
+      },
+      async execute(args, { req, routers }) {
+        const router = (routers && routers.datasets) || getDatasetsRouter();
+        const res = await invokeRouter(router, {
+          method: "POST",
+          path: "/entries",
+          baseUrl: "/api/datasets",
+          body: {},
+          sourceReq: req,
+        });
+        if (res.status >= 400 || !res.body) return res;
+        if (res.body.status === "failure" && !res.body.message) {
+          return {
+            status: 200,
+            body: { status: "success", count: 0, entries: [] },
+          };
+        }
+        const rawEntries = Array.isArray(res.body?.body?.entries)
+          ? res.body.body.entries
+          : Array.isArray(res.body?.entries)
+            ? res.body.entries
+            : null;
+        if (!rawEntries) return res;
+
+        let entries = rawEntries;
+        if (args.query) {
+          const q = args.query.toLowerCase();
+          entries = entries.filter(
+            (e) => e && e.name && String(e.name).toLowerCase().includes(q)
+          );
+        }
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            count: entries.length,
+            entries,
+          },
+        };
+      },
+    },
+    {
+      name: "search_dataset",
+      description:
+        "Search rows in a hosted MMGIS tabular dataset by exact column value match (returns up to 100 matching rows).",
+      capability: "data.datasets.read",
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        dataset: z.string().min(1).describe("Dataset name (from list_datasets)"),
+        column: z.string().min(1).describe("Column name to filter on"),
+        search: z.string().describe("Exact value to match in the specified column"),
+      },
+      async execute(args, { req, routers }) {
+        const router = (routers && routers.datasets) || getDatasetsRouter();
+        const queries = [
+          {
+            dataset: args.dataset,
+            column: args.column,
+            search: args.search,
+          },
+        ];
+        return invokeRouter(router, {
+          method: "POST",
+          path: "/get",
+          baseUrl: "/api/datasets",
+          body: { queries: JSON.stringify(queries) },
+          sourceReq: req,
+        });
+      },
+    },
+  ];
+};

@@ -956,6 +956,163 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         params: { name: "describe_config_options", arguments: { section: "nonexistent" } },
       });
       expect(badSec.body.result.isError).toBe(true);
+
+      // Per-layertype section + appliesTo metadata
+      const ltSection = idx.sections.find((s) => s.section.startsWith("layertype:"));
+      if (ltSection) {
+        expect(ltSection.appliesTo).toBe("layer");
+      }
+      const homeMeta = idx.sections.find((s) => s.section === "home");
+      expect(homeMeta.appliesTo).toBe("mission");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("Pattern A plugin discovery exposes Datasets, Stac, Geodatasets inspect, GeneralOptions, and Utils tools @unit", async () => {
+    const fakeDatasets = express.Router();
+    fakeDatasets.post("/entries", (_req, res) =>
+      res.json({ status: "success", body: { entries: [{ name: "chemcam_pts", updated: "2026-01-01" }] } })
+    );
+    fakeDatasets.post("/get", (req, res) =>
+      res.json({ status: "success", body: [{ queries: JSON.parse(req.body.queries), results: [{ id: 1, sol: "100" }] }] })
+    );
+
+    const fakeStac = express.Router();
+    fakeStac.get("/collections", (_req, res) =>
+      res.json({ status: "success", body: { collections: [{ id: "hirise-mosaic", title: "HiRISE Mosaic" }] } })
+    );
+
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.get("/schema", (req, res) =>
+      res.json({
+        status: "success",
+        schema: { sol: { type: "number" } },
+        field_stats: { [req.query.layers]: { sol: { min: 1, max: 500 } } },
+      })
+    );
+    fakeGeodatasets.get("/get", (_req, res) =>
+      res.json({ type: "FeatureCollection", features: [{ type: "Feature", properties: { sol: 42 } }] })
+    );
+
+    const fakeConfig = express.Router();
+    let storedOpts = { siteTitle: "Mars Ops" };
+    fakeConfig.get("/getGeneralOptions", (_req, res) =>
+      res.json({ status: "success", options: storedOpts })
+    );
+    fakeConfig.post("/updateGeneralOptions", (req, res) => {
+      storedOpts = req.body.options;
+      res.json({ status: "success" });
+    });
+
+    const fakeUtils = express.Router();
+    fakeUtils.get("/healthcheck", (_req, res) => res.send("Alive and Well!"));
+    fakeUtils.get("/proj42wkt", (req, res) => res.send(`WKT(${req.query.proj4})`));
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          "site.view,mission.view,data.datasets.read,data.stac.read,data.geodatasets.read,options.manage",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter: fakeConfig,
+      routers: {
+        datasets: fakeDatasets,
+        stac: fakeStac,
+        geodatasets: fakeGeodatasets,
+        utils: fakeUtils,
+      },
+    });
+
+    try {
+      const listRes = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      const names = listRes.body.result.tools.map((t) => t.name);
+      for (const expected of [
+        "list_datasets",
+        "search_dataset",
+        "list_stac_collections",
+        "inspect_geodataset",
+        "get_general_options",
+        "update_general_options",
+        "healthcheck",
+        "query_tileset_times",
+        "get_elevation_profile",
+        "get_raster_bands",
+        "get_raster_minmax",
+        "spice_ll2aerll",
+        "spice_ll2aerll_bulk",
+        "spice_chronice",
+        "proj4_to_wkt",
+      ]) {
+        expect(names).toContain(expected);
+      }
+
+      const dsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_datasets", arguments: {} },
+      });
+      expect(JSON.parse(dsRes.body.result.content[0].text).count).toBe(1);
+
+      const stacRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "list_stac_collections", arguments: {} },
+      });
+      expect(JSON.parse(stacRes.body.result.content[0].text).collections[0].id).toBe("hirise-mosaic");
+
+      const geoRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "inspect_geodataset", arguments: { name: "rovers", sampleLimit: 2 } },
+      });
+      const geo = JSON.parse(geoRes.body.result.content[0].text);
+      expect(geo.schema.sol.type).toBe("number");
+      expect(geo.sampleCount).toBe(1);
+
+      const optDry = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "update_general_options", arguments: { options: { siteTitle: "Moon Ops" }, dryRun: true } },
+      });
+      expect(JSON.parse(optDry.body.result.content[0].text).dryRun).toBe(true);
+      expect(storedOpts.siteTitle).toBe("Mars Ops");
+
+      await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "update_general_options", arguments: { options: { siteTitle: "Moon Ops" } } },
+      });
+      const optGet = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "get_general_options", arguments: {} },
+      });
+      expect(JSON.parse(optGet.body.result.content[0].text).options.siteTitle).toBe("Moon Ops");
+
+      const hcRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "healthcheck", arguments: {} },
+      });
+      expect(hcRes.body.result.content[0].text).toContain("Alive and Well!");
+
+      const projRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: { name: "proj4_to_wkt", arguments: { proj4: "+proj=longlat" } },
+      });
+      expect(projRes.body.result.content[0].text).toContain("WKT(+proj=longlat)");
     } finally {
       await srv.close();
     }

@@ -55,6 +55,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   "",
   "Recommended workflow:",
   "- Call whoami first if you need to check your resolved identity, capabilities, or active MCP ceilings (readOnly, allowedMissions).",
+  "- Call describe_config_options to discover valid mission tab, tool, layer-attachment, component, and per-layertype field paths, types, bounds, and defaults instead of guessing.",
   "- Prefer progressive reads (list_missions -> get_mission_summary -> list_layers -> get_layer) over get_mission_config, since full mission configs can be 100+ KB.",
   "- Use dot-separated header names for placement.path (e.g. \"Imagery.Basemaps\").",
   "- For writes, pass dryRun: true to preview changes and chain the returned numeric version into expectedVersion to prevent lost updates.",

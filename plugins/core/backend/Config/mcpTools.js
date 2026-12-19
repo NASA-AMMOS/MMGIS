@@ -99,6 +99,7 @@ function loadConfigOptionSections() {
         sections.push({
           section: id,
           category: "mission",
+          appliesTo: "mission",
           title: `Mission ${id} tab`,
           description: `Mission-level configuration options from ${f}.`,
           optionCount: options.length,
@@ -112,11 +113,11 @@ function loadConfigOptionSections() {
 
   // 2. Installed tool, layerattachment, and component plugins (core + external)
   const pluginGroups = [
-    { kind: "tools", prefix: "tool", category: "tool" },
-    { kind: "layerattachments", prefix: "attachment", category: "layerattachment" },
-    { kind: "components", prefix: "component", category: "component" },
+    { kind: "tools", prefix: "tool", category: "tool", appliesTo: "tool" },
+    { kind: "layerattachments", prefix: "attachment", category: "layerattachment", appliesTo: "layer" },
+    { kind: "components", prefix: "component", category: "component", appliesTo: "component" },
   ];
-  for (const { kind, prefix, category } of pluginGroups) {
+  for (const { kind, prefix, category, appliesTo } of pluginGroups) {
     const found = discoverPlugins(PLUGINS_ROOT, kind, "plugin.json", {
       loggerCategory: "Mcp",
     });
@@ -129,6 +130,7 @@ function loadConfigOptionSections() {
       sections.push({
         section,
         category,
+        appliesTo,
         title: name,
         description: stripHtml(m.descriptionFull?.title || m.description || ""),
         ...(m.descriptionFull?.example ? { example: m.descriptionFull.example } : {}),
@@ -142,12 +144,13 @@ function loadConfigOptionSections() {
   const layerTypes = discoverPlugins(PLUGINS_ROOT, "layertypes", "plugin.json", {
     loggerCategory: "Mcp",
   });
-  const layerTypeOptions = [];
+  const layerTypeSummary = [];
+  const perLayerTypeSections = [];
   for (const p of layerTypes) {
     const m = p.manifest || {};
     const typeId = m.typeId || p.name?.toLowerCase();
     if (!typeId) continue;
-    layerTypeOptions.push({
+    layerTypeSummary.push({
       section: "layertypes",
       field: `layer.type=${typeId}`,
       name: m.name || typeId,
@@ -155,16 +158,29 @@ function loadConfigOptionSections() {
       description: stripHtml(m.description || `Installed MMGIS layertype plugin '${typeId}'.`),
     });
     const extra = extractMetaconfigOptions(m.config, `layertype:${typeId}`);
-    for (const opt of extra) layerTypeOptions.push(opt);
+    if (extra.length > 0) {
+      perLayerTypeSections.push({
+        section: `layertype:${typeId}`,
+        category: "layertype",
+        appliesTo: "layer",
+        title: `${m.name || typeId} layer options`,
+        description: stripHtml(m.description || `Metaconfig options for layer type '${typeId}'.`),
+        optionCount: extra.length,
+        options: extra,
+      });
+    }
   }
   sections.push({
     section: "layertypes",
     category: "layertype",
+    appliesTo: "layer",
     title: "Installed Layer Types",
-    description: "Dynamically discovered MMGIS layertype plugins and any declared metaconfig fields.",
-    optionCount: layerTypeOptions.length,
-    options: layerTypeOptions,
+    description:
+      "Summary of dynamically discovered MMGIS layertype plugins. Use 'layertype:<typeId>' sections for detailed per-type options.",
+    optionCount: layerTypeSummary.length,
+    options: layerTypeSummary,
   });
+  for (const sec of perLayerTypeSections) sections.push(sec);
 
   cachedConfigOptionSections = sections;
   return sections;
@@ -698,6 +714,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
               sections: allSections.map((s) => ({
                 section: s.section,
                 category: s.category,
+                appliesTo: s.appliesTo,
                 title: s.title,
                 optionCount: s.optionCount,
                 description: s.description,
@@ -744,6 +761,7 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
               ? {
                   section: single.section,
                   category: single.category,
+                  appliesTo: single.appliesTo,
                   title: single.title,
                   description: single.description,
                   ...(single.example ? { example: single.example } : {}),
@@ -1462,6 +1480,72 @@ module.exports = function buildConfigMcpTools(z, { invokeRouter, mcpPolicy }) {
           path: "/destroy",
           baseUrl: "/api/configure",
           body: { mission: args.mission },
+          sourceReq: ctx.req,
+        });
+      },
+    },
+    {
+      name: "get_general_options",
+      description:
+        "Retrieve site-wide MMGIS general options (stored in the GeneralOptions table via /api/configure/getGeneralOptions).",
+      capability: "site.view",
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {},
+      async execute(_args, ctx) {
+        return invokeRouter(resolveRouter(ctx), {
+          method: "GET",
+          path: "/getGeneralOptions",
+          baseUrl: "/api/configure",
+          query: {},
+          sourceReq: ctx.req,
+        });
+      },
+    },
+    {
+      name: "update_general_options",
+      description:
+        "Update site-wide MMGIS general options (requires options.manage). Supports dryRun: true to preview the options payload without saving.",
+      capability: "options.manage",
+      mutating: true,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        options: z
+          .record(z.string(), z.any())
+          .describe("General options JSON object to save"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, preview the general options payload without persisting"),
+      },
+      async execute(args, ctx) {
+        if (args.dryRun) {
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              options: args.options,
+            },
+          };
+        }
+        return invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/updateGeneralOptions",
+          baseUrl: "/api/configure",
+          body: { options: args.options },
           sourceReq: ctx.req,
         });
       },

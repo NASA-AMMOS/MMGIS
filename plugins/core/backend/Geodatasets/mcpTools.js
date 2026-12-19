@@ -90,5 +90,87 @@ module.exports = function buildGeodatasetsMcpTools(z, { invokeRouter }) {
         };
       },
     },
+    {
+      name: "inspect_geodataset",
+      description:
+        "Inspect a hosted PostGIS geodataset's property schema, dataset-wide field statistics (min/max/avg/types), and optional sample GeoJSON features so you can configure accurate layer styles, variables, and labels.",
+      capability: "data.geodatasets.read",
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        name: z.string().min(1).describe("Geodataset name (from list_geodatasets)"),
+        sampleLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(10)
+          .optional()
+          .describe("Optional number of sample features to include (0–10, default 3)"),
+      },
+      async execute(args, { req, routers }) {
+        const router = (routers && routers.geodatasets) || getGeodatasetsRouter();
+        const schemaRes = await invokeRouter(router, {
+          method: "GET",
+          path: "/schema",
+          baseUrl: "/api/geodatasets",
+          query: { layers: args.name },
+          sourceReq: req,
+        });
+        if (schemaRes.status >= 400 || !schemaRes.body) return schemaRes;
+
+        const limit = args.sampleLimit ?? 3;
+        let sampleFeatures = [];
+        if (limit > 0) {
+          const sampleRes = await invokeRouter(router, {
+            method: "GET",
+            path: "/get",
+            baseUrl: "/api/geodatasets",
+            query: { layer: args.name, limit: String(limit) },
+            sourceReq: req,
+          });
+          if (sampleRes.status < 400 && Array.isArray(sampleRes.body?.features)) {
+            sampleFeatures = sampleRes.body.features.slice(0, limit);
+          }
+        }
+
+        const schema = schemaRes.body.schema || {};
+        const fieldStats =
+          (schemaRes.body.field_stats && schemaRes.body.field_stats[args.name]) ||
+          schemaRes.body.field_stats ||
+          {};
+        if (
+          Object.keys(schema).length === 0 &&
+          Object.keys(fieldStats).length === 0 &&
+          sampleFeatures.length === 0
+        ) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: `Geodataset '${args.name}' not found or has no features.`,
+            },
+          };
+        }
+
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            name: args.name,
+            url: `geodatasets:${args.name}`,
+            schema,
+            field_stats: fieldStats,
+            sampleCount: sampleFeatures.length,
+            sampleFeatures,
+          },
+        };
+      },
+    },
   ];
 };
