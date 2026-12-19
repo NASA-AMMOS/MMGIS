@@ -45,6 +45,7 @@ Login methods, as a JSON array or comma-separated list | string[] | default `["l
 - _local:_ MMGIS username/password accounts. Keep it listed so `/configure` admins can always log in.
 - _proxy:_ An authenticating reverse proxy in front of MMGIS (such as Cloud Single Sign On) that sends the user's identity in request headers. See `PROXY_TRUST`.
 - _ldap:_ Username and password checked against an LDAP directory (OpenLDAP, Active Directory, ...). See `LDAP_URL` and [LDAP Login](/MMGIS/setup/ldap).
+- _oidc:_ OpenID Connect browser SSO (Authorization Code + PKCE) and per-request Bearer JWT/JWKS authentication. See `OIDC_ISSUER_URL`.
 
 When more than one listed provider takes a username and password (`local`, `ldap`), the login page, Configure sign-in and the in-app login modal show a switch above the form; the first one listed is selected by default. With `AUTH_LOCAL_LOGIN=admins`, local accounts are only offered at Configure sign-in.
 
@@ -309,6 +310,82 @@ Label of the username field when signing in with LDAP, e.g. `Example username` |
 #### `LDAP_LOGIN_HINT=`
 
 Short hint shown with the LDAP form, e.g. `Use the same username and password as your email.` | string | default `''`
+
+#### `OIDC_ISSUER_URL=`
+
+OpenID Connect issuer URL (required when `AUTH_PROVIDERS` includes `oidc`), e.g. `https://idp.example.org/realms/mmgis`. Must use `https://` unless `OIDC_ALLOW_INSECURE_HTTP=true` | string | default `''`
+
+#### `OIDC_CLIENT_ID=`
+
+OIDC client ID for browser Authorization Code + PKCE login. May be omitted when using `oidc` purely for per-request JWT verification (with `OIDC_AUDIENCE` set) | string | default `''`
+
+#### `OIDC_CLIENT_SECRET=`
+
+OIDC client secret for confidential clients. Leave empty for public PKCE clients | string | default `''`
+
+#### `OIDC_REDIRECT_URI=`
+
+Exact callback URL registered at the OIDC provider, e.g. `https://mmgis.example.org/api/auth/oidc/callback`. Required when `OIDC_CLIENT_ID` is set | string | default `''`
+
+#### `OIDC_SCOPES=`
+
+Space-separated scopes requested during browser OIDC login | string | default `openid profile email`
+
+#### `OIDC_JWT_ENABLED=`
+
+Enable per-request Bearer JWT verification via JWKS (`identify(req)`). Verified `(provider, subject)` identities resolve to their linked MMGIS account when present, or fall back to an external group principal | boolean | default `true`
+
+#### `OIDC_JWT_MCP_ONLY=`
+
+When `true`, `oidc` Bearer JWTs are only accepted on `${ROOT_PATH}/api/mcp` and rejected on non-MCP REST routes (such as `/api/configure/*`), while browser OIDC session cookies continue working everywhere. Useful when MMGIS is internet-accessible and gateway-minted JWTs should never bypass `MCP_READ_ONLY` or MCP ceilings | boolean | default `false`
+
+#### `OIDC_JWT_ALLOWED_AZP=`
+
+Optional comma-separated list or JSON array of allowed OAuth `azp` (or `client_id`) claim values on per-request Bearer JWTs, cryptographically pinning JWT auth to specific gateway OAuth client IDs | string \| string[] | default `''`
+
+#### `OIDC_AUDIENCE=`
+
+Accepted `aud` claim value(s) for per-request JWTs (string, comma list, or JSON array). Defaults to `OIDC_CLIENT_ID`. Required when `OIDC_JWT_ENABLED=true` | string \| string[] | default `OIDC_CLIENT_ID`
+
+#### `OIDC_JWKS_URI=`
+
+Optional JWKS endpoint URL override (e.g., an internal container URL when `OIDC_ISSUER_URL` is a public hostname). Discovered from `<OIDC_ISSUER_URL>/.well-known/openid-configuration` when unset | string | default `''`
+
+#### `OIDC_JWT_HEADER=`
+
+HTTP header carrying the JWT for per-request verification | string | default `Authorization`
+
+#### `OIDC_JWT_ALGORITHMS=`
+
+Comma list or JSON array of permitted asymmetric JWS algorithms (`none` and symmetric `HS*` are always rejected) | string \| string[] | default `RS256,RS384,RS512,ES256,ES384,ES512,PS256,PS384,PS512,EdDSA`
+
+#### `OIDC_CLOCK_TOLERANCE_SECONDS=`
+
+Clock skew tolerance in seconds when checking JWT `exp`/`nbf` | number | default `5`
+
+#### `OIDC_USERNAME_CLAIM=`
+
+Claim name for the MMGIS username (falls back to email, then `sub`) | string | default `preferred_username`
+
+#### `OIDC_EMAIL_CLAIM=`
+
+Claim name for the user's email | string | default `email`
+
+#### `OIDC_GROUPS_CLAIM=`
+
+Claim name or dotted path (e.g. `realm_access.roles`) for provider group membership | string | default `groups`
+
+#### `OIDC_DISPLAY_NAME=`
+
+Display name for the OIDC provider | string | default `OIDC`
+
+#### `OIDC_LOGOUT_URL=`
+
+Optional IdP logout URL | string | default `''`
+
+#### `OIDC_ALLOW_INSECURE_HTTP=`
+
+Local testing only: allow `http://` OIDC issuer, JWKS, and redirect URLs | boolean | default `false`
 
 #### `VERBOSE_LOGGING=`
 

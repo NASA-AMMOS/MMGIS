@@ -161,6 +161,8 @@ function normalizeIdentity(provider, raw) {
     ...(Array.isArray(raw.strictGroups)
       ? { strictGroups: raw.strictGroups.filter((g) => typeof g === "string" && g !== "") }
       : {}),
+    ...(raw.fromBearer === true ? { fromBearer: true } : {}),
+    ...(raw.resolveLinkedUser === true ? { resolveLinkedUser: true } : {}),
   };
 }
 
@@ -1204,11 +1206,23 @@ function providerIcon(p) {
   return ICON_NAME.test(p.manifest.login_icon || "") ? p.manifest.login_icon : "account-outline";
 }
 
+function dynamicLabel(p) {
+  if (p && p.impl && typeof p.impl.displayName === "function") {
+    try {
+      const v = p.impl.displayName();
+      if (typeof v === "string" && v.trim()) return v.trim().slice(0, 80);
+    } catch (_) {
+      // Fall back to static manifest display_name
+    }
+  }
+  return p ? p.label : null;
+}
+
 // The name people know a provider by: its login form title, else its display_name
 function providerLabel(id) {
   const p = getProvider(id);
   if (!p) return null;
-  return isFormProvider(p) ? text(formWording(p).title, p.label) : p.label;
+  return isFormProvider(p) ? text(formWording(p).title, p.label) : dynamicLabel(p);
 }
 
 // What Users & Access shows for each enabled provider: its name, and whether its plugin.json opts
@@ -1242,7 +1256,14 @@ function loginLinks(ids = siteAccess.getProviders()) {
   enabledProviders(ids).forEach((p) => {
     const m = p.manifest;
     if (m.login_form === true) return;
-    const label = m.login_label || `Log in with ${p.label}`;
+    if (
+      p.impl &&
+      typeof p.impl.browserLoginEnabled === "function" &&
+      !p.impl.browserLoginEnabled()
+    ) {
+      return;
+    }
+    const label = m.login_label || `Log in with ${dynamicLabel(p)}`;
     if (typeof m.login_path === "string" && m.login_path.startsWith("/"))
       out.push({ id: p.id, label, path: `api/auth/${p.id}${m.login_path}` });
     else if (typeof m.login_url === "string" && /^(\/(?!\/)|https?:\/\/)/.test(m.login_url))
@@ -1251,9 +1272,17 @@ function loginLinks(ids = siteAccess.getProviders()) {
   return out;
 }
 
-// Where "Sign out" sends a user signed in by this provider (plugin.json "logout_url"), if anywhere
+// Where "Sign out" sends a user signed in by this provider (dynamic logoutUrl() hook or plugin.json "logout_url")
 function logoutUrl(id) {
   const p = getProvider(id);
+  if (p && p.impl && typeof p.impl.logoutUrl === "function") {
+    try {
+      const dynamic = p.impl.logoutUrl();
+      if (typeof dynamic === "string" && dynamic.trim() !== "") return dynamic.trim();
+    } catch (_) {
+      // Fall back to static manifest logout_url
+    }
+  }
   const url = p && p.manifest.logout_url;
   return typeof url === "string" && url !== "" ? url : null;
 }
