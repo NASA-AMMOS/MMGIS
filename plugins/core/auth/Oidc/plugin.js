@@ -257,8 +257,12 @@ module.exports = {
   async identify(req) {
     const c = config();
     if (!c.jwtEnabled || !c.issuerUrl || c.audiences.length === 0) return null;
-    if (c.jwtMcpOnly && !isMcpRequest(req)) return null;
     const { token, fromBearer, present } = extractJwtFromRequest(req, c);
+    if (c.jwtMcpOnly && !isMcpRequest(req)) {
+      // Fail closed if a custom JWT header is sent to a non-MCP route when OIDC_JWT_MCP_ONLY=true.
+      if (present && !fromBearer && req) req.invalidJwtHeader = true;
+      return null;
+    }
     if (!token) {
       if (present && !fromBearer && req) req.invalidJwtHeader = true;
       return null;
