@@ -287,4 +287,33 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     );
     expect(oidc.logoutUrl({})).toBeNull();
   });
+
+  test("validate rejects insecure OIDC env setups (prod HTTP, huge clock tolerance, malformed JSON arrays, reserved JWT headers)", () => {
+    const base = { OIDC_ISSUER_URL: "https://idp.example.org", OIDC_AUDIENCE: "mmgis-mcp" };
+    expect(oidc.validate(base)).toEqual([]);
+
+    expect(
+      oidc.validate({ ...base, NODE_ENV: "production", OIDC_ALLOW_INSECURE_HTTP: "true" })
+        .some((e) => /NODE_ENV=production/.test(e))
+    ).toBe(true);
+
+    expect(
+      oidc.validate({ ...base, OIDC_CLOCK_TOLERANCE_SECONDS: "86400" })
+        .some((e) => /OIDC_CLOCK_TOLERANCE_SECONDS/.test(e))
+    ).toBe(true);
+    expect(
+      oidc.validate({ ...base, OIDC_CLOCK_TOLERANCE_SECONDS: "abc" })
+        .some((e) => /OIDC_CLOCK_TOLERANCE_SECONDS/.test(e))
+    ).toBe(true);
+
+    expect(
+      oidc.validate({ ...base, OIDC_JWT_ALLOWED_AZP: "[my-client]" })
+        .some((e) => /OIDC_JWT_ALLOWED_AZP/.test(e))
+    ).toBe(true);
+
+    expect(
+      oidc.validate({ ...base, OIDC_JWT_HEADER: "Cookie" })
+        .some((e) => /reserved transport header/.test(e))
+    ).toBe(true);
+  });
 });

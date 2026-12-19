@@ -16,6 +16,31 @@ const ALLOWED_ASYMMETRIC_ALGS = new Set([
   "EdDSA",
 ]);
 const DEFAULT_ALGORITHMS = Array.from(ALLOWED_ASYMMETRIC_ALGS);
+const MAX_CLOCK_TOLERANCE_SECONDS = 300;
+const FORBIDDEN_JWT_HEADERS = new Set([
+  "cookie",
+  "host",
+  "origin",
+  "referer",
+  "content-type",
+  "content-length",
+  "forwarded",
+  "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+]);
+
+function isMalformedJsonArray(raw) {
+  if (raw == null || String(raw).trim() === "") return false;
+  const s = String(raw).trim();
+  if (!s.startsWith("[")) return false;
+  try {
+    const parsed = JSON.parse(s);
+    return !Array.isArray(parsed) || parsed.some((v) => typeof v !== "string");
+  } catch (_) {
+    return true;
+  }
+}
 
 const setting = (v, fallback = "") =>
   v != null && String(v).trim() !== "" ? String(v).trim() : fallback;
@@ -441,8 +466,36 @@ module.exports = {
     if (c.jwtEnabled && c.audiences.length === 0) {
       errors.push("OIDC_AUDIENCE (or OIDC_CLIENT_ID) must be set when OIDC_JWT_ENABLED=true so JWT audience is verified.");
     }
+    if (c.allowInsecureHttp && String(env.NODE_ENV || "").trim().toLowerCase() === "production") {
+      errors.push(
+        "OIDC_ALLOW_INSECURE_HTTP=true is forbidden when NODE_ENV=production (use https:// OIDC endpoints)."
+      );
+    }
+    for (const [key, raw] of [
+      ["OIDC_AUDIENCE", env.OIDC_AUDIENCE],
+      ["OIDC_JWT_ALGORITHMS", env.OIDC_JWT_ALGORITHMS],
+      ["OIDC_JWT_ALLOWED_AZP", env.OIDC_JWT_ALLOWED_AZP],
+    ]) {
+      if (isMalformedJsonArray(raw)) {
+        errors.push(
+          `${key} starts with '[' but is not a valid JSON array of strings (use comma-separated values or valid JSON like ["value"]).`
+        );
+      }
+    }
+    if (env.OIDC_CLOCK_TOLERANCE_SECONDS != null && String(env.OIDC_CLOCK_TOLERANCE_SECONDS).trim() !== "") {
+      const tol = Number(String(env.OIDC_CLOCK_TOLERANCE_SECONDS).trim());
+      if (!Number.isFinite(tol) || tol < 0 || tol > MAX_CLOCK_TOLERANCE_SECONDS) {
+        errors.push(
+          `OIDC_CLOCK_TOLERANCE_SECONDS must be a number between 0 and ${MAX_CLOCK_TOLERANCE_SECONDS}.`
+        );
+      }
+    }
     if (!HEADER_NAME.test(c.jwtHeader)) {
       errors.push("OIDC_JWT_HEADER must be a valid HTTP header name.");
+    } else if (FORBIDDEN_JWT_HEADERS.has(c.jwtHeader.toLowerCase())) {
+      errors.push(
+        `OIDC_JWT_HEADER cannot be set to reserved transport header '${c.jwtHeader}'.`
+      );
     }
     const badAlgs = c.jwtAlgorithms.filter((a) => !ALLOWED_ASYMMETRIC_ALGS.has(a));
     if (badAlgs.length > 0) {
