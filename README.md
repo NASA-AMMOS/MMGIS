@@ -100,6 +100,7 @@
 - **Role-based access** - SuperAdmin, Admin, and User permission levels
 - **Mission-specific access** - Control which users can view and edit each mission
 - **API token management** - Long-term tokens for programmatic access
+- **Built-in MCP server** - Opt-in Model Context Protocol endpoint (`/api/mcp`) for AI-assisted mission administration, config inspection, and geospatial data discovery with role-based permission ceilings
 - **Multiple missions** - Host multiple independent mapping projects
 
 ### Advanced Features
@@ -109,7 +110,7 @@
 - **Spatial queries** - PostGIS-powered geospatial analysis
 - **Geodataset management** - Upload, index, and serve large vector/raster datasets
 - **Custom tile generation** - Scripts for creating optimized tilesets
-- **Plugin architecture** - Extend functionality with custom tools and backends
+- **Plugin architecture** - Extend functionality with custom tools, backends, and plugin-contributed MCP tools
 - **Webhook integration** - Connect MMGIS to external systems and workflows
 
 <div align="center"><img src="/docs/assets/images/divider.png" alt="---" width="100%" /></div>

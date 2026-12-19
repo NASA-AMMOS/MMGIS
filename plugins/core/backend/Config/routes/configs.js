@@ -12,6 +12,7 @@ const {
   ensurePrincipal,
   can,
 } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
 const siteAccess = require("../../../../../API/permissions/siteAccess");
 const missionIdentity = require("../../../../../API/permissions/missions");
 const policy = require("../../../../../API/permissions/policy");
@@ -418,15 +419,48 @@ function get(req, res, next, cb, options) {
     });
   return null;
 }
-router.get(
-  "/get",
-  siteOrMissionView("mission.view per requested mission"),
-  checkMissionViewingPermission,
-  requireAdminForVersion,
-  function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/get",
+  auth: [
+    siteOrMissionView("mission.view per requested mission"),
+    checkMissionViewingPermission,
+    requireAdminForVersion,
+  ],
+  surfaces: {
+    mcp: {
+      name: "get_mission_config",
+      description:
+        "Fetch the complete JSON configuration for an MMGIS mission (latest version by default, or a specific version number >= 0). Note: mission configs can be large (100+ KB); prefer get_mission_summary, list_layers, and get_layer when exploring.",
+      capability: "mission.view",
+      mutating: false,
+      missionArg: "mission",
+      inputSchema: (z) => ({
+        mission: z.string().min(1).describe("Mission name"),
+        version: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional historical config version number >= 0 (mission admin only; requires mission.config.edit)"),
+        full: z
+          .boolean()
+          .optional()
+          .describe("When true, include full metadata wrapper (version, updated, config)"),
+      }),
+      toRequest: (args) => ({
+        query: {
+          mission: args.mission,
+          ...(args.version !== undefined ? { version: args.version } : {}),
+          ...(args.full ? { full: "true" } : {}),
+        },
+      }),
+    },
+  },
+  handler(req, res, next) {
     get(req, res, next);
-  }
-);
+  },
+});
 
 /**
  * Create a Reference Mission demo
@@ -679,8 +713,54 @@ function add(req, res, next, cb) {
 }
 
 if (fullAccess)
-  router.post("/add", authorize("mission.create"), function (req, res, next) {
-    add(req, res, next);
+  defineRoute(router, {
+    method: "post",
+    path: "/add",
+    capability: "mission.create",
+    surfaces: {
+      mcp: {
+        name: "create_mission",
+        description:
+          "Create a new MMGIS mission (requires SuperAdmin and mission.create enabled in MCP_ALLOWED_CAPABILITIES).",
+        mutating: true,
+        missionArg: "mission",
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+        inputSchema: (z) => ({
+          mission: z
+            .string()
+            .min(1)
+            .regex(
+              /^[A-Za-z0-9_ -]+$/,
+              "Mission name must contain only letters, digits, spaces, underscores, and hyphens."
+            )
+            .refine(
+              (v) => !["__proto__", "constructor", "prototype"].includes(v.trim()),
+              "Mission name is reserved."
+            )
+            .describe("New mission name"),
+          config: z
+            .record(z.string(), z.any())
+            .optional()
+            .describe("Optional initial mission config JSON"),
+          makedir: z.boolean().optional(),
+        }),
+        toRequest: (args) => ({
+          body: {
+            mission: args.mission,
+            ...(args.config ? { config: args.config } : {}),
+            ...(args.makedir !== undefined ? { makedir: args.makedir } : {}),
+          },
+        }),
+      },
+    },
+    handler(req, res, next) {
+      add(req, res, next);
+    },
   });
 
 // A config may only point msv.missionFolderName at another mission's folder if the caller can already configure that mission
@@ -942,7 +1022,37 @@ if (fullAccess)
     upsert(req, res, next);
   });
 
-router.get("/missions", siteOrMissionView("lists only viewable missions"), function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/missions",
+  auth: siteOrMissionView("lists only viewable missions"),
+  surfaces: {
+    mcp: {
+      name: "list_missions",
+      description:
+        "List MMGIS missions the caller is permitted to view (intersected with MCP_ALLOWED_MISSIONS if configured).",
+      capability: "site.view",
+      orCapabilities: ["mission.view"],
+      mutating: false,
+      inputSchema: {},
+      formatResult(res, _args, { cfg }) {
+        if (res.status >= 400) return res;
+        if (cfg.allowedMissions !== null && Array.isArray(res.body?.missions)) {
+          return {
+            ...res,
+            body: {
+              ...res.body,
+              missions: res.body.missions.filter((m) =>
+                cfg.allowedMissions.includes(m)
+              ),
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res, next) {
   const viewablePromise = getViewableMissions(req).catch((err) => {
     logger(
       "error",
@@ -1027,6 +1137,7 @@ router.get("/missions", siteOrMissionView("lists only viewable missions"), funct
       return null;
     });
   return null;
+  },
 });
 
 router.get("/export", authorize.inHandler("site.view", "exports only viewable missions"), function (req, res, next) {
@@ -1099,7 +1210,25 @@ router.get(
 );
 
 if (fullAccess)
-  router.get("/versions", checkQueryMissionPermission, function (req, res, next) {
+  defineRoute(router, {
+    method: "get",
+    path: "/versions",
+    auth: checkQueryMissionPermission,
+    surfaces: {
+      mcp: {
+        name: "list_mission_versions",
+        description:
+          "List saved configuration versions and timestamps for an MMGIS mission (mission admin only; requires mission.config.edit).",
+        capability: "mission.config.edit",
+        mutating: false,
+        missionArg: "mission",
+        inputSchema: (z) => ({
+          mission: z.string().min(1).describe("Mission name"),
+        }),
+        toRequest: (args) => ({ query: { mission: args.mission } }),
+      },
+    },
+    handler(req, res, next) {
     Config.findAll({
       where: {
         mission: req.query.mission,
@@ -1117,6 +1246,7 @@ if (fullAccess)
         return null;
       });
     return null;
+    },
   });
 
 function relativizePaths(config, mission) {
@@ -1200,7 +1330,49 @@ const renameLockKeys = (name) => {
 };
 
 if (fullAccess)
-  router.post("/rename", rejectReservedMissionName("mission"), authorize("mission.manage", missionFromReq), clearViewableFoldersCacheAfter, function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/rename",
+    capability: "mission.manage",
+    auth: [
+      rejectReservedMissionName("mission"),
+      authorize("mission.manage", missionFromReq),
+      clearViewableFoldersCacheAfter,
+    ],
+    surfaces: {
+      mcp: {
+        name: "rename_mission",
+        description:
+          "Rename an existing MMGIS mission (requires SuperAdmin and mission.manage). Both mission and newMission must be allowed by MCP_ALLOWED_MISSIONS if configured.",
+        mutating: true,
+        missionArg: (args) => [args.mission, args.newMission],
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+        inputSchema: (z) => ({
+          mission: z.string().min(1).describe("Current mission name"),
+          newMission: z
+            .string()
+            .min(1)
+            .regex(
+              /^[A-Za-z0-9_ -]+$/,
+              "Mission name must contain only letters, digits, spaces, underscores, and hyphens."
+            )
+            .refine(
+              (v) => !["__proto__", "constructor", "prototype"].includes(v.trim()),
+              "Mission name is reserved."
+            )
+            .describe("New mission name"),
+        }),
+        toRequest: (args) => ({
+          body: { mission: args.mission, newName: args.newMission },
+        }),
+      },
+    },
+    handler(req, res, next) {
     const missionName = req.body.mission;
     const newName = req.body.newName;
 
@@ -1444,10 +1616,56 @@ if (fullAccess)
         return null;
       });
     return null;
+    },
   });
 
 if (fullAccess)
-  router.post("/destroy", rejectReservedMissionName("mission"), authorize("mission.manage", missionFromReq), clearViewableFoldersCacheAfter, function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/destroy",
+    capability: "mission.manage",
+    auth: [
+      rejectReservedMissionName("mission"),
+      authorize("mission.manage", missionFromReq),
+      clearViewableFoldersCacheAfter,
+    ],
+    surfaces: {
+      mcp: {
+        name: "destroy_mission",
+        description:
+          "Permanently delete an MMGIS mission (requires SuperAdmin and mission.manage). This action is irreversible; confirmMission MUST exactly equal mission.",
+        mutating: true,
+        missionArg: "mission",
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+        inputSchema: (z) => ({
+          mission: z.string().min(1).describe("Mission name to permanently delete"),
+          confirmMission: z
+            .string()
+            .min(1)
+            .describe("Must exactly match `mission` to confirm permanent deletion"),
+        }),
+        beforeExecute(args) {
+          if (args.confirmMission !== args.mission) {
+            return {
+              status: 400,
+              body: {
+                status: "failure",
+                code: "confirmation_required",
+                message: `Confirmation mismatch: pass confirmMission="${args.mission}" to permanently delete mission '${args.mission}'.`,
+              },
+            };
+          }
+          return null;
+        },
+        toRequest: (args) => ({ body: { mission: args.mission } }),
+      },
+    },
+    handler(req, res, next) {
     const missionName = req.body.mission;
     if (!missionName || !/^[A-Za-z0-9_ -]+$/.test(missionName)) {
       logger("error", "Invalid mission name in destroy request.", req.originalUrl, req);
@@ -1543,10 +1761,31 @@ if (fullAccess)
         return null;
       });
     return null;
+    },
   });
 
 if (fullAccess)
-  router.post("/validate", authorize.inHandler("site.view", "validates a config body without saving"), function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/validate",
+    auth: authorize.inHandler("site.view", "validates a config body without saving"),
+    surfaces: {
+      mcp: {
+        name: "validate_mission_config",
+        description:
+          "Validate a candidate MMGIS mission config JSON object without saving it.",
+        capability: "site.view",
+        orCapabilities: ["mission.view", "mission.config.edit"],
+        mutating: false,
+        inputSchema: (z) => ({
+          config: z
+            .record(z.string(), z.any())
+            .describe("Candidate MMGIS mission config JSON object"),
+        }),
+        toRequest: (args) => ({ body: { config: args.config } }),
+      },
+    },
+    handler(req, res, next) {
     let configJSON;
     if (typeof req.body.config === "string") {
       try {
@@ -1572,6 +1811,7 @@ if (fullAccess)
         errors: validation,
       });
     }
+    },
   });
 
 function openWebSocket(body, response, info, forceClientUpdate) {
@@ -2221,7 +2461,44 @@ if (fullAccess)
   );
 
 if (fullAccess) {
-  router.post("/updateGeneralOptions", authorize("options.manage"), function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/updateGeneralOptions",
+    capability: "options.manage",
+    surfaces: {
+      mcp: {
+        name: "update_general_options",
+        description:
+          "Update site-wide MMGIS general options (requires options.manage). Supports dryRun: true to preview the options payload without saving.",
+        mutating: true,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+        inputSchema: (z) => ({
+          options: z
+            .record(z.string(), z.any())
+            .describe("General options JSON object to save"),
+          dryRun: z
+            .boolean()
+            .optional()
+            .describe("When true, preview the general options payload without persisting"),
+        }),
+        beforeExecute(args) {
+          if (args.dryRun) {
+            return {
+              status: 200,
+              body: { status: "success", dryRun: true, options: args.options },
+            };
+          }
+          return null;
+        },
+        toRequest: (args) => ({ body: { options: args.options } }),
+      },
+    },
+    handler(req, res, next) {
     let optionsJSON;
     if (typeof req.body.options === "string") {
       try {
@@ -2255,6 +2532,7 @@ if (fullAccess) {
           message: `Failed to update the general options.`,
         });
       });
+    },
   });
 }
 
@@ -2292,8 +2570,23 @@ function getGeneralOptions(req, res, next, cb) {
     });
   return null;
 }
-router.get("/getGeneralOptions", authorize("site.view"), function (req, res, next) {
-  getGeneralOptions(req, res, next);
+defineRoute(router, {
+  method: "get",
+  path: "/getGeneralOptions",
+  capability: "site.view",
+  surfaces: {
+    mcp: {
+      name: "get_general_options",
+      description:
+        "Retrieve site-wide MMGIS general options (stored in the GeneralOptions table via /api/configure/getGeneralOptions).",
+      mutating: false,
+      inputSchema: {},
+      toRequest: () => ({ query: {} }),
+    },
+  },
+  handler(req, res, next) {
+    getGeneralOptions(req, res, next);
+  },
 });
 
 // Reference Mission: Save current config back to blueprints template

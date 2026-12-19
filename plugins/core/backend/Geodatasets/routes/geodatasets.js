@@ -5,6 +5,18 @@
 const express = require("express");
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
+
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) filtered[mission] = refs;
+  }
+  return filtered;
+}
 
 const { sequelize } = require("../../../../../API/connection");
 
@@ -1252,7 +1264,77 @@ router.post("/convert_properties/:name", authorize("data.geodatasets.write"), fu
 // Bulk schema endpoint — returns field names, types and source layers for
 // multiple geodataset layers in a single call.
 // GET /api/geodatasets/schema?layers=layer1,layer2,...
-router.get("/schema", authorize("data.geodatasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/schema",
+  capability: "data.geodatasets.read",
+  surfaces: {
+    mcp: {
+      name: "inspect_geodataset",
+      description:
+        "Inspect a hosted PostGIS geodataset's property schema, dataset-wide field statistics (min/max/avg/types), and optional sample GeoJSON features so you can configure accurate layer styles, variables, and labels.",
+      mutating: false,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name (from list_geodatasets)"),
+        sampleLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(10)
+          .optional()
+          .describe("Optional number of sample features to include (0–10, default 3)"),
+      }),
+      toRequest: (args) => ({ query: { layers: args.name } }),
+      async formatResult(schemaRes, args, { req, router: targetRouter, baseUrl, invokeRouter }) {
+        if (schemaRes.status >= 400 || !schemaRes.body) return schemaRes;
+        const limit = args.sampleLimit ?? 3;
+        let sampleFeatures = [];
+        if (limit > 0) {
+          const sampleRes = await invokeRouter(targetRouter, {
+            method: "GET",
+            path: "/get",
+            baseUrl,
+            query: { layer: args.name, limit: String(limit) },
+            sourceReq: req,
+          });
+          if (sampleRes.status < 400 && Array.isArray(sampleRes.body?.features)) {
+            sampleFeatures = sampleRes.body.features.slice(0, limit);
+          }
+        }
+        const schema = schemaRes.body.schema || {};
+        const fieldStats =
+          (schemaRes.body.field_stats && schemaRes.body.field_stats[args.name]) ||
+          schemaRes.body.field_stats ||
+          {};
+        if (
+          Object.keys(schema).length === 0 &&
+          Object.keys(fieldStats).length === 0 &&
+          sampleFeatures.length === 0
+        ) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: `Geodataset '${args.name}' not found or has no features.`,
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            name: args.name,
+            url: `geodatasets:${args.name}`,
+            schema,
+            field_stats: fieldStats,
+            sampleCount: sampleFeatures.length,
+            sampleFeatures,
+          },
+        };
+      },
+    },
+  },
+  handler(req, res, next) {
   const layersParam = req.query.layers;
   if (!layersParam) {
     res.send({ status: "failure", message: "Missing 'layers' parameter." });
@@ -1367,6 +1449,7 @@ router.get("/schema", authorize("data.geodatasets.read"), function (req, res, ne
         message: "Failure querying geodataset schema.",
       });
     });
+  },
 });
 
 // Bulk aggregations endpoint — returns aggregated field values across
@@ -1657,7 +1740,66 @@ function bulkDistinctFieldValues(req, res, layerNames) {
 }
 
 //Returns a list of entries in the geodatasets table
-router.post("/entries", authorize("data.geodatasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/entries",
+  capability: "data.geodatasets.read",
+  surfaces: {
+    mcp: {
+      name: "list_geodatasets",
+      description:
+        "List hosted PostGIS geodatasets available in MMGIS (name, feature count, updated timestamp, and mission layer occurrences) so you can wire real 'geodatasets:<name>' URLs when configuring vector layers.",
+      mutating: false,
+      inputSchema: (z) => ({
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on geodataset name or filename"),
+        includeFieldStats: z
+          .boolean()
+          .optional()
+          .describe("When true, include full field_stats and properties_type metadata (default false for compact output)"),
+      }),
+      toRequest: () => ({ body: {} }),
+      formatResult(res, args, { cfg, mcpPolicy }) {
+        if (res.status >= 400 || !res.body) return res;
+        if (res.body.status === "failure" && !res.body.message) {
+          return { status: 200, body: { status: "success", count: 0, entries: [] } };
+        }
+        const rawEntries = Array.isArray(res.body?.body?.entries)
+          ? res.body.body.entries
+          : Array.isArray(res.body?.entries)
+          ? res.body.entries
+          : null;
+        if (!rawEntries) return res;
+        let filtered = rawEntries;
+        if (args.query) {
+          const q = args.query.toLowerCase();
+          filtered = filtered.filter(
+            (e) =>
+              (e.name && e.name.toLowerCase().includes(q)) ||
+              (e.filename && e.filename.toLowerCase().includes(q))
+          );
+        }
+        const entries = args.includeFieldStats
+          ? filtered.map((e) =>
+              e && typeof e === "object" && e.occurrences
+                ? { ...e, occurrences: filterOccurrences(e.occurrences, mcpPolicy, cfg) }
+                : e
+            )
+          : filtered.map((e) => ({
+              name: e.name,
+              url: `geodatasets:${e.name}`,
+              filename: e.filename || null,
+              num_features: e.num_features ?? null,
+              updated: e.updated || null,
+              occurrences: filterOccurrences(e.occurrences || {}, mcpPolicy, cfg),
+            }));
+        return { status: 200, body: { status: "success", count: entries.length, entries } };
+      },
+    },
+  },
+  handler(req, res, next) {
   Geodatasets.findAll()
     .then(async (sets) => {
       if (sets && sets.length > 0) {
@@ -1750,6 +1892,7 @@ router.post("/entries", authorize("data.geodatasets.read"), function (req, res, 
         status: "failure",
       });
     });
+  },
 });
 
 /*

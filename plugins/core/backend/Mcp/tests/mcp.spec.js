@@ -1,0 +1,1260 @@
+const { test, expect } = require("@playwright/test");
+const http = require("http");
+const express = require("express");
+const mcpPolicy = require("../policy");
+const { buildToolDefinitions, assertToolDeclarations } = require("../tools");
+const { createMcpRouter } = require("../routes/mcp");
+
+function makeFakeConfigRouter() {
+  const r = express.Router();
+  const state = {
+    missions: ["Alpha", "Beta"],
+    versions: { Alpha: 3, Beta: 1 },
+    configs: {
+      Alpha: {
+        msv: { mission: "Alpha" },
+        look: { missionname: "Alpha Mission" },
+        tools: [{ name: "Layers", on: true }],
+        layers: [
+          {
+            name: "Imagery",
+            uuid: "hdr-1",
+            type: "header",
+            visibility: true,
+            sublayers: [
+              { name: "HiRISE", uuid: "lyr-1", type: "tile", visibility: true, url: "tiles/hirise" },
+            ],
+          },
+          { name: "Rover Path", uuid: "lyr-2", type: "vector", visibility: false, url: "vec/path.geojson" },
+        ],
+      },
+      Beta: { msv: { mission: "Beta" }, layers: [] },
+    },
+    upserts: [],
+    created: [],
+    renames: [],
+    clones: [],
+    destroys: [],
+    finishEvents: 0,
+  };
+
+  r.get("/missions", (_req, res) => {
+    res.json({ status: "success", missions: state.missions.slice() });
+  });
+  r.get("/get", (req, res) => {
+    const m = req.query.mission;
+    if (!state.configs[m]) {
+      return res.status(404).json({ status: "failure", message: "Mission not found" });
+    }
+    if (req.query.full === "true") {
+      return res.json({
+        status: "success",
+        mission: m,
+        version: state.versions[m] || 1,
+        config: state.configs[m],
+      });
+    }
+    res.json(state.configs[m]);
+  });
+  r.get("/versions", (req, res) => {
+    res.json({ status: "success", versions: [{ version: 1, mission: req.query.mission }] });
+  });
+  r.post("/validate", (req, res) => {
+    res.json({ status: "success", valid: Boolean(req.body && req.body.config) });
+  });
+  r.post("/upsert", (req, res) => {
+    res.on("finish", () => {
+      state.finishEvents += 1;
+    });
+    state.upserts.push(req.body);
+    if (req.body.config) state.configs[req.body.mission] = req.body.config;
+    state.versions[req.body.mission] = (state.versions[req.body.mission] || 1) + 1;
+    res.json({ status: "success", mission: req.body.mission, version: state.versions[req.body.mission] });
+  });
+  r.post("/add", (req, res) => {
+    state.created.push(req.body.mission);
+    state.missions.push(req.body.mission);
+    res.json({ status: "success", mission: req.body.mission });
+  });
+  r.post("/rename", (req, res) => {
+    res.on("finish", () => {
+      state.finishEvents += 1;
+    });
+    state.renames.push(req.body);
+    res.json({ status: "success", mission: req.body.mission, newName: req.body.newName });
+  });
+  r.post("/clone", (req, res) => {
+    state.clones.push(req.body);
+    res.json({ status: "success", existingMission: req.body.existingMission, cloneMission: req.body.cloneMission });
+  });
+  r.post("/destroy", (req, res) => {
+    res.on("finish", () => {
+      state.finishEvents += 1;
+    });
+    state.destroys.push(req.body);
+    res.json({ status: "success", mission: req.body.mission });
+  });
+
+  return { router: r, state };
+}
+
+async function startMcpTestServer({ principal, reqDecorator, cfg, configRouter, routers, validateConfig }) {
+  const app = express();
+  app.use((req, _res, next) => {
+    req.principal = typeof principal === "function" ? principal(req) : principal;
+    if (reqDecorator) reqDecorator(req);
+    next();
+  });
+  app.use(
+    "/api/mcp",
+    createMcpRouter({
+      config: cfg,
+      configRouter,
+      routers,
+      validateConfig,
+      disableRateLimit: true,
+    })
+  );
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+async function mcpPost(baseUrl, rpcBody, headers = {}) {
+  const res = await fetch(`${baseUrl}/api/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      ...headers,
+    },
+    body: JSON.stringify(rpcBody),
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch (_) {
+    json = text;
+  }
+  return { status: res.status, headers: res.headers, body: json };
+}
+
+const SUPERADMIN_PRINCIPAL = {
+  kind: "user",
+  authenticated: true,
+  userId: 1,
+  username: "admin",
+  bindings: [{ role: "superadmin", scope: "global" }],
+};
+
+const MISSION_ADMIN_PRINCIPAL = {
+  kind: "external",
+  authenticated: true,
+  userId: null,
+  provider: "proxy",
+  subject: "alice",
+  bindings: [{ role: "mission_admin", scope: "mission:Alpha" }],
+};
+
+test.describe("MMGIS MCP policy & tool declarations", { tag: "@unit" }, () => {
+  test("defaults are disabled and read-only", () => {
+    const cfg = mcpPolicy.config({});
+    expect(cfg.enabled).toBe(false);
+    expect(cfg.readOnly).toBe(true);
+    expect(cfg.allowedCapabilities).toEqual(["site.view", "mission.view"]);
+    expect(cfg.allowedMissions).toBeNull();
+  });
+
+  test("validate rejects unknown capabilities when enabled", () => {
+    const errs = mcpPolicy.validate({
+      MCP_ENABLED: "true",
+      MCP_ALLOWED_CAPABILITIES: '["mission.view","not.a.capability"]',
+    });
+    expect(errs.length).toBe(1);
+    expect(errs[0]).toMatch(/not\.a\.capability/);
+  });
+
+  test("all registered MCP tools declare valid MMGIS capabilities", async () => {
+    const { z } = await import("zod");
+    const tools = buildToolDefinitions(z);
+    expect(tools.length).toBeGreaterThanOrEqual(10);
+    expect(() => assertToolDeclarations(tools)).not.toThrow();
+  });
+});
+
+test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () => {
+  const prevSiteAccess = process.env.SITE_ACCESS;
+  test.beforeEach(() => {
+    process.env.SITE_ACCESS = "required";
+  });
+  test.afterEach(() => {
+    if (prevSiteAccess === undefined) delete process.env.SITE_ACCESS;
+    else process.env.SITE_ACCESS = prevSiteAccess;
+  });
+
+  test("returns 401 JSON with WWW-Authenticate for unauthenticated or invalid_token callers", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: { kind: "invalid_token", authenticated: false, bindings: [] },
+      cfg: mcpPolicy.config({ MCP_ENABLED: "true" }),
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toMatch(/Bearer/);
+      expect(res.body.error.code).toBe(-32001);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("rejects disallowed cross-origin Origin headers with 403", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({ MCP_ENABLED: "true" }),
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(
+        srv.baseUrl,
+        { jsonrpc: "2.0", id: 1, method: "tools/list" },
+        { Origin: "https://evil.example.org" }
+      );
+      expect(res.status).toBe(403);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("returns 405 on GET and DELETE (stateless Streamable HTTP)", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({ MCP_ENABLED: "true" }),
+      configRouter: fake.router,
+    });
+    try {
+      const getRes = await fetch(`${srv.baseUrl}/api/mcp`);
+      const delRes = await fetch(`${srv.baseUrl}/api/mcp`, { method: "DELETE" });
+      expect(getRes.status).toBe(405);
+      expect(delRes.status).toBe(405);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("MCP_READ_ONLY=true hides all mutating tools even for a SuperAdmin", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({ MCP_ENABLED: "true", MCP_READ_ONLY: "true" }),
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(200);
+      const names = res.body.result.tools.map((t) => t.name);
+      expect(names).toContain("list_missions");
+      expect(names).toContain("get_mission_config");
+      expect(names).toContain("validate_mission_config");
+      expect(names).not.toContain("upsert_mission_config");
+      expect(names).not.toContain("add_layer");
+      expect(names).not.toContain("create_mission");
+      expect(names).not.toContain("destroy_mission");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("MCP_ALLOWED_MISSIONS filters list_missions and blocks reads on unlisted missions", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "true",
+        MCP_ALLOWED_MISSIONS: '["Alpha"]',
+      }),
+      configRouter: fake.router,
+    });
+    try {
+      const listRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_missions", arguments: {} },
+      });
+      expect(listRes.status).toBe(200);
+      const listPayload = JSON.parse(listRes.body.result.content[0].text);
+      expect(listPayload.missions).toEqual(["Alpha"]);
+
+      const deniedRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "get_mission_config", arguments: { mission: "Beta" } },
+      });
+      expect(deniedRes.body.result.isError).toBe(true);
+      const deniedPayload = JSON.parse(deniedRes.body.result.content[0].text);
+      expect(deniedPayload.code).toBe("mcp_mission_denied");
+
+      const okRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_mission_config", arguments: { mission: "Alpha" } },
+      });
+      expect(okRes.body.result.isError).toBe(false);
+      const okPayload = JSON.parse(okRes.body.result.content[0].text);
+      expect(okPayload.msv.mission).toBe("Alpha");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("upsert_mission_config validates config before calling /upsert and blocks invalid configs", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: MISSION_ADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({ MCP_ENABLED: "true", MCP_READ_ONLY: "false" }),
+      configRouter: fake.router,
+      validateConfig: (c) =>
+        c && c.msv ? { valid: true, errors: [] } : { valid: false, errors: ["missing msv"] },
+    });
+    try {
+      const bad = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: { mission: "Alpha", config: { layers: [] } },
+        },
+      });
+      expect(bad.body.result.isError).toBe(true);
+      expect(fake.state.upserts.length).toBe(0);
+
+      const good = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: {
+            mission: "Alpha",
+            config: { msv: { mission: "Alpha" }, layers: [] },
+          },
+        },
+      });
+      expect(good.body.result.isError).toBe(false);
+      expect(fake.state.upserts.length).toBe(1);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("SuperAdmin lifecycle tools only appear when explicitly allowed AND caller is SuperAdmin", async () => {
+    const fake = makeFakeConfigRouter();
+    const cfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "false",
+      MCP_ALLOWED_CAPABILITIES:
+        '["site.view","mission.view","mission.config.edit","mission.create","mission.manage"]',
+    });
+
+    const srvProxy = await startMcpTestServer({
+      principal: MISSION_ADMIN_PRINCIPAL,
+      cfg,
+      configRouter: fake.router,
+    });
+    try {
+      const proxyTools = await mcpPost(srvProxy.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      const names = proxyTools.body.result.tools.map((t) => t.name);
+      expect(names).toContain("upsert_mission_config");
+      expect(names).not.toContain("create_mission");
+      expect(names).not.toContain("destroy_mission");
+    } finally {
+      await srvProxy.close();
+    }
+
+    const srvSuper = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg,
+      configRouter: fake.router,
+    });
+    try {
+      const superTools = await mcpPost(srvSuper.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/list",
+      });
+      const names = superTools.body.result.tools.map((t) => t.name);
+      expect(names).toContain("create_mission");
+      expect(names).toContain("destroy_mission");
+    } finally {
+      await srvSuper.close();
+    }
+  });
+
+  test("MCP_ALLOWED_AUTH_PROVIDERS locks /api/mcp to listed auth sources and rejects cookies/LTTs/others with 401", async () => {
+    const fake = makeFakeConfigRouter();
+    const oidcOnlyCfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "true",
+      MCP_ALLOWED_AUTH_PROVIDERS: '["oidc"]',
+    });
+
+    // Browser session cookie (kind: "user", no req.identity) must be rejected with 401
+    const srvSession = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvSession.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+      expect(res.body.error.message).toMatch(/MCP_ALLOWED_AUTH_PROVIDERS/);
+    } finally {
+      await srvSession.close();
+    }
+
+    // Long-Term Token must be rejected with 401
+    const srvLtt = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      reqDecorator: (req) => {
+        req.isLongTermToken = true;
+      },
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvLtt.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+    } finally {
+      await srvLtt.close();
+    }
+
+    // Proxy header auth must be rejected with 401 when only oidc is allowed
+    const srvProxy = await startMcpTestServer({
+      principal: MISSION_ADMIN_PRINCIPAL,
+      reqDecorator: (req) => {
+        req.identity = { provider: "proxy", subject: "alice" };
+      },
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvProxy.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+    } finally {
+      await srvProxy.close();
+    }
+
+    // OIDC Bearer JWT (req.identity.provider === "oidc") must succeed
+    const srvOidc = await startMcpTestServer({
+      principal: { ...SUPERADMIN_PRINCIPAL, provider: "oidc", subject: "sam-1" },
+      reqDecorator: (req) => {
+        req.identity = { provider: "oidc", subject: "sam-1", fromBearer: true };
+      },
+      cfg: oidcOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvOidc.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.result.tools.map((t) => t.name)).toContain("list_missions");
+    } finally {
+      await srvOidc.close();
+    }
+
+    // Combined proxy+session principal must be rejected when only ["proxy"] is allowed
+    const proxyOnlyCfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "true",
+      MCP_ALLOWED_AUTH_PROVIDERS: '["proxy"]',
+    });
+    const srvCombined = await startMcpTestServer({
+      principal: { ...SUPERADMIN_PRINCIPAL, authSource: "proxy+session" },
+      reqDecorator: (req) => {
+        req.identity = { provider: "proxy", subject: "alice" };
+      },
+      cfg: proxyOnlyCfg,
+      configRouter: fake.router,
+    });
+    try {
+      const res = await mcpPost(srvCombined.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/list",
+      });
+      expect(res.status).toBe(401);
+    } finally {
+      await srvCombined.close();
+    }
+  });
+
+  test("AI ergonomics tools: whoami, get_mission_summary, list_layers, get_layer, and annotations", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: { ...MISSION_ADMIN_PRINCIPAL, authSource: "oidc", provider: "oidc" },
+      cfg: mcpPolicy.config({ MCP_ENABLED: "true", MCP_READ_ONLY: "true" }),
+      configRouter: fake.router,
+    });
+    try {
+      const listRes = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+      const byName = Object.fromEntries(listRes.body.result.tools.map((t) => [t.name, t]));
+      expect(byName.whoami.annotations.readOnlyHint).toBe(true);
+      expect(byName.list_layers.annotations.readOnlyHint).toBe(true);
+
+      const whoamiRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "whoami", arguments: {} },
+      });
+      const whoami = JSON.parse(whoamiRes.body.result.content[0].text);
+      expect(whoami.identity.authSource).toBe("oidc");
+      expect(whoami.mcpCeiling.readOnly).toBe(true);
+
+      const summaryRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_mission_summary", arguments: { mission: "Alpha" } },
+      });
+      const summary = JSON.parse(summaryRes.body.result.content[0].text);
+      expect(summary.version).toBe(3);
+      expect(summary.totalLayers).toBe(3);
+      expect(summary.layerCountsByType.tile).toBe(1);
+
+      const layersRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "list_layers", arguments: { mission: "Alpha", type: "tile" } },
+      });
+      const layers = JSON.parse(layersRes.body.result.content[0].text);
+      expect(layers.count).toBe(1);
+      expect(layers.layers[0]).toMatchObject({ uuid: "lyr-1", path: "Imagery" });
+
+      const layerRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "get_layer", arguments: { mission: "Alpha", layerUUID: "lyr-1" } },
+      });
+      const layer = JSON.parse(layerRes.body.result.content[0].text);
+      expect(layer.layer.name).toBe("HiRISE");
+      expect(layer.path).toBe("Imagery");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("P0/P1 safety: res.on('finish'), rename newName, clone hasPaths string, destination mission ceiling, expectedVersion 409, destroy confirmMission, and body limit", async () => {
+    const fake = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          '["site.view","mission.view","mission.config.edit","mission.layer.edit","mission.create","mission.manage"]',
+        MCP_ALLOWED_MISSIONS: '["Alpha"]',
+        MCP_MAX_BODY_SIZE: "4kb",
+      }),
+      configRouter: fake.router,
+      validateConfig: () => ({ valid: true, errors: [] }),
+    });
+    try {
+      // expectedVersion conflict -> 409
+      const conflictRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: {
+            mission: "Alpha",
+            config: { msv: { mission: "Alpha" }, layers: [] },
+            expectedVersion: 99,
+          },
+        },
+      });
+      expect(conflictRes.body.result.isError).toBe(true);
+      expect(JSON.parse(conflictRes.body.result.content[0].text).code).toBe("version_conflict");
+
+      // msv.missionFolderName outside MCP_ALLOWED_MISSIONS -> 403
+      const folderRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: {
+            mission: "Alpha",
+            config: { msv: { mission: "Alpha", missionFolderName: "Beta" }, layers: [] },
+          },
+        },
+      });
+      expect(folderRes.body.result.isError).toBe(true);
+      expect(JSON.parse(folderRes.body.result.content[0].text).code).toBe("mcp_mission_denied");
+
+      // upsert dryRun does not mutate state
+      const dryRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: {
+            mission: "Alpha",
+            config: { msv: { mission: "Alpha" }, layers: [] },
+            expectedVersion: 3,
+            dryRun: true,
+          },
+        },
+      });
+      expect(dryRes.body.result.isError).toBe(false);
+      expect(JSON.parse(dryRes.body.result.content[0].text).dryRun).toBe(true);
+      expect(fake.state.upserts.length).toBe(0);
+
+      // real upsert fires res.on('finish') without crashing
+      const upsertRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: {
+            mission: "Alpha",
+            config: { msv: { mission: "Alpha" }, layers: [] },
+            expectedVersion: 3,
+          },
+        },
+      });
+      expect(upsertRes.body.result.isError).toBe(false);
+      expect(fake.state.finishEvents).toBeGreaterThanOrEqual(1);
+
+      // clone_mission must NOT be exposed in MCP
+      const listed = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/list",
+        params: {},
+      });
+      const listedNames = listed.body.result.tools.map((t) => t.name);
+      expect(listedNames).not.toContain("clone_mission");
+
+      // rename_mission destination blocked by MCP_ALLOWED_MISSIONS
+      const renameDenied = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: {
+          name: "rename_mission",
+          arguments: { mission: "Alpha", newMission: "Secret" },
+        },
+      });
+      expect(renameDenied.body.result.isError).toBe(true);
+      expect(JSON.parse(renameDenied.body.result.content[0].text).code).toBe("mcp_mission_denied");
+
+      // rename_mission sends newName (not newMission)
+      const renameOk = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: {
+          name: "rename_mission",
+          arguments: { mission: "Alpha", newMission: "Alpha" },
+        },
+      });
+      expect(renameOk.body.result.isError).toBe(false);
+      expect(fake.state.renames[0].newName).toBe("Alpha");
+
+      // update_initial_view supports dryRun + expectedVersion + returns structured version
+      const viewDry = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 71,
+        method: "tools/call",
+        params: {
+          name: "update_initial_view",
+          arguments: {
+            mission: "Alpha",
+            latitude: 18.38,
+            longitude: 77.58,
+            zoom: 12,
+            expectedVersion: 4,
+            dryRun: true,
+          },
+        },
+      });
+      expect(viewDry.body.result.isError).toBe(false);
+      const viewDryBody = JSON.parse(viewDry.body.result.content[0].text);
+      expect(viewDryBody.dryRun).toBe(true);
+      expect(viewDryBody.after).toEqual(["18.38", "77.58", "12"]);
+
+      // get_layer accepts uuid alias (returns 404 cleanly after layers cleared)
+      const layerByUuid = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 72,
+        method: "tools/call",
+        params: {
+          name: "get_layer",
+          arguments: { mission: "Alpha", uuid: "u-dem" },
+        },
+      });
+      expect(layerByUuid.body.result.isError).toBe(true);
+      expect(JSON.parse(layerByUuid.body.result.content[0].text).message).toContain("u-dem");
+
+      // destroy_mission rejects mismatched confirmMission
+      const destroyBad = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: {
+          name: "destroy_mission",
+          arguments: { mission: "Alpha", confirmMission: "wrong" },
+        },
+      });
+      expect(destroyBad.body.result.isError).toBe(true);
+      expect(fake.state.destroys.length).toBe(0);
+
+      // Oversized payload rejected with 413
+      const bigRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: {
+          name: "validate_mission_config",
+          arguments: { config: { pad: "x".repeat(6000) } },
+        },
+      });
+      expect(bigRes.status).toBe(413);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("Pattern A plugin discovery exposes Geodatasets and Access read-only tools", async () => {
+    const fakeConfig = makeFakeConfigRouter();
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.post("/entries", (_req, res) => {
+      res.json({
+        status: "success",
+        body: {
+          entries: [
+            { name: "mars_waypoints", filename: "wp.geojson", num_features: 42, occurrences: { Alpha: [] } },
+            { name: "lunar_craters", filename: "craters.geojson", num_features: 100, occurrences: {} },
+          ],
+        },
+      });
+    });
+
+    const fakeAccess = express.Router();
+    fakeAccess.get("/roles", (_req, res) => {
+      res.json({ status: "success", body: { roles: ["superadmin", "mission_admin", "viewer"] } });
+    });
+    fakeAccess.get("/bindings", (_req, res) => {
+      res.json({
+        status: "success",
+        body: [
+          { id: 1, role: "mission_admin", scope_type: "mission", scope_value: "Alpha", subject_type: "group", subject_id: "g1" },
+          { id: 2, role: "mission_admin", scope_type: "mission", scope_value: "Beta", subject_type: "group", subject_id: "g2" },
+          { id: 3, role: "superadmin", scope_type: "global", scope_value: null, subject_type: "user", subject_id: "1" },
+        ],
+      });
+    });
+
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "true",
+        MCP_ALLOWED_CAPABILITIES: '["site.view","mission.view","data.geodatasets.read","groups.manage"]',
+      }),
+      configRouter: fakeConfig.router,
+      routers: { geodatasets: fakeGeodatasets, access: fakeAccess },
+    });
+    try {
+      const listRes = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+      const names = listRes.body.result.tools.map((t) => t.name);
+      expect(names).toContain("list_geodatasets");
+      expect(names).toContain("list_access_roles");
+      expect(names).toContain("list_access_groups");
+      expect(names).toContain("list_access_bindings");
+
+      const gdRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_geodatasets", arguments: { query: "mars" } },
+      });
+      const gd = JSON.parse(gdRes.body.result.content[0].text);
+      expect(gd.count).toBe(1);
+      expect(gd.entries[0]).toMatchObject({ name: "mars_waypoints", url: "geodatasets:mars_waypoints" });
+
+      const bindRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "list_access_bindings", arguments: { mission: "Alpha" } },
+      });
+      const bindings = JSON.parse(bindRes.body.result.content[0].text);
+      expect(bindings.count).toBe(2);
+      expect(bindings.bindings.map((b) => b.id)).toEqual([1, 3]);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("normalizes empty geodatasets, hides list_mission_versions from viewers, and errors on missing missions", async () => {
+    const fakeConfig = express.Router();
+    fakeConfig.get("/get", (req, res) => {
+      res.json({ status: "failure", message: `Mission '${req.query.mission}' not found.` });
+    });
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.post("/entries", (_req, res) => {
+      // Legacy MMGIS empty-table response
+      res.json({ status: "failure" });
+    });
+
+    const viewer = {
+      authenticated: true,
+      authSource: "oidc",
+      userId: 5,
+      username: "bob-viewer",
+      isSuperAdmin: false,
+      groups: ["mmgis-viewers"],
+      grants: [
+        { role: "viewer", scope: "global", capabilities: ["site.view", "mission.view", "data.geodatasets.read"] },
+      ],
+    };
+    const srv = await startMcpTestServer({
+      principal: viewer,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "true",
+        MCP_ALLOWED_CAPABILITIES: '["site.view","mission.view","data.geodatasets.read"]',
+      }),
+      configRouter: fakeConfig,
+      routers: { config: fakeConfig, geodatasets: fakeGeodatasets },
+    });
+    try {
+      const listRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {},
+      });
+      const names = listRes.body.result.tools.map((t) => t.name);
+      expect(names).not.toContain("list_mission_versions");
+      expect(names).not.toContain("clone_mission");
+
+      const gdRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_geodatasets", arguments: {} },
+      });
+      expect(gdRes.body.result.isError).toBe(false);
+      expect(JSON.parse(gdRes.body.result.content[0].text)).toEqual({
+        status: "success",
+        count: 0,
+        entries: [],
+      });
+
+      const sumRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_mission_summary", arguments: { mission: "DoesNotExist" } },
+      });
+      expect(sumRes.body.result.isError).toBe(true);
+
+      const layersRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "list_layers", arguments: { mission: "DoesNotExist" } },
+      });
+      expect(layersRes.body.result.isError).toBe(true);
+
+      // describe_config_options: index mode, mission tab, plugin metaconfig, query, and 404
+      const idxRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: {} },
+      });
+      expect(idxRes.body.result.isError).toBe(false);
+      const idx = JSON.parse(idxRes.body.result.content[0].text);
+      const secNames = idx.sections.map((s) => s.section);
+      expect(secNames).toContain("home");
+      expect(secNames).toContain("ui");
+      expect(secNames).toContain("tool:Layers");
+      expect(secNames).toContain("attachment:Labels");
+      expect(secNames).toContain("layertypes");
+
+      const homeRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: { section: "home" } },
+      });
+      const home = JSON.parse(homeRes.body.result.content[0].text);
+      expect(home.options.some((o) => o.field === "look.card.status")).toBe(true);
+
+      const qRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: { query: "expanded" } },
+      });
+      const qBody = JSON.parse(qRes.body.result.content[0].text);
+      expect(qBody.options.some((o) => o.section === "tool:Layers")).toBe(true);
+
+      const badSec = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: { section: "nonexistent" } },
+      });
+      expect(badSec.body.result.isError).toBe(true);
+
+      // Per-layertype section + appliesTo metadata
+      const ltSection = idx.sections.find((s) => s.section.startsWith("layertype:"));
+      if (ltSection) {
+        expect(ltSection.appliesTo).toBe("layer");
+      }
+      const homeMeta = idx.sections.find((s) => s.section === "home");
+      expect(homeMeta.appliesTo).toBe("mission");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("Pattern A plugin discovery exposes Datasets, Stac, Geodatasets inspect, GeneralOptions, and Utils tools @unit", async () => {
+    const fakeDatasets = express.Router();
+    fakeDatasets.post("/entries", (_req, res) =>
+      res.json({ status: "success", body: { entries: [{ name: "chemcam_pts", updated: "2026-01-01" }] } })
+    );
+    fakeDatasets.post("/get", (req, res) =>
+      res.json({ status: "success", body: [{ queries: JSON.parse(req.body.queries), results: [{ id: 1, sol: "100" }] }] })
+    );
+
+    const fakeStac = express.Router();
+    fakeStac.get("/collections", (_req, res) =>
+      res.json({ status: "success", body: { collections: [{ id: "hirise-mosaic", title: "HiRISE Mosaic" }] } })
+    );
+
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.get("/schema", (req, res) =>
+      res.json({
+        status: "success",
+        schema: { sol: { type: "number" } },
+        field_stats: { [req.query.layers]: { sol: { min: 1, max: 500 } } },
+      })
+    );
+    fakeGeodatasets.get("/get", (_req, res) =>
+      res.json({ type: "FeatureCollection", features: [{ type: "Feature", properties: { sol: 42 } }] })
+    );
+
+    const fakeConfig = express.Router();
+    let storedOpts = { siteTitle: "Mars Ops" };
+    fakeConfig.get("/getGeneralOptions", (_req, res) =>
+      res.json({ status: "success", options: storedOpts })
+    );
+    fakeConfig.post("/updateGeneralOptions", (req, res) => {
+      storedOpts = req.body.options;
+      res.json({ status: "success" });
+    });
+
+    const fakeUtils = express.Router();
+    fakeUtils.get("/healthcheck", (_req, res) => res.send("Alive and Well!"));
+    fakeUtils.get("/proj42wkt", (req, res) => res.send(`WKT(${req.query.proj4})`));
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          "site.view,mission.view,data.datasets.read,data.stac.read,data.geodatasets.read,options.manage",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter: fakeConfig,
+      routers: {
+        datasets: fakeDatasets,
+        stac: fakeStac,
+        geodatasets: fakeGeodatasets,
+        utils: fakeUtils,
+      },
+    });
+
+    try {
+      const listRes = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      const names = listRes.body.result.tools.map((t) => t.name);
+      for (const expected of [
+        "list_datasets",
+        "search_dataset",
+        "list_stac_collections",
+        "inspect_geodataset",
+        "get_general_options",
+        "update_general_options",
+        "healthcheck",
+        "query_tileset_times",
+        "get_elevation_profile",
+        "get_raster_bands",
+        "get_raster_minmax",
+        "spice_ll2aerll",
+        "spice_ll2aerll_bulk",
+        "spice_chronice",
+        "proj4_to_wkt",
+      ]) {
+        expect(names).toContain(expected);
+      }
+
+      const dsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_datasets", arguments: {} },
+      });
+      expect(JSON.parse(dsRes.body.result.content[0].text).count).toBe(1);
+
+      const stacRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "list_stac_collections", arguments: {} },
+      });
+      expect(JSON.parse(stacRes.body.result.content[0].text).collections[0].id).toBe("hirise-mosaic");
+
+      const geoRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "inspect_geodataset", arguments: { name: "rovers", sampleLimit: 2 } },
+      });
+      const geo = JSON.parse(geoRes.body.result.content[0].text);
+      expect(geo.schema.sol.type).toBe("number");
+      expect(geo.sampleCount).toBe(1);
+
+      const optDry = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "update_general_options", arguments: { options: { siteTitle: "Moon Ops" }, dryRun: true } },
+      });
+      expect(JSON.parse(optDry.body.result.content[0].text).dryRun).toBe(true);
+      expect(storedOpts.siteTitle).toBe("Mars Ops");
+
+      await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "update_general_options", arguments: { options: { siteTitle: "Moon Ops" } } },
+      });
+      const optGet = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "get_general_options", arguments: {} },
+      });
+      expect(JSON.parse(optGet.body.result.content[0].text).options.siteTitle).toBe("Moon Ops");
+
+      const hcRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "healthcheck", arguments: {} },
+      });
+      expect(hcRes.body.result.content[0].text).toContain("Alive and Well!");
+
+      const projRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: { name: "proj4_to_wkt", arguments: { proj4: "+proj=longlat" } },
+      });
+      expect(projRes.body.result.content[0].text).toContain("WKT(+proj=longlat)");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("pen-test hardening: rejects JSON-RPC batches, deep nesting, DNS-rebound Origin, PUT/PATCH, SPICE traversal, and ceiling leaks", async () => {
+    const datasetsRouter = express.Router();
+    datasetsRouter.post("/entries", (_req, res) =>
+      res.json({
+        status: "success",
+        body: {
+          entries: [
+            { name: "samples", occurrences: { Alpha: [], SecretMission: [{ name: "L1" }] } },
+          ],
+        },
+      })
+    );
+    const accessRouter = express.Router();
+    accessRouter.get("/bindings", (_req, res) =>
+      res.json({
+        status: "success",
+        body: [
+          { id: 1, scope_type: "global", role: "viewer", subject_type: "group", subject_id: "1" },
+          { id: 2, scope_type: "mission", mission: "Alpha", role: "viewer", subject_type: "group", subject_id: "2" },
+          { id: 3, scope_type: "mission", mission: "SecretMission", role: "viewer", subject_type: "group", subject_id: "3" },
+        ],
+      })
+    );
+    accessRouter.get("/groups", (_req, res) => res.json({ status: "success", body: [] }));
+    const utilsRouter = express.Router();
+    utilsRouter.get("/queryTilesetTimes", (_req, res) => res.json({ status: "success", body: { times: [] } }));
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          "site.view,mission.view,mission.config.edit,data.datasets.read,groups.manage",
+        MCP_ALLOWED_MISSIONS: "Alpha",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      routers: { datasets: datasetsRouter, access: accessRouter, utils: utilsRouter },
+    });
+    try {
+      // 1. JSON-RPC batch arrays rejected with 400 -32600
+      const batchRes = await mcpPost(srv.baseUrl, [
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "whoami", arguments: {} } },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "whoami", arguments: {} } },
+      ]);
+      expect(batchRes.status).toBe(400);
+      expect(batchRes.body.error.code).toBe(-32600);
+
+      // 2. Deep JSON nesting (>64) rejected with 400 -32600
+      let deep = { leaf: 1 };
+      for (let i = 0; i < 70; i++) deep = { a: deep };
+      const deepRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "whoami", arguments: deep },
+      });
+      expect(deepRes.status).toBe(400);
+      expect(deepRes.body.error.code).toBe(-32600);
+
+      // 3. DNS rebinding / X-Forwarded-Host Origin bypass rejected with 403
+      const rebindRes = await fetch(`${srv.baseUrl}/api/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          origin: "http://evil.example:8888",
+          "x-forwarded-host": "evil.example:8888",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list", params: {} }),
+      });
+      expect(rebindRes.status).toBe(403);
+
+      // 4. PUT / PATCH return 405 JSON-RPC
+      const putRes = await fetch(`${srv.baseUrl}/api/mcp`, { method: "PUT" });
+      expect(putRes.status).toBe(405);
+      const patchRes = await fetch(`${srv.baseUrl}/api/mcp`, { method: "PATCH" });
+      expect(patchRes.status).toBe(405);
+
+      // 5. Utils path tools enforce MCP_ALLOWED_MISSIONS
+      const utilDenied = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "query_tileset_times",
+          arguments: { path: "/Missions/SecretMission/Layers/_time_/{z}/{x}/{y}.png" },
+        },
+      });
+      expect(utilDenied.body.result.isError).toBe(true);
+      expect(JSON.parse(utilDenied.body.result.content[0].text).code).toBe("mcp_mission_denied");
+
+      // 6. SPICE path traversal rejected by Zod schema
+      const spiceRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: {
+          name: "spice_ll2aerll",
+          arguments: { lng: 0, lat: 0, height: 0, target: "../../etc", time: "2025-01-01T00:00:00Z" },
+        },
+      });
+      expect(spiceRes.body.error || spiceRes.body.result?.isError).toBeTruthy();
+
+      // 7. list_datasets filters occurrences by MCP_ALLOWED_MISSIONS
+      const dsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "list_datasets", arguments: {} },
+      });
+      const dsPayload = JSON.parse(dsRes.body.result.content[0].text);
+      expect(Object.keys(dsPayload.entries[0].occurrences)).toEqual(["Alpha"]);
+
+      // 8. list_access_bindings filters out SecretMission under MCP_ALLOWED_MISSIONS
+      const bindRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "list_access_bindings", arguments: {} },
+      });
+      const bindPayload = JSON.parse(bindRes.body.result.content[0].text);
+      expect(bindPayload.bindings.map((b) => b.id)).toEqual([1, 2]);
+
+      // 9. upsert_mission_config rejects mismatched config.msv.mission
+      const mismatchRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: { mission: "Alpha", config: { msv: { mission: "SecretMission" } } },
+        },
+      });
+      expect(mismatchRes.body.result.isError).toBe(true);
+      expect(JSON.parse(mismatchRes.body.result.content[0].text).code).toBe("mission_mismatch");
+    } finally {
+      await srv.close();
+    }
+  });
+});
