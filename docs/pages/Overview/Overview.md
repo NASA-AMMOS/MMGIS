@@ -32,10 +32,6 @@ A free, open source and easily configurable solution for GIS on the web. Run MMG
 
 MSL Curiosity Rover · InSight · Mars 2020 Perseverance Rover · Mars Helicopter (Ingenuity) · EMIT · MAIA · BioSCape · FireSense · Lunar VIPER · MGViz · SHIFT · FROZON · Where is the Rover · and more!
 
-:::tip[Single Source of Truth for Humans & AI Agents]
-Every page in this documentation site is read directly from `docs/pages/` — and is dynamically indexed by MMGIS's native [MCP Server](/MMGIS/mcp/) (`list_docs`, `search_docs`, `read_doc`, and `mmgis://docs/*` resources), so human docs and AI-agent docs never drift out of sync.
-:::
-
 ## Core Capabilities
 
 | Area | What MMGIS Provides | Start Here |
