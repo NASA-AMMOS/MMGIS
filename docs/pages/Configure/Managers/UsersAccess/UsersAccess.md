@@ -20,4 +20,4 @@ The **Users & Access** page (`configure/src/pages/UsersAccess/`, SuperAdmin-only
 - **Check a Person's Access:** Inspect a user's resolved capabilities and trace exactly which direct, group, or audience role bindings granted them.
 - **Connections Status:** Review configured external service connections (see [Connections](/MMGIS/contributing/connections)).
 
-See [Site Access & Roles](/MMGIS/migration/auth-access) and [Backend Permissions](/MMGIS/contributing/permissions) for the underlying RBAC model.
+See [Migrating to v5.5 (Site Access & Roles)](/MMGIS/migration/auth-access/) and [Backend Permissions](/MMGIS/contributing/permissions/) for the underlying RBAC model.

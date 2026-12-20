@@ -1,12 +1,17 @@
 ---
-title: "Site Access & Roles"
+title: "Migrating to v5.5 (Site Access & Roles)"
 slug: migration/auth-access
 sidebar:
   order: 1
-description: "This release replaces AUTH and the users.permission string with explicit site-access settings and named role bindings."
+  label: "To v5.5 (Site Access & Roles)"
+description: "Upgrade guide for migrating to MMGIS v5.5: replacing AUTH and users.permission with SITE_ACCESS, pluggable AUTH_PROVIDERS, and named role bindings."
 ---
 
-This release replaces `AUTH` and the `users.permission` string with explicit site-access settings and named role bindings.
+MMGIS **v5.5** replaces `AUTH` and the legacy `users.permission` string with explicit `SITE_ACCESS` settings, pluggable `AUTH_PROVIDERS`, and named role bindings.
+
+:::caution[Back up your database before upgrading]
+After the v5.5 import runs, access lives exclusively in role bindings and legacy `users` permission columns are no longer updated. To roll back, restore your pre-upgrade database backup and revert to the previous image and environment variables.
+:::
 
 ## 1. Replace `AUTH`
 
