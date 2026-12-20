@@ -9,6 +9,11 @@ description: "Reference for the MMGIS Plugin CLI (npm run plugins -- <command>) 
 
 The **MMGIS Plugin CLI** (`npm run plugins -- <command>`, alias `npm run plugin -- <command>` or `node plugin-cli/cli.js <command>`) manages installing, enabling/disabling, updating, scaffolding, activating, and validating MMGIS plugins.
 
+:::caution[Security, Verification & Custom Docker Builds]
+- **Non-official plugin sources:** Plugins run code directly inside the MMGIS backend (Express/Node.js) and frontend. Only install plugins from sources you trust — the responsibility is on the **builder and deployer** to audit, test, and verify any non-official plugin before deploying to production.
+- **Pre-built Docker images:** You **cannot** use the pre-built GitHub Container Registry (`ghcr.io`) MMGIS Docker image when using custom or external plugins. Install your plugins with the CLI first and build your own Docker image (`docker build -t mmgis .`) so plugin code and npm/Python dependencies are bundled into the image.
+:::
+
 ## Quick Start with `MMGIS-Plugins`
 
 The official external plugin collection at **[NASA-AMMOS/MMGIS-Plugins](https://github.com/NASA-AMMOS/MMGIS-Plugins)** is pre-registered in `plugin-cli/registries.json` under the short name `MMGIS-Plugins`:
