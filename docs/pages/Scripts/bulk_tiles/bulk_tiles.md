@@ -8,10 +8,14 @@ description: "Batch-process directories of GeoTIFF rasters into tile pyramids, l
 
 `auxiliary/bulk_tiles/bulk_tiles.py` batch-processes directories of input GeoTIFF rasters into tiles, legend CSVs, and optional MMGIS layer configuration JSON snippets.
 
+## Prerequisites
+
+Requires Python `lxml` (`pip install lxml`) and GDAL CLI tools (`gdaldem`, `gdal2tiles`) on `PATH`. An existing `-c COLORMAP_DIR` is required (missing colormap directories raise `UnboundLocalError`).
+
 ## Usage
 
 ```bash
-python bulk_tiles.py [-h] [-c COLORMAP_DIR] [-d] [-i INPUT_DIR] [-j JSON_CONFIG] \
+python auxiliary/bulk_tiles/bulk_tiles.py [-h] [-c COLORMAP_DIR] [-d] [-i INPUT_DIR] [-j JSON_CONFIG] \
                      [-l LEGENDS_DIR] [-o OUTPUT_DIR] [-p PROCESS_DIR] \
                      [--prefix PREFIX]
 ```

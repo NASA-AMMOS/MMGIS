@@ -19,12 +19,12 @@ Turns `test.geojson`:
     {
       "type": "Feature",
       "properties": { "name": "A" },
-      "geometry": { "type": "Point", "coordinates": [[137, -4]] }
+      "geometry": { "type": "Point", "coordinates": [137, -4] }
     },
     {
       "type": "Feature",
       "properties": { "name": "B" },
-      "geometry": { "type": "Point", "coordinates": [[136, -4]] }
+      "geometry": { "type": "Point", "coordinates": [136, -4] }
     }
   ]
 }
@@ -33,13 +33,14 @@ Turns `test.geojson`:
 Into `test.ndgeojson`:
 
 ```json
-{"type":"Feature","properties":{"name":"A"},"geometry":{"type":"Point","coordinates":[[137,-4]]}}
-{"type":"Feature","properties":{"name":"B"},"geometry":{"type":"Point","coordinates":[[136,-4]]}}
+{"type":"Feature","properties":{"name":"A"},"geometry":{"type":"Point","coordinates":[137,-4]}}
+{"type":"Feature","properties":{"name":"B"},"geometry":{"type":"Point","coordinates":[136,-4]}}
 ```
 
 ## Usage
 
+`JSONStream` is already installed in MMGIS's root `package.json` — run directly from the repository root (input filenames must end in `.geojson` or `.json` so the output `.ndgeojson` path does not overwrite the input):
+
 ```bash
-npm install JSONStream
-node geojson2ndgeojson.js test.geojson
+node auxiliary/geojson2ndgeojson/geojson2ndgeojson.js test.geojson
 ```

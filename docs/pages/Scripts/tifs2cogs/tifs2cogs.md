@@ -25,4 +25,8 @@ python auxiliary/stac/tifs2cogs/tifs2cogs.py <input_folder> <output_folder>
 | `input_folder` | Directory containing source `.tif` rasters. |
 | `output_folder` | Destination directory where `<name>-cog.tif` outputs are written (created automatically if missing). |
 
+:::caution[Avoid `"tif"` in `output_folder` Path]
+`tifs2cogs.py` builds output paths via `re.sub('.tif', '-cog.tif', full_path)` (case-insensitive) and only scans `.tif` files (not `.tiff`). Avoid naming `output_folder` with the substring `tif` (e.g. `my_tifs_out`), or outputs will be written into a mangled sibling directory (`my-cog.tifs_out`).
+:::
+
 See [STAC & COG Processing](/MMGIS/data-processing/stac-and-cog/) for the full COG → STAC → TiTiler workflow.

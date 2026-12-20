@@ -8,8 +8,8 @@ description: "Encode single-band float32 rasters (DEMs and scientific data) into
 
 `auxiliary/1bto4b/` provides modified `gdal2tiles` scripts that pack single-band floating-point raster values into 4-band RGBA PNG tiles suitable for MMGIS [Data Layers](/MMGIS/configure/layers/data/) and 3D Globe elevation DEM tiles.
 
-:::tip[Modern Alternatives]
-For new tiling pipelines, prefer [`gdal2customtiles.py`](/MMGIS/scripts/gdal2customtiles/) (which includes built-in `--dem` RGBA encoding and custom-projection support) or [STAC & COG Processing](/MMGIS/data-processing/stac-and-cog/) with TiTiler for dynamic on-the-fly tiling.
+:::caution[Deprecated — Use `gdal2customtiles.py --dem` Instead]
+`gdal2tiles1bto4b_v3.py` currently fails on Python 3 (`TypeError: ord() expected string of length 1, but int found` when encoding float32 bytes), and `rasterstotiles1bto4b_v3.py` is Windows/CWD-dependent. Use [`gdal2customtiles.py --dem`](/MMGIS/scripts/gdal2customtiles/) for static RGBA DEM/Data tiles, or [STAC & COG Processing](/MMGIS/data-processing/stac-and-cog/) with TiTiler for dynamic tiling.
 :::
 
 ## Included Scripts

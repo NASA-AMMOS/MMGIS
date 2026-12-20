@@ -6,7 +6,7 @@ sidebar:
 description: "Extended GDAL tiling script supporting custom world extents, 32-bit RGBA DEM encoding, and tile compositing."
 ---
 
-`auxiliary/gdal2customtiles/gdal2customtiles.py` _(Python 3.10.5)_ accepts all [gdal2tiles.py](https://gdal.org/programs/gdal2tiles.html) options (built off GDAL 3.5.2 and tested with GDAL 3.4.3) and adds custom world extents, 32-bit DEM PNG encoding, and tile compositing.
+`auxiliary/gdal2customtiles/gdal2customtiles.py` _(Python 3.10.5)_ accepts all [gdal2tiles.py](https://gdal.org/en/stable/programs/gdal2tiles.html) options (built off GDAL 3.5.2 and tested with GDAL 3.4.3) and adds custom world extents, 32-bit DEM PNG encoding, and tile compositing. **Prerequisites:** Python `osgeo.gdal` bindings (`numpy` for `near-composite`, `Pillow` for `antialias`).
 
 ## Raster Extents
 
@@ -36,12 +36,12 @@ Only works if the configured zoom range (`-z 0-10`) encompasses the native zoom 
 
 Generate Digital Elevation Model (DEM) tiles by encoding any 32-bit image data into the RGBA channels of a PNG. MMGIS uses this format for 3D terrain meshes and Data Layers.
 
-**Requires:** `-m` or `--dem`
+**Requires:** `--dem` (note: `--dem` defaults `--tilesize` to `32`; `--extentworld` parses `ulx,uly,lrx,lry,pixel_resolution` even though `--help` prints `minx,maxx,miny,maxy`).
 
 ### Example
 
 ```bash
-python gdal2customtiles.py -p raster --extentworld -4022404.001,4022036.893,-4022036.893,4022404.001,367.108150109358121 --dem inputdem.tif output_dir
+python gdal2customtiles.py -p raster --extentworld -4022404.001,4022036.893,4022036.893,-4022404.001,367.108150109358121 --dem inputdem.tif output_dir
 ```
 
 ### Notes

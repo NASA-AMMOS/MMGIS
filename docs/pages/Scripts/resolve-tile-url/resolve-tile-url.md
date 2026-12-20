@@ -6,7 +6,7 @@ sidebar:
 description: "Resolve rotating or versioned TileJSON endpoints to concrete {z}/{x}/{y} vector tile URLs for MMGIS layers."
 ---
 
-`auxiliary/resolve-tile-url/resolve-tile-url.js` resolves vector tile source URLs from TileJSON metadata endpoints (such as OpenFreeMap's rotating planet URLs) into concrete `{z}/{x}/{y}` template URLs ready for MMGIS `vectortile` or `vectortile3d` layer configurations.
+`auxiliary/resolve-tile-url/resolve-tile-url.js` resolves vector tile source URLs from TileJSON metadata endpoints (such as OpenFreeMap's rotating planet URLs) into concrete `{z}/{x}/{y}` template URLs ready for MMGIS `vectortile` layer configurations.
 
 ## Usage
 

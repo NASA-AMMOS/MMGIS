@@ -1,10 +1,10 @@
 ---
 title: Video
 slug: configure/layers/video
-description: "Video layers display .webm, .mp4, and .gif video files overlaid on the map using Leaflet's VideoOverlay API."
+description: "Video layers display .webm and .mp4 video files overlaid on the 2D Leaflet map using Leaflet's VideoOverlay API."
 ---
 
-Video layers display .webm, .mp4, and .gif video files overlaid on the map using Leaflet's VideoOverlay API. The video is positioned on the map using a bounding box and can be controlled through the LayersTool settings panel.
+Video layers display .webm and .mp4 video files overlaid on the 2D Leaflet map using Leaflet's VideoOverlay API. The video is positioned on the map using a bounding box and can be controlled through the LayersTool settings panel.
 
 ## Layer Name
 
@@ -14,7 +14,7 @@ The unique display name and identifier of the layer. It must be unique and conta
 ## URL
 
 _type:_ string
-A file path that points to a video file (.webm, .mp4, or .gif). If the path is relative, it will be relative to the mission's directory. The video will be displayed as an overlay on the map.
+A file path that points to a video file (.webm or .mp4). If the path is relative, it will be relative to the mission's directory. The video will be displayed as an overlay on the map.
 
 ## Bounding Box
 

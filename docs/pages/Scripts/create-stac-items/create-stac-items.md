@@ -39,8 +39,9 @@ python auxiliary/stac/create-stac-items/create-stac-items.py \
 | `-rm`, `--path_remove` | Prefix of the local file path to strip so asset `href` matches what TiTiler sees internally. |
 | `-rp`, `--path_replace_with` | Replacement string used in place of `--path_remove` (defaults to `""`). |
 | `-u`, `--upsert` | Allow overwriting existing STAC items with the same ID. |
-| `-t`, `--time_from_fn` | Python `strptime` format string for extracting item timestamps from filenames. |
-| `-a`, `--fix_antimeridian` | Split/fix geometries that cross the ±180° antimeridian using the `antimeridian` package. |
-| `-o`, `--output-file` | Save generated STAC items to a JSON file instead of POSTing to `/stac/collections/<id>/bulk_items`. |
+| `-t`, `--time_from_fn` | Python `strptime` format matching the **entire filename including `.tif`** (e.g. `scene_%Y%m%d.tif`). |
+| `-a`, `--fix_antimeridian` | Split/fix geometries that cross the ±180° antimeridian using `antimeridian` (use `create-stac-items2.py` in the same folder if you need corrected antimeridian `bbox` bounds). |
+| `-r`, `--regex` | Present in `--help` but currently unimplemented for folder filtering. |
+| `-o`, `--output-file` | Save generated STAC items to a JSON file instead of POSTing (all 4 positional arguments are still required). |
 
 See [STAC & COG Processing](/MMGIS/data-processing/stac-and-cog/) and [STAC Manager](/MMGIS/configure/managers/stac/) for collection setup.
