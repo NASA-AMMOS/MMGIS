@@ -1,14 +1,14 @@
 /*
  * MMGIS Native Console theme for Astro Starlight
  * Aligned with MMGIS design-system charcoal surfaces (#0f1010 / #1d1f20 / #2c2f30)
- * and Orbital Indigo accents (#6366f1 / #a5b4fc), with full dark + light mode support.
+ * and native MMGIS planet colors (--color-p0..p10 from src/css/mmgis.css), with full dark + light mode support.
  */
 
 :root {
-  /* Orbital Indigo accents */
-  --sl-color-accent-low: #1d1e3d;
-  --sl-color-accent: #6366f1;
-  --sl-color-accent-high: #a5b4fc;
+  /* Native MMGIS planet accents (Planetary Spectrum) */
+  --sl-color-accent-low: rgba(114, 209, 203, 0.14);
+  --sl-color-accent: #72d1cb;
+  --sl-color-accent-high: #72d1cb;
 
   /* MMGIS Native Console charcoal scale */
   --sl-color-white: #f4f5f5;
@@ -28,7 +28,7 @@
   --sl-color-hairline-light: #2c2f30;
   --sl-color-hairline: #282b2d;
   --sl-color-hairline-shade: #0f1010;
-  --sl-color-text-accent: #a5b4fc;
+  --sl-color-text-accent: #72d1cb;
 
   /* Sharper console geometry */
   --sl-nav-height: 3.5rem;
@@ -37,10 +37,10 @@
 }
 
 :root[data-theme="light"] {
-  --sl-color-accent-low: #eef2ff;
-  --sl-color-accent: #4f46e5;
-  --sl-color-accent-high: #3730a3;
-  --sl-color-text-accent: #4f46e5;
+  --sl-color-accent-low: rgba(17, 73, 92, 0.1);
+  --sl-color-accent: #11495c;
+  --sl-color-accent-high: #11495c;
+  --sl-color-text-accent: #11495c;
 
   --sl-color-white: #111315;
   --sl-color-gray-1: #1d1f20;
@@ -240,14 +240,18 @@ nav.sidebar {
   width: 2.75rem;
   height: 3px;
   border-radius: 2px;
-  background: var(--sl-color-accent);
+  background: linear-gradient(90deg, #dbb658 0%, #87b051 48%, #72d1cb 100%);
+}
+
+:root[data-theme="light"] .sl-markdown-content h2::before {
+  background: linear-gradient(90deg, #c0822f 0%, #5a8329 48%, #11495c 100%);
 }
 
 .sl-markdown-content h3 {
   font-size: 1.12rem;
   line-height: 1.35;
   margin-top: 1.65rem;
-  color: #7dd3fc;
+  color: #78b1c2;
 }
 
 .sl-markdown-content h4 {
@@ -263,7 +267,7 @@ nav.sidebar {
 }
 
 :root[data-theme="light"] .sl-markdown-content h3 {
-  color: #0369a1;
+  color: #11495c;
 }
 
 :root[data-theme="light"] .sl-markdown-content h4 {
@@ -304,29 +308,35 @@ starlight-toc a[aria-current="true"] {
   white-space: nowrap;
 }
 
-/* MMGIS Native Console + Orbital Indigo callout colors */
+/* Native MMGIS planet callout colors (Note=p10, Tip=p3, Caution=p0, Danger=p4) */
 :root {
-  --sl-color-purple-low: #17182b;
-  --sl-color-purple: #6366f1;
-  --sl-color-purple-high: #a5b4fc;
-  --sl-color-blue-low: #142033;
-  --sl-color-blue: #3b82f6;
-  --sl-color-blue-high: #93c5fd;
-  --sl-color-orange-low: #261e12;
-  --sl-color-orange: #b87a24;
-  --sl-color-orange-high: #ebd09e;
-  --sl-color-red-low: #281617;
-  --sl-color-red: #b54549;
-  --sl-color-red-high: #f0b8ba;
+  --sl-color-purple-low: rgba(135, 176, 81, 0.12);
+  --sl-color-purple: #87b051;
+  --sl-color-purple-high: #b6d687;
+  --sl-color-blue-low: rgba(120, 177, 194, 0.12);
+  --sl-color-blue: #78b1c2;
+  --sl-color-blue-high: #a7d4e2;
+  --sl-color-orange-low: rgba(219, 182, 88, 0.12);
+  --sl-color-orange: #dbb658;
+  --sl-color-orange-high: #edd49e;
+  --sl-color-red-low: rgba(196, 53, 65, 0.13);
+  --sl-color-red: #c43541;
+  --sl-color-red-high: #f0a4aa;
 }
 
 :root[data-theme="light"] {
-  --sl-color-purple-low: #eef2ff;
-  --sl-color-purple: #4f46e5;
-  --sl-color-purple-high: #3730a3;
-  --sl-color-blue-low: #eff6ff;
-  --sl-color-blue: #2563eb;
-  --sl-color-blue-high: #1e40af;
+  --sl-color-purple-low: rgba(135, 176, 81, 0.12);
+  --sl-color-purple: #557a29;
+  --sl-color-purple-high: #3f5d1c;
+  --sl-color-blue-low: rgba(17, 73, 92, 0.08);
+  --sl-color-blue: #11495c;
+  --sl-color-blue-high: #0c3645;
+  --sl-color-orange-low: rgba(219, 182, 88, 0.15);
+  --sl-color-orange: #c0822f;
+  --sl-color-orange-high: #8f5c18;
+  --sl-color-red-low: rgba(196, 53, 65, 0.09);
+  --sl-color-red: #c43541;
+  --sl-color-red-high: #9e202b;
 }
 
 .starlight-aside {
