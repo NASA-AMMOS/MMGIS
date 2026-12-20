@@ -4,6 +4,8 @@ slug: apis/javascript/main
 description: "The src/essence/mmgisAPI/mmgisAPI.js file exposes functions that can be called using the global window.mmgisAPI object."
 ---
 
+Primary client-side `window.mmgisAPI` methods for controlling layers, map views, tools, time, and globe state.
+
 The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called using the global `window.mmgisAPI` object.
 
 **Contents**

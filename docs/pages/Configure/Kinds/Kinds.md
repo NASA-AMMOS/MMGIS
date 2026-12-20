@@ -9,6 +9,8 @@ sidebar:
 description: "By default and if available, the clicked feature highlights, sends its metadata to the Info Tool and gets briefly described in the top bar. All Kinds..."
 ---
 
+Legacy layer Kind definitions that control click and feature-selection behaviors on vector layers.
+
 > **Note:** In MMGIS v5.x, legacy layer `Kinds` are being superseded by composable **[Interaction plugins](/MMGIS/configure/interactions)** under `plugins/core/interactions/`. Existing `kind` values continue to map onto interaction behaviors for backward compatibility.
 
 - The Kind of layer a layer is describes what happens when a feature of that layer is clicked on.

@@ -4,6 +4,8 @@ slug: apis/javascript/utils
 description: "The src/essence/mmgisAPI/mmgisAPI.js file exposes functions that can be called using the global window.mmgisAPI object."
 ---
 
+Shared client-side `window.mmgisAPI` utility helpers for arrays, geometry, colors, projections, and formatting.
+
 The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called using the global `window.mmgisAPI` object.
 
 **Contents**

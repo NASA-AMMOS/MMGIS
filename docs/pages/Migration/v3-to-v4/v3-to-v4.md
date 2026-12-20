@@ -6,6 +6,8 @@ sidebar:
 description: "Version 3.x.x => 4.0.0 adds support for the following adjacent services:"
 ---
 
+Step-by-step upgrade guide for migrating an MMGIS v3 deployment and mission configurations to v4+.
+
 ## Adding the Adjacent Servers
 
 Version 3.x.x => 4.0.0 adds support for the following adjacent services:

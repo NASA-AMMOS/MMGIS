@@ -6,6 +6,8 @@ sidebar:
 description: "MMGIS utilizes SPICE through spiceypy. Some of MMGIS' tools may need to be configured properly with regards to SPICE. The following tools require..."
 ---
 
+Configure NAIF SPICE kernels and mission ephemeris services for planetary coordinate and geometry calculations.
+
 > SPICE (Spacecraft Planet Instrument C-matrix Events) is a NASA ancillary information system used to compute geometric information used in planning and analyzing science observations obtained from robotic spacecraft. It is also used in planning missions and conducting numerous engineering functions needed to carry out those missions.
 
 [Link to NAIF SPICE](https://naif.jpl.nasa.gov/naif/)

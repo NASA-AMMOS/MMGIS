@@ -4,6 +4,8 @@ slug: configure/tabs/panels
 description: "The Viewer sits to the left of the main Map. It can be expanded by clicking the double arrow in the middle left of the page. The Viewer can render..."
 ---
 
+Enable and configure MMGIS’s secondary visualization panels including the Viewer (OpenSeadragon/Photosphere/Model/PDF) and 3D Globe.
+
 ## Viewer
 
 The Viewer sits to the left of the main Map. It can be expanded by clicking the double arrow in the middle left of the page. The Viewer can render images (including animated GIFs), videos, DZIs, mosaics and models attached to layer features. A feature is configured to use the Viewer on click through an array under `properties` called `images`. Other tools may use the Viewer in their own way.

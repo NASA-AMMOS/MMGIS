@@ -4,6 +4,8 @@ slug: apis/configure
 description: "Enables programmatic control over configuration endpoints."
 ---
 
+HTTP REST endpoints for creating, validating, versioning, cloning, and administering MMGIS mission configurations.
+
 Enables programmatic control over configuration endpoints.
 
 **Root path: `/api/configure`**

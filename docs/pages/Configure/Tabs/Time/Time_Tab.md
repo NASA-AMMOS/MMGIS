@@ -4,6 +4,8 @@ slug: configure/tabs/time
 description: "This enables the user interface for Time. If disabled, global time will not be used"
 ---
 
+Configure mission time controls, time-enabled layer synchronization, and temporal playback defaults.
+
 ## User Interface
 
 ### Enabled

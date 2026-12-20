@@ -4,6 +4,8 @@ slug: configure/tabs/layers
 description: "Add, alter and remove Layers:"
 ---
 
+Configure a mission’s hierarchical layer tree — adding, ordering, grouping, cloning, and editing layer definitions.
+
 Add, alter and remove Layers:
 
 "Saving Changes" will catch most structural mistakes made here and will inform you of what's wrong. It will not verify anything further such as whether a layer's data exists or whether the raw variables entered are valid.

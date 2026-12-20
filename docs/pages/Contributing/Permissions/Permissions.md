@@ -6,6 +6,8 @@ sidebar:
 description: "s.authorize(capability, resolver) is Express middleware: you name the capability a route needs and, with a resolver, where in the request the target..."
 ---
 
+Developer guide to MMGIS’s capability-based RBAC permission model and route authorization via `s.authorize(...)`.
+
 **Contents**
 
 - [In one sentence](#in-one-sentence)

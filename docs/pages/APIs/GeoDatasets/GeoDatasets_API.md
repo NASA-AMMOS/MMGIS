@@ -4,6 +4,8 @@ slug: apis/geodatasets
 description: "Enables programmatic control over GeoDataset layers. GeoDatasets are GeoJSON files uploaded and managed by MMGIS and stored in MMGIS' Postgres/PostGIS..."
 ---
 
+HTTP REST endpoints for uploading, querying, intersecting, aggregating, and validating PostGIS GeoDatasets.
+
 Enables programmatic control over GeoDataset layers. GeoDatasets are GeoJSON files uploaded and managed by MMGIS and stored in MMGIS' Postgres/PostGIS database.
 
 **Root path: `/api/geodatasets`**

@@ -6,6 +6,8 @@ sidebar:
 description: "/ will always refer to the repo's root directory"
 ---
 
+Install and run MMGIS locally with Docker Compose or Node.js + PostgreSQL/PostGIS, including Reference Mission blueprints.
+
 ## Installing with Docker
 
 `/` will always refer to the repo's root directory

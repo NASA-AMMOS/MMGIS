@@ -6,6 +6,8 @@ sidebar:
 description: "The configs table stores versioned configuration json objects per mission."
 ---
 
+PostgreSQL schema reference for versioned mission configuration tables (`configs`) and global `general_options`.
+
 ![MMGIS Configuration database tables entity-relationship diagram](/MMGIS/assets/images/database_schemas/configuration.png)
 
 ## Tables

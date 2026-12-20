@@ -6,6 +6,8 @@ sidebar:
 description: "The session table enables the MMGIS server to persist authenticated user sessions in PostgreSQL rather than in memory, allowing multiple server..."
 ---
 
+PostgreSQL schema reference for authentication, RBAC, and service connection tables (`users`, `auth_identities`, `auth_groups`, `access_bindings`, and tokens).
+
 ![MMGIS Infrastructural database tables entity-relationship diagram](/MMGIS/assets/images/database_schemas/infrastructural.png)
 
 > **Note:** The diagram above predates the v5.5 RBAC, Service Connections, and General Options tables documented below.

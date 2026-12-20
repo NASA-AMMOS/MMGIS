@@ -113,6 +113,7 @@ function parseDoc(filePath) {
   return {
     title,
     label: sidebarLabel || title,
+    hasCustomLabel: Boolean(sidebarLabel),
     badge,
     slug,
     order,
@@ -153,8 +154,11 @@ function buildDirNode(dirPath, isTopLevel = false) {
 
   for (const doc of mdFiles) {
     if (doc.isEmpty) continue;
-    // Pin non-empty section index page to top of its own group
-    items.push(makeLinkItem(doc, -1));
+    // Pin non-empty section index page to top of its own group as "Overview"
+    const isGroupIndex = subdirs.length > 0;
+    const item = makeLinkItem(doc, -1);
+    if (isGroupIndex && !doc.hasCustomLabel) item.label = "Overview";
+    items.push(item);
   }
 
   for (const sub of subdirs) {

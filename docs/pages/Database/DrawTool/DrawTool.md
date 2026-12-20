@@ -6,6 +6,8 @@ sidebar:
 description: "The userfiles table stores an entry for each file a user created via the Draw Tool and contains common file metadata such as owner, name, description,..."
 ---
 
+PostgreSQL/PostGIS schema reference for collaborative DrawTool tables (`user_files`, `user_features`, and `file_histories`).
+
 ![MMGIS DrawTool database tables entity-relationship diagram](/MMGIS/assets/images/database_schemas/drawtool.png)
 
 ## Tables

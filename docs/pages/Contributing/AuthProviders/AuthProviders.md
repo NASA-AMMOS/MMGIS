@@ -6,6 +6,8 @@ sidebar:
 description: "A login provider answers \"who is this?\"; MMGIS roles, groups and grants decide what that person may do, whichever provider answered."
 ---
 
+Developer guide for building pluggable MMGIS login providers under `plugins/core/auth/` enabled via `AUTH_PROVIDERS`.
+
 **Contents**
 
 - [In one sentence](#in-one-sentence)
