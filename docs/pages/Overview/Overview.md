@@ -36,12 +36,18 @@ MSL Curiosity Rover · InSight · Mars 2020 Perseverance Rover · Mars Helicopte
 Every page in this documentation site is read directly from `docs/pages/` — and is dynamically indexed by MMGIS's native [MCP Server](/MMGIS/mcp/) (`list_docs`, `search_docs`, `read_doc`, and `mmgis://docs/*` resources), so human docs and AI-agent docs never drift out of sync.
 :::
 
-## Quick Start
+## Quick Start (Docker Deployment)
+
+The recommended way to deploy MMGIS is with Docker Compose and the pre-built GitHub Container Registry image ([`ghcr.io/nasa-ammos/mmgis`](https://github.com/NASA-AMMOS/MMGIS/pkgs/container/mmgis)):
+
+1. Copy `docker-compose.sample.yml` to `docker-compose.yml` and fill out your services/volumes, pointing the `mmgis` service image to the pre-built GitHub Docker image (`ghcr.io/nasa-ammos/mmgis:latest` or a pinned release tag).
+2. Copy `sample.env` to `.env` and fill in your environment variables (`DB_NAME`, `DB_USER`, `DB_PASS`, `SECRET`, `SITE_ACCESS`, `AUTH_PROVIDERS`, etc. — see [Environment Variables](/MMGIS/setup/envs/)).
+3. Start the stack:
 
 ```bash
-git clone https://github.com/NASA-AMMOS/MMGIS.git
-cd MMGIS
+cp docker-compose.sample.yml docker-compose.yml
 cp sample.env .env
+# Edit docker-compose.yml (set image: ghcr.io/nasa-ammos/mmgis:latest) and .env
 docker compose up -d
 ```
 
@@ -50,7 +56,7 @@ docker compose up -d
 - **OpenAPI / Swagger:** `http://localhost:8888/api/docs`
 - **MCP Endpoint (optional):** `http://localhost:8888/api/mcp`
 
-See [Installation](/MMGIS/setup/installation/) for local Node.js / PostGIS development setup and Reference Mission blueprints.
+See [Installation](/MMGIS/setup/installation/) for building custom images (required when installing external [Plugins](/MMGIS/plugins/cli/)), local Node.js / PostGIS development setup, and Reference Mission blueprints.
 
 ## Core Capabilities
 
