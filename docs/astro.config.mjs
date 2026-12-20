@@ -24,6 +24,22 @@ export default defineConfig({
         baseUrl: "https://github.com/NASA-AMMOS/MMGIS/edit/development/docs/pages/",
       },
       customCss: ["./src/styles/custom.css"],
+      expressiveCode: {
+        themes: ["tokyo-night", "github-light"],
+        styleOverrides: {
+          borderRadius: "6px",
+          borderColor: "var(--sl-color-hairline-light)",
+          codeBackground: ({ theme }) =>
+            theme.type === "dark" ? "#16181d" : "#f6f8fa",
+          frames: {
+            editorTabBarBackground: ({ theme }) =>
+              theme.type === "dark" ? "#1c1f26" : "#eef1f5",
+            terminalTitlebarBackground: ({ theme }) =>
+              theme.type === "dark" ? "#1c1f26" : "#eef1f5",
+            frameBoxShadowCssValue: "none",
+          },
+        },
+      },
       sidebar: buildSidebar(),
     }),
   ],

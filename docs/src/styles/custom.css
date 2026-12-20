@@ -226,19 +226,33 @@ nav.sidebar {
   margin-top: 2.25rem;
   padding-bottom: 0.35rem;
   border-bottom: 1px solid var(--sl-color-hairline-light);
+  color: #a5b4fc;
 }
 
 .sl-markdown-content h3 {
   font-size: 1.12rem;
   line-height: 1.35;
   margin-top: 1.65rem;
+  color: #f3c969;
 }
 
 .sl-markdown-content h4 {
   font-size: 0.98rem;
   line-height: 1.4;
   margin-top: 1.25rem;
-  color: var(--sl-color-gray-1);
+  color: #93c5fd;
+}
+
+:root[data-theme="light"] .sl-markdown-content h2 {
+  color: #4338ca;
+}
+
+:root[data-theme="light"] .sl-markdown-content h3 {
+  color: #9a5b13;
+}
+
+:root[data-theme="light"] .sl-markdown-content h4 {
+  color: #1d4ed8;
 }
 
 .sl-markdown-content blockquote {
