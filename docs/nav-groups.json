@@ -1,0 +1,36 @@
+[
+  {
+    "title": "Getting Started",
+    "labels": ["Overview", "Setup", "Configure"],
+    "folders": ["Overview", "Setup", "Configure"]
+  },
+  {
+    "title": "Plugins",
+    "labels": ["Plugin System", "Tools", "Layer Types", "Backends", "Auth Providers"],
+    "folders": ["Plugins", "Tools", "LayerTypes", "Backends", "AuthProviders"]
+  },
+  {
+    "title": "Services & APIs",
+    "labels": ["Adjacent Servers", "MCP Server", "APIs"],
+    "folders": ["AdjacentServers", "MCP", "APIs"]
+  },
+  {
+    "title": "Data & Maintenance",
+    "labels": [
+      "Data Processing",
+      "Auxiliary Scripts",
+      "Migration",
+      "Contributing",
+      "Miscellaneous",
+      "License"
+    ],
+    "folders": [
+      "DataProcessing",
+      "Scripts",
+      "Migration",
+      "Contributing",
+      "Miscellaneous",
+      "License"
+    ]
+  }
+]

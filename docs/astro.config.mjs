@@ -24,6 +24,9 @@ export default defineConfig({
         baseUrl: "https://github.com/NASA-AMMOS/MMGIS/edit/development/docs/pages/",
       },
       customCss: ["./src/styles/custom.css"],
+      components: {
+        Sidebar: "./src/components/Sidebar.astro",
+      },
       expressiveCode: {
         themes: ["tokyo-night", "github-light"],
         styleOverrides: {

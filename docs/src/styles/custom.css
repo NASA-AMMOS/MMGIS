@@ -338,3 +338,26 @@ starlight-toc a[aria-current="true"] {
   border-radius: 3px;
   margin: 0;
 }
+
+/* Logical category headers in left sidebar */
+.mmgis-nav-band-spaced {
+  margin-top: 1.15rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--sl-color-hairline-light);
+}
+
+.mmgis-nav-band-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--sl-color-accent-high);
+  padding: 0 0.5rem 0.45rem 0.5rem;
+  user-select: none;
+}
+
+.mmgis-nav-band > .top-level > li + li {
+  border-top: none;
+  margin-top: 0.15rem;
+  padding-top: 0.1rem;
+}

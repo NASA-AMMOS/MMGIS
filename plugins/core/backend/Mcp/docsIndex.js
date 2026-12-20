@@ -151,7 +151,27 @@ function addFolderAncestors(folder, folderSet) {
   }
 }
 
-function buildDocEntry(realRoot, absPath, folderSet) {
+function loadNavGroups(docsRoot) {
+  const navGroupsPath = path.resolve(docsRoot, "..", "nav-groups.json");
+  try {
+    const raw = fs.readFileSync(navGroupsPath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { categories: [], folderToCategory: new Map() };
+    const folderToCategory = new Map();
+    const categories = parsed.map((g) => {
+      const folders = Array.isArray(g.folders) ? g.folders : [];
+      for (const f of folders) {
+        folderToCategory.set(String(f).toLowerCase(), g.title);
+      }
+      return { title: g.title, folders };
+    });
+    return { categories, folderToCategory };
+  } catch {
+    return { categories: [], folderToCategory: new Map() };
+  }
+}
+
+function buildDocEntry(realRoot, absPath, folderSet, folderToCategory) {
   let raw;
   try {
     raw = fs.readFileSync(absPath, "utf8");
@@ -168,10 +188,13 @@ function buildDocEntry(realRoot, absPath, folderSet) {
     meta.title || path.posix.basename(relPath, path.posix.extname(relPath));
   const slug = resolveEntrySlug(meta, relPath);
   const headings = extractHeadings(body);
+  const topFolder = folder === "." ? "" : folder.split("/")[0];
+  const category = folderToCategory.get(topFolder.toLowerCase()) || null;
 
   return {
     path: relPath,
     folder: folder === "." ? "" : folder,
+    category,
     slug,
     uri: `mmgis://docs/${slug}`,
     title,
@@ -197,9 +220,11 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
       byPath: new Map(),
       bySlug: new Map(),
       folders: [],
+      categories: [],
     };
   }
 
+  const { categories, folderToCategory } = loadNavGroups(realRoot);
   const files = [];
   walkMarkdownFiles(realRoot, realRoot, files);
   files.sort((a, b) => a.localeCompare(b));
@@ -210,7 +235,7 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
   const folderSet = new Set();
 
   for (const absPath of files) {
-    const entry = buildDocEntry(realRoot, absPath, folderSet);
+    const entry = buildDocEntry(realRoot, absPath, folderSet, folderToCategory);
     if (!entry) continue;
     entries.push(entry);
     byPath.set(entry.pathLower, entry);
@@ -224,6 +249,7 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
     byPath,
     bySlug,
     folders: [...folderSet].sort((a, b) => a.localeCompare(b)),
+    categories,
   };
 }
 
@@ -242,11 +268,13 @@ function clearDocsIndexCache() {
 function matchesFolderFilter(entry, normFolder) {
   if (!normFolder) return true;
   const fl = entry.folder.toLowerCase();
+  const cat = entry.category ? entry.category.toLowerCase() : "";
   return (
     fl === normFolder ||
     fl.startsWith(normFolder + "/") ||
     entry.slugLower === normFolder ||
-    entry.slugLower.startsWith(normFolder + "/")
+    entry.slugLower.startsWith(normFolder + "/") ||
+    cat === normFolder
   );
 }
 
@@ -259,15 +287,15 @@ function listDocs({ folder } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
     : idx.entries;
 
   const folders = normFolder
-    ? idx.folders.filter((f) => {
-        const fl = f.toLowerCase();
-        return fl === normFolder || fl.startsWith(normFolder + "/");
-      })
+    ? [...new Set(matched.map((e) => e.folder).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b)
+      )
     : idx.folders;
 
   return {
     totalDocs: matched.length,
     folderFilter: folder || null,
+    categories: idx.categories,
     folders,
     docs: matched.map((e) => ({
       path: e.path,
@@ -275,6 +303,7 @@ function listDocs({ folder } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
       uri: e.uri,
       title: e.title,
       description: e.description || null,
+      category: e.category,
       folder: e.folder,
       headingsCount: e.headings.length,
     })),
