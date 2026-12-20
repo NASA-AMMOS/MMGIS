@@ -100,12 +100,75 @@ nav.sidebar {
   color: var(--sl-color-accent);
 }
 
-/* Cleaner section labels in sidebar */
-.sidebar-content summary .group-label .large {
-  font-size: 0.78rem;
+/* Distinct left sidebar hierarchy: top-level headers vs. nested groups vs. leaf pages */
+.sidebar-content ul.top-level > li + li {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--sl-color-hairline);
+}
+
+.sidebar-content ul.top-level > li > details > summary {
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+}
+
+.sidebar-content ul.top-level > li > details > summary:hover {
+  background: var(--sl-color-gray-6);
+}
+
+.sidebar-content ul.top-level > li > details > summary .group-label .large {
+  font-size: 0.74rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
+  color: var(--sl-color-white);
+}
+
+/* Nested sub-group toggles (e.g. Authentication, Tabs, Layers, Managers) */
+.sidebar-content ul ul > li > details > summary {
+  padding: 0.25rem 0.45rem;
+  border-radius: 4px;
+}
+
+.sidebar-content ul ul > li > details > summary .group-label .large {
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--sl-color-gray-1);
+}
+
+/* Clickable leaf pages: lighter weight, muted gray, indented with subtle guide rail */
+.sidebar-content details > ul {
+  margin-inline-start: 0.6rem;
+  padding-inline-start: 0.55rem;
+  border-inline-start: 1px solid var(--sl-color-hairline-light);
+}
+
+.sidebar-content a {
+  font-size: 0.84rem;
+  font-weight: 400;
   color: var(--sl-color-gray-2);
+  padding: 0.26rem 0.55rem;
+  border-radius: 4px;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.sidebar-content a:hover {
+  color: var(--sl-color-white);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+:root[data-theme="light"] .sidebar-content a:hover {
+  color: var(--sl-color-black);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* Keep top-level standalone links (Overview, Auxiliary Scripts, License) crisp */
+.sidebar-content ul.top-level > li > a {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--sl-color-gray-1);
 }
 
 /* Console-styled code blocks & inline code */
