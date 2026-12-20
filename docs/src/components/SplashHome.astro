@@ -25,14 +25,24 @@
         </p>
 
         <div class="mmgis-hero-actions">
-          <a class="mmgis-btn mmgis-btn-primary" href="/MMGIS/overview/">Get Started →</a>
+          <a class="mmgis-btn mmgis-btn-primary" href="/MMGIS/overview/">
+            <span>Get Started</span>
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
           <a class="mmgis-btn mmgis-btn-secondary" href="/MMGIS/setup/quick-start/">Docker Quick Start</a>
           <a
             class="mmgis-btn mmgis-btn-secondary"
             href="https://ammos.nasa.gov/media/NASA-AMMOS-MMGIS.mp4"
             target="_blank"
             rel="noopener noreferrer"
-          >Watch Demo ▶</a>
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+              <path d="M4.25 2.72a.75.75 0 0 1 1.14-.64l8.25 5.28a.75.75 0 0 1 0 1.28l-8.25 5.28a.75.75 0 0 1-1.14-.64V2.72Z"/>
+            </svg>
+            <span>Watch Demo</span>
+          </a>
         </div>
 
         <div class="mmgis-elev-legend" aria-label="Hypsometric elevation contour legend">
@@ -395,9 +405,10 @@
 
   .mmgis-hero-lead {
     margin: 0 auto;
-    max-width: 40rem;
+    max-width: 44rem;
     font-size: 1.02rem;
     line-height: 1.62;
+    text-wrap: balance;
     color: var(--sl-color-gray-1);
   }
 
@@ -490,12 +501,15 @@
   .mmgis-mapping-inner {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
+    align-items: center;
+    text-align: center;
+    gap: 0.9rem;
   }
 
   .mmgis-mapping-copy {
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 0.3rem;
   }
 
@@ -526,6 +540,7 @@
   .mmgis-mission-chips {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 0.45rem;
   }
 
@@ -567,10 +582,16 @@
 
   .mmgis-sec-head h2 {
     margin: 0;
+    padding: 0;
+    border-bottom: none;
     font-size: 1.38rem;
     font-weight: 700;
     color: var(--sl-color-white);
     letter-spacing: -0.015em;
+  }
+
+  .mmgis-sec-head h2::before {
+    display: none;
   }
 
   .mmgis-sec-head p {
