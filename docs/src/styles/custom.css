@@ -407,3 +407,15 @@ starlight-toc a[aria-current="true"] {
   margin-top: 0.15rem;
   padding-top: 0.1rem;
 }
+
+/* Compact bottom Previous / Next pagination cards */
+.pagination-links a {
+  padding: 0.7rem 0.95rem;
+  border-radius: 6px;
+}
+
+.pagination-links .link-title {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
