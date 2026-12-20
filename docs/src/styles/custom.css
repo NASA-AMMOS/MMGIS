@@ -138,13 +138,7 @@ nav.sidebar {
   color: var(--sl-color-gray-1);
 }
 
-/* Clickable leaf pages: lighter weight, muted gray, indented with subtle guide rail */
-.sidebar-content details > ul {
-  margin-inline-start: 0.6rem;
-  padding-inline-start: 0.55rem;
-  border-inline-start: 1px solid var(--sl-color-hairline-light);
-}
-
+/* Clickable leaf pages: lighter weight, muted gray (rely on Starlight's built-in guide border) */
 .sidebar-content a {
   font-size: 0.84rem;
   font-weight: 400;
