@@ -1,9 +1,9 @@
 ---
-title: Plugin CLI
+title: Installing & Managing Plugins (CLI)
 slug: plugins/cli
 sidebar:
-  order: 0
-  label: Plugin CLI
+  order: 1
+  label: Installing & CLI
 description: "Reference for the MMGIS Plugin CLI (npm run plugins -- <command>) to install NASA-AMMOS/MMGIS-Plugins, manage plugin state, scaffold new plugins, and validate manifests."
 ---
 
