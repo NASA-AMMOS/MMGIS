@@ -7,9 +7,30 @@ sidebar:
   order: 0
 ---
 
-**Spatial Data Infrastructure for Planetary Missions & Earth Science Operations** — built at NASA/JPL (AMMOS).
+Web-based Mapping for Earth, Lunar and Planetary Visualization, Research, Science, Planning and Operations.
 
-![MMGIS tri-renderer interface showing 2D map, 3D globe, and image viewer](/MMGIS/assets/images/Full_Example.png)
+<div align="center">
+  <a href="https://ammos.nasa.gov/media/NASA-AMMOS-MMGIS.mp4" target="_blank" rel="noopener noreferrer">
+    <img src="/MMGIS/assets/images/NASA-AMMOS-MMGIS-frame0.png" alt="MMGIS Demo Video — click to watch" width="100%" />
+  </a>
+  <p><em>Click to watch the demo video.</em></p>
+</div>
+
+<p align="center" class="mmgis-badges">
+  <a href="https://doi.org/10.5281/zenodo.21779898"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.21779898.svg" alt="DOI" /></a>
+  <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg" alt="Node.js >= 22" /></a>
+  <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-16%2B-336791.svg" alt="PostgreSQL 16+" /></a>
+  <a href="https://github.com/NASA-AMMOS/MMGIS/issues"><img src="https://img.shields.io/github/issues/NASA-AMMOS/MMGIS" alt="GitHub Issues" /></a>
+  <a href="https://github.com/NASA-AMMOS/MMGIS/commits/master"><img src="https://img.shields.io/github/last-commit/NASA-AMMOS/MMGIS" alt="GitHub Last Commit" /></a>
+  <a href="https://github.com/NASA-AMMOS/MMGIS/stargazers"><img src="https://img.shields.io/github/stars/NASA-AMMOS/MMGIS?style=social" alt="GitHub Stars" /></a>
+</p>
+
+A free, open source and easily configurable solution for GIS on the web. Run MMGIS via a prebuilt Docker image on your server and use the Configure page to set up a new mission map to get started. You completely own your data too and are responsible for any data processing (with a variety of [Auxiliary Scripts](/MMGIS/scripts/) and organization methods provided to help jump off from).
+
+## Mapping Together
+
+MSL Curiosity Rover · InSight · Mars 2020 Perseverance Rover · Mars Helicopter (Ingenuity) · EMIT · MAIA · BioSCape · FireSense · Lunar VIPER · MGViz · SHIFT · FROZON · Where is the Rover · and more!
 
 :::tip[Single Source of Truth for Humans & AI Agents]
 Every page in this documentation site is read directly from `docs/pages/` — and is dynamically indexed by MMGIS's native [MCP Server](/MMGIS/mcp/) (`list_docs`, `search_docs`, `read_doc`, and `mmgis://docs/*` resources), so human docs and AI-agent docs never drift out of sync.
