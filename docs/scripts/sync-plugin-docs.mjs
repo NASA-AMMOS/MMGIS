@@ -13,9 +13,9 @@ export const PLUGIN_TYPE_MAP = {
   layerattachments: { topDir: "LayerAttachments", subDir: "", slugPrefix: "layer-attachments" },
   backend: { topDir: "Backends", subDir: "", slugPrefix: "backends" },
   auth: { topDir: "AuthProviders", subDir: "", slugPrefix: "auth-providers" },
-  components: { topDir: "Plugins", subDir: "Types/Components", slugPrefix: "plugins/components" },
-  interactions: { topDir: "Plugins", subDir: "Types/Interactions", slugPrefix: "plugins/interactions" },
-  connections: { topDir: "Plugins", subDir: "Types/Connections", slugPrefix: "plugins/connections" },
+  components: { topDir: "Components", subDir: "", slugPrefix: "plugins/components" },
+  interactions: { topDir: "Interactions", subDir: "", slugPrefix: "plugins/interactions" },
+  connections: { topDir: "Connections", subDir: "", slugPrefix: "plugins/connections" },
 };
 
 function toKebab(str) {
@@ -142,13 +142,15 @@ export function discoverPluginDocs(root = pluginsRoot) {
         const manifestPath = path.join(pluginDir, "plugin.json");
         if (!fs.existsSync(manifestPath)) continue;
 
-        const docsMd = path.join(pluginDir, "docs.md");
-        const readmeMd = path.join(pluginDir, "README.md");
-        const docPath = fs.existsSync(docsMd)
-          ? docsMd
-          : fs.existsSync(readmeMd)
-            ? readmeMd
-            : null;
+        const filesInDir = fs
+          .readdirSync(pluginDir, { withFileTypes: true })
+          .filter((d) => d.isFile())
+          .map((d) => d.name);
+        const docFile =
+          filesInDir.find((f) => /^docs\.md$/i.test(f)) ||
+          filesInDir.find((f) => /^readme\.md$/i.test(f)) ||
+          null;
+        const docPath = docFile ? path.join(pluginDir, docFile) : null;
         if (!docPath) continue;
 
         const manifest = readJsonSafe(manifestPath) || {};

@@ -8,6 +8,10 @@ description: "Unified MMGIS plugin architecture supporting 8 plugin types: tools
 
 MMGIS uses a unified plugin architecture under `/plugins/` where built-in capabilities live in `plugins/core/<type>/` and organization-specific or third-party plugins drop into `plugins/<container>/<type>/` (automatically gitignored).
 
+:::note[Core Modules Are Plugins Too]
+Much of MMGIS's built-in functionality — including its core **Tools**, **Layer Types**, **Layer Attachments**, **Backends**, **Auth Providers**, **Components**, and **Interactions** — is implemented as plugins under `plugins/core/` using the exact same manifest and lifecycle contracts available to external plugins.
+:::
+
 Every plugin declares a `plugin.json` manifest so MMGIS can discover, validate, load, and document it without modifying core `server.js` or frontend bootstraps.
 
 ## Supported Plugin Types
@@ -49,8 +53,8 @@ npm run plugins -- validate
 
 Both the **Starlight documentation site** and the **MCP docs reader** (`list_docs`, `search_docs`, `read_doc`, `mmgis://docs/<slug>`) automatically discover documentation placed directly inside any plugin directory (`plugins/<container>/<type>/<Name>/`):
 
-- Add a **`README.md`** (or **`docs.md`** if you want user-facing docs separate from a developer `README.md`) alongside `plugin.json`.
-- YAML frontmatter (`title`, `slug`, `description`) is optional — if omitted, MMGIS synthesizes it automatically from `plugin.json` (`display_name` / `name`, `description`) and maps the page into the matching top-level section (`Tools`, `Layer Types`, `Layer Attachments`, `Backends`, `Auth Providers`, or `Plugin System → Types`).
+- Add a **`README.md`** (case-insensitive, e.g. `readme.md`) or **`docs.md`** (takes precedence if you want user-facing docs separate from a developer `README.md`) in the plugin's top-level directory alongside `plugin.json`.
+- YAML frontmatter (`title`, `slug`, `description`) is optional — if omitted, MMGIS synthesizes it automatically from `plugin.json` (`display_name` / `name`, `description`) and groups the page under the matching section in the **Plugins** sidebar category (`Tools`, `Layer Types`, `Layer Attachments`, `Backends`, `Auth Providers`, `Components`, `Interactions`, or `Service Connections`).
 - External plugins (`container !== "core"`) automatically receive an `External` badge in the sidebar.
 
 :::tip[Full Plugin CLI & Development Guides]

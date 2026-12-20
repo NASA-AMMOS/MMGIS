@@ -15,6 +15,9 @@ const TOP_LEVEL_ORDER = [
   "LayerAttachments",
   "Backends",
   "AuthProviders",
+  "Components",
+  "Interactions",
+  "Connections",
   "AdjacentServers",
   "MCP",
   "APIs",
@@ -42,6 +45,9 @@ const LABEL_OVERRIDES = {
   PluginTools: "Plugin MCP Tools",
   MCP: "MCP Server",
   Backends: "Backends",
+  Components: "Components",
+  Interactions: "Interactions",
+  Connections: "Service Connections",
   Scripts: "Auxiliary Scripts",
 };
 
