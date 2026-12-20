@@ -294,9 +294,9 @@ starlight-toc a[aria-current="true"] {
   --sl-color-purple-low: #17182b;
   --sl-color-purple: #6366f1;
   --sl-color-purple-high: #a5b4fc;
-  --sl-color-blue-low: #17182b;
-  --sl-color-blue: #6366f1;
-  --sl-color-blue-high: #c7d2fe;
+  --sl-color-blue-low: #142033;
+  --sl-color-blue: #3b82f6;
+  --sl-color-blue-high: #93c5fd;
   --sl-color-orange-low: #261e12;
   --sl-color-orange: #b87a24;
   --sl-color-orange-high: #ebd09e;
@@ -309,9 +309,9 @@ starlight-toc a[aria-current="true"] {
   --sl-color-purple-low: #eef2ff;
   --sl-color-purple: #4f46e5;
   --sl-color-purple-high: #3730a3;
-  --sl-color-blue-low: #eef2ff;
-  --sl-color-blue: #4f46e5;
-  --sl-color-blue-high: #3730a3;
+  --sl-color-blue-low: #eff6ff;
+  --sl-color-blue: #2563eb;
+  --sl-color-blue-high: #1e40af;
 }
 
 .starlight-aside {
