@@ -9,6 +9,7 @@ const {
   assertToolDeclarations,
   runTool,
 } = require("../tools");
+const { registerMcpResourcesAndPrompts } = require("../promptsAndResources");
 
 const MAX_JSON_DEPTH = 64;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -125,8 +126,8 @@ const MCP_SERVER_INSTRUCTIONS = [
   "",
   "Data sources & URL conventions:",
   "- GeoDatasets (hosted PostGIS vector tables): wire in vector layer JSON as url: \"geodatasets:<name>\" (from list_geodatasets). Pass the bare <name> (without 'geodatasets:') to *_geodataset tools. Note: inspect_geodataset and validate_geodataset take 'name'; search_geodataset, intersect_geodataset, and aggregate_geodataset take 'layer'.",
-  "- Datasets (hosted tabular CSV/key-value tables): wire as \"datasets:<name>\" in layer attachments/links; query exact column matches via search_dataset using the bare <name> (column names come from the uploaded CSV and are not returned by list_datasets).",
-  "- STAC collections (external STAC server, optional): wire imagery/mosaic layers as url: \"stac-collection:<id>\" (from list_stac_collections).",
+  "- Datasets (hosted tabular CSV/key-value tables): wire as \"datasets:<name>\" in layer attachments/links; call list_datasets to inspect each dataset's column names, then query exact column matches via search_dataset using the bare <name>.",
+  "- STAC collections (external STAC server, optional): wire imagery/mosaic layers as url: \"stac-collection:<id>\" (from list_stac_collections); use search_stac_items and get_stac_item to inspect individual STAC items.",
   "- Flat mission files (GeoTIFFs, DEMs, tile pyramids, static GeoJSON): in layer configs, relative paths resolve against the mission folder (e.g. \"Layers/dem.tif\"); in raster/tile inspection tools, always pass paths starting with \"/Missions/<Mission>/...\" (there is no MCP directory-listing tool for /Missions/).",
   "",
   "Recommended workflow:",
@@ -134,10 +135,11 @@ const MCP_SERVER_INSTRUCTIONS = [
   "- Call describe_config_options to discover valid mission tab, tool, layer-attachment, component, and per-layertype ('layertype:<typeId>') field paths, types, bounds, and defaults instead of guessing. Note: metaconfig reflects Configure UI fields (e.g. sourceType + bare url for vector layers), whereas raw layer JSON stores them combined in 'url' using the '<prefix>:<name>' forms above.",
   "- Prefer progressive reads (list_missions -> get_mission_summary -> list_layers -> get_layer) over get_mission_config, since full mission configs can be 100+ KB.",
   "- Use dot-separated header names for placement.path (e.g. \"Imagery.Basemaps\").",
-  "- For writes, read the mission's numeric version from get_mission_summary, list_layers, get_layer, or a prior write response, and pass it as expectedVersion to prevent lost updates. Pass dryRun: true to preview changes before saving (note: add_layer dryRun checks expectedVersion and echoes the payload without resolving placement.path, running full config/UUID validation, or returning currentVersion; update_layer, remove_layer, update_initial_view, upsert_mission_config, and rollback_mission_config include currentVersion in dryRun).",
+  "- For writes, read the mission's numeric version from get_mission_summary, list_layers, get_layer, or a prior write response, and pass it as expectedVersion to prevent lost updates. Pass dryRun: true to validate and preview changes (including placement.path, UUID/config validation, and currentVersion) before saving.",
   "- Historical rollbacks (rollback_mission_config) append a new version and preserve history.",
   "- shorten_url returns a bare short code in body.url; open it in MMGIS as \"/?s=<code>\".",
-  "- Optional backends: raster tools and proj4_to_wkt require Python/GDAL (osgeo) on the server (transform_coordinates runs in pure JS), SPICE tools require SPICE kernels/SpiceyPy, and STAC tools require an adjacent STAC server.",
+  "- Optional backends: raster tools and proj4_to_wkt require Python/GDAL (osgeo) on the server (transform_coordinates runs in pure JS), SPICE tools require SPICE kernels/SpiceyPy, STAC tools require an adjacent STAC server, and TiTiler / TiTiler-pgSTAC read-only tools appear automatically when WITH_TITILER=true or WITH_TITILER_PGSTAC=true.",
+  "- Reference resources (mmgis://reference/url-conventions, mmgis://reference/layer-examples) and workflow prompts are available via MCP resources/list and prompts/list.",
 ].join("\n");
 
 function createMcpRouter(options = {}) {
@@ -331,14 +333,17 @@ function createMcpRouter(options = {}) {
         server = new McpServer(
           { name: "mmgis-mcp", version: "1.0.0" },
           {
-            capabilities: { tools: {} },
+            capabilities: { tools: {}, resources: {}, prompts: {} },
             instructions: MCP_SERVER_INSTRUCTIONS,
           }
         );
 
+        registerMcpResourcesAndPrompts(server, z);
+
         // Register only the tools the caller is allowed to see under both
         // MMGIS policy and the MCP ceiling, so tools/list is scoped per caller.
         for (const tool of allTools) {
+          if (typeof tool.isEnabled === "function" && !tool.isEnabled()) continue;
           if (!mcpPolicy.canListTool(req.principal, tool, cfg)) continue;
           server.registerTool(
             tool.name,

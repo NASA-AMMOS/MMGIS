@@ -167,6 +167,7 @@ function compileRouteMcpTool(entry, routerKey, defaultRouter, baseUrl, z, helper
     description: mcpSpec.description,
     capability,
     ...(mcpSpec.orCapabilities ? { orCapabilities: mcpSpec.orCapabilities } : {}),
+    ...(typeof mcpSpec.isEnabled === "function" ? { isEnabled: mcpSpec.isEnabled } : {}),
     mutating,
     missionArg: mcpSpec.missionArg !== undefined ? mcpSpec.missionArg : null,
     annotations,

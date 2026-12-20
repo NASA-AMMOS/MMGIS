@@ -1591,4 +1591,230 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await superAdminSrv.close();
     }
   });
+
+  test("add_layer dryRun validates placement.path, UUIDs, config, and returns currentVersion @unit", async () => {
+    const validUuid = "11111111-1111-4111-8111-111111111111";
+    const configRouter = express.Router();
+    configRouter.get("/get", (_req, res) =>
+      res.json({
+        status: "success",
+        version: 4,
+        config: {
+          msv: { mission: "Alpha" },
+          layers: [
+            { name: "Science", type: "header", uuid: validUuid, sublayers: [] },
+          ],
+        },
+      })
+    );
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES: "site.view,mission.view,mission.config.edit,mission.layer.edit",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter,
+      validateConfig: (c) => {
+        const layers = c?.layers?.[0]?.sublayers || [];
+        if (layers.some((l) => l.name === "InvalidLayer")) {
+          return { valid: false, errors: [{ message: "missing url" }] };
+        }
+        return { valid: true, errors: [] };
+      },
+    });
+    try {
+      // 1. Valid dryRun returns currentVersion and resolved placement
+      const okRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "add_layer",
+          arguments: {
+            mission: "Alpha",
+            placement: { path: "Science" },
+            layer: { name: "Sites", type: "vector", url: "geodatasets:sites" },
+            expectedVersion: 4,
+            dryRun: true,
+          },
+        },
+      });
+      expect(okRes.body.result.isError).toBe(false);
+      const okBody = JSON.parse(okRes.body.result.content[0].text);
+      expect(okBody.currentVersion).toBe(4);
+      expect(okBody.valid).toBe(true);
+      expect(okBody.placement).toEqual({ path: "Science", index: 0 });
+
+      // 2. Bad placement.path fails fast
+      const badPath = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "add_layer",
+          arguments: {
+            mission: "Alpha",
+            placement: { path: "DoesNotExist" },
+            layer: { name: "Sites", type: "vector", url: "geodatasets:sites" },
+            dryRun: true,
+          },
+        },
+      });
+      expect(badPath.body.result.isError).toBe(true);
+      expect(JSON.parse(badPath.body.result.content[0].text).code).toBe("placement_not_found");
+
+      // 3. Bad UUID fails fast
+      const badUuid = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "add_layer",
+          arguments: {
+            mission: "Alpha",
+            placement: { path: "Science" },
+            layer: { name: "Sites", type: "vector", url: "geodatasets:sites", uuid: "not-a-uuid" },
+            dryRun: true,
+          },
+        },
+      });
+      expect(badUuid.body.result.isError).toBe(true);
+      expect(JSON.parse(badUuid.body.result.content[0].text).code).toBe("bad_uuids");
+
+      // 4. Config validation failure fails fast
+      const invalidRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "add_layer",
+          arguments: {
+            mission: "Alpha",
+            placement: { path: "Science" },
+            layer: { name: "InvalidLayer", type: "vector" },
+            dryRun: true,
+          },
+        },
+      });
+      expect(invalidRes.body.result.isError).toBe(true);
+      expect(JSON.parse(invalidRes.body.result.content[0].text).code).toBe("validation_failed");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("STAC item tools, TiTiler env gating, and MCP resources & prompts @unit", async () => {
+    const prevTitiler = process.env.WITH_TITILER;
+    const prevTitilerPgstac = process.env.WITH_TITILER_PGSTAC;
+    delete process.env.WITH_TITILER;
+    delete process.env.WITH_TITILER_PGSTAC;
+
+    const fakeStac = express.Router();
+    fakeStac.get("/collections/:collection/items", (req, res) =>
+      res.json({
+        status: "success",
+        collection: req.params.collection,
+        count: 1,
+        items: [{ id: "item-1" }],
+      })
+    );
+    fakeStac.get("/collections/:collection/items/:itemId", (req, res) =>
+      res.json({
+        status: "success",
+        item: { id: req.params.itemId, collection: req.params.collection },
+      })
+    );
+
+    const cfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "true",
+      MCP_ALLOWED_CAPABILITIES: "site.view,mission.view,data.stac.read",
+    });
+
+    const srv = await startMcpTestServer({
+      cfg,
+      principal: SUPERADMIN_PRINCIPAL,
+      routers: { stac: fakeStac },
+    });
+
+    try {
+      // 1. TiTiler tools hidden when WITH_TITILER / WITH_TITILER_PGSTAC unset; STAC item tools visible
+      const listOff = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      const namesOff = listOff.body.result.tools.map((t) => t.name);
+      expect(namesOff).toContain("search_stac_items");
+      expect(namesOff).toContain("get_stac_item");
+      expect(namesOff).not.toContain("titiler_cog_info");
+      expect(namesOff).not.toContain("titiler_pgstac_item_info");
+
+      // 2. Call search_stac_items & get_stac_item
+      const itemsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "search_stac_items", arguments: { collection: "hirise", limit: 5 } },
+      });
+      expect(itemsRes.body.result.isError).toBe(false);
+      expect(JSON.parse(itemsRes.body.result.content[0].text).items[0].id).toBe("item-1");
+
+      const itemRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_stac_item", arguments: { collection: "hirise", itemId: "item-1" } },
+      });
+      expect(itemRes.body.result.isError).toBe(false);
+      expect(JSON.parse(itemRes.body.result.content[0].text).item.id).toBe("item-1");
+
+      // 3. TiTiler tools appear when WITH_TITILER=true & WITH_TITILER_PGSTAC=true
+      process.env.WITH_TITILER = "true";
+      process.env.WITH_TITILER_PGSTAC = "true";
+      const listOn = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} });
+      const namesOn = listOn.body.result.tools.map((t) => t.name);
+      expect(namesOn).toContain("titiler_cog_info");
+      expect(namesOn).toContain("titiler_cog_statistics");
+      expect(namesOn).toContain("titiler_cog_point");
+      expect(namesOn).toContain("titiler_cog_tilejson");
+      expect(namesOn).toContain("titiler_pgstac_collection_tilejson");
+      expect(namesOn).toContain("titiler_pgstac_item_info");
+      expect(namesOn).toContain("titiler_pgstac_item_statistics");
+      expect(namesOn).toContain("titiler_pgstac_item_point");
+
+      // 4. MCP resources/list + resources/read
+      const resList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 5, method: "resources/list", params: {} });
+      const uris = resList.body.result.resources.map((r) => r.uri);
+      expect(uris).toContain("mmgis://reference/url-conventions");
+      expect(uris).toContain("mmgis://reference/layer-examples");
+
+      const resRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "resources/read",
+        params: { uri: "mmgis://reference/url-conventions" },
+      });
+      expect(resRead.body.result.contents[0].text).toContain("geodatasets:<name>");
+
+      // 5. MCP prompts/list + prompts/get
+      const promptList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 7, method: "prompts/list", params: {} });
+      const promptNames = promptList.body.result.prompts.map((p) => p.name);
+      expect(promptNames).toContain("add_layer_workflow");
+      expect(promptNames).toContain("spatial_qa_geodataset");
+      expect(promptNames).toContain("inspect_raster_or_tiles");
+
+      const promptGet = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "prompts/get",
+        params: { name: "spatial_qa_geodataset", arguments: { geodataset: "landing_sites" } },
+      });
+      expect(promptGet.body.result.messages[0].content.text).toContain("landing_sites");
+    } finally {
+      if (prevTitiler === undefined) delete process.env.WITH_TITILER;
+      else process.env.WITH_TITILER = prevTitiler;
+      if (prevTitilerPgstac === undefined) delete process.env.WITH_TITILER_PGSTAC;
+      else process.env.WITH_TITILER_PGSTAC = prevTitilerPgstac;
+      await srv.close();
+    }
+  });
 });

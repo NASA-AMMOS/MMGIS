@@ -42,7 +42,7 @@ defineRoute(router, {
     mcp: {
       name: "search_dataset",
       description:
-        "Search rows in a hosted MMGIS tabular dataset by exact column value match (no wildcards or list-all; returns up to 100 matching rows). Column names come from the uploaded CSV (key-value datasets often use 'key' and 'value'); list_datasets does not return column schemas.",
+        "Search rows in a hosted MMGIS tabular dataset by exact column value match (no wildcards or list-all; returns up to 100 matching rows). Call list_datasets first to see each dataset's available columns.",
       mutating: false,
       inputSchema: (z) => ({
         dataset: z.string().min(1).describe("Dataset name (from list_datasets, without 'datasets:' prefix)"),
@@ -66,7 +66,8 @@ defineRoute(router, {
             sourceReq: req,
           });
           const entries = Array.isArray(listRes.body?.body?.entries) ? listRes.body.body.entries : [];
-          if (!entries.some((e) => e && e.name === args.dataset)) {
+          const matched = entries.find((e) => e && e.name === args.dataset);
+          if (!matched) {
             return {
               status: 404,
               body: {
@@ -75,11 +76,15 @@ defineRoute(router, {
               },
             };
           }
+          const availableColumns = Array.isArray(matched.columns) ? matched.columns : null;
           return {
             status: 400,
             body: {
               status: "failure",
-              message: `Query failed for dataset '${args.dataset}' on column '${args.column}'. Verify that column '${args.column}' exists.`,
+              message: availableColumns && availableColumns.length > 0
+                ? `Query failed for dataset '${args.dataset}' on column '${args.column}'. Available columns: ${availableColumns.join(", ")}.`
+                : `Query failed for dataset '${args.dataset}' on column '${args.column}'. Verify that column '${args.column}' exists.`,
+              ...(availableColumns ? { availableColumns } : {}),
             },
           };
         }
@@ -168,7 +173,7 @@ defineRoute(router, {
     mcp: {
       name: "list_datasets",
       description:
-        "List tabular CSV datasets hosted in MMGIS (name, updated timestamp, and mission layer occurrences; does not include column schemas) so you can wire 'datasets:<name>' links in layer configs or pass the bare <name> to search_dataset.",
+        "List tabular CSV datasets hosted in MMGIS (name, updated timestamp, column names, and mission layer occurrences) so you can wire 'datasets:<name>' links in layer configs or pass the bare <name> and column to search_dataset.",
       mutating: false,
       inputSchema: (z) => ({
         query: z
@@ -207,8 +212,15 @@ defineRoute(router, {
     .then((sets) => {
       if (sets) {
         let entries = [];
+        const tableByName = new Map();
+        const tableNames = [];
         for (let i = 0; i < sets.length; i++) {
           entries.push({ name: sets[i].name, updated: sets[i].updatedAt });
+          if (sets[i].table) {
+            const safeTable = Utils.forceAlphaNumUnder(sets[i].table);
+            tableByName.set(sets[i].name, safeTable);
+            tableNames.push(safeTable);
+          }
         }
         // For each entry, list all occurrences in latest configuration objects
         sequelize
@@ -225,6 +237,42 @@ defineRoute(router, {
             `
           )
           .then(async ([results]) => {
+            // Attach column schemas from information_schema (excluding internal Sequelize columns)
+            if (tableNames.length > 0) {
+              try {
+                const [colRows] = await sequelize.query(
+                  `
+                  SELECT table_name, column_name
+                  FROM information_schema.columns
+                  WHERE table_schema = current_schema()
+                    AND table_name IN (:tables)
+                  ORDER BY table_name ASC, ordinal_position ASC;
+                  `,
+                  { replacements: { tables: tableNames } }
+                );
+                const internalCols = new Set(["id", "createdAt", "updatedAt"]);
+                const colsByTable = new Map();
+                for (const row of colRows || []) {
+                  if (!row || internalCols.has(row.column_name)) continue;
+                  if (!colsByTable.has(row.table_name)) colsByTable.set(row.table_name, []);
+                  colsByTable.get(row.table_name).push(row.column_name);
+                }
+                for (const entry of entries) {
+                  const tbl = tableByName.get(entry.name);
+                  if (tbl && colsByTable.has(tbl)) {
+                    entry.columns = colsByTable.get(tbl);
+                  }
+                }
+              } catch (colErr) {
+                logger(
+                  "warn",
+                  "Failed to load dataset column schemas.",
+                  req.originalUrl,
+                  req,
+                  colErr
+                );
+              }
+            }
             // Populate occurrences, only in missions the caller can view
             const viewable = await missionNamesWith(req, "mission.view");
             results.forEach((m) => {

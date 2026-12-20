@@ -1,4 +1,5 @@
 // Composite progressive-read and layer-tree MCP tools.
+const populateUUIDs = require("../uuids");
 const {
   discoverInstalledLayerTypes,
   flattenLayers,
@@ -20,6 +21,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
 
   const {
     resolveRouter,
+    resolveValidator,
     fetchFullMissionConfig,
     checkExpectedVersion,
     attachStructuredVersion,
@@ -197,7 +199,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     },
     {
       name: "add_layer",
-      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). URL conventions for layer.url: 'geodatasets:<name>' (PostGIS GeoDatasets), 'stac-collection:<id>' (STAC collections), 'http(s)://...', or mission-relative paths (e.g. 'Layers/data.geojson', or 'Layers/tiles/{z}/{x}/{y}.png' for local tile pyramids). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer. Note: omitted fields may receive backend defaults (e.g. visibility: true, initialOpacity: 1) that differ from Configure UI metaconfig defaults; dryRun=true checks expectedVersion and previews the payload without resolving placement.path, running full config/UUID validation, or returning currentVersion (read version from get_mission_summary or list_layers).`,
+      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). URL conventions for layer.url: 'geodatasets:<name>' (PostGIS GeoDatasets), 'stac-collection:<id>' (STAC collections), 'http(s)://...', or mission-relative paths (e.g. 'Layers/data.geojson', or 'Layers/tiles/{z}/{x}/{y}.png' for local tile pyramids). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer. Note: omitted fields may receive backend defaults (e.g. visibility: true, initialOpacity: 1) that differ from Configure UI metaconfig defaults; dryRun=true checks expectedVersion, resolves placement.path, runs full config/UUID validation, and returns currentVersion without persisting.`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -240,7 +242,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         dryRun: z
           .boolean()
           .optional()
-          .describe("When true, check expectedVersion and preview the addition payload without persisting (skips placement.path resolution, full config/UUID validation, and currentVersion)"),
+          .describe("When true, check expectedVersion, resolve placement.path, validate config/UUIDs, and return currentVersion without persisting"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
@@ -254,6 +256,94 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             args.mission
           );
           if (denied) return denied;
+          const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+          if (isMissionReadFailure(fullRes)) {
+            return normalizeReadFailure(fullRes, args.mission);
+          }
+          const currentVersion = extractVersionNumber(fullRes);
+          const clonedConfig = JSON.parse(
+            JSON.stringify(extractConfigObject(fullRes) || {})
+          );
+          if (!Array.isArray(clonedConfig.layers)) clonedConfig.layers = [];
+
+          let targetArray = clonedConfig.layers;
+          const rawPath = args.placement?.path;
+          if (rawPath && typeof rawPath === "string") {
+            const segments = rawPath.split(".").filter(Boolean);
+            for (const seg of segments) {
+              const header = targetArray.find((l) => l && l.name === seg);
+              if (!header) {
+                return {
+                  status: 400,
+                  body: {
+                    status: "failure",
+                    code: "placement_not_found",
+                    message: `Path specified in 'placement.path' not found in 'layers': ${rawPath}.`,
+                    currentVersion,
+                  },
+                };
+              }
+              if (header.sublayers == null && header.type === "header") {
+                header.sublayers = [];
+              }
+              if (!Array.isArray(header.sublayers)) {
+                return {
+                  status: 400,
+                  body: {
+                    status: "failure",
+                    code: "placement_not_found",
+                    message: `Target '${seg}' in 'placement.path' (${rawPath}) is not a header group with sublayers.`,
+                    currentVersion,
+                  },
+                };
+              }
+              targetArray = header.sublayers;
+            }
+          }
+
+          const rawIdx = args.placement?.index;
+          const resolvedIndex =
+            rawIdx == null
+              ? targetArray.length
+              : Math.max(0, Math.min(rawIdx, targetArray.length));
+
+          const clonedLayer = JSON.parse(JSON.stringify(args.layer));
+          if (clonedLayer.uuid != null) {
+            clonedLayer.proposed_uuid = clonedLayer.uuid;
+          }
+          targetArray.splice(resolvedIndex, 0, clonedLayer);
+
+          const { newlyAddedUUIDs } = populateUUIDs(clonedConfig);
+          const badUUIDs = newlyAddedUUIDs
+            .filter((i) => i && "replacesBadUUID" in i)
+            .map((i) => i.replacesBadUUID);
+          if (badUUIDs.length > 0) {
+            return {
+              status: 400,
+              body: {
+                status: "failure",
+                code: "bad_uuids",
+                message: "There are duplicate or bad UUIDs.",
+                badUUIDs,
+                currentVersion,
+              },
+            };
+          }
+
+          const validation = resolveValidator(ctx)(clonedConfig);
+          if (!validation.valid) {
+            return {
+              status: 400,
+              body: {
+                status: "failure",
+                code: "validation_failed",
+                message: "Configuration object is invalid.",
+                errors: validation.errors || [],
+                currentVersion,
+              },
+            };
+          }
+
           return {
             status: 200,
             body: {
@@ -261,8 +351,13 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               dryRun: true,
               action: "add_layer",
               mission: args.mission,
+              currentVersion,
+              valid: true,
               layer: args.layer,
-              placement: args.placement || null,
+              placement: {
+                path: rawPath || null,
+                index: resolvedIndex,
+              },
             },
           };
         }
