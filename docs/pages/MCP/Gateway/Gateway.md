@@ -3,16 +3,16 @@ title: External Gateway
 slug: mcp/gateway
 sidebar:
   order: 3
-description: "Deploy an OIDC-aware external MCP gateway such as agentgateway in front of MMGIS /api/mcp for team AI administration."
+description: "Deploy an OIDC-aware external MCP gateway in front of MMGIS /api/mcp for team AI administration."
 ---
 
-For multi-user and production deployments, place an OIDC-aware MCP gateway (such as `agentgateway`) in front of MMGIS so desktop AI clients never hold static Long-Term Tokens.
+For multi-user and production deployments, place an OIDC-aware MCP gateway in front of MMGIS so desktop AI clients never hold static Long-Term Tokens.
 
 ## Recommended Topology
 
 ```text
 AI Client (Claude Code / Cursor)
-  ── OAuth/OIDC PKCE + Bearer JWT ──▶ External MCP Gateway (e.g. agentgateway)
+  ── OAuth/OIDC PKCE + Bearer JWT ──▶ External MCP Gateway
                                         • AuthN & coarse tool/role filtering
                                         • App isolation & audit logging
   ── Bearer JWT pass-through ────────▶ MMGIS (${ROOT_PATH}/api/mcp)

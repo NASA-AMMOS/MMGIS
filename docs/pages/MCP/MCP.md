@@ -21,7 +21,7 @@ Every MCP tool call is authorized by the **intersection** of three independent l
 
 1. **MMGIS principal & RBAC:** The caller's resolved MMGIS identity (`oidc`, `proxy`, `token`, `session`, etc.) and mission/site capabilities. Every tool dispatches through the underlying Express route handler, so MMGIS route-level `authorize(...)` checks remain authoritative.
 2. **Server-side MCP ceilings:** Environment variables cap what `/api/mcp` is allowed to do even for a SuperAdmin (`MCP_READ_ONLY`, `MCP_ALLOWED_CAPABILITIES`, `MCP_ALLOWED_MISSIONS`, `MCP_ALLOWED_AUTH_PROVIDERS`).
-3. **Optional external gateway (e.g. `agentgateway`):** Performs OAuth/OIDC login, token validation, and coarse per-role tool allowlisting before forwarding to `/api/mcp`.
+3. **Optional external gateway:** Performs OAuth/OIDC login, token validation, and coarse per-role tool allowlisting before forwarding to `/api/mcp`.
 
 Unauthorized tools are hidden from `tools/list` and fail closed if invoked directly.
 
@@ -31,5 +31,5 @@ Unauthorized tools are hidden from `tools/list` and fail closed if invoked direc
 | --- | --- |
 | [Configuration & Ceilings](/MMGIS/mcp/configuration/) | Environment variables (`MCP_ENABLED`, `MCP_READ_ONLY`, capability/mission/auth ceilings, rate limits). |
 | [Tool Catalog & Docs Reader](/MMGIS/mcp/tools/) | All built-in & plugin-discovered MCP tools, dynamic `docs/pages/` reader, and `mmgis://docs/*` resources. |
-| [External Gateway](/MMGIS/mcp/gateway/) | Fronting `/api/mcp` with an OIDC-aware MCP gateway (`agentgateway`) for team deployments. |
+| [External Gateway](/MMGIS/mcp/gateway/) | Fronting `/api/mcp` with an OIDC-aware MCP gateway for team deployments. |
 | [Contributing Plugin MCP Tools](/MMGIS/mcp/plugin-tools/) | Exposing co-located 1-to-1 routes or composite MCP tools from external backend plugins. |
