@@ -214,7 +214,7 @@ function buildDirNode(dirPaths, isTopLevel = false) {
 }
 
 export function buildSidebar() {
-  const sidebar = [{ label: "Overview", link: "/" }];
+  const sidebar = [{ label: "Overview", link: "/overview/" }];
 
   const topDirMap = new Map();
   for (const root of [pagesRoot, pluginDocsRoot]) {

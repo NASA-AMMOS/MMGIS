@@ -1,7 +1,7 @@
 ---
 title: Multi-Mission Geographic Information System
 description: Web-based Spatial Data Infrastructure for Planetary Science Operations (NASA-AMMOS/MMGIS).
-slug: ""
+slug: overview
 sidebar:
   label: Overview
   order: 0

@@ -423,3 +423,18 @@ starlight-toc a[aria-current="true"] {
   font-weight: 600;
   line-height: 1.35;
 }
+
+/* Full-bleed layout for the Starlight splash home page */
+main:has(.mmgis-splash) .content-panel:first-of-type {
+  display: none;
+}
+
+main:has(.mmgis-splash) .content-panel {
+  padding: 0;
+  border-top: none;
+}
+
+main:has(.mmgis-splash) .sl-container {
+  max-width: none;
+  margin-inline: 0;
+}

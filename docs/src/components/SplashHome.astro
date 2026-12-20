@@ -1,0 +1,611 @@
+---
+---
+
+<div class="mmgis-splash not-content">
+  <section class="mmgis-topo-hero" id="mmgisTopoHero">
+    <svg
+      id="mmgisTopoSvg"
+      class="mmgis-topo-svg"
+      viewBox="0 0 1200 520"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    ></svg>
+    <div class="mmgis-topo-fade" aria-hidden="true"></div>
+
+    <div class="mmgis-splash-wrap mmgis-topo-content">
+      <div class="mmgis-hero-inner">
+        <div class="mmgis-coord-pill">
+          <span class="mmgis-live-dot" aria-hidden="true"></span>
+          <span id="mmgisTopoReadout">18.38° N, 77.58° E · ELEV -2,340 m · SLOPE 4.8°</span>
+        </div>
+        <div class="mmgis-hero-cap" aria-hidden="true"></div>
+        <h1 class="mmgis-hero-title">Multi-Mission Geographic Information System</h1>
+        <p class="mmgis-hero-lead">
+          Open-source web mapping for Earth, Lunar, and Planetary science operations — uniting synchronized 2D maps, 3D terrain globes, high-resolution viewers, and STAC/COG data pipelines.
+        </p>
+
+        <div class="mmgis-hero-actions">
+          <a class="mmgis-btn mmgis-btn-primary" href="/MMGIS/overview/">Get Started →</a>
+          <a class="mmgis-btn mmgis-btn-secondary" href="/MMGIS/setup/quick-start/">Docker Quick Start</a>
+          <a
+            class="mmgis-btn mmgis-btn-secondary"
+            href="https://ammos.nasa.gov/media/NASA-AMMOS-MMGIS.mp4"
+            target="_blank"
+            rel="noopener noreferrer"
+          >Watch Demo ▶</a>
+        </div>
+
+        <div class="mmgis-elev-legend" aria-label="Hypsometric elevation contour legend">
+          <span>Elevation Contours (m):</span>
+          <span class="mmgis-elev-swatch"><span class="mmgis-elev-line" style="background:#78b1c2"></span>-2600</span>
+          <span class="mmgis-elev-swatch"><span class="mmgis-elev-line" style="background:#72d1cb"></span>-2300</span>
+          <span class="mmgis-elev-swatch"><span class="mmgis-elev-line" style="background:#87b051"></span>-2000</span>
+          <span class="mmgis-elev-swatch"><span class="mmgis-elev-line" style="background:#dbb658"></span>-1700</span>
+          <span class="mmgis-elev-swatch"><span class="mmgis-elev-line" style="background:#c43541"></span>-1400</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="mmgis-splash-wrap mmgis-splash-body">
+    <div class="mmgis-sec-head">
+      <h2>Core Capabilities</h2>
+      <p>Synchronized visualization, mission authoring, geospatial services, and modular extensibility.</p>
+    </div>
+
+    <div class="mmgis-card-grid">
+      <article class="mmgis-card">
+        <span class="mmgis-card-tag">Tri-Renderer</span>
+        <h3>2D Map, 3D Globe &amp; Viewer</h3>
+        <p>Leaflet 2D map, Cesium/LithoSphere 3D globe with DEM terrain, and OpenSeadragon / Photosphere / 3D Model / PDF / Video viewer.</p>
+        <a href="/MMGIS/miscellaneous/globe-and-viewer/">Globe &amp; Viewer →</a>
+      </article>
+
+      <article class="mmgis-card">
+        <span class="mmgis-card-tag">Layers &amp; Tools</span>
+        <h3>11 Layer Types + Science Tools</h3>
+        <p>Vector, Tile, COG, VectorTile, 3D Tiles, Data, Velocity, and Video layers with Draw, Viewshed, Sightline, Measure, Curtain, and 8 Attachments.</p>
+        <a href="/MMGIS/configure/layers/">Layers &amp; Tools →</a>
+      </article>
+
+      <article class="mmgis-card">
+        <span class="mmgis-card-tag">Extensibility</span>
+        <h3>8-Type Plugin System</h3>
+        <p>Most core modules are plugins — extend Tools, Layer Types, Attachments, Backends, Auth Providers, Components, Interactions, and Connections.</p>
+        <a href="/MMGIS/plugins/">Plugin System →</a>
+      </article>
+
+      <article class="mmgis-card">
+        <span class="mmgis-card-tag">Authoring</span>
+        <h3>Configure CMS &amp; RBAC</h3>
+        <p>Browser-based mission configuration, versioned configs, Local/OIDC/LDAP/Proxy auth, and capability-based per-route permissions.</p>
+        <a href="/MMGIS/configure/managers/">Configure Guide →</a>
+      </article>
+
+      <article class="mmgis-card">
+        <span class="mmgis-card-tag">Geospatial</span>
+        <h3>STAC, COG, PostGIS &amp; Time</h3>
+        <p>TiTiler dynamic COGs, TiPG vector tiles, PostGIS GeoDatasets, custom planetary projections, TimeControl, WebSockets, and NAIF SPICE.</p>
+        <a href="/MMGIS/data-processing/">Data Processing →</a>
+      </article>
+
+      <article class="mmgis-card">
+        <span class="mmgis-card-tag">Automation</span>
+        <h3>REST, JS API &amp; Native MCP</h3>
+        <p>OpenAPI REST endpoints, embeddable <code>mmgisAPI</code>, shareable deep links, and a Streamable HTTP MCP server with permission ceilings.</p>
+        <a href="/MMGIS/apis/">APIs &amp; MCP →</a>
+      </article>
+    </div>
+
+    <footer class="mmgis-splash-footer">
+      <p class="mmgis-missions-line">
+        <strong>Mapping Together:</strong>
+        MSL Curiosity · Mars 2020 Perseverance · Ingenuity · InSight · EMIT · MAIA · BioSCape · FireSense · Lunar VIPER · MGViz · SHIFT · FROZON
+      </p>
+      <p class="mmgis-footer-links">
+        <a href="/MMGIS/overview/">Overview</a> ·
+        <a href="/MMGIS/setup/quick-start/">Quick Start</a> ·
+        <a href="/MMGIS/license/">Apache 2.0 License</a>
+      </p>
+    </footer>
+  </div>
+</div>
+
+<script>
+  function elevField(nx: number, ny: number): number {
+    const r1 = Math.hypot((nx - 0.17) * 1.4, ny - 0.56);
+    const crater1 =
+      -0.56 * Math.exp(-(r1 * r1) / 0.045) +
+      0.24 * Math.exp(-Math.pow(r1 - 0.24, 2) / 0.012);
+
+    const r2 = Math.hypot((nx - 0.84) * 1.35, ny - 0.42);
+    const crater2 =
+      -0.62 * Math.exp(-(r2 * r2) / 0.06) +
+      0.3 * Math.exp(-Math.pow(r2 - 0.28, 2) / 0.015);
+
+    const ridge =
+      0.42 * Math.exp(-Math.pow(ny - 0.28 - 0.14 * Math.sin(nx * 5.2), 2) / 0.055);
+    const undulation =
+      0.18 * Math.sin(nx * 6.4 + 0.7) * Math.cos(ny * 4.8) +
+      0.1 * Math.cos(nx * 11 - ny * 7);
+
+    return crater1 + crater2 + ridge + undulation;
+  }
+
+  function renderTopoContours() {
+    const svg = document.getElementById("mmgisTopoSvg");
+    if (!svg) return;
+    const isLight = document.documentElement.dataset.theme === "light";
+
+    const W = 1200;
+    const H = 520;
+    const cols = 96;
+    const rows = 44;
+    const dx = W / cols;
+    const dy = H / rows;
+
+    const grid: number[][] = [];
+    for (let j = 0; j <= rows; j++) {
+      const row: number[] = [];
+      for (let i = 0; i <= cols; i++) {
+        row.push(elevField(i / cols, j / rows));
+      }
+      grid.push(row);
+    }
+
+    const levels = [-0.55, -0.45, -0.35, -0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35, 0.45, 0.55];
+    const hypsoDark = [
+      "#11495c", "#78b1c2", "#78b1c2", "#72d1cb", "#72d1cb", "#87b051",
+      "#87b051", "#dbb658", "#dbb658", "#c0822f", "#c43541", "#c43541",
+    ];
+    const hypsoLight = [
+      "#0c3645", "#11495c", "#11495c", "#06769e", "#06769e", "#557a29",
+      "#557a29", "#b06f1b", "#b06f1b", "#9a5614", "#c43541", "#c43541",
+    ];
+
+    let basePaths = "";
+    let spotPaths = "";
+
+    levels.forEach((lvl, idx) => {
+      const isIndex = idx % 3 === 0;
+      let d = "";
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const v0 = grid[j][i];
+          const v1 = grid[j][i + 1];
+          const v2 = grid[j + 1][i + 1];
+          const v3 = grid[j + 1][i];
+          const b0 = v0 >= lvl ? 1 : 0;
+          const b1 = v1 >= lvl ? 2 : 0;
+          const b2 = v2 >= lvl ? 4 : 0;
+          const b3 = v3 >= lvl ? 8 : 0;
+          const code = b0 | b1 | b2 | b3;
+          if (code === 0 || code === 15) continue;
+
+          const lerp = (a: number, b: number) => (lvl - a) / (b - a || 1e-6);
+          const x = i * dx;
+          const y = j * dy;
+          const pts: [number, number][] = [];
+          if ((b0 > 0) !== (b1 > 0)) pts.push([x + lerp(v0, v1) * dx, y]);
+          if ((b1 > 0) !== (b2 > 0)) pts.push([x + dx, y + lerp(v1, v2) * dy]);
+          if ((b2 > 0) !== (b3 > 0)) pts.push([x + lerp(v3, v2) * dx, y + dy]);
+          if ((b3 > 0) !== (b0 > 0)) pts.push([x, y + lerp(v0, v3) * dy]);
+
+          if (pts.length >= 2) {
+            d += `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}L${pts[1][0].toFixed(1)} ${pts[1][1].toFixed(1)}`;
+          }
+          if (pts.length === 4) {
+            d += `M${pts[2][0].toFixed(1)} ${pts[2][1].toFixed(1)}L${pts[3][0].toFixed(1)} ${pts[3][1].toFixed(1)}`;
+          }
+        }
+      }
+
+      const col = (isLight ? hypsoLight : hypsoDark)[idx];
+      const baseOp = isIndex ? (isLight ? 0.34 : 0.42) : isLight ? 0.16 : 0.2;
+      const baseSw = isIndex ? 1.35 : 0.85;
+      basePaths += `<path d="${d}" fill="none" stroke="${col}" stroke-opacity="${baseOp}" stroke-width="${baseSw}"/>`;
+
+      const spotOp = isIndex ? 0.98 : 0.72;
+      const spotSw = isIndex ? 2.0 : 1.25;
+      spotPaths += `<path d="${d}" fill="none" stroke="${col}" stroke-opacity="${spotOp}" stroke-width="${spotSw}"/>`;
+    });
+
+    const defs = `<defs>
+      <radialGradient id="mmgisSpotGrad" cx="50%" cy="50%" r="24%">
+        <stop offset="0%" stop-color="white" stop-opacity="1"/>
+        <stop offset="100%" stop-color="white" stop-opacity="0"/>
+      </radialGradient>
+      <mask id="mmgisSpotMask">
+        <rect width="${W}" height="${H}" fill="url(#mmgisSpotGrad)"/>
+      </mask>
+    </defs>`;
+
+    svg.innerHTML = `${defs}${basePaths}<g id="mmgisSpotGroup" mask="url(#mmgisSpotMask)" opacity="0">${spotPaths}</g>`;
+  }
+
+  function initTopoSplash() {
+    renderTopoContours();
+
+    const hero = document.getElementById("mmgisTopoHero");
+    const readout = document.getElementById("mmgisTopoReadout");
+    if (hero) {
+      hero.addEventListener("mousemove", (evt) => {
+        const rect = hero.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (evt.clientX - rect.left) / rect.width));
+        const ny = Math.max(0, Math.min(1, (evt.clientY - rect.top) / rect.height));
+        const grad = document.getElementById("mmgisSpotGrad");
+        const grp = document.getElementById("mmgisSpotGroup");
+        if (grad) {
+          grad.setAttribute("cx", `${(nx * 100).toFixed(1)}%`);
+          grad.setAttribute("cy", `${(ny * 100).toFixed(1)}%`);
+        }
+        if (grp) grp.setAttribute("opacity", "1");
+
+        if (readout) {
+          const e = elevField(nx, ny);
+          const ex = elevField(Math.min(1, nx + 0.01), ny);
+          const ey = elevField(nx, Math.min(1, ny + 0.01));
+          const slope = ((Math.atan(Math.hypot(ex - e, ey - e) * 18) * 180) / Math.PI).toFixed(1);
+          const meters = Math.round(-2100 + e * 900);
+          const lat = (18.48 - ny * 0.22).toFixed(2);
+          const lon = (77.42 + nx * 0.34).toFixed(2);
+          readout.textContent = `${lat}° N, ${lon}° E · ELEV ${meters.toLocaleString()} m · SLOPE ${slope}°`;
+        }
+      });
+
+      hero.addEventListener("mouseleave", () => {
+        const grp = document.getElementById("mmgisSpotGroup");
+        if (grp) grp.setAttribute("opacity", "0");
+      });
+    }
+
+    const obs = new MutationObserver(() => renderTopoContours());
+    obs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+  }
+
+  initTopoSplash();
+</script>
+
+<style>
+  .mmgis-splash {
+    width: 100%;
+    color: var(--sl-color-gray-1);
+  }
+
+  .mmgis-splash-wrap {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding-inline: 1.5rem;
+  }
+
+  .mmgis-topo-hero {
+    position: relative;
+    overflow: hidden;
+    border-bottom: 1px solid var(--sl-color-hairline-light);
+    background: var(--sl-color-bg);
+    cursor: crosshair;
+  }
+
+  .mmgis-topo-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .mmgis-topo-fade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 56% 64% at 50% 48%, var(--sl-color-bg) 26%, transparent 100%);
+  }
+
+  .mmgis-topo-content {
+    position: relative;
+    z-index: 2;
+  }
+
+  .mmgis-hero-inner {
+    padding: 4.25rem 0 3.5rem;
+    text-align: center;
+    max-width: 48rem;
+    margin: 0 auto;
+  }
+
+  .mmgis-coord-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.28rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid var(--sl-color-hairline-light);
+    background: rgba(19, 21, 22, 0.82);
+    backdrop-filter: blur(8px);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.74rem;
+    color: var(--sl-color-gray-2);
+    margin-bottom: 1rem;
+  }
+
+  :root[data-theme="light"] .mmgis-coord-pill {
+    background: rgba(255, 255, 255, 0.88);
+    color: var(--sl-color-gray-2);
+  }
+
+  .mmgis-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #08aeea;
+    flex-shrink: 0;
+  }
+
+  :root[data-theme="light"] .mmgis-live-dot {
+    background: #06769e;
+  }
+
+  .mmgis-hero-cap {
+    width: 4rem;
+    height: 3px;
+    border-radius: 2px;
+    margin: 0 auto 1rem;
+    background: linear-gradient(90deg, #dbb658 0%, #87b051 48%, #72d1cb 100%);
+  }
+
+  :root[data-theme="light"] .mmgis-hero-cap {
+    background: linear-gradient(90deg, #c0822f 0%, #5a8329 48%, #11495c 100%);
+  }
+
+  .mmgis-hero-title {
+    margin: 0 0 0.9rem;
+    font-size: clamp(2rem, 4.2vw, 2.85rem);
+    font-weight: 800;
+    line-height: 1.09;
+    letter-spacing: -0.025em;
+    color: var(--sl-color-white);
+  }
+
+  .mmgis-hero-lead {
+    margin: 0 auto;
+    max-width: 40rem;
+    font-size: 1.02rem;
+    line-height: 1.62;
+    color: var(--sl-color-gray-1);
+  }
+
+  .mmgis-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.65rem;
+    margin-top: 1.5rem;
+  }
+
+  .mmgis-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.62rem 1.15rem;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  }
+
+  .mmgis-btn:hover {
+    transform: translateY(-1px);
+  }
+
+  .mmgis-btn-primary {
+    background: #08aeea;
+    color: #091317;
+  }
+
+  :root[data-theme="light"] .mmgis-btn-primary {
+    background: #06769e;
+    color: #ffffff;
+  }
+
+  .mmgis-btn-secondary {
+    background: var(--sl-color-bg-sidebar);
+    color: var(--sl-color-white);
+    border-color: var(--sl-color-hairline-light);
+  }
+
+  .mmgis-btn-secondary:hover {
+    border-color: var(--sl-color-accent);
+  }
+
+  .mmgis-elev-legend {
+    margin: 1.75rem auto 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem 0.9rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    background: rgba(19, 21, 22, 0.8);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--sl-color-hairline-light);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.73rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  :root[data-theme="light"] .mmgis-elev-legend {
+    background: rgba(255, 255, 255, 0.88);
+    color: var(--sl-color-gray-2);
+  }
+
+  .mmgis-elev-swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+  }
+
+  .mmgis-elev-line {
+    width: 15px;
+    height: 2px;
+    border-radius: 1px;
+    display: inline-block;
+  }
+
+  .mmgis-splash-body {
+    padding-top: 2.5rem;
+    padding-bottom: 2.75rem;
+  }
+
+  .mmgis-sec-head {
+    position: relative;
+    padding-top: 0.75rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .mmgis-sec-head::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2.75rem;
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #dbb658 0%, #87b051 48%, #72d1cb 100%);
+  }
+
+  :root[data-theme="light"] .mmgis-sec-head::before {
+    background: linear-gradient(90deg, #c0822f 0%, #5a8329 48%, #11495c 100%);
+  }
+
+  .mmgis-sec-head h2 {
+    margin: 0;
+    font-size: 1.38rem;
+    font-weight: 700;
+    color: var(--sl-color-white);
+    letter-spacing: -0.015em;
+  }
+
+  .mmgis-sec-head p {
+    margin: 0.3rem 0 0;
+    font-size: 0.9rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  .mmgis-card-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.95rem;
+  }
+
+  @media (max-width: 56rem) {
+    .mmgis-card-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 36rem) {
+    .mmgis-card-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .mmgis-card {
+    background: var(--sl-color-bg-sidebar);
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 8px;
+    padding: 1.05rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    transition: border-color 0.15s ease;
+  }
+
+  .mmgis-card:hover {
+    border-color: var(--sl-color-gray-4);
+  }
+
+  .mmgis-card-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #08aeea;
+  }
+
+  :root[data-theme="light"] .mmgis-card-tag {
+    color: #06769e;
+  }
+
+  .mmgis-card h3 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--sl-color-white);
+  }
+
+  .mmgis-card p {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.52;
+    color: var(--sl-color-gray-2);
+  }
+
+  .mmgis-card code {
+    font-size: 0.82em;
+    background: var(--sl-color-bg-inline-code);
+    padding: 0.08rem 0.32rem;
+    border-radius: 4px;
+    color: var(--sl-color-white);
+  }
+
+  .mmgis-card a {
+    margin-top: auto;
+    padding-top: 0.55rem;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--sl-color-text-accent);
+    text-decoration: none;
+  }
+
+  .mmgis-card a:hover {
+    text-decoration: underline;
+  }
+
+  .mmgis-splash-footer {
+    margin-top: 2.75rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--sl-color-hairline);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.82rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  .mmgis-missions-line,
+  .mmgis-footer-links {
+    margin: 0;
+  }
+
+  .mmgis-missions-line strong {
+    color: var(--sl-color-white);
+  }
+
+  .mmgis-footer-links a {
+    color: var(--sl-color-text-accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .mmgis-footer-links a:hover {
+    text-decoration: underline;
+  }
+</style>

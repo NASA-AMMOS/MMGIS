@@ -70,6 +70,7 @@ function parseFrontmatter(raw) {
     else if (key === "slug") meta.slug = trimSlashes(stripQuotes(val));
     else if (key === "permalink") permalink = trimSlashes(stripQuotes(val));
     else if (key === "description") meta.description = stripQuotes(val);
+    else if (key === "template") meta.template = stripQuotes(val);
     else if ((key === "order" || key === "nav_order") && /^\d+$/.test(val)) {
       meta.order = Number(val);
     }
@@ -195,7 +196,7 @@ function buildDocEntry(realRoot, absPath, folderSet, folderToCategory) {
   addFolderAncestors(folder, folderSet);
 
   const { meta, body } = parseFrontmatter(raw);
-  if (!body.trim()) return null;
+  if (meta.template === "splash" || !body.trim()) return null;
   const title =
     meta.title || path.posix.basename(relPath, path.posix.extname(relPath));
   const slug = resolveEntrySlug(meta, relPath);
