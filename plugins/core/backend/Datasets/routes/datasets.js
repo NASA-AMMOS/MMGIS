@@ -42,7 +42,7 @@ defineRoute(router, {
     mcp: {
       name: "search_dataset",
       description:
-        "Search rows in a hosted MMGIS tabular dataset by exact column value match (returns up to 100 matching rows). Column names come from the uploaded CSV (key-value datasets often use 'key' and 'value'); list_datasets does not return column schemas.",
+        "Search rows in a hosted MMGIS tabular dataset by exact column value match (no wildcards or list-all; returns up to 100 matching rows). Column names come from the uploaded CSV (key-value datasets often use 'key' and 'value'); list_datasets does not return column schemas.",
       mutating: false,
       inputSchema: (z) => ({
         dataset: z.string().min(1).describe("Dataset name (from list_datasets, without 'datasets:' prefix)"),

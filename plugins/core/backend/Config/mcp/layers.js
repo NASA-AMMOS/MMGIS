@@ -197,7 +197,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     },
     {
       name: "add_layer",
-      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). URL conventions for layer.url: 'geodatasets:<name>' (PostGIS GeoDatasets), 'stac-collection:<id>' (STAC collections), 'http(s)://...', or mission-relative file paths (e.g. 'Layers/data.geojson'). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer. Note: dryRun=true previews the payload without running full config/UUID validation or returning currentVersion (read version from get_mission_summary or list_layers for expectedVersion).`,
+      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). URL conventions for layer.url: 'geodatasets:<name>' (PostGIS GeoDatasets), 'stac-collection:<id>' (STAC collections), 'http(s)://...', or mission-relative paths (e.g. 'Layers/data.geojson', or 'Layers/tiles/{z}/{x}/{y}.png' for local tile pyramids). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer. Note: omitted fields may receive backend defaults (e.g. visibility: true, initialOpacity: 1) that differ from Configure UI metaconfig defaults; dryRun=true checks expectedVersion and previews the payload without resolving placement.path, running full config/UUID validation, or returning currentVersion (read version from get_mission_summary or list_layers).`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -240,7 +240,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         dryRun: z
           .boolean()
           .optional()
-          .describe("When true, preview the addition payload without persisting (does not run full config/UUID validation or return currentVersion)"),
+          .describe("When true, check expectedVersion and preview the addition payload without persisting (skips placement.path resolution, full config/UUID validation, and currentVersion)"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
@@ -299,7 +299,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        layerUUID: z.string().min(1).describe("Target layer UUID (from list_layers)"),
+        layerUUID: z.string().min(1).describe("Target layer UUID (the 'uuid' field from list_layers or add_layer's newlyAddedUUIDs)"),
         layer: z.record(z.string(), z.any()).describe("Partial or full layer fields to update"),
         placement: z
           .object({

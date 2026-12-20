@@ -872,7 +872,7 @@ defineRoute(router, {
     mcp: {
       name: "proj4_to_wkt",
       description:
-        "Convert a PROJ.4 projection definition string into WKT format (useful when configuring custom planetary CRS).",
+        "Convert a PROJ.4 projection definition string into WKT format (useful when configuring custom planetary CRS; requires Python/GDAL (osgeo) on the server).",
       mutating: false,
       inputSchema: (z) => ({
         proj4: z.string().min(1).describe("PROJ.4 projection definition string"),
@@ -917,7 +917,7 @@ defineRoute(router, {
     mcp: {
       name: "transform_coordinates",
       description:
-        "Transform an array of [x, y] (or [x, y, z]) coordinates between two CRS definitions (e.g. 'EPSG:4326' and a custom planetary PROJ.4 string).",
+        "Transform an array of [x, y] (or [x, y, z]) coordinates between two CRS definitions (e.g. 'EPSG:4326' and a custom planetary PROJ.4 string; runs in pure JS without GDAL). Use [lon, lat] order for geographic CRSs such as 'EPSG:4326'.",
       mutating: false,
       inputSchema: (z) => ({
         fromProj: z
@@ -995,7 +995,7 @@ defineRoute(router, {
     mcp: {
       name: "inspect_raster_metadata",
       description:
-        "Inspect full GDAL raster metadata (dimensions, CRS/PROJ.4/WKT, native & WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band info) for a raster under '/Missions/...' (requires Python/GDAL on the server).",
+        "Inspect full GDAL raster metadata (dimensions, CRS/PROJ.4/WKT, native & WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band info) for a raster under '/Missions/...' (requires Python/GDAL on the server; there is no MCP directory-listing tool for /Missions/).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
@@ -1110,7 +1110,7 @@ defineRoute(router, {
     mcp: {
       name: "inspect_tile_pyramid",
       description:
-        "Inspect a local '{z}/{x}/{y}' tile directory under '/Missions/...' (bounded & non-recursive) to detect zoomLevels, minZoom, maxNativeZoom, tile file extensions, and TMS/metadata hints.",
+        "Inspect a local '{z}/{x}/{y}' tile directory under '/Missions/...' (bounded & non-recursive) to detect zoomLevels, minZoom, maxNativeZoom, tile file extensions, and TMS/metadata hints. To wire the result into add_layer (type='tile'), strip '/Missions/<Mission>/' and append '/{z}/{x}/{y}<ext>' (e.g. 'Layers/tiles/{z}/{x}/{y}.png'), set tileformat='tms' when tmsHint is true, and set maxZoom >= maxNativeZoom.",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({

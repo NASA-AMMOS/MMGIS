@@ -961,7 +961,7 @@ defineRoute(router, {
     mcp: {
       name: "aggregate_geodataset",
       description:
-        "Compute property value aggregations/distributions across features in a PostGIS GeoDataset, optionally constrained by bounding box or time window.",
+        "Compute property value frequency distributions across features in a PostGIS GeoDataset, optionally constrained by bounding box or time window. Returns value counts for categorical/string properties; numeric fields may return empty aggs (use inspect_geodataset for dataset-wide numeric min/max/avg stats).",
       mutating: false,
       inputSchema: (z) => ({
         layer: z.string().min(1).describe("GeoDataset name (without 'geodatasets:' prefix)."),
@@ -2006,10 +2006,10 @@ defineRoute(router, {
           .enum(["Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon"])
           .optional()
           .describe("Optional geometry type filter."),
-        minx: z.number().optional().describe("Optional bounding box minimum longitude."),
-        miny: z.number().optional().describe("Optional bounding box minimum latitude."),
+        minx: z.number().optional().describe("Optional bounding box minimum longitude (supply all four of minx/miny/maxx/maxy; accepts out-of-range values when hunting inverted coordinates)."),
+        miny: z.number().optional().describe("Optional bounding box minimum latitude (e.g. -180 to hunt inverted [lat, lon] points)."),
         maxx: z.number().optional().describe("Optional bounding box maximum longitude."),
-        maxy: z.number().optional().describe("Optional bounding box maximum latitude."),
+        maxy: z.number().optional().describe("Optional bounding box maximum latitude (e.g. -90 or 180 to hunt inverted [lat, lon] points)."),
         last: z.boolean().optional().describe("If true, return the most recently added feature."),
       }),
       toRequest: (args) => ({
@@ -2286,7 +2286,7 @@ defineRoute(router, {
     mcp: {
       name: "validate_geodataset",
       description:
-        "Run read-only PostGIS geometry and coordinate-range diagnostics on a GeoDataset: checks ST_IsValid, null/empty geometries, bounding box, SRIDs, geometry types, and inverted [lat, lon] coordinate symptoms. Note: invalidSamples only lists ST_IsValid=false features; when outOfLatRangeCount or outOfLonRangeCount > 0, use inspect_geodataset or search_geodataset (with bounding-box filters) to locate the out-of-range features.",
+        "Run read-only PostGIS geometry and coordinate-range diagnostics on a GeoDataset: checks ST_IsValid, null/empty geometries, bounding box ([minX, minY, maxX, maxY]), SRIDs, geometry types, and inverted [lat, lon] coordinate symptoms. Note: invalidSamples only lists ST_IsValid=false features; when outOfLatRangeCount or outOfLonRangeCount > 0, use inspect_geodataset (small datasets) or search_geodataset with out-of-range bbox bounds (e.g. minx:-180, maxx:180, miny:-180, maxy:-90 or miny:90, maxy:180) to locate the offending features.",
       mutating: false,
       inputSchema: (z) => ({
         name: z

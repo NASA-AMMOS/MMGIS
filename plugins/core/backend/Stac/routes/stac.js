@@ -33,7 +33,7 @@ defineRoute(router, {
     mcp: {
       name: "list_stac_collections",
       description:
-        "List STAC collections available through MMGIS's STAC server (id, title, description, spatial/temporal extent, and mission layer occurrences) so you can wire 'stac-collection:<id>' URLs when configuring imagery or mosaic layers.",
+        "List STAC collections available through MMGIS's STAC server (id, title, description, spatial/temporal extent, and mission layer occurrences) so you can wire 'stac-collection:<id>' URLs when configuring imagery or mosaic layers. Requires an adjacent STAC server (returns code 'stac_unavailable' if STAC is not configured).",
       mutating: false,
       inputSchema: (z) => ({
         query: z

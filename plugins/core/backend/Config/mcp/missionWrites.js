@@ -148,7 +148,7 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
     {
       name: "rollback_mission_config",
       description:
-        "Roll back an MMGIS mission's configuration to a previously saved version number (use list_mission_versions first). Supports dryRun to inspect the target version before rolling back.",
+        "Roll back an MMGIS mission's configuration to a previously saved version number (use list_mission_versions first). Appends a new version and preserves history. Supports dryRun: true to return currentVersion and a layer-level diff (addedLayers, removedLayers, modifiedLayers with changedFields, topLevelKeysChanged) against the target version without modifying the mission.",
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",

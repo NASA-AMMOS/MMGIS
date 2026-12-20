@@ -1218,7 +1218,7 @@ if (fullAccess)
       mcp: {
         name: "list_mission_versions",
         description:
-          "List saved configuration versions and timestamps for an MMGIS mission (mission admin only; requires mission.config.edit).",
+          "List saved configuration versions and timestamps for an MMGIS mission (mission admin only; requires mission.config.edit). Returns version numbers and timestamps only; use rollback_mission_config(dryRun: true) to diff a historical version against the current config.",
         capability: "mission.config.edit",
         mutating: false,
         missionArg: "mission",

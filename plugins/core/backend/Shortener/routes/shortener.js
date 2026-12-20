@@ -45,7 +45,7 @@ defineRoute(router, {
     mcp: {
       name: "shorten_url",
       description:
-        "Create a shortened MMGIS URL token for a full MMGIS view URL (e.g. a mission view with coordinates and toggled layers; URL-encoded length <= 2048). Returns a bare short code in body.url; open it in MMGIS via '/?s=<code>'.",
+        "Create a shortened MMGIS URL token from a full MMGIS http(s) URL or relative path/query string (e.g. '?mission=MyMission&...'; URL-encoded length <= 2048). Returns a bare short code in body.url (not a full URL); open it in MMGIS via '/?s=<code>'.",
       mutating: true,
       inputSchema: (z) => ({
         url: z
