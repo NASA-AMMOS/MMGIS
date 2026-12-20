@@ -15,4 +15,4 @@ description: "Pluggable MMGIS authentication providers (Local, Oidc, Proxy, Ldap
 - **`Proxy`** — Authenticating reverse-proxy identity headers (e.g. Cloud SSO).
 - **`Ldap`** — OpenLDAP and Active Directory authentication with LDAPS/STARTTLS and group mapping.
 
-See [Setup → Authentication](/MMGIS/setup/authentication/) for deployment configuration and [Contributing → Auth Providers](/MMGIS/contributing/auth-providers/) for building a custom login provider.
+See [Auth Providers](/MMGIS/auth-providers/) for deployment configuration and [Contributing → Auth Providers](/MMGIS/contributing/auth-providers/) for building a custom login provider.

@@ -29,7 +29,7 @@ Developer guide for building pluggable MMGIS login providers under `plugins/core
 
 A login provider answers "who is this?"; MMGIS roles, groups and grants decide what that person may do, whichever provider answered.
 
-`local` (MMGIS username/password accounts), `oidc` (OpenID Connect / Bearer JWT SSO), `ldap` (a directory, see [LDAP Login](/MMGIS/setup/ldap/)) and `proxy` (an authenticating reverse proxy such as Cloud Single Sign-On) ship with MMGIS. A new provider is a folder under `plugins/core/auth/` and is turned on by listing its id in [`AUTH_PROVIDERS`](/MMGIS/setup/envs). Nothing else in MMGIS needs to change: Configure > Users & Access, roles, mission and layer grants, groups and API tokens all work for its users.
+`local` (MMGIS username/password accounts), `oidc` (OpenID Connect / Bearer JWT SSO), `ldap` (a directory, see [LDAP Login](/MMGIS/auth-providers/ldap/)) and `proxy` (an authenticating reverse proxy such as Cloud Single Sign-On) ship with MMGIS. A new provider is a folder under `plugins/core/auth/` and is turned on by listing its id in [`AUTH_PROVIDERS`](/MMGIS/setup/envs). Nothing else in MMGIS needs to change: Configure > Users & Access, roles, mission and layer grants, groups and API tokens all work for its users.
 
 ## Quick start
 

@@ -56,7 +56,7 @@ The `csso` provider is now `proxy`, and its ENVs were renamed: `CSSO_GROUPS` →
 
 - _local:_ MMGIS username/password accounts. Keep it listed so `/configure` admins can always log in.
 - _proxy:_ An authenticating reverse proxy in front of MMGIS (such as Cloud Single Sign On) that sends the user's identity in request headers. See `PROXY_TRUST`.
-- _ldap:_ Username and password checked against an LDAP directory (OpenLDAP, Active Directory, ...). See `LDAP_URL` and [LDAP Login](/MMGIS/setup/ldap).
+- _ldap:_ Username and password checked against an LDAP directory (OpenLDAP, Active Directory, ...). See `LDAP_URL` and [LDAP Login](/MMGIS/auth-providers/ldap/).
 - _oidc:_ OpenID Connect browser SSO (Authorization Code + PKCE) and per-request Bearer JWT/JWKS authentication. See `OIDC_ISSUER_URL`.
 
 When more than one listed provider takes a username and password (`local`, `ldap`), the login page, Configure sign-in and the in-app login modal show a switch above the form; the first one listed is selected by default. With `AUTH_LOCAL_LOGIN=admins`, local accounts are only offered at Configure sign-in.
@@ -123,7 +123,7 @@ PostgreSQL/PostGIS pooling, TLS, and dedicated test database credentials.
 
 ## Authentication — General & Tokens
 
-Shared authentication behavior, local sign-up, and service connection callbacks. See [Authentication](/MMGIS/setup/authentication/).
+Shared authentication behavior, local sign-up, and service connection callbacks. See [Auth Providers](/MMGIS/auth-providers/).
 
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -161,7 +161,7 @@ Settings for authenticating reverse-proxy deployments (`AUTH_PROVIDERS=proxy`).
 
 ## Authentication — LDAP Provider
 
-Settings for OpenLDAP / Active Directory authentication (`AUTH_PROVIDERS=ldap`). See [LDAP Login](/MMGIS/setup/ldap/).
+Settings for OpenLDAP / Active Directory authentication (`AUTH_PROVIDERS=ldap`). See [LDAP Login](/MMGIS/auth-providers/ldap/).
 
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |

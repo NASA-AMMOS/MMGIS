@@ -1,8 +1,8 @@
 ---
-title: Authentication
-slug: setup/authentication
+title: Auth Providers
+slug: auth-providers
 sidebar:
-  order: 3
+  order: 1
 description: "Configure MMGIS authentication using SITE_ACCESS and pluggable AUTH_PROVIDERS (local, oidc, proxy, ldap) plus Long-Term API Tokens."
 ---
 
@@ -10,14 +10,14 @@ MMGIS separates **site visibility** (`SITE_ACCESS`) from **how users prove their
 
 ## Core Authentication Providers
 
-Set `AUTH_PROVIDERS` in `.env` as a comma-separated list (e.g. `AUTH_PROVIDERS=local,oidc`):
+Set `AUTH_PROVIDERS` in `.env` as a JSON array (e.g. `AUTH_PROVIDERS=["oidc","local"]`):
 
-| Provider | How It Works | Key Configuration |
+| Provider | How It Works | Guide |
 | --- | --- | --- |
-| **`local`** | Built-in MMGIS username & password accounts stored in PostgreSQL. | `AUTH_LOCAL_ALLOW_SIGNUP` |
-| **`oidc`** | OpenID Connect / OAuth 2.0 browser SSO (Keycloak, Okta, Auth0, etc.) and per-request Bearer JWT validation (including `/api/mcp`). | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_CALLBACK_URL` |
-| **`proxy`** | Trusts identity headers injected by an authenticating reverse proxy (e.g. NASA/JPL Cloud SSO or Apache/Nginx auth). | `PROXY_AUTH_USER_HEADER`, `PROXY_AUTH_TRUSTED_CIDRS` / shared secret |
-| **`ldap`** | Authenticates username/password against an OpenLDAP or Active Directory server with optional LDAPS/STARTTLS and group mapping. | See [LDAP Login](/MMGIS/setup/ldap/) |
+| **`local`** | Built-in MMGIS username & password accounts stored in PostgreSQL. | [Local Auth](/MMGIS/auth-providers/local/) |
+| **`oidc`** | OpenID Connect / OAuth 2.0 browser SSO (Keycloak, Okta, Auth0, etc.) and per-request Bearer JWT validation (including `/api/mcp`). | [OIDC / JWT](/MMGIS/auth-providers/oidc/) |
+| **`proxy`** | Trusts identity headers injected by an authenticating reverse proxy (e.g. NASA/JPL Cloud SSO or Apache/Nginx auth). | [Proxy Auth](/MMGIS/auth-providers/proxy/) |
+| **`ldap`** | Authenticates username/password against an OpenLDAP or Active Directory server with optional LDAPS/STARTTLS and group mapping. | [LDAP Login](/MMGIS/auth-providers/ldap/) |
 
 :::note[API & Automation Tokens]
 In addition to interactive login providers, admins can issue scoped **Long-Term Tokens** in [Configure → API Tokens](/MMGIS/configure/managers/keys/) for scripts and automated pipelines. For AI clients using `/api/mcp`, restrict accepted auth sources via `MCP_ALLOWED_AUTH_PROVIDERS` (see [MCP Server](/MMGIS/mcp/)).

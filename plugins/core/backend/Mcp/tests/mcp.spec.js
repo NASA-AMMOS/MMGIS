@@ -1840,7 +1840,7 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       const listAllBody = JSON.parse(listAll.body.result.content[0].text);
       expect(listAllBody.totalDocs).toBeGreaterThan(80);
       expect(listAllBody.folders).toContain("Setup");
-      expect(listAllBody.folders).toContain("Configure/Layers");
+      expect(listAllBody.folders).toContain("LayerTypes");
 
       const listSetup = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",

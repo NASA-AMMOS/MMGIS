@@ -1,6 +1,6 @@
 ---
 title: LDAP Login
-slug: setup/ldap
+slug: auth-providers/ldap
 sidebar:
   order: 4
 description: "The ldap login provider checks usernames and passwords against your organization's directory (OpenLDAP, Active Directory, or anything else that speaks..."

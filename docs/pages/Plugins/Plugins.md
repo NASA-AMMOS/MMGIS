@@ -1,5 +1,5 @@
 ---
-title: Plugins
+title: Plugin System
 slug: plugins
 sidebar:
   order: 0

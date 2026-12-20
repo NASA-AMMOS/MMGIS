@@ -71,7 +71,7 @@ See [Installation](/MMGIS/setup/installation/) for building custom images (requi
 
 ## Explore the Documentation
 
-- **Setup & Operations:** [Installation](/MMGIS/setup/installation/) · [Environment Variables](/MMGIS/setup/envs/) · [Authentication](/MMGIS/setup/authentication/) · [Adjacent Servers](/MMGIS/adjacent-servers/) · [MCP Server](/MMGIS/mcp/)
+- **Setup & Operations:** [Installation](/MMGIS/setup/installation/) · [Environment Variables](/MMGIS/setup/envs/) · [Auth Providers](/MMGIS/auth-providers/) · [Adjacent Servers](/MMGIS/adjacent-servers/) · [MCP Server](/MMGIS/mcp/)
 - **Mission Authoring:** [Managers](/MMGIS/configure/managers/) · [Mission Tabs](/MMGIS/configure/tabs/) · [Layer Types](/MMGIS/configure/layers/) · [Data Formats & Layer URLs](/MMGIS/configure/formats/layer-urls/) · [SPICE](/MMGIS/configure/spice/)
 - **APIs & Internals:** [Configure REST API](/MMGIS/apis/configure/) · [Backend API](/MMGIS/apis/backend/) · [GeoDatasets API](/MMGIS/apis/geodatasets/) · [JavaScript API](/MMGIS/apis/javascript/)
 - **Extending MMGIS:** [Plugin Development](/MMGIS/contributing/development/) · [Auth Providers](/MMGIS/contributing/auth-providers/) · [Service Connections](/MMGIS/contributing/connections/) · [Permissions](/MMGIS/contributing/permissions/)

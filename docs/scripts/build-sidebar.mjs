@@ -8,8 +8,11 @@ const pagesRoot = path.join(docsRoot, "pages");
 const TOP_LEVEL_ORDER = [
   "Setup",
   "Configure",
-  "Tools",
   "Plugins",
+  "Tools",
+  "LayerTypes",
+  "Backends",
+  "AuthProviders",
   "AdjacentServers",
   "MCP",
   "APIs",
@@ -22,6 +25,7 @@ const TOP_LEVEL_ORDER = [
 ];
 
 const LABEL_OVERRIDES = {
+  Plugins: "Plugin System",
   DataProcessing: "Data Processing",
   UserInterface: "User Interface",
   ThreeDTiles: "3D Tiles",
@@ -35,6 +39,7 @@ const LABEL_OVERRIDES = {
   TiTilerPgSTAC: "TiTiler-pgSTAC",
   PluginTools: "Plugin MCP Tools",
   MCP: "MCP Server",
+  Backends: "Backends",
 };
 
 function stripQuotes(s) {
