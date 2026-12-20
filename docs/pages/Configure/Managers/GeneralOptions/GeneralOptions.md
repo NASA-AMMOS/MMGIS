@@ -3,8 +3,6 @@ title: General Options
 slug: configure/managers/general-options
 ---
 
-# General Options
-
 The **General Options** page (`configure/src/pages/GeneralOptions/`, SuperAdmin-only) manages site-wide settings stored in the `generaloptions` database table (via `GET /api/configure/getGeneralOptions` and `POST /api/configure/updateGeneralOptions`).
 
 ## Configurable Options

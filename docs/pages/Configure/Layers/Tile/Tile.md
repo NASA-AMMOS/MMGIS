@@ -3,8 +3,6 @@ title: Tile
 slug: configure/layers/tile
 ---
 
-# Tile Layer
-
 Tile layers are hierarchical raster imagery.
 
 #### Layer Name

@@ -5,8 +5,6 @@ sidebar:
   order: 4
 ---
 
-# Ancillary
-
 ![](/MMGIS/assets/images/database_schemas/ancillary.png)
 
 ## Tables

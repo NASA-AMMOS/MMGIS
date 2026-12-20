@@ -5,8 +5,6 @@ sidebar:
   order: 3
 ---
 
-# Draw Tool
-
 ![](/MMGIS/assets/images/database_schemas/drawtool.png)
 
 ## Tables

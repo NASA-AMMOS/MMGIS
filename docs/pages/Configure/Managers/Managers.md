@@ -5,8 +5,6 @@ sidebar:
   order: 4
 ---
 
-# Configure Managers & Admin Pages
-
 The Configure sidebar exposes site-wide management and reference pages alongside per-mission configuration tabs (located in `configure/src/pages/`):
 
 | Page | Purpose |

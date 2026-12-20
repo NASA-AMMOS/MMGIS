@@ -3,8 +3,6 @@ title: 3D Tiles
 slug: configure/layers/3dtiles
 ---
 
-# 3D Tiles Layer
-
 The **3D Tiles** layer type (`type: "3dtiles"`, `plugins/core/layertypes/ThreeDTiles/`) streams OGC 3D Tiles tilesets (`tileset.json` referencing `b3dm`, `i3dm`, `pnts`, or `glTF` content such as photogrammetry meshes, point clouds, or extruded buildings) onto the 3D Globe.
 
 - **Renderer support:** Globe-only (`cesium`, `lithosphere`). Not rendered on the 2D Leaflet map.

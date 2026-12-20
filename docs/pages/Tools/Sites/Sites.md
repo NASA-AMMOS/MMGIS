@@ -3,8 +3,6 @@ title: Sites
 slug: tools/sites
 ---
 
-# Sites
-
 Provides a way to navigate to specified latitude, longitude, zoom locations on the map.
 
 ### Raw Variables

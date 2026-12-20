@@ -3,8 +3,6 @@ title: Image
 slug: configure/layers/image
 ---
 
-# Image  Layer
-
 Image layers are GeoTIFF or Cloud Optimized GeoTIFFS (COGs). This currently only supports single banded GeoTIFF/COG images.
 
 #### Layer Name

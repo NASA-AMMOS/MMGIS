@@ -3,8 +3,6 @@ title: Time
 slug: configure/tabs/time
 ---
 
-# Time Tab
-
 ## User Interface
 
 ### Enabled

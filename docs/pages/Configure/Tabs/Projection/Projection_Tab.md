@@ -3,8 +3,6 @@ title: Projection
 slug: configure/tabs/projection
 ---
 
-# Projection Tab
-
 MMGIS supports tilesets in non-Web Mercator projections. The Projections Tab enables the configuration of a new projection for the given mission. All tilesets should be in agreement with the projection. Small issues with the settings here can have huge impacts on how the tilesets are rendered in MMGIS.
 
 #### EPSG

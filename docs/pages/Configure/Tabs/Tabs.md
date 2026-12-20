@@ -5,8 +5,6 @@ sidebar:
   order: 1
 ---
 
-# Configure Tabs
-
 The React Configure application (`configure/src/components/Tabs/`) organizes per-mission configuration into **7 tabs**:
 
 | Current Tab | What It Configures |

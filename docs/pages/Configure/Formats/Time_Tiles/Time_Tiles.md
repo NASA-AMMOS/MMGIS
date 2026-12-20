@@ -3,8 +3,6 @@ title: Time Tiles
 slug: configure/formats/time-tiles
 ---
 
-# Time Tiles
-
 If you're serving from `/Missions`, MMGIS offers a simple in-built method for querying time-based tilesets.
 
 ## Tileset Path Structure

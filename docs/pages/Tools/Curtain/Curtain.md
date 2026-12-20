@@ -3,8 +3,6 @@ title: Curtain
 slug: tools/curtain
 ---
 
-# Curtain
-
 Vertical imagery aligned under terrain for visualizing data from ground penetrating radar.
 
 ### Raw Variables

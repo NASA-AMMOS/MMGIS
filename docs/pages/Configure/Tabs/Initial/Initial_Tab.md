@@ -3,8 +3,6 @@ title: Initial
 slug: configure/tabs/initial
 ---
 
-# Initial Tab
-
 Values that describe the initial state of MMGIS on page load.
 
 #### Mission Name and Folder

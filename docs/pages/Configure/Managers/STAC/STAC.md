@@ -3,8 +3,6 @@ title: STAC
 slug: configure/managers/stac
 ---
 
-# STAC Manager
-
 The **STAC** page (`configure/src/pages/STAC/`) lets SuperAdmins and Data Admins manage SpatioTemporal Asset Catalog (STAC) collections and items when `WITH_STAC=true` is enabled.
 
 ## What You Can Do

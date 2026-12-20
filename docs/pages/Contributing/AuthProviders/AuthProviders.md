@@ -5,8 +5,6 @@ sidebar:
   order: 3
 ---
 
-# Writing an Auth Provider
-
 ##### Contents
 
 - [In one sentence](#in-one-sentence)

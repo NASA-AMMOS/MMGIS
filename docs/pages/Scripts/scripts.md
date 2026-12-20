@@ -5,8 +5,6 @@ sidebar:
   order: 8
 ---
 
-# Auxiliary Scripts
-
 On the supporting scripts inside `/auxiliary`.
 
 Scripts can help with processing and formatting data. Only the significant ones will be detailed below and otherwise check them from READMEs.

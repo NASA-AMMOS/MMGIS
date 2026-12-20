@@ -5,8 +5,6 @@ sidebar:
   order: 1
 ---
 
-# Site access, roles and tokens
-
 This release replaces `AUTH` and the `users.permission` string with explicit site-access settings and named role bindings.
 
 ## 1. Replace `AUTH`

@@ -5,8 +5,6 @@ sidebar:
   order: 1
 ---
 
-# Configuration
-
 ![](/MMGIS/assets/images/database_schemas/configuration.png)
 
 ## Tables

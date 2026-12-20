@@ -5,8 +5,6 @@ sidebar:
   order: 2
 ---
 
-# Environment Variables
-
 Environment variables are set within `MMGIS/.env`. A sample file `MMGIS/sample.env` is provided. On startup, erroneous .env setups are logged.
 
 ## Required Variables

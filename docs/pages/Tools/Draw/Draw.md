@@ -3,8 +3,6 @@ title: Draw
 slug: tools/draw
 ---
 
-# Draw
-
 The Draw tool is an advanced vector data creation and editing tool supporting a multi-user environment. Users can create and manage their own files which can have points, lines, and polygons as well as arrows and text to support annotation. Files can be viewed between users and features copied from one file to another.
 
 ## Tool Configuration

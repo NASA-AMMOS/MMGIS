@@ -3,8 +3,6 @@ title: Look
 slug: configure/tabs/look
 ---
 
-# Look Tab
-
 Configure the look of MMGIS's UI for the mission
 
 ### Rebranding

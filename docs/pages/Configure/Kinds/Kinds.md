@@ -5,8 +5,6 @@ sidebar:
   order: 3
 ---
 
-# Kinds (Legacy — Replaced by Interactions)
-
 > **Note:** In MMGIS v5.x, legacy layer `Kinds` are being superseded by composable **[Interaction plugins](/MMGIS/configure/interactions)** under `plugins/core/interactions/`. Existing `kind` values continue to map onto interaction behaviors for backward compatibility.
 
 - The Kind of layer a layer is describes what happens when a feature of that layer is clicked on.

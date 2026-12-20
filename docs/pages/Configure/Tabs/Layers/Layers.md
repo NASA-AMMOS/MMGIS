@@ -3,8 +3,6 @@ title: Layers
 slug: configure/tabs/layers
 ---
 
-# Layers Tab
-
 Add, alter and remove Layers:
 
 "Saving Changes" will catch most structural mistakes made here and will inform you of what's wrong. It will not verify anything further such as whether a layer's data exists or whether the raw variables entered are valid.

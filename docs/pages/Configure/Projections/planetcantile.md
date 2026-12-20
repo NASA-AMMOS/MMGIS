@@ -5,8 +5,6 @@ sidebar:
   order: 10
 ---
 
-# Planetcantile Integration
-
 MMGIS now supports automatic projection setup using planetcantile TileMatrixSets for planetary mapping. This feature allows you to easily configure your map to work with Mars, Venus, Moon, and other celestial body coordinate systems.
 
 ## What is Planetcantile?

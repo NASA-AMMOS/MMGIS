@@ -5,8 +5,6 @@ sidebar:
   order: 8
 ---
 
-# v3.x.x => v4.0.0
-
 ## Adding the Adjacent Servers
 
 Version 3.x.x => 4.0.0 adds support for the following adjacent services:

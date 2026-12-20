@@ -3,8 +3,6 @@ title: Tools
 slug: configure/tabs/tools
 ---
 
-# Tools Tab
-
 The **Tools** tab lets mission administrators enable, disable, and configure sidebar tools for a mission:
 
 - Each discovered core or external tool plugin (`plugins/<container>/tools/`) has an enable toggle, an **MDI Icon Name** text field (using [Pictogrammers Material Design Icons](https://pictogrammers.com/library/mdi/)), and a plugin description.

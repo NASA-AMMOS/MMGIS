@@ -5,10 +5,6 @@ sidebar:
   order: 1
 ---
 
-# Installation
-
----
-
 ## Installing with Docker
 
 `/` will always refer to the repo's root directory

@@ -5,8 +5,6 @@ sidebar:
   order: 1
 ---
 
-# Development
-
 ##### Contents
 
 - [Developing A New Tool](#developing-a-new-tool)

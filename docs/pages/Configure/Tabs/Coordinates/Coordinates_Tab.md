@@ -3,8 +3,6 @@ title: Coordinates
 slug: configure/tabs/coordinates
 ---
 
-# Coordinates Tab
-
 Configure the display coordinates MMGIS will use for the mission.
 
 #### Longitude, Latitude

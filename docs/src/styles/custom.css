@@ -1,14 +1,14 @@
 /*
  * MMGIS Native Console theme for Astro Starlight
  * Aligned with MMGIS design-system charcoal surfaces (#0f1010 / #1d1f20 / #2c2f30)
- * and crisp blue accents (no teal/green), with full dark + light mode support.
+ * and restrained neutral/steel-blue accents, with full dark + light mode support.
  */
 
 :root {
-  /* Crisp blue accent scale (from MMGIS design-system theme) */
-  --sl-color-accent-low: #17253d;
-  --sl-color-accent: #3b82f6;
-  --sl-color-accent-high: #93c5fd;
+  /* Restrained MMGIS blue accents (no bright light-blue chrome or teal-green) */
+  --sl-color-accent-low: #1d2838;
+  --sl-color-accent: #2e6b9e;
+  --sl-color-accent-high: #b8d4ec;
 
   /* MMGIS Native Console charcoal scale */
   --sl-color-white: #f4f5f5;
@@ -28,6 +28,7 @@
   --sl-color-hairline-light: #2c2f30;
   --sl-color-hairline: #282b2d;
   --sl-color-hairline-shade: #0f1010;
+  --sl-color-text-accent: #7ab3e0;
 
   /* Sharper console geometry */
   --sl-nav-height: 3.5rem;
@@ -36,9 +37,10 @@
 }
 
 :root[data-theme="light"] {
-  --sl-color-accent-low: #dbeafe;
-  --sl-color-accent: #1d4ed8;
-  --sl-color-accent-high: #1e3a8a;
+  --sl-color-accent-low: #e6eff8;
+  --sl-color-accent: #1d4e89;
+  --sl-color-accent-high: #153a66;
+  --sl-color-text-accent: #1d4e89;
 
   --sl-color-white: #111315;
   --sl-color-gray-1: #1d1f20;
@@ -64,6 +66,16 @@ header.header {
   box-shadow: none;
 }
 
+/* Neutral MMGIS header icons (GitHub, Slack, theme select) instead of light blue */
+header.header .social-icons a {
+  color: var(--sl-color-gray-2);
+  transition: color 0.15s ease;
+}
+
+header.header .social-icons a:hover {
+  color: var(--sl-color-white);
+}
+
 /* Compact, crisp console sidebar */
 nav.sidebar {
   border-right: 1px solid var(--sl-color-hairline);
@@ -76,20 +88,21 @@ nav.sidebar {
 }
 
 .sidebar-content a[aria-current="page"] {
-  background: var(--sl-color-accent-low);
-  color: var(--sl-color-accent-high);
+  background: var(--sl-color-gray-5);
+  color: var(--sl-color-white);
   border-left: 2px solid var(--sl-color-accent);
   border-radius: 0 4px 4px 0;
   font-weight: 600;
 }
 
 :root[data-theme="light"] .sidebar-content a[aria-current="page"] {
+  background: var(--sl-color-accent-low);
   color: var(--sl-color-accent);
 }
 
 /* Cleaner section labels in sidebar */
 .sidebar-content summary .group-label .large {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--sl-color-gray-2);
@@ -138,7 +151,7 @@ nav.sidebar {
   background: rgba(0, 0, 0, 0.018);
 }
 
-/* Subtle left-accented headings & blockquotes */
+/* Subtle headings & blockquotes */
 .sl-markdown-content h1 {
   letter-spacing: -0.02em;
 }
@@ -157,9 +170,9 @@ site-search button[data-open-modal] {
   background: var(--sl-color-bg);
 }
 
-/* Keep right TOC crisp */
+/* Keep right TOC subtle & neutral */
 starlight-toc a[aria-current="true"] {
-  color: var(--sl-color-accent-high);
+  color: var(--sl-color-white);
   font-weight: 600;
 }
 

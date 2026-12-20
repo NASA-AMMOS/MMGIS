@@ -5,8 +5,6 @@ sidebar:
   order: 2
 ---
 
-# Infrastructural
-
 ![](/MMGIS/assets/images/database_schemas/infrastructural.png)
 
 > **Note:** The diagram above predates the v5.5 RBAC, Service Connections, and General Options tables documented below.

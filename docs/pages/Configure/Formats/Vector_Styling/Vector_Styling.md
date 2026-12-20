@@ -3,8 +3,6 @@ title: Vector Styling
 slug: configure/formats/vector-styling
 ---
 
-# Vector Styling
-
 There are two main ways to style a GeoJSON Vector Layer:
 
 1. Changing a Vector Layer's configuration style fields

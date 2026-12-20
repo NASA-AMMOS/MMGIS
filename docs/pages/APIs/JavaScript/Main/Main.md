@@ -3,8 +3,6 @@ title: Main
 slug: apis/javascript/main
 ---
 
-# JavaScript API
-
 The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called using the global `window.mmgisAPI` object.
 
 #### _Contents_

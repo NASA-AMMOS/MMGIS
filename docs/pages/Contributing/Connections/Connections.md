@@ -5,8 +5,6 @@ sidebar:
   order: 4
 ---
 
-# Service Connections
-
 ##### Contents
 
 - [In one sentence](#in-one-sentence)

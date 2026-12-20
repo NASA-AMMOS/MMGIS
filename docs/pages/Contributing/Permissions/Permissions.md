@@ -5,8 +5,6 @@ sidebar:
   order: 2
 ---
 
-# Backend Permissions (`s.authorize`)
-
 ##### Contents
 
 - [In one sentence](#in-one-sentence)

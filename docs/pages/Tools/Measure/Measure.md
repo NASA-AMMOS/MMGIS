@@ -3,8 +3,6 @@ title: Measure
 slug: tools/measure
 ---
 
-# Measure
-
 Measure distances, angles, and generates elevation profiles.
 
 ![](/MMGIS/assets/images/Measure_tool.jpg)

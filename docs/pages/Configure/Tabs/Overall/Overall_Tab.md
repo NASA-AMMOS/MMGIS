@@ -3,8 +3,6 @@ title: Overall
 slug: configure/tabs/overall
 ---
 
-# Overall Tab
-
 This tab shows a history of the mission's configuration. From here you can:
 
 - SET a previous configuration to be the current configuration

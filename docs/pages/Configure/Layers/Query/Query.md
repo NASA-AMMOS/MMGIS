@@ -3,8 +3,6 @@ title: Query
 slug: configure/layers/query
 ---
 
-# Query Layer
-
 A user queryable layer whose data comes from an external search endpoint. Currently only supports ElasticSearch.
 
 #### Layer Name

@@ -3,8 +3,6 @@ title: Sightline
 slug: tools/sightline
 ---
 
-# Sightline
-
 _Computes and visualizes line-of-sight visibility to orbiting or celestial targets over terrain._
 
 ## SPICE

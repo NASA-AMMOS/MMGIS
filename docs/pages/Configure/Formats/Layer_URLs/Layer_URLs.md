@@ -3,8 +3,6 @@ title: Layer URLs
 slug: configure/formats/layer-urls
 ---
 
-# Layer URLs
-
 Layers in the Configure CMS can take in a variety of URLs aside from standard absolute and relative ones. Visit the Layers Tab page for more information about constructing standard URLs.
 
 ## API

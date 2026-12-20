@@ -5,8 +5,6 @@ sidebar:
   order: 6
 ---
 
-# Interactions
-
 **Interaction plugins** (`plugins/core/interactions/`) replace legacy monolithic layer [Kinds](/MMGIS/configure/kinds) with a composable pipeline executed whenever a user clicks, hovers, or mouses out of a feature.
 
 ## Execution Phases

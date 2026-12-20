@@ -5,8 +5,6 @@ sidebar:
   order: 5
 ---
 
-# Built-in MCP Server
-
 MMGIS includes a native [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server inside the existing Express backend at `${ROOT_PATH}/api/mcp` (Streamable HTTP, stateless JSON-RPC). It is **disabled by default** and **read-only by default**, allowing site administrators and AI clients (such as Claude Code or Cursor) to inspect and manage MMGIS missions under the same RBAC permissions as the web UI.
 
 ##### Contents

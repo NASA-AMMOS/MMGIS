@@ -3,8 +3,6 @@ title: Datasets
 slug: configure/managers/datasets
 ---
 
-# Datasets
-
 Instead of attaching massive amounts of data as geojson properties, you can use datasets to fetch the necessary data on feature click.
 
 Upload a CSV and then link to them within a layer's variables with:

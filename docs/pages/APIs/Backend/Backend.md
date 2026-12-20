@@ -5,8 +5,6 @@ sidebar:
   order: 4
 ---
 
-# Backend API
-
 MMGIS exposes a full interactive OpenAPI / Swagger UI at **`/api/docs`** on any running MMGIS server (backed by `docs/mmgis-openapi.json`). For dedicated walkthroughs, see [Configure REST API](/MMGIS/apis/configure) and [GeoDatasets API](/MMGIS/apis/geodatasets).
 
 ## Core Backend Route Families

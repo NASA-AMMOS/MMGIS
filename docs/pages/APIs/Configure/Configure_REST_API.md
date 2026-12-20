@@ -3,8 +3,6 @@ title: Configure REST API
 slug: apis/configure
 ---
 
-# Configure REST API
-
 Enables programmatic control over configuration endpoints.
 
 ### Root path: `/api/configure`

@@ -3,8 +3,6 @@ title: GeoDatasets API
 slug: apis/geodatasets
 ---
 
-# GeoDatasets API
-
 Enables programmatic control over GeoDataset layers. GeoDatasets are GeoJSON files uploaded and managed by MMGIS and stored in MMGIS' Postgres/PostGIS database.
 
 ### Root path: `/api/geodatasets`

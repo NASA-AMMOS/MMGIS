@@ -3,8 +3,6 @@ title: Velocity
 slug: configure/layers/velocity
 ---
 
-# Velocity Layer
-
 For visualizing data that represents velocities with magnitude and horizontal direction (e.g., wind, ocean currents). They may be visualized as streamlines or particles (with placeholders to fully support arrows and wind barbs in the future). May be used in conjunction with [Veloserver](https://github.com/NASA-AMMOS/Veloserver).
 
 ## Core

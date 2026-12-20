@@ -5,8 +5,6 @@ sidebar:
   order: 4
 ---
 
-# Data Processing - Rasters
-
 Methods to get raster data into MMGIS
 
 ## TMS

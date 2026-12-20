@@ -434,6 +434,9 @@ function readDoc(
   }
 
   let content = entry.body.trim();
+  if (content && !content.startsWith("# ")) {
+    content = `# ${entry.title}\n\n${content}`;
+  }
   let section = null;
   if (heading) {
     const sliced = sliceByHeading(entry, heading);

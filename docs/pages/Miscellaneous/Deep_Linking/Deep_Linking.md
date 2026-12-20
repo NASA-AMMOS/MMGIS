@@ -5,8 +5,6 @@ sidebar:
   order: 2
 ---
 
-# Deep Linking
-
 The main state of MMGIS can be saved and shared by manipulating the URL. The following parameters describe the specifics of that state. Additionally there's a green "Copy Link" icon in the MMGIS toolbar that constructs these URLs. Those URLs are initially shortened but can be navigated to to view their expanded form in the address bar.
 
 ## Parameters

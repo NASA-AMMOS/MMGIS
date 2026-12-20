@@ -3,8 +3,6 @@ title: Enhanced GeoJSON
 slug: configure/formats/enhanced-geojson
 ---
 
-# Enhanced GeoJSON
-
 MMGIS's GeoJSON supports per-coordinate properties. For example:
 
 ```json

@@ -5,8 +5,6 @@ sidebar:
   order: 1
 ---
 
-# AR and VR
-
 MMGIS offers several immersive ways to better view and understand data through use of virtual and augmented reality.
 
 - [Photosphere](#photosphere)

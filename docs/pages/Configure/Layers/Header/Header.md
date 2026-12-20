@@ -3,8 +3,6 @@ title: Header
 slug: configure/layers/header
 ---
 
-# Header
-
 Header layers contain no content but allows other layers to be grouped underneath it much like a directory.
 
 #### Layer Name

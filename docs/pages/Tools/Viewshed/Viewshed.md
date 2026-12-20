@@ -3,8 +3,6 @@ title: Viewshed
 slug: tools/viewshed
 ---
 
-# Viewshed
-
 The Viewshed tool renders dynamic tilesets based on line-of-sight visibilities from user defined source points. Users can change viewshed colors, opacities, source heights, fields of views and visualize multiple viewsheds simultaneously.
 
 ![](/MMGIS/assets/images/Viewshed_tool.JPG)

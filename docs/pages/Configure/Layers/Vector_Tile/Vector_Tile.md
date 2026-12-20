@@ -3,8 +3,6 @@ title: Vector Tile
 slug: configure/layers/vector-tile
 ---
 
-# Vector Tile Layer
-
 A mix between Tile and Vector. Useful when rendering tons of features since features are rendered based on viewport instead of all at once at the start.
 
 #### Layer Name

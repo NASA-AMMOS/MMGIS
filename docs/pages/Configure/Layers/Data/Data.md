@@ -3,8 +3,6 @@ title: Data
 slug: configure/layers/data
 ---
 
-# Data Layers
-
 Data layers use WebGL shaders to generate tiles on the fly.
 
 #### Layer Name

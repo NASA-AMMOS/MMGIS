@@ -3,8 +3,6 @@ title: Model
 slug: configure/layers/model
 ---
 
-# Model Layer
-
 A 3D Model for the Globe
 
 #### Layer Name

@@ -5,8 +5,6 @@ sidebar:
   order: 7
 ---
 
-# Components
-
 **Component plugins** (`plugins/core/components/`) are page-level UI widgets initialized once when a mission loads (unlike sidebar Tools, they have no toolbar toggle or open/close lifecycle). They are enabled and configured in the **Components** tab of `/configure`.
 
 ## Core Components
