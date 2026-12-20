@@ -1,9 +1,6 @@
 ---
-layout: page
 title: GeoDatasets
-permalink: /configure/managers/geodatasets
-parent: Managers
-grand_parent: Configure
+slug: configure/managers/geodatasets
 ---
 
 # GeoDatasets

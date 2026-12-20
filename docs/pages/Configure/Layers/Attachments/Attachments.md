@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Layer Attachments
-permalink: /configure/layers/attachments
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/attachments
 ---
 
 # Layer Attachments

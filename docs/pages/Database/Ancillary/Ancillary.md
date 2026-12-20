@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Ancillary
-permalink: /database/ancillary
-parent: Database
-nav_order: 4
+slug: database/ancillary
+sidebar:
+  order: 4
 ---
 
 # Ancillary

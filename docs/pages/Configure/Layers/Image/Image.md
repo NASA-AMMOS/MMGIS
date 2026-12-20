@@ -1,9 +1,6 @@
 ---
-layout: page
-title: Image 
-permalink: /configure/layers/image
-parent: Layers
-grand_parent: Configure
+title: Image
+slug: configure/layers/image
 ---
 
 # Image  Layer

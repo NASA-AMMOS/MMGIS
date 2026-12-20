@@ -1,7 +1,6 @@
 ---
-layout: page
 title: Data Processing
-permalink: /data-processing/
-has_children: true
-nav_order: 3
+slug: data-processing
+sidebar:
+  order: 3
 ---

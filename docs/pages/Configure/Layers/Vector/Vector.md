@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Vector
-permalink: /configure/layers/vector
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/vector
 ---
 
 # Vector Layer

@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Planetcantile Integration
-permalink: /configure/projections/planetcantile
-parent: Configure
-nav_order: 10
+slug: configure/projections/planetcantile
+sidebar:
+  order: 10
 ---
 
 # Planetcantile Integration

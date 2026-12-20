@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Datasets
-permalink: /configure/managers/datasets
-parent: Managers
-grand_parent: Configure
+slug: configure/managers/datasets
 ---
 
 # Datasets

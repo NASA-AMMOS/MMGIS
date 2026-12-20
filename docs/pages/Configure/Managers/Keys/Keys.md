@@ -1,9 +1,6 @@
 ---
-layout: page
 title: API Tokens (Keys)
-permalink: /configure/managers/keys
-parent: Managers
-grand_parent: Configure
+slug: configure/managers/keys
 ---
 
 # API Tokens (Keys)

@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Time
-permalink: /configure/tabs/time
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/time
 ---
 
 # Time Tab

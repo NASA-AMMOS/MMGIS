@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Configure REST API
-permalink: /apis/configure
-parent: APIs
+slug: apis/configure
 ---
 
 # Configure REST API

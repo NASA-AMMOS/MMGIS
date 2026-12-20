@@ -1,9 +1,8 @@
 ---
-layout: page
 title: LDAP Login
-permalink: /setup/ldap
-parent: Setup
-nav_order: 4
+slug: setup/ldap
+sidebar:
+  order: 4
 ---
 
 # LDAP Login

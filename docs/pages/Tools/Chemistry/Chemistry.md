@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Chemistry
-permalink: /tools/chemistry
-parent: Tools
+slug: tools/chemistry
 ---
 
 # Chemistry

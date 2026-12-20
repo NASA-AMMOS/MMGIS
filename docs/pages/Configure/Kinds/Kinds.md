@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Kinds
-permalink: /configure/kinds
-parent: Configure
-nav_order: 3
+slug: configure/kinds
+sidebar:
+  order: 3
 ---
 
 # Kinds (Legacy — Replaced by Interactions)

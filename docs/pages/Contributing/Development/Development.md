@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Development
-permalink: /contributing/development
-parent: Contributing
-nav_order: 1
+slug: contributing/development
+sidebar:
+  order: 1
 ---
 
 # Development

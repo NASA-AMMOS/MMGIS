@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Components
-permalink: /configure/components
-parent: Configure
-nav_order: 7
+slug: configure/components
+sidebar:
+  order: 7
 ---
 
 # Components

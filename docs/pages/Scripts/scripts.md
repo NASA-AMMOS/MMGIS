@@ -1,8 +1,8 @@
 ---
-layout: page
 title: Auxiliary Scripts
-permalink: /scripts
-nav_order: 8
+slug: scripts
+sidebar:
+  order: 8
 ---
 
 # Auxiliary Scripts

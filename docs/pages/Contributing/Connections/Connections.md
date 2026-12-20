@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Service Connections
-permalink: /contributing/connections
-parent: Contributing
-nav_order: 4
+slug: contributing/connections
+sidebar:
+  order: 4
 ---
 
 # Service Connections

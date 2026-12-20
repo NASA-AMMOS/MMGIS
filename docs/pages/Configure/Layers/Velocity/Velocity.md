@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Velocity
-permalink: /configure/layers/velocity
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/velocity
 ---
 
 # Velocity Layer

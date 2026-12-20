@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Remote Virtual Layers
-permalink: /configure/formats/remote-virtual-layer
-parent: Formats
-grand_parent: Configure
+slug: configure/formats/remote-virtual-layer
 ---
 
 # Remote Virtual Layers

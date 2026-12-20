@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Initial
-permalink: /configure/tabs/initial
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/initial
 ---
 
 # Initial Tab

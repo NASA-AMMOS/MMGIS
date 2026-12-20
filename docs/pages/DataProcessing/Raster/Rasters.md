@@ -1,10 +1,8 @@
 ---
-layout: page
 title: Rasters
-permalink: /data-processing/rasters
-parent: Data Processing
-has_children: false
-nav_order: 4
+slug: data-processing/rasters
+sidebar:
+  order: 4
 ---
 
 # Data Processing - Rasters

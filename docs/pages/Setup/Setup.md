@@ -1,7 +1,6 @@
 ---
-layout: page
 title: Setup
-permalink: /setup/
-has_children: true
-nav_order: 1
+slug: setup
+sidebar:
+  order: 1
 ---

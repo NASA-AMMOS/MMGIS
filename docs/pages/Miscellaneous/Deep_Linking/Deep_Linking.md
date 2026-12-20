@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Deep Linking
-permalink: /miscellaneous/deep-linking
-parent: Miscellaneous
-nav_order: 2
+slug: miscellaneous/deep-linking
+sidebar:
+  order: 2
 ---
 
 # Deep Linking

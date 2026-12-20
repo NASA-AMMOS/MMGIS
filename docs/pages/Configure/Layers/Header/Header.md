@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Header
-permalink: /configure/layers/header
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/header
 ---
 
 # Header

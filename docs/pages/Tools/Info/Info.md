@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Info
-permalink: /tools/info
-parent: Tools
+slug: tools/info
 ---
 
 # Info

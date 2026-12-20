@@ -1,8 +1,6 @@
 ---
-layout: page
 title: GeoDatasets API
-permalink: /apis/geodatasets
-parent: APIs
+slug: apis/geodatasets
 ---
 
 # GeoDatasets API

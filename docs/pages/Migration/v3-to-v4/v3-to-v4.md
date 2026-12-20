@@ -1,10 +1,8 @@
 ---
-layout: page
-title: v3 => v4
-permalink: /migration/v3-to-v4
-parent: Migration
-has_children: false
-nav_order: 8
+title: "v3 => v4"
+slug: migration/v3-to-v4
+sidebar:
+  order: 8
 ---
 
 # v3.x.x => v4.0.0

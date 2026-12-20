@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Measure
-permalink: /tools/measure
-parent: Tools
+slug: tools/measure
 ---
 
 # Measure

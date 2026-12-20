@@ -1,7 +1,6 @@
 ---
-layout: page
 title: Migration
-permalink: /migration/
-has_children: true
-nav_order: 4
+slug: migration
+sidebar:
+  order: 4
 ---

@@ -1817,4 +1817,90 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("Dynamic docs/pages/ MCP tools (list_docs, search_docs, read_doc) and mmgis://docs/* resources @unit", async () => {
+    const cfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "true",
+      MCP_ALLOWED_CAPABILITIES: "site.view",
+    });
+    const srv = await startMcpTestServer({
+      cfg,
+      principal: SUPERADMIN_PRINCIPAL,
+    });
+    try {
+      // 1. list_docs full + folder filter
+      const listAll = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: {} },
+      });
+      expect(listAll.body.result.isError).toBe(false);
+      const listAllBody = JSON.parse(listAll.body.result.content[0].text);
+      expect(listAllBody.totalDocs).toBeGreaterThan(80);
+      expect(listAllBody.folders).toContain("Setup");
+      expect(listAllBody.folders).toContain("Configure/Layers");
+
+      const listSetup = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { folder: "Setup" } },
+      });
+      const listSetupBody = JSON.parse(listSetup.body.result.content[0].text);
+      expect(listSetupBody.docs.some((d) => d.slug === "setup/envs")).toBe(true);
+      expect(listSetupBody.docs.every((d) => d.folder.startsWith("Setup"))).toBe(true);
+
+      // 2. search_docs
+      const searchRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search_docs", arguments: { query: "TITILER_ALLOWED_URL_PATTERNS", limit: 5 } },
+      });
+      expect(searchRes.body.result.isError).toBe(false);
+      const searchBody = JSON.parse(searchRes.body.result.content[0].text);
+      expect(searchBody.totalMatches).toBeGreaterThan(0);
+      expect(searchBody.results.some((r) => r.slug === "setup/envs")).toBe(true);
+
+      // 3. read_doc by slug with heading slice
+      const readRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "setup/adjacent-servers", heading: "TiTiler Band-Math" } },
+      });
+      expect(readRes.body.result.isError).toBe(false);
+      const readBody = JSON.parse(readRes.body.result.content[0].text);
+      expect(readBody.path).toBe("Setup/Adjacent-Servers/adjacent-servers.md");
+      expect(readBody.content).toContain("validateTitilerExpression");
+      expect(readBody.content).not.toContain("---\ntitle:");
+
+      // 4. Path traversal rejected
+      const traversal = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "../../.env" } },
+      });
+      expect(traversal.body.result.isError).toBe(true);
+
+      // 5. Dynamic mmgis://docs/* MCP resource discovery & read
+      const resList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 6, method: "resources/list", params: {} });
+      const uris = resList.body.result.resources.map((r) => r.uri);
+      expect(uris).toContain("mmgis://docs/setup/envs");
+      expect(uris).toContain("mmgis://docs/configure/layers/3dtiles");
+
+      const resRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "resources/read",
+        params: { uri: "mmgis://docs/configure/layers/3dtiles" },
+      });
+      expect(resRead.body.result.contents[0].text).toContain("3D Tiles");
+    } finally {
+      await srv.close();
+    }
+  });
 });

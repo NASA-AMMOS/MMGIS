@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Vector Styling
-permalink: /configure/formats/vector-styling
-parent: Formats
-grand_parent: Configure
+slug: configure/formats/vector-styling
 ---
 
 # Vector Styling

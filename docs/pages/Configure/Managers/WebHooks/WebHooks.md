@@ -1,9 +1,6 @@
 ---
-layout: page
 title: WebHooks
-permalink: /configure/managers/webhooks
-parent: Managers
-grand_parent: Configure
+slug: configure/managers/webhooks
 ---
 
 # WebHooks

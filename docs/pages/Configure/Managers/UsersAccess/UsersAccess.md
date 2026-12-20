@@ -1,9 +1,6 @@
 ---
-layout: page
-title: Users & Access
-permalink: /configure/managers/users-access
-parent: Managers
-grand_parent: Configure
+title: "Users & Access"
+slug: configure/managers/users-access
 ---
 
 # Users & Access

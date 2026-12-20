@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Query
-permalink: /configure/layers/query
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/query
 ---
 
 # Query Layer

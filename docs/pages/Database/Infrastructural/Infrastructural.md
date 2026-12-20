@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Infrastructural
-permalink: /database/infrastructural
-parent: Database
-nav_order: 2
+slug: database/infrastructural
+sidebar:
+  order: 2
 ---
 
 # Infrastructural

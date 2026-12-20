@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Draw Tool
-permalink: /database/drawtool
-parent: Database
-nav_order: 3
+slug: database/drawtool
+sidebar:
+  order: 3
 ---
 
 # Draw Tool

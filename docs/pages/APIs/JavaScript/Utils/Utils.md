@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Utils
-permalink: /apis/javascript/utils
-parent: JavaScript API
-grand_parent: APIs
+slug: apis/javascript/utils
 ---
 
 # JavaScript API Utils

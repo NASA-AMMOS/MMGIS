@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Video
-permalink: /configure/layers/video
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/video
 ---
 
 # Video Layer

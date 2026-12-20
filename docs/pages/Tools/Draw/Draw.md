@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Draw
-permalink: /tools/draw
-parent: Tools
+slug: tools/draw
 ---
 
 # Draw

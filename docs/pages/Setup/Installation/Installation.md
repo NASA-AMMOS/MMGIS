@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Installation
-permalink: /setup/installation
-parent: Setup
-nav_order: 1
+slug: setup/installation
+sidebar:
+  order: 1
 ---
 
 # Installation

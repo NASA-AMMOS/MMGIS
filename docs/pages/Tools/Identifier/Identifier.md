@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Identifier
-permalink: /tools/identifier
-parent: Tools
+slug: tools/identifier
 ---
 
 # Identifier

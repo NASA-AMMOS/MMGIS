@@ -1,10 +1,8 @@
 ---
-layout: page
 title: Backend API
-permalink: /apis/backend
-has_children: false
-nav_order: 4
-parent: APIs
+slug: apis/backend
+sidebar:
+  order: 4
 ---
 
 # Backend API

@@ -10,6 +10,7 @@ const logger = require("../../../../API/logger");
 const { discoverPlugins } = require("../../../../API/pluginDiscovery");
 const mcpPolicy = require("./policy");
 const { invokeRouter } = require("./invokeRouter");
+const { listDocs, searchDocs, readDoc } = require("./docsIndex");
 
 const PLUGINS_ROOT = path.resolve(__dirname, "../../..");
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -51,7 +52,7 @@ function extractMissionFromArgs(tool, args) {
   return list.length > 0 ? list[0] : null;
 }
 
-function buildBuiltinTools() {
+function buildBuiltinTools(z) {
   return [
     {
       name: "whoami",
@@ -94,6 +95,134 @@ function buildBuiltinTools() {
               allowedMissions: cfg.allowedMissions,
               allowedAuthProviders: cfg.allowedAuthProviders,
             },
+          },
+        };
+      },
+    },
+    {
+      name: "list_docs",
+      description:
+        "List MMGIS documentation pages dynamically indexed from docs/pages/ in their folder hierarchy (path, slug, mmgis://docs/<slug> URI, title, and heading count). Optionally filter by a folder or slug prefix (e.g. 'Setup', 'Configure/Layers', 'Tools').",
+      capability: "site.view",
+      orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        folder: z
+          .string()
+          .optional()
+          .describe("Optional folder or slug prefix to filter by (e.g. 'Setup', 'Configure/Managers', 'tools')."),
+      },
+      async execute(args) {
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...listDocs({ folder: args?.folder }),
+          },
+        };
+      },
+    },
+    {
+      name: "search_docs",
+      description:
+        "Search across all MMGIS Markdown documentation pages under docs/pages/ by keyword or phrase. Returns ranked pages with matched headings, snippets, paths, and slugs to pass to read_doc.",
+      capability: "site.view",
+      orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        query: z.string().min(1).describe("Keyword or phrase to search for across MMGIS docs."),
+        folder: z
+          .string()
+          .optional()
+          .describe("Optional folder or slug prefix to narrow the search (e.g. 'Setup', 'Configure')."),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(25)
+          .optional()
+          .describe("Maximum number of results to return (default 10, max 25)."),
+      },
+      async execute(args) {
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...searchDocs({
+              query: args?.query,
+              folder: args?.folder,
+              limit: args?.limit,
+            }),
+          },
+        };
+      },
+    },
+    {
+      name: "read_doc",
+      description:
+        "Read an MMGIS documentation page from docs/pages/ by relative path (e.g. 'Setup/ENVs/ENVs.md') or Starlight slug (e.g. 'setup/envs'). Pass an optional heading to read just that section of a large document, and inspect the returned headings list to navigate.",
+      capability: "site.view",
+      orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        path: z
+          .string()
+          .min(1)
+          .describe("Relative path under docs/pages/ (e.g. 'Setup/ENVs/ENVs.md') or slug (e.g. 'setup/envs')."),
+        heading: z
+          .string()
+          .optional()
+          .describe("Optional heading text (exact or substring) to slice and return only that section."),
+        maxChars: z
+          .number()
+          .int()
+          .min(500)
+          .max(60000)
+          .optional()
+          .describe("Optional character limit (default 24000, max 60000)."),
+      },
+      async execute(args) {
+        const result = readDoc({
+          path: args?.path,
+          heading: args?.heading,
+          maxChars: args?.maxChars,
+        });
+        if (!result.found) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: result.error,
+              ...(result.headings ? { headings: result.headings } : {}),
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...result,
           },
         };
       },

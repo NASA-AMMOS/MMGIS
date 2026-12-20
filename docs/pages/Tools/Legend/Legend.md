@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Legend
-permalink: /tools/legend
-parent: Tools
+slug: tools/legend
 ---
 
 # Legend

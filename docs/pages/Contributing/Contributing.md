@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Contributing
-permalink: /contributing/
-has_children: true
-nav_order: 6
+slug: contributing
+sidebar:
+  order: 6
 ---
 
 # Contributing to MMGIS
@@ -336,7 +335,7 @@ For directions on contributing to our source-controlled documentation:
 
 Our MMGIS configuration documentation for developers and site administrators is located at https://nasa-ammos.github.io/MMGIS/
 
-This documentation site is hosted by GitHub through the `/docs` folder in the `development` branch. The site is a static site built with Jekyll.
+This documentation site is built with [Astro Starlight](https://starlight.astro.build/) from Markdown files in `/docs/pages/` and deployed to GitHub Pages via `.github/workflows/docs.yml` on pushes to `development`. To preview locally, run `cd docs && npm install && npm run dev`. The same `docs/pages/` files are dynamically indexed by the MMGIS MCP server (`list_docs`, `search_docs`, `read_doc`, and `mmgis://docs/...` resources).
 
 #### Writing Style
 

@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Writing an Auth Provider
-permalink: /contributing/auth-providers
-parent: Contributing
-nav_order: 3
+slug: contributing/auth-providers
+sidebar:
+  order: 3
 ---
 
 # Writing an Auth Provider

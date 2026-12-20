@@ -1,9 +1,8 @@
 ---
-layout: page
 title: ENVs
-permalink: /setup/envs
-parent: Setup
-nav_order: 2
+slug: setup/envs
+sidebar:
+  order: 2
 ---
 
 # Environment Variables

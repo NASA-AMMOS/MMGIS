@@ -1,8 +1,8 @@
 ---
-layout: page
 title: License
-permalink: /license
-nav_order: 100
+slug: license
+sidebar:
+  order: 100
 ---
 
 # License

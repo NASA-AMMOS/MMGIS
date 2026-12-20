@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Projection
-permalink: /configure/tabs/projection
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/projection
 ---
 
 # Projection Tab

@@ -1,9 +1,8 @@
 ---
-layout: page
 title: MCP Server
-permalink: /setup/mcp
-parent: Setup
-nav_order: 5
+slug: setup/mcp
+sidebar:
+  order: 5
 ---
 
 # Built-in MCP Server

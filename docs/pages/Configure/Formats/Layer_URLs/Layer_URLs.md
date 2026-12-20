@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Layer URLs
-permalink: /configure/formats/layer-urls
-parent: Formats
-grand_parent: Configure
+slug: configure/formats/layer-urls
 ---
 
 # Layer URLs

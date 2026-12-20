@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Tools
-permalink: /configure/tabs/tools
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/tools
 ---
 
 # Tools Tab

@@ -1,10 +1,8 @@
 ---
-layout: page
 title: Adjacent Servers
-permalink: /setup/adjacent-servers
-parent: Setup
-has_children: false
-nav_order: 3
+slug: setup/adjacent-servers
+sidebar:
+  order: 3
 ---
 
 ## Adjacent Servers

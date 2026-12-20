@@ -1,9 +1,6 @@
 ---
-layout: page
 title: STAC
-permalink: /configure/managers/stac
-parent: Managers
-grand_parent: Configure
+slug: configure/managers/stac
 ---
 
 # STAC Manager

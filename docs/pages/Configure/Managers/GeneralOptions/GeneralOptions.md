@@ -1,9 +1,6 @@
 ---
-layout: page
 title: General Options
-permalink: /configure/managers/general-options
-parent: Managers
-grand_parent: Configure
+slug: configure/managers/general-options
 ---
 
 # General Options

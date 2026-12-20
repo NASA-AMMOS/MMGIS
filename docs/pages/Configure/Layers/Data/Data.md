@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Data
-permalink: /configure/layers/data
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/data
 ---
 
 # Data Layers

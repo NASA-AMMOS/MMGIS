@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Layers
-permalink: /configure/tabs/layers
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/layers
 ---
 
 # Layers Tab

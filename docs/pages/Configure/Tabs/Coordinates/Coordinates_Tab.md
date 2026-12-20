@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Coordinates
-permalink: /configure/tabs/coordinates
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/coordinates
 ---
 
 # Coordinates Tab

@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Tile
-permalink: /configure/layers/tile
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/tile
 ---
 
 # Tile Layer

@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Backend Permissions
-permalink: /contributing/permissions
-parent: Contributing
-nav_order: 2
+slug: contributing/permissions
+sidebar:
+  order: 2
 ---
 
 # Backend Permissions (`s.authorize`)

@@ -1,9 +1,8 @@
 ---
-layout: page
 title: Interactions
-permalink: /configure/interactions
-parent: Configure
-nav_order: 6
+slug: configure/interactions
+sidebar:
+  order: 6
 ---
 
 # Interactions

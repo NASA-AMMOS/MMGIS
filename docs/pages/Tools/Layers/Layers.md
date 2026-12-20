@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Layers
-permalink: /tools/layers
-parent: Tools
+slug: tools/layers
 ---
 
 # Layers Tool

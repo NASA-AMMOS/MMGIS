@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Time Tiles
-permalink: /configure/formats/time-tiles
-parent: Formats
-grand_parent: Configure
+slug: configure/formats/time-tiles
 ---
 
 # Time Tiles

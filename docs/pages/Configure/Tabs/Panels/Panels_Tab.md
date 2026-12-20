@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Panels
-permalink: /configure/tabs/panels
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/panels
 ---
 
 # Panels Tab

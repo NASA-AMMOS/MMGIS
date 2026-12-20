@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Overall
-permalink: /configure/tabs/overall
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/overall
 ---
 
 # Overall Tab

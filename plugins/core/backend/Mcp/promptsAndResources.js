@@ -1,4 +1,5 @@
-// Read-only MCP Reference Resources and Workflow Prompts for cold-start clients.
+// Read-only MCP Reference Resources, dynamic docs/pages/ Resources, and Workflow Prompts.
+const { getDocsIndex } = require("./docsIndex");
 
 const URL_CONVENTIONS_MD = `# MMGIS Data Sources & URL Conventions
 
@@ -110,6 +111,31 @@ function registerMcpResourcesAndPrompts(server, z) {
       ],
     })
   );
+
+  // Dynamically expose every Markdown page in docs/pages/ as an MCP resource
+  // (mmgis://docs/<slug>) so resources never drift from the Starlight docs site.
+  const docsIdx = getDocsIndex();
+  for (const doc of docsIdx.entries) {
+    const resourceName = `mmgis-doc-${doc.slug.replace(/[^a-z0-9]+/gi, "-")}`;
+    server.registerResource(
+      resourceName,
+      doc.uri,
+      {
+        title: doc.title,
+        description: doc.description || `MMGIS documentation page (${doc.path})`,
+        mimeType: "text/markdown",
+      },
+      async (uri) => ({
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "text/markdown",
+            text: doc.body.trim(),
+          },
+        ],
+      })
+    );
+  }
 
   server.registerPrompt(
     "add_layer_workflow",

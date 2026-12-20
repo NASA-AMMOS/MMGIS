@@ -1,0 +1,12 @@
+/* MMGIS Starlight theme overrides */
+:root {
+  --sl-color-accent-low: #0c2b3a;
+  --sl-color-accent: #1d9bf0;
+  --sl-color-accent-high: #9fd8ff;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #d6efff;
+  --sl-color-accent: #0b6fa4;
+  --sl-color-accent-high: #083b58;
+}

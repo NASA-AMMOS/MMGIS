@@ -1,9 +1,8 @@
 ---
-layout: page
 title: SPICE
-permalink: /configure/spice
-parent: Configure
-nav_order: 3
+slug: configure/spice
+sidebar:
+  order: 3
 ---
 
 # SPICE

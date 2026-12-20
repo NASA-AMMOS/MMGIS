@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Enhanced GeoJSON
-permalink: /configure/formats/enhanced-geojson
-parent: Formats
-grand_parent: Configure
+slug: configure/formats/enhanced-geojson
 ---
 
 # Enhanced GeoJSON

@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Vector Tile
-permalink: /configure/layers/vector-tile
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/vector-tile
 ---
 
 # Vector Tile Layer

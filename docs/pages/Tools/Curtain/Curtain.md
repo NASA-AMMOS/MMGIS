@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Curtain
-permalink: /tools/curtain
-parent: Tools
+slug: tools/curtain
 ---
 
 # Curtain

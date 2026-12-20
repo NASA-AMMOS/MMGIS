@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Model
-permalink: /configure/layers/model
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/model
 ---
 
 # Model Layer

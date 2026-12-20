@@ -1,10 +1,8 @@
 ---
-layout: page
-title: Site Access & Roles
-permalink: /migration/auth-access
-parent: Migration
-has_children: false
-nav_order: 1
+title: "Site Access & Roles"
+slug: migration/auth-access
+sidebar:
+  order: 1
 ---
 
 # Site access, roles and tokens

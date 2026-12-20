@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Main
-permalink: /apis/javascript
-parent: JavaScript API
-grand_parent: APIs
+slug: apis/javascript/main
 ---
 
 # JavaScript API

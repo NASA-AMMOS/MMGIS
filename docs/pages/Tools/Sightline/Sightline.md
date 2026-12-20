@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Sightline
-permalink: /tools/sightline
-parent: Tools
+slug: tools/sightline
 ---
 
 # Sightline

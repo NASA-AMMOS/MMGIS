@@ -1,8 +1,8 @@
 ---
-layout: page
 title: Overview
-permalink: /
-nav_order: 0
+slug: ""
+sidebar:
+  order: 0
 ---
 
 # Multi-Mission Geographic Information System

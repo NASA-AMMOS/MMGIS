@@ -1,9 +1,6 @@
 ---
-layout: page
 title: Look
-permalink: /configure/tabs/look
-parent: Tabs
-grand_parent: Configure
+slug: configure/tabs/look
 ---
 
 # Look Tab

@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Animation
-permalink: /tools/animation
-parent: Tools
+slug: tools/animation
 ---
 
 # Animation Tool

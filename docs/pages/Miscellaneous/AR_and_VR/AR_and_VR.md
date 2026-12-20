@@ -1,9 +1,8 @@
 ---
-layout: page
 title: AR and VR
-permalink: /miscellaneous/ar-and-vr
-parent: Miscellaneous
-nav_order: 1
+slug: miscellaneous/ar-and-vr
+sidebar:
+  order: 1
 ---
 
 # AR and VR

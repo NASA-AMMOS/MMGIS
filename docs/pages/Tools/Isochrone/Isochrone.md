@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Isochrone
-permalink: /tools/isochrone
-parent: Tools
+slug: tools/isochrone
 ---
 
 # Isochrone

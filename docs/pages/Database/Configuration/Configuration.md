@@ -1,10 +1,8 @@
 ---
-layout: page
 title: Configuration
-permalink: /database/configuration
-parent: Database
-has_children: false
-nav_order: 1
+slug: database/configuration
+sidebar:
+  order: 1
 ---
 
 # Configuration

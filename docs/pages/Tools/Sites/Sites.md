@@ -1,8 +1,6 @@
 ---
-layout: page
 title: Sites
-permalink: /tools/sites
-parent: Tools
+slug: tools/sites
 ---
 
 # Sites

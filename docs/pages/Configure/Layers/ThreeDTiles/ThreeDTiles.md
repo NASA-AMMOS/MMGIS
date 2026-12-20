@@ -1,9 +1,6 @@
 ---
-layout: page
 title: 3D Tiles
-permalink: /configure/layers/3dtiles
-parent: Layers
-grand_parent: Configure
+slug: configure/layers/3dtiles
 ---
 
 # 3D Tiles Layer
