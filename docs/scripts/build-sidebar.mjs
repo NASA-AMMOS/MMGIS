@@ -38,19 +38,41 @@ function stripQuotes(s) {
   return t;
 }
 
+function trimSlashes(s) {
+  let out = String(s || "").trim();
+  while (out.startsWith("/")) out = out.slice(1);
+  while (out.endsWith("/")) out = out.slice(0, -1);
+  return out;
+}
+
 function parseDoc(filePath) {
   const raw = fs.readFileSync(filePath, "utf8");
-  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  const fm = m ? m[1] : "";
-  const body = m ? raw.slice(m[0].length).trim() : raw.trim();
-  const titleM = fm.match(/^title:\s*(.+)$/m);
-  const slugM = fm.match(/^slug:\s*(.+)$/m);
-  const orderM = fm.match(/^\s*order:\s*(\d+)$/m);
-  const title = titleM
-    ? stripQuotes(titleM[1])
-    : path.basename(filePath, path.extname(filePath));
-  const slug = slugM ? stripQuotes(slugM[1]).replace(/^\/+|\/+$/g, "") : "";
-  const order = orderM ? Number(orderM[1]) : 999;
+  const lines = raw.split(/\r?\n/);
+  let endIdx = -1;
+  if (lines[0] === "---") {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i] === "---") {
+        endIdx = i;
+        break;
+      }
+    }
+  }
+  const body = (endIdx !== -1 ? lines.slice(endIdx + 1) : lines).join("\n").trim();
+  let title = path.basename(filePath, path.extname(filePath));
+  let slug = "";
+  let order = 999;
+
+  for (let i = 1; i < endIdx; i++) {
+    const trimmed = lines[i].trim();
+    const colonIdx = trimmed.indexOf(":");
+    if (colonIdx <= 0) continue;
+    const key = trimmed.slice(0, colonIdx).trim();
+    const val = trimmed.slice(colonIdx + 1).trim();
+    if (!val) continue;
+    if (key === "title") title = stripQuotes(val);
+    else if (key === "slug") slug = trimSlashes(stripQuotes(val));
+    else if (key === "order" && /^\d+$/.test(val)) order = Number(val);
+  }
   return { title, slug, order, isEmpty: body.length === 0 };
 }
 

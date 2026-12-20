@@ -22,26 +22,64 @@ function stripQuotes(val) {
   return s;
 }
 
+function trimSlashes(val) {
+  let s = String(val || "").trim();
+  while (s.startsWith("/")) s = s.slice(1);
+  while (s.endsWith("/")) s = s.slice(0, -1);
+  return s;
+}
+
 function parseFrontmatter(raw) {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!match) {
+  const lines = String(raw || "").split(/\r?\n/);
+  if (lines[0] !== "---") {
     return { meta: {}, body: raw };
   }
-  const fmText = match[1];
-  const body = raw.slice(match[0].length);
+  let endIdx = -1;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i] === "---") {
+      endIdx = i;
+      break;
+    }
+  }
+  if (endIdx === -1) {
+    return { meta: {}, body: raw };
+  }
+
   const meta = {};
-  const titleM = fmText.match(/^title:\s*(.+)$/m);
-  const slugM = fmText.match(/^slug:\s*(.+)$/m);
-  const descM = fmText.match(/^description:\s*(.+)$/m);
-  const permalinkM = fmText.match(/^permalink:\s*(.+)$/m);
-  const orderM = fmText.match(/^\s*(?:order|nav_order):\s*(\d+)$/m);
-  if (titleM) meta.title = stripQuotes(titleM[1]);
-  if (slugM) meta.slug = stripQuotes(slugM[1]).replace(/^\/+|\/+$/g, "");
-  else if (permalinkM)
-    meta.slug = stripQuotes(permalinkM[1]).replace(/^\/+|\/+$/g, "");
-  if (descM) meta.description = stripQuotes(descM[1]);
-  if (orderM) meta.order = Number(orderM[1]);
+  let permalink = null;
+  for (let i = 1; i < endIdx; i++) {
+    const trimmed = lines[i].trim();
+    const colonIdx = trimmed.indexOf(":");
+    if (colonIdx <= 0) continue;
+    const key = trimmed.slice(0, colonIdx).trim();
+    const val = trimmed.slice(colonIdx + 1).trim();
+    if (!val) continue;
+    if (key === "title") meta.title = stripQuotes(val);
+    else if (key === "slug") meta.slug = trimSlashes(stripQuotes(val));
+    else if (key === "permalink") permalink = trimSlashes(stripQuotes(val));
+    else if (key === "description") meta.description = stripQuotes(val);
+    else if ((key === "order" || key === "nav_order") && /^\d+$/.test(val)) {
+      meta.order = Number(val);
+    }
+  }
+  if (meta.slug === undefined && permalink !== null) {
+    meta.slug = permalink;
+  }
+
+  const body = lines.slice(endIdx + 1).join("\n");
   return { meta, body };
+}
+
+function parseHeadingLine(line) {
+  if (!line.startsWith("#")) return null;
+  let level = 0;
+  while (level < 6 && line[level] === "#") level++;
+  if (level === 0 || (line[level] !== " " && line[level] !== "\t")) {
+    return null;
+  }
+  let text = line.slice(level).trim();
+  while (text.endsWith("#")) text = text.slice(0, -1).trimEnd();
+  return text ? { level, text } : null;
 }
 
 function extractHeadings(body) {
@@ -50,16 +88,17 @@ function extractHeadings(body) {
   let inFence = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*(`{3,}|~{3,})/.test(line)) {
+    const trimmed = line.trimStart();
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
       inFence = !inFence;
       continue;
     }
     if (inFence) continue;
-    const m = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-    if (m) {
+    const parsed = parseHeadingLine(line);
+    if (parsed) {
       headings.push({
-        level: m[1].length,
-        text: m[2].trim(),
+        level: parsed.level,
+        text: parsed.text,
         line: i,
       });
     }
@@ -97,6 +136,55 @@ function walkMarkdownFiles(realRoot, dir, out) {
   }
 }
 
+function resolveEntrySlug(meta, relPath) {
+  if (meta.slug !== undefined) {
+    return meta.slug === "" ? "overview" : meta.slug;
+  }
+  return relPath.replace(/\.[^.]+$/, "").toLowerCase();
+}
+
+function addFolderAncestors(folder, folderSet) {
+  if (!folder || folder === ".") return;
+  const parts = folder.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    folderSet.add(parts.slice(0, i).join("/"));
+  }
+}
+
+function buildDocEntry(realRoot, absPath, folderSet) {
+  let raw;
+  try {
+    raw = fs.readFileSync(absPath, "utf8");
+  } catch {
+    return null;
+  }
+  const relPath = path.relative(realRoot, absPath).split(path.sep).join("/");
+  const folder = path.posix.dirname(relPath);
+  addFolderAncestors(folder, folderSet);
+
+  const { meta, body } = parseFrontmatter(raw);
+  const title =
+    meta.title || path.posix.basename(relPath, path.posix.extname(relPath));
+  const slug = resolveEntrySlug(meta, relPath);
+  const headings = extractHeadings(body);
+
+  return {
+    path: relPath,
+    folder: folder === "." ? "" : folder,
+    slug,
+    uri: `mmgis://docs/${slug}`,
+    title,
+    description: meta.description || "",
+    order: Number.isFinite(meta.order) ? meta.order : null,
+    headings,
+    body,
+    bodyLower: body.toLowerCase(),
+    titleLower: title.toLowerCase(),
+    pathLower: relPath.toLowerCase(),
+    slugLower: slug.toLowerCase(),
+  };
+}
+
 function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
   let realRoot;
   try {
@@ -113,7 +201,7 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
 
   const files = [];
   walkMarkdownFiles(realRoot, realRoot, files);
-  files.sort();
+  files.sort((a, b) => a.localeCompare(b));
 
   const entries = [];
   const byPath = new Map();
@@ -121,47 +209,8 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
   const folderSet = new Set();
 
   for (const absPath of files) {
-    let raw;
-    try {
-      raw = fs.readFileSync(absPath, "utf8");
-    } catch {
-      continue;
-    }
-    const relPath = path.relative(realRoot, absPath).split(path.sep).join("/");
-    const folder = path.posix.dirname(relPath);
-    if (folder && folder !== ".") {
-      const parts = folder.split("/");
-      for (let i = 1; i <= parts.length; i++) {
-        folderSet.add(parts.slice(0, i).join("/"));
-      }
-    }
-    const { meta, body } = parseFrontmatter(raw);
-    const title =
-      meta.title || path.posix.basename(relPath, path.posix.extname(relPath));
-    const slug =
-      meta.slug !== undefined
-        ? meta.slug === ""
-          ? "overview"
-          : meta.slug
-        : relPath.replace(/\.[^.]+$/, "").toLowerCase();
-    const headings = extractHeadings(body);
-
-    const entry = {
-      path: relPath,
-      folder: folder === "." ? "" : folder,
-      slug,
-      uri: `mmgis://docs/${slug}`,
-      title,
-      description: meta.description || "",
-      order: Number.isFinite(meta.order) ? meta.order : null,
-      headings,
-      body,
-      bodyLower: body.toLowerCase(),
-      titleLower: title.toLowerCase(),
-      pathLower: relPath.toLowerCase(),
-      slugLower: slug.toLowerCase(),
-    };
-
+    const entry = buildDocEntry(realRoot, absPath, folderSet);
+    if (!entry) continue;
     entries.push(entry);
     byPath.set(entry.pathLower, entry);
     byPath.set(entry.pathLower.replace(/\.[^.]+$/, ""), entry);
@@ -173,7 +222,7 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
     entries,
     byPath,
     bySlug,
-    folders: [...folderSet].sort(),
+    folders: [...folderSet].sort((a, b) => a.localeCompare(b)),
   };
 }
 
@@ -189,28 +238,30 @@ function clearDocsIndexCache() {
   indexCache.clear();
 }
 
+function matchesFolderFilter(entry, normFolder) {
+  if (!normFolder) return true;
+  const fl = entry.folder.toLowerCase();
+  return (
+    fl === normFolder ||
+    fl.startsWith(normFolder + "/") ||
+    entry.slugLower === normFolder ||
+    entry.slugLower.startsWith(normFolder + "/")
+  );
+}
+
 function listDocs({ folder } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
   const idx = getDocsIndex(docsRoot);
-  const normFolder = folder
-    ? String(folder).trim().replace(/^\/+|\/+$/g, "").toLowerCase()
-    : "";
+  const normFolder = folder ? trimSlashes(folder).toLowerCase() : "";
 
   const matched = normFolder
-    ? idx.entries.filter(
-        (e) =>
-          e.folder.toLowerCase() === normFolder ||
-          e.folder.toLowerCase().startsWith(normFolder + "/") ||
-          e.slugLower === normFolder ||
-          e.slugLower.startsWith(normFolder + "/")
-      )
+    ? idx.entries.filter((e) => matchesFolderFilter(e, normFolder))
     : idx.entries;
 
   const folders = normFolder
-    ? idx.folders.filter(
-        (f) =>
-          f.toLowerCase() === normFolder ||
-          f.toLowerCase().startsWith(normFolder + "/")
-      )
+    ? idx.folders.filter((f) => {
+        const fl = f.toLowerCase();
+        return fl === normFolder || fl.startsWith(normFolder + "/");
+      })
     : idx.folders;
 
   return {
@@ -247,6 +298,51 @@ function makeSnippet(body, terms) {
   );
 }
 
+function countOccurrencesCapped(haystack, needle, maxCount = 10) {
+  let pos = 0;
+  let count = 0;
+  while (count < maxCount && (pos = haystack.indexOf(needle, pos)) !== -1) {
+    count++;
+    pos += needle.length;
+  }
+  return count;
+}
+
+function scoreDocEntry(entry, phrase, searchTerms) {
+  let score = 0;
+  if (entry.titleLower.includes(phrase)) score += 25;
+  if (entry.slugLower.includes(phrase) || entry.pathLower.includes(phrase)) {
+    score += 18;
+  }
+  if (entry.bodyLower.includes(phrase)) score += 12;
+
+  const matchedHeadings = [];
+  for (const h of entry.headings) {
+    const hl = h.text.toLowerCase();
+    const hasPhrase = hl.includes(phrase);
+    if (hasPhrase || searchTerms.some((t) => hl.includes(t))) {
+      matchedHeadings.push(h.text);
+      score += hasPhrase ? 10 : 4;
+    }
+  }
+
+  let termHits = 0;
+  for (const t of searchTerms) {
+    if (entry.titleLower.includes(t)) score += 8;
+    if (entry.pathLower.includes(t) || entry.slugLower.includes(t)) score += 5;
+    if (entry.bodyLower.includes(t)) {
+      termHits++;
+      score += countOccurrencesCapped(entry.bodyLower, t, 10);
+    }
+  }
+
+  if (searchTerms.length > 1 && termHits === searchTerms.length) {
+    score += 10;
+  }
+
+  return { score, matchedHeadings };
+}
+
 function searchDocs(
   { query, folder, limit = 10 } = {},
   docsRoot = DEFAULT_DOCS_ROOT
@@ -256,9 +352,7 @@ function searchDocs(
     return { query: "", totalMatches: 0, results: [] };
   }
   const idx = getDocsIndex(docsRoot);
-  const normFolder = folder
-    ? String(folder).trim().replace(/^\/+|\/+$/g, "").toLowerCase()
-    : "";
+  const normFolder = folder ? trimSlashes(folder).toLowerCase() : "";
   const cap = Math.min(Math.max(Number(limit) || 10, 1), 25);
   const phrase = q.toLowerCase();
   const terms = phrase.split(/\s+/).filter((t) => t.length >= 2);
@@ -266,52 +360,8 @@ function searchDocs(
 
   const scored = [];
   for (const e of idx.entries) {
-    if (
-      normFolder &&
-      e.folder.toLowerCase() !== normFolder &&
-      !e.folder.toLowerCase().startsWith(normFolder + "/") &&
-      e.slugLower !== normFolder &&
-      !e.slugLower.startsWith(normFolder + "/")
-    ) {
-      continue;
-    }
-
-    let score = 0;
-    if (e.titleLower.includes(phrase)) score += 25;
-    if (e.slugLower.includes(phrase) || e.pathLower.includes(phrase))
-      score += 18;
-    if (e.bodyLower.includes(phrase)) score += 12;
-
-    const matchedHeadings = [];
-    for (const h of e.headings) {
-      const hl = h.text.toLowerCase();
-      if (hl.includes(phrase) || searchTerms.some((t) => hl.includes(t))) {
-        matchedHeadings.push(h.text);
-        score += hl.includes(phrase) ? 10 : 4;
-      }
-    }
-
-    let termHits = 0;
-    for (const t of searchTerms) {
-      if (e.titleLower.includes(t)) score += 8;
-      if (e.pathLower.includes(t) || e.slugLower.includes(t)) score += 5;
-      if (e.bodyLower.includes(t)) {
-        termHits++;
-        // Count up to 10 occurrences to reward topical density without huge-doc bias
-        let pos = 0;
-        let count = 0;
-        while (count < 10 && (pos = e.bodyLower.indexOf(t, pos)) !== -1) {
-          count++;
-          pos += t.length;
-        }
-        score += count;
-      }
-    }
-
-    if (searchTerms.length > 1 && termHits === searchTerms.length) {
-      score += 10;
-    }
-
+    if (!matchesFolderFilter(e, normFolder)) continue;
+    const { score, matchedHeadings } = scoreDocEntry(e, phrase, searchTerms);
     if (score > 0) {
       scored.push({
         path: e.path,
@@ -335,15 +385,13 @@ function searchDocs(
 }
 
 function resolveDocEntry(idx, inputPath) {
-  let norm = String(inputPath || "").trim().replace(/\\/g, "/");
-  if (!norm) return null;
-  if (norm.includes("..")) return null;
+  let norm = String(inputPath || "").trim().replaceAll("\\", "/");
+  if (!norm || norm.includes("..")) return null;
   norm = norm
     .replace(/^mmgis:\/\/docs\//i, "")
     .replace(/^\/?MMGIS\//i, "")
-    .replace(/^\/?docs\/pages\//i, "")
-    .replace(/^\/+|\/+$/g, "")
-    .toLowerCase();
+    .replace(/^\/?docs\/pages\//i, "");
+  norm = trimSlashes(norm).toLowerCase();
   if (!norm) return idx.bySlug.get("overview") || null;
   return idx.byPath.get(norm) || idx.bySlug.get(norm) || null;
 }
@@ -399,8 +447,8 @@ function readDoc(
         error: `Heading '${heading}' not found in '${entry.path}'. Available headings are listed in 'headings'.`,
       };
     }
-    section = sliced.heading;
     content = sliced.content;
+    section = sliced.heading;
   }
 
   const limit = Math.min(
@@ -408,11 +456,9 @@ function readDoc(
     MAX_ALLOWED_CHARS
   );
   const truncated = content.length > limit;
-  if (truncated) {
-    content =
-      content.slice(0, limit) +
-      "\n\n... [truncated — pass a `heading` from `headings` to read a specific section in full]";
-  }
+  const output = truncated
+    ? `${content.slice(0, limit)}\n\n...[truncated at ${limit} chars; pass 'heading' to read a specific section]`
+    : content;
 
   return {
     found: true,
@@ -420,15 +466,18 @@ function readDoc(
     slug: entry.slug,
     uri: entry.uri,
     title: entry.title,
+    folder: entry.folder,
     section,
     headings: entry.headings.map((h) => h.text),
     truncated,
-    content,
+    totalChars: content.length,
+    content: output,
   };
 }
 
 module.exports = {
   DEFAULT_DOCS_ROOT,
+  buildDocsIndex,
   getDocsIndex,
   clearDocsIndexCache,
   listDocs,
