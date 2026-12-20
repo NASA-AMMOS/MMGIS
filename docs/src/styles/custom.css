@@ -233,14 +233,14 @@ nav.sidebar {
   font-size: 1.12rem;
   line-height: 1.35;
   margin-top: 1.65rem;
-  color: #e2e8f0;
+  color: #7dd3fc;
 }
 
 .sl-markdown-content h4 {
   font-size: 0.98rem;
   line-height: 1.4;
   margin-top: 1.25rem;
-  color: #94a3b8;
+  color: #ffffff;
 }
 
 :root[data-theme="light"] .sl-markdown-content h2 {
@@ -248,11 +248,11 @@ nav.sidebar {
 }
 
 :root[data-theme="light"] .sl-markdown-content h3 {
-  color: #1e293b;
+  color: #0369a1;
 }
 
 :root[data-theme="light"] .sl-markdown-content h4 {
-  color: #475569;
+  color: #111315;
 }
 
 .sl-markdown-content blockquote {
