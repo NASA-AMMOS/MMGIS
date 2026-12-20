@@ -70,12 +70,13 @@ For team deployments, place an OIDC-aware MCP gateway (such as `agentgateway`) i
 Tools are dynamically discovered from installed backend plugins:
 
 - **Built-in (`Mcp`):** `whoami`
-- **Mission & Configuration (`Config`):** `list_missions`, `get_mission_summary`, `get_mission_config`, `list_layers`, `get_layer`, `describe_config_options`, `validate_mission_config`, `list_mission_versions`, `add_layer`, `update_layer`, `remove_layer`, `update_initial_view`, `upsert_mission_config`, `rollback_mission_config`, `create_mission`, `rename_mission`, `destroy_mission`, `get_general_options`, `update_general_options`
-- **Geospatial Data (`Geodatasets`, `Datasets`, `Stac`):** `list_geodatasets`, `inspect_geodataset`, `list_datasets`, `search_dataset`, `list_stac_collections`
+- **Mission & Configuration (`Config`):** `list_missions`, `get_mission_summary`, `get_mission_config`, `list_layers`, `get_layer`, `describe_config_options`, `validate_mission_config`, `list_mission_versions`, `add_layer`, `update_layer`, `remove_layer`, `update_initial_view`, `upsert_mission_config`, `rollback_mission_config`, `create_mission`, `rename_mission`, `get_general_options`, `update_general_options` (permanent mission deletion is intentionally excluded from MCP)
+- **Geospatial Data (`Geodatasets`, `Datasets`, `Stac`):** `list_geodatasets`, `inspect_geodataset`, `intersect_geodataset`, `aggregate_geodataset`, `search_geodataset`, `validate_geodataset`, `list_datasets`, `search_dataset`, `list_stac_collections`
+- **Shortener (`Shortener`):** `shorten_url`, `expand_url`
 - **Access Auditing (`Access`):** `list_access_roles`, `list_access_groups`, `list_access_bindings` (read-only)
-- **Utilities (`Utils`):** `healthcheck`, `query_tileset_times`, `get_elevation_profile`, `get_raster_bands`, `get_raster_minmax`, `spice_ll2aerll`, `spice_ll2aerll_bulk`, `spice_chronice`, `proj4_to_wkt`
+- **Utilities (`Utils`):** `healthcheck`, `query_tileset_times`, `inspect_tile_pyramid`, `get_elevation_profile`, `get_raster_bands`, `get_raster_minmax`, `inspect_raster_metadata`, `sample_raster_points`, `transform_coordinates`, `spice_ll2aerll`, `spice_ll2aerll_bulk`, `spice_chronice`, `proj4_to_wkt`, plus SuperAdmin & Data Admin diagnostics (`data.datasets.write`): `spice_kernel_coverage`, `spice_sun_angles`, `spice_visibility_windows`, `inspect_raster_stats`, `sample_slope_aspect`
 
-Write tools support `dryRun: true` previews and `expectedVersion` optimistic concurrency checks; `rollback_mission_config` appends a new version without erasing history; `destroy_mission` requires `confirmMission` to match `mission`.
+Write tools support `dryRun: true` previews and `expectedVersion` optimistic concurrency checks; `rollback_mission_config` appends a new version without erasing history.
 
 ## Contributing MCP Tools from Plugins
 

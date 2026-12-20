@@ -129,7 +129,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   "- Prefer progressive reads (list_missions -> get_mission_summary -> list_layers -> get_layer) over get_mission_config, since full mission configs can be 100+ KB.",
   "- Use dot-separated header names for placement.path (e.g. \"Imagery.Basemaps\").",
   "- For writes, pass dryRun: true to preview changes and chain the returned numeric version into expectedVersion to prevent lost updates.",
-  "- Historical rollbacks (rollback_mission_config) append a new version and preserve history; permanent deletes (destroy_mission) require confirmMission to match mission.",
+  "- Historical rollbacks (rollback_mission_config) append a new version and preserve history.",
 ].join("\n");
 
 function createMcpRouter(options = {}) {

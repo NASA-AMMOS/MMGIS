@@ -450,7 +450,8 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       const names = superTools.body.result.tools.map((t) => t.name);
       expect(names).toContain("create_mission");
-      expect(names).toContain("destroy_mission");
+      expect(names).toContain("rename_mission");
+      expect(names).not.toContain("destroy_mission");
     } finally {
       await srvSuper.close();
     }
@@ -783,17 +784,17 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(layerByUuid.body.result.isError).toBe(true);
       expect(JSON.parse(layerByUuid.body.result.content[0].text).message).toContain("u-dem");
 
-      // destroy_mission rejects mismatched confirmMission
+      // destroy_mission is intentionally excluded from MCP even for SuperAdmin
       const destroyBad = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 8,
         method: "tools/call",
         params: {
           name: "destroy_mission",
-          arguments: { mission: "Alpha", confirmMission: "wrong" },
+          arguments: { mission: "Alpha" },
         },
       });
-      expect(destroyBad.body.result.isError).toBe(true);
+      expect(destroyBad.body.error || destroyBad.body.result?.isError).toBeTruthy();
       expect(fake.state.destroys.length).toBe(0);
 
       // Oversized payload rejected with 413

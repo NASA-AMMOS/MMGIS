@@ -1629,42 +1629,6 @@ if (fullAccess)
       authorize("mission.manage", missionFromReq),
       clearViewableFoldersCacheAfter,
     ],
-    surfaces: {
-      mcp: {
-        name: "destroy_mission",
-        description:
-          "Permanently delete an MMGIS mission (requires SuperAdmin and mission.manage). This action is irreversible; confirmMission MUST exactly equal mission.",
-        mutating: true,
-        missionArg: "mission",
-        annotations: {
-          readOnlyHint: false,
-          destructiveHint: true,
-          idempotentHint: false,
-          openWorldHint: false,
-        },
-        inputSchema: (z) => ({
-          mission: z.string().min(1).describe("Mission name to permanently delete"),
-          confirmMission: z
-            .string()
-            .min(1)
-            .describe("Must exactly match `mission` to confirm permanent deletion"),
-        }),
-        beforeExecute(args) {
-          if (args.confirmMission !== args.mission) {
-            return {
-              status: 400,
-              body: {
-                status: "failure",
-                code: "confirmation_required",
-                message: `Confirmation mismatch: pass confirmMission="${args.mission}" to permanently delete mission '${args.mission}'.`,
-              },
-            };
-          }
-          return null;
-        },
-        toRequest: (args) => ({ body: { mission: args.mission } }),
-      },
-    },
     handler(req, res, next) {
     const missionName = req.body.mission;
     if (!missionName || !/^[A-Za-z0-9_ -]+$/.test(missionName)) {
