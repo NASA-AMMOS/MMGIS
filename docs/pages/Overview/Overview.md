@@ -36,12 +36,16 @@ MSL Curiosity Rover · InSight · Mars 2020 Perseverance Rover · Mars Helicopte
 
 | Area | What MMGIS Provides | Start Here |
 | --- | --- | --- |
-| **Tri-Renderer Interface** | Synchronized 2D Leaflet map, 3D Cesium/LithoSphere globe with tiled elevation, and high-resolution OpenSeadragon / Photosphere / 3D Model / PDF / Video viewer. | [Tools](/MMGIS/tools/layers/) |
-| **11 Core Layer Types** | `Vector`, `Tile`, `VectorTile`, `3D Tiles`, `Data`, `Image`, `Model`, `Velocity`, `Video`, `Query`, and `Header` — plus extensible plugin layer types. | [Layers](/MMGIS/configure/layers/) |
+| **Tri-Renderer Interface** | Synchronized 2D Leaflet map, 3D Cesium/LithoSphere globe with tiled elevation, and high-resolution OpenSeadragon / Photosphere / 3D Model / PDF / Video viewer. | [Globe & Viewer](/MMGIS/miscellaneous/globe-and-viewer/) |
+| **11 Core Layer Types** | `Vector`, `Tile`, `VectorTile`, `3D Tiles`, `Data`, `Image`, `Model`, `Velocity`, `Video`, `Query`, and `Header` — plus extensible plugin layer types. | [Layer Types](/MMGIS/configure/layers/) |
+| **Science & Analysis Tools** | Collaborative `Draw`, `Measure`, `Viewshed`, `Sightline`, `Curtain`, `Identifier`, `Animation`, and 8 Layer Attachments (`Labels`, `Bearings`, `Uncertainty Ellipses`, `Path Gradient`, `Model`, `Image Overlays`). | [Tools](/MMGIS/tools/) · [Attachments](/MMGIS/layer-attachments/) |
+| **Modular Plugin System** | Core and external plugins across all 8 plugin types (`Tools`, `Layer Types`, `Layer Attachments`, `Backends`, `Auth Providers`, `Components`, `Interactions`, `Service Connections`) + Plugin CLI. | [Plugin System](/MMGIS/plugins/) |
+| **Temporal & Real-Time** | `TimeControl` / `OperationsClock` across static time tiles, temporal vectors, and STAC collections, plus WebSocket live sync for drawings and mission updates. | [Time Data](/MMGIS/data-processing/time/) · [WebSockets](/MMGIS/miscellaneous/websockets/) |
 | **Configure CMS & RBAC** | Browser-based mission authoring, versioned configs, GeoDatasets, Datasets, STAC collections, WebHooks, API Tokens, and capability-based access control. | [Configure](/MMGIS/configure/managers/) |
 | **Geospatial Services** | PostGIS GeoDatasets, STAC catalogs, TiTiler COG dynamic tiling, TiPG vector tiles, custom planetary CRS/projections, and NAIF SPICE integration. | [Adjacent Servers](/MMGIS/adjacent-servers/) |
-| **Auth & Security** | Pluggable `AUTH_PROVIDERS` (Local, OIDC/JWT, LDAP, Proxy), per-route permission enforcement, and long-term API tokens. | [ENVs](/MMGIS/setup/envs/) · [Permissions](/MMGIS/contributing/permissions/) |
-| **AI / MCP Administration** | Native Streamable HTTP MCP server with 54 tools, read-only default, mission/capability ceilings, dry-run validation, and live documentation search. | [MCP Server](/MMGIS/mcp/) |
+| **Auth & Security** | Pluggable `AUTH_PROVIDERS` (Local, OIDC/JWT, LDAP, Proxy), per-route permission enforcement, and long-term API tokens. | [Auth Providers](/MMGIS/auth-providers/) · [Permissions](/MMGIS/contributing/permissions/) |
+| **Programmatic APIs & Sharing** | Embeddable `mmgisAPI` JavaScript API, shareable deep links + URL Shortener, REST/OpenAPI endpoints, and built-in data-processing guides/scripts. | [APIs](/MMGIS/apis/) · [Data Processing](/MMGIS/data-processing/) |
+| **AI / MCP Administration** | Native Streamable HTTP MCP server with read-only default, mission/capability ceilings, dry-run validation, and live documentation search. | [MCP Server](/MMGIS/mcp/) |
 
 ## Explore the Documentation
 
