@@ -261,6 +261,27 @@ nav.sidebar {
   color: #ffffff;
 }
 
+/* Desktop subsection indentation for h3 and h4 blocks under h2 sections */
+@media (min-width: 50rem) {
+  .sl-markdown-content .mmgis-sub-h3 {
+    margin-top: 1.5rem;
+    margin-left: 0.5rem;
+    padding-left: 1rem;
+    border-left: 1px solid var(--sl-color-hairline);
+  }
+
+  .sl-markdown-content .mmgis-sub-h4 {
+    margin-top: 1.15rem;
+    margin-left: 0.45rem;
+    padding-left: 0.9rem;
+    border-left: 1px solid var(--sl-color-hairline);
+  }
+
+  .sl-markdown-content .mmgis-sub > :first-child {
+    margin-top: 0;
+  }
+}
+
 :root[data-theme="light"] .sl-markdown-content h2 {
   color: var(--sl-color-white);
   border-bottom-color: var(--sl-color-hairline);

@@ -1,10 +1,14 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import { buildSidebar } from "./scripts/build-sidebar.mjs";
+import { rehypeIndentSubsections } from "./scripts/rehype-indent-subsections.mjs";
 
 export default defineConfig({
   site: "https://nasa-ammos.github.io",
   base: "/MMGIS",
+  markdown: {
+    rehypePlugins: [rehypeIndentSubsections],
+  },
   integrations: [
     starlight({
       title: "MMGIS",
