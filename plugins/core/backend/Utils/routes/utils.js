@@ -1261,4 +1261,313 @@ defineRoute(router, {
 
 
 
+const SAFE_SPICE_IDENT_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const PYTHON_EXEC_OPTS = { timeout: 20000, maxBuffer: 2 * 1024 * 1024 };
+
+function runPythonJson(scriptPath, args, res, failMessage) {
+  execFile(PYTHON_BIN, [scriptPath, ...args], PYTHON_EXEC_OPTS, function (error, stdout) {
+    if (error) {
+      logger("warn", error);
+      return res.status(400).json({ status: "failure", message: failMessage });
+    }
+    try {
+      return res.json(JSON.parse(stdout));
+    } catch (_parseErr) {
+      return res.status(502).json({
+        status: "failure",
+        message: "Failed to parse utility output.",
+      });
+    }
+  });
+}
+
+function validateSafeLocalRasterPath(rawPath) {
+  const pathResult = validateGdalDatasetPath(rawPath);
+  if (pathResult.error) return pathResult;
+  if (String(pathResult.decoded || "").toLowerCase().endsWith(".vrt")) {
+    return { error: "VRT datasets are not permitted for this diagnostic endpoint." };
+  }
+  return pathResult;
+}
+
+//utils spiceKernelCoverage (SuperAdmin & Data Admin only)
+defineRoute(router, {
+  method: "post",
+  path: "/spiceKernelCoverage",
+  capability: "data.datasets.write",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "spice_kernel_coverage",
+      description:
+        "Inspect loaded SPICE kernels under 'spice/kernels/' and report covered bodies/frames and UTC/ET time windows (SuperAdmin & Data Admin only).",
+      mutating: false,
+      inputSchema: (z) => ({
+        body: z
+          .string()
+          .regex(SAFE_SPICE_IDENT_RE)
+          .optional()
+          .describe("Optional body subdirectory under spice/kernels/ (e.g. 'MARS', 'MOON')."),
+        target: z
+          .string()
+          .regex(SAFE_SPICE_IDENT_RE)
+          .optional()
+          .describe("Optional target/spacecraft subdirectory under spice/kernels/<body>/ (e.g. 'MRO')."),
+        includeComments: z
+          .boolean()
+          .optional()
+          .describe("Include embedded binary kernel comment blocks (capped at 4 KB per kernel, default false)."),
+      }),
+      toRequest: (args) => ({
+        body: {
+          body: args.body || "",
+          target: args.target || "",
+          includeComments: Boolean(args.includeComments),
+        },
+      }),
+    },
+  },
+  handler(req, res) {
+    const body = String(req.body?.body || "").trim();
+    const target = String(req.body?.target || "").trim();
+    const includeComments = Boolean(req.body?.includeComments);
+    if (body && !SAFE_SPICE_IDENT_RE.test(body)) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'body' identifier." });
+    }
+    if (target && !SAFE_SPICE_IDENT_RE.test(target)) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'target' identifier." });
+    }
+    runPythonJson(
+      "private/api/spiceKernelCoverage.py",
+      [encodeURIComponent(body), encodeURIComponent(target), String(includeComments)],
+      res,
+      "SPICE kernel coverage inspection failed."
+    );
+  },
+});
+
+//utils spiceSunAngles (SuperAdmin & Data Admin only)
+defineRoute(router, {
+  method: "post",
+  path: "/spiceSunAngles",
+  capability: "data.datasets.write",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "spice_sun_angles",
+      description:
+        "Compute solar elevation, incidence, phase, emission, subsolar point, and Sun distance at a body surface point and UTC timestamp using SPICE (SuperAdmin & Data Admin only).",
+      mutating: false,
+      inputSchema: (z) => ({
+        body: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Target body name (e.g. 'MARS', 'MOON')."),
+        refFrame: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Body-fixed reference frame (e.g. 'IAU_MARS')."),
+        lat: z.number().min(-90).max(90).describe("Latitude in degrees (-90..90)."),
+        lng: z.number().min(-360).max(360).describe("Longitude in degrees (-360..360)."),
+        utc: z.string().min(4).max(64).describe("UTC timestamp string (e.g. '2023-11-10T00:21:31Z')."),
+        abcorr: z.enum(["NONE", "LT", "LT+S"]).optional().describe("Aberration correction (default 'LT+S')."),
+      }),
+      toRequest: (args) => ({ body: args }),
+    },
+  },
+  handler(req, res) {
+    const body = String(req.body?.body || "").trim();
+    const refFrame = String(req.body?.refFrame || "").trim();
+    const utc = String(req.body?.utc || "").trim();
+    const abcorr = String(req.body?.abcorr || "LT+S").trim().toUpperCase();
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    if (!SAFE_SPICE_IDENT_RE.test(body) || !SAFE_SPICE_IDENT_RE.test(refFrame)) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'body' or 'refFrame'." });
+    }
+    if (!utc || utc.length > 64 || !Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -360 || lng > 360) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'lat', 'lng', or 'utc'." });
+    }
+    if (!["NONE", "LT", "LT+S"].includes(abcorr)) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'abcorr'." });
+    }
+    runPythonJson(
+      "private/api/spiceSunAngles.py",
+      [encodeURIComponent(body), encodeURIComponent(refFrame), String(lat), String(lng), encodeURIComponent(utc), encodeURIComponent(abcorr)],
+      res,
+      "SPICE sun angle computation failed: verify kernels cover the requested body and UTC time."
+    );
+  },
+});
+
+//utils spiceVisibilityWindows (SuperAdmin & Data Admin only)
+defineRoute(router, {
+  method: "post",
+  path: "/spiceVisibilityWindows",
+  capability: "data.datasets.write",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "spice_visibility_windows",
+      description:
+        "Compute UTC time windows when a target (e.g. SUN, EARTH, MRO) is above minElevationDeg from a surface point (max 31-day span, SuperAdmin & Data Admin only).",
+      mutating: false,
+      inputSchema: (z) => ({
+        body: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Observer body name (e.g. 'MARS', 'MOON')."),
+        refFrame: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Body-fixed reference frame (e.g. 'IAU_MARS')."),
+        target: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Target body/spacecraft name (e.g. 'SUN', 'EARTH', 'MRO')."),
+        lat: z.number().min(-90).max(90).describe("Observer latitude in degrees."),
+        lng: z.number().min(-360).max(360).describe("Observer longitude in degrees."),
+        startUtc: z.string().min(4).max(64).describe("Window start UTC string."),
+        endUtc: z.string().min(4).max(64).describe("Window end UTC string (at most 31 days after startUtc)."),
+        minElevationDeg: z.number().min(-90).max(90).optional().describe("Elevation threshold in degrees (default 0)."),
+        stepSeconds: z.number().min(60).max(86400).optional().describe("Search step in seconds (>= 60, default 600)."),
+      }),
+      toRequest: (args) => ({ body: args }),
+    },
+  },
+  handler(req, res) {
+    const body = String(req.body?.body || "").trim();
+    const refFrame = String(req.body?.refFrame || "").trim();
+    const target = String(req.body?.target || "").trim();
+    const startUtc = String(req.body?.startUtc || "").trim();
+    const endUtc = String(req.body?.endUtc || "").trim();
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    const minEl = req.body?.minElevationDeg != null ? Number(req.body.minElevationDeg) : 0;
+    const stepS = req.body?.stepSeconds != null ? Number(req.body.stepSeconds) : 600;
+    if (!SAFE_SPICE_IDENT_RE.test(body) || !SAFE_SPICE_IDENT_RE.test(refFrame) || !SAFE_SPICE_IDENT_RE.test(target)) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'body', 'refFrame', or 'target'." });
+    }
+    if (!startUtc || !endUtc || startUtc.length > 64 || endUtc.length > 64 || !Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -360 || lng > 360) {
+      return res.status(400).json({ status: "failure", message: "Invalid coordinates or UTC bounds." });
+    }
+    if (!Number.isFinite(minEl) || minEl < -90 || minEl > 90 || !Number.isFinite(stepS) || stepS < 60 || stepS > 86400) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'minElevationDeg' or 'stepSeconds' (must be >= 60)." });
+    }
+    runPythonJson(
+      "private/api/spiceVisibilityWindows.py",
+      [
+        encodeURIComponent(body),
+        encodeURIComponent(refFrame),
+        encodeURIComponent(target),
+        String(lat),
+        String(lng),
+        encodeURIComponent(startUtc),
+        encodeURIComponent(endUtc),
+        String(minEl),
+        String(stepS),
+      ],
+      res,
+      "SPICE visibility window computation failed: verify kernels cover the requested time range."
+    );
+  },
+});
+
+//utils rasterStats (SuperAdmin & Data Admin only)
+defineRoute(router, {
+  method: "post",
+  path: "/rasterStats",
+  capability: "data.datasets.write",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "inspect_raster_stats",
+      description:
+        "Compute bounded raster percentiles (e.g. p2/p98 stretch bounds), histogram, nodata fraction, and valid-data footprint (native + WGS84) for a raster under '/Missions/...' (SuperAdmin & Data Admin only).",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args.path),
+      inputSchema: (z) => ({
+        path: z.string().min(1).describe("Raster path starting with '/Missions/' (non-VRT)."),
+        band: z.number().int().positive().optional().describe("1-based band number (default 1)."),
+        bins: z.number().int().min(2).max(256).optional().describe("Histogram bin count (2..256, default 20)."),
+        percentiles: z
+          .array(z.number().min(0).max(100))
+          .min(1)
+          .max(15)
+          .optional()
+          .describe("Percentiles to compute (default [2, 5, 25, 50, 75, 95, 98])."),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({ body: args }),
+    },
+  },
+  handler(req, res) {
+    const pathResult = validateSafeLocalRasterPath(req.body?.path);
+    if (pathResult.error) {
+      return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    const band = req.body?.band != null ? Number.parseInt(req.body.band, 10) : 1;
+    const bins = req.body?.bins != null ? Number.parseInt(req.body.bins, 10) : 20;
+    const percentiles = Array.isArray(req.body?.percentiles)
+      ? req.body.percentiles
+      : [2, 5, 25, 50, 75, 95, 98];
+    if (!Number.isInteger(band) || band < 1 || !Number.isInteger(bins) || bins < 2 || bins > 256) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'band' or 'bins'." });
+    }
+    if (
+      percentiles.length === 0 ||
+      percentiles.length > 15 ||
+      !percentiles.every((p) => Number.isFinite(p) && p >= 0 && p <= 100)
+    ) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'percentiles' array (1..15 numbers in 0..100)." });
+    }
+    runPythonJson(
+      "private/api/rasterStats.py",
+      [encodeURIComponent(pathResult.resolved), String(band), String(bins), encodeURIComponent(JSON.stringify(percentiles))],
+      res,
+      "Raster statistics inspection failed: verify the raster exists under '/Missions/...' and GDAL is available."
+    );
+  },
+});
+
+//utils sampleSlopeAspect (SuperAdmin & Data Admin only)
+defineRoute(router, {
+  method: "post",
+  path: "/sampleSlopeAspect",
+  capability: "data.datasets.write",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "sample_slope_aspect",
+      description:
+        "Compute 3x3 Horn DEM slope (deg) and aspect (deg clockwise from North) at up to 200 [lng, lat] points, flagging vertical-unit/CRS anomalies (SuperAdmin & Data Admin only).",
+      mutating: false,
+      missionArg: (args) => extractMissionFromPath(args.path),
+      inputSchema: (z) => ({
+        path: z.string().min(1).describe("DEM raster path starting with '/Missions/' (non-VRT)."),
+        points: z
+          .array(z.tuple([z.number(), z.number()]))
+          .min(1)
+          .max(200)
+          .describe("Array of [lng, lat] tuples (max 200)."),
+        band: z.number().int().positive().optional().describe("1-based band number (default 1)."),
+        zScale: z.number().positive().optional().describe("Vertical Z scale multiplier (default 1.0)."),
+      }),
+      beforeExecute: (args) => rejectNullBytePath(args.path),
+      toRequest: (args) => ({ body: args }),
+    },
+  },
+  handler(req, res) {
+    const pathResult = validateSafeLocalRasterPath(req.body?.path);
+    if (pathResult.error) {
+      return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    const points = req.body?.points;
+    if (
+      !Array.isArray(points) ||
+      points.length === 0 ||
+      points.length > 200 ||
+      !points.every((pt) => Array.isArray(pt) && pt.length === 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))
+    ) {
+      return res.status(400).json({ status: "failure", message: "Provide 'points' as 1..200 finite [lng, lat] tuples." });
+    }
+    const band = req.body?.band != null ? Number.parseInt(req.body.band, 10) : 1;
+    const zScale = req.body?.zScale != null ? Number(req.body.zScale) : 1.0;
+    if (!Number.isInteger(band) || band < 1 || !Number.isFinite(zScale) || zScale <= 0) {
+      return res.status(400).json({ status: "failure", message: "Invalid 'band' or 'zScale'." });
+    }
+    runPythonJson(
+      "private/api/sampleSlopeAspect.py",
+      [encodeURIComponent(pathResult.resolved), encodeURIComponent(JSON.stringify(points)), String(band), String(zScale)],
+      res,
+      "DEM slope/aspect sampling failed: verify the DEM exists under '/Missions/...' and GDAL is available."
+    );
+  },
+});
+
 module.exports = router;

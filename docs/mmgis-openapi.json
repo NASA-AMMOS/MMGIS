@@ -7348,6 +7348,303 @@
           }
         }
       }
+    },
+    "/api/utils/spiceKernelCoverage": {
+      "post": {
+        "tags": [
+          "Utils"
+        ],
+        "summary": "Inspect loaded SPICE kernels and UTC/ET coverage windows (SuperAdmin & Data Admin only)",
+        "description": "Lists SPICE kernels under spice/kernels/ and reports SPK/PCK object/frame coverage windows. Requires data.datasets.write (SuperAdmin or Data Admin).",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "description": "Optional body directory under spice/kernels/."
+                  },
+                  "target": {
+                    "type": "string",
+                    "description": "Optional target directory under spice/kernels/<body>/."
+                  },
+                  "includeComments": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kernel inventory and coverage windows"
+          },
+          "400": {
+            "description": "Invalid identifier or inspection error"
+          },
+          "403": {
+            "description": "Forbidden (requires SuperAdmin or Data Admin)"
+          }
+        }
+      }
+    },
+    "/api/utils/spiceSunAngles": {
+      "post": {
+        "tags": [
+          "Utils"
+        ],
+        "summary": "Compute solar elevation, incidence, phase, and subsolar point via SPICE (SuperAdmin & Data Admin only)",
+        "description": "Requires data.datasets.write (SuperAdmin or Data Admin).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body",
+                  "refFrame",
+                  "lat",
+                  "lng",
+                  "utc"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "refFrame": {
+                    "type": "string"
+                  },
+                  "lat": {
+                    "type": "number"
+                  },
+                  "lng": {
+                    "type": "number"
+                  },
+                  "utc": {
+                    "type": "string"
+                  },
+                  "abcorr": {
+                    "type": "string",
+                    "enum": [
+                      "NONE",
+                      "LT",
+                      "LT+S"
+                    ],
+                    "default": "LT+S"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Solar illumination angles and subsolar point"
+          },
+          "400": {
+            "description": "Invalid arguments or missing SPICE kernel coverage"
+          },
+          "403": {
+            "description": "Forbidden (requires SuperAdmin or Data Admin)"
+          }
+        }
+      }
+    },
+    "/api/utils/spiceVisibilityWindows": {
+      "post": {
+        "tags": [
+          "Utils"
+        ],
+        "summary": "Compute target visibility windows above an elevation threshold (SuperAdmin & Data Admin only)",
+        "description": "Bounded to at most 31 days and stepSeconds >= 60. Requires data.datasets.write (SuperAdmin or Data Admin).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body",
+                  "refFrame",
+                  "target",
+                  "lat",
+                  "lng",
+                  "startUtc",
+                  "endUtc"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "refFrame": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "lat": {
+                    "type": "number"
+                  },
+                  "lng": {
+                    "type": "number"
+                  },
+                  "startUtc": {
+                    "type": "string"
+                  },
+                  "endUtc": {
+                    "type": "string"
+                  },
+                  "minElevationDeg": {
+                    "type": "number",
+                    "default": 0
+                  },
+                  "stepSeconds": {
+                    "type": "number",
+                    "default": 600,
+                    "minimum": 60,
+                    "maximum": 86400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "UTC visibility windows"
+          },
+          "400": {
+            "description": "Invalid arguments or missing SPICE kernel coverage"
+          },
+          "403": {
+            "description": "Forbidden (requires SuperAdmin or Data Admin)"
+          }
+        }
+      }
+    },
+    "/api/utils/rasterStats": {
+      "post": {
+        "tags": [
+          "Utils"
+        ],
+        "summary": "Compute bounded raster percentiles, histogram, nodata fraction, and valid-data footprint (SuperAdmin & Data Admin only)",
+        "description": "Rejects .vrt files and enforces /Missions/ containment. Requires data.datasets.write (SuperAdmin or Data Admin).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "band": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                  },
+                  "bins": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 256,
+                    "default": 20
+                  },
+                  "percentiles": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Percentiles, histogram, nodata stats, and valid footprint"
+          },
+          "400": {
+            "description": "Invalid path or raster error"
+          },
+          "403": {
+            "description": "Forbidden (requires SuperAdmin or Data Admin)"
+          }
+        }
+      }
+    },
+    "/api/utils/sampleSlopeAspect": {
+      "post": {
+        "tags": [
+          "Utils"
+        ],
+        "summary": "Compute 3x3 Horn DEM slope and aspect at sampled points (SuperAdmin & Data Admin only)",
+        "description": "Rejects .vrt files and enforces /Missions/ containment. Requires data.datasets.write (SuperAdmin or Data Admin).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "points"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "points": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "band": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1
+                  },
+                  "zScale": {
+                    "type": "number",
+                    "default": 1.0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sampled elevation, slope, aspect, and warnings"
+          },
+          "400": {
+            "description": "Invalid path or arguments"
+          },
+          "403": {
+            "description": "Forbidden (requires SuperAdmin or Data Admin)"
+          }
+        }
+      }
     }
   }
 }

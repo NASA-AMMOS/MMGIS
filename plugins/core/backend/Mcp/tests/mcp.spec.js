@@ -1438,4 +1438,109 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
     }
   });
+
+  test("GDAL/SPICE diagnostic tools are restricted to SuperAdmin and Data Admin only, reject .vrt, and enforce mission ceilings @unit", async () => {
+    const utilsRouter = require("../../Utils/routes/utils");
+    const diagnosticTools = [
+      "spice_kernel_coverage",
+      "spice_sun_angles",
+      "spice_visibility_windows",
+      "inspect_raster_stats",
+      "sample_slope_aspect",
+    ];
+    const cfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "true",
+      MCP_ALLOWED_MISSIONS: "Alpha",
+      MCP_ALLOWED_CAPABILITIES: "site.view,mission.view,mission.config.edit,data.datasets.write",
+    });
+
+    const DATA_ADMIN_PRINCIPAL = {
+      kind: "user",
+      authenticated: true,
+      userId: 42,
+      username: "dana-data-admin",
+      authSource: "oidc",
+      bindings: [{ role: "data_admin", scope: "global", mission: null, layer: null }],
+    };
+    const GLOBAL_MISSION_ADMIN_PRINCIPAL = {
+      kind: "user",
+      authenticated: true,
+      userId: 43,
+      username: "maya-mission-admin",
+      authSource: "oidc",
+      bindings: [{ role: "mission_admin", scope: "global", mission: null, layer: null }],
+    };
+
+    // 1. Data Admin sees all 5 diagnostic tools even under MCP_READ_ONLY=true
+    const dataAdminSrv = await startMcpTestServer({
+      cfg,
+      principal: DATA_ADMIN_PRINCIPAL,
+      routers: { utils: utilsRouter },
+    });
+    try {
+      const listed = await mcpPost(dataAdminSrv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      const names = listed.body.result.tools.map((t) => t.name);
+      for (const tool of diagnosticTools) {
+        expect(names).toContain(tool);
+      }
+
+      // Reject .vrt paths on inspect_raster_stats
+      const vrtRes = await mcpPost(dataAdminSrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "inspect_raster_stats", arguments: { path: "/Missions/Alpha/Layers/evil.vrt" } },
+      });
+      expect(vrtRes.body.result.isError).toBe(true);
+      expect(vrtRes.body.result.content[0].text).toContain("VRT");
+
+      // Enforce mission ceiling on SecretMission
+      const ceilingRes = await mcpPost(dataAdminSrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "sample_slope_aspect",
+          arguments: { path: "/Missions/SecretMission/Layers/dem.tif", points: [[0, 0]] },
+        },
+      });
+      expect(ceilingRes.body.result.isError).toBe(true);
+      expect(JSON.parse(ceilingRes.body.result.content[0].text).code).toBe("mcp_mission_denied");
+    } finally {
+      await dataAdminSrv.close();
+    }
+
+    // 2. Mission Admin does NOT see any of the 5 diagnostic tools
+    const missionAdminSrv = await startMcpTestServer({
+      cfg,
+      principal: GLOBAL_MISSION_ADMIN_PRINCIPAL,
+      routers: { utils: utilsRouter },
+    });
+    try {
+      const listed = await mcpPost(missionAdminSrv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      const names = listed.body.result.tools.map((t) => t.name);
+      for (const tool of diagnosticTools) {
+        expect(names).not.toContain(tool);
+      }
+    } finally {
+      await missionAdminSrv.close();
+    }
+
+    // 3. SuperAdmin sees all 5 diagnostic tools
+    const superAdminSrv = await startMcpTestServer({
+      cfg,
+      principal: SUPERADMIN_PRINCIPAL,
+      routers: { utils: utilsRouter },
+    });
+    try {
+      const listed = await mcpPost(superAdminSrv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+      const names = listed.body.result.tools.map((t) => t.name);
+      for (const tool of diagnosticTools) {
+        expect(names).toContain(tool);
+      }
+    } finally {
+      await superAdminSrv.close();
+    }
+  });
 });
