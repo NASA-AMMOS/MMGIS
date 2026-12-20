@@ -318,3 +318,23 @@ starlight-toc a[aria-current="true"] {
   border-radius: 0 6px 6px 0;
   border-inline-start-width: 3px;
 }
+
+.sl-markdown-content .mmgis-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-block: 1rem;
+}
+
+.sl-markdown-content .mmgis-badges a {
+  display: inline-flex;
+  margin: 0;
+}
+
+.sl-markdown-content .mmgis-badges img {
+  display: inline-block;
+  border: none;
+  border-radius: 3px;
+  margin: 0;
+}
