@@ -1,6 +1,7 @@
 ---
 title: Time
 slug: configure/tabs/time
+description: "This enables the user interface for Time. If disabled, global time will not be used"
 ---
 
 ## User Interface

@@ -3,6 +3,7 @@ title: Interactions
 slug: configure/interactions
 sidebar:
   order: 6
+description: "Each interaction runs in one of three ordered phases:"
 ---
 
 **Interaction plugins** (`plugins/core/interactions/`) replace legacy monolithic layer [Kinds](/MMGIS/configure/kinds) with a composable pipeline executed whenever a user clicks, hovers, or mouses out of a feature.

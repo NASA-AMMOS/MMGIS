@@ -1,6 +1,7 @@
 ---
 title: Panels
 slug: configure/tabs/panels
+description: "The Viewer sits to the left of the main Map. It can be expanded by clicking the double arrow in the middle left of the page. The Viewer can render..."
 ---
 
 ## Viewer

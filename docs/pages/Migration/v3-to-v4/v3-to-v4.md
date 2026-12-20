@@ -3,6 +3,7 @@ title: "v3 => v4"
 slug: migration/v3-to-v4
 sidebar:
   order: 8
+description: "Version 3.x.x => 4.0.0 adds support for the following adjacent services:"
 ---
 
 ## Adding the Adjacent Servers

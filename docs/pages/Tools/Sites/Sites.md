@@ -1,6 +1,7 @@
 ---
 title: Sites
 slug: tools/sites
+description: "Provides a way to navigate to specified latitude, longitude, zoom locations on the map."
 ---
 
 Provides a way to navigate to specified latitude, longitude, zoom locations on the map.

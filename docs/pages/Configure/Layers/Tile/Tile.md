@@ -1,6 +1,7 @@
 ---
 title: Tile
 slug: configure/layers/tile
+description: "Tile layers are hierarchical raster imagery."
 ---
 
 Tile layers are hierarchical raster imagery.

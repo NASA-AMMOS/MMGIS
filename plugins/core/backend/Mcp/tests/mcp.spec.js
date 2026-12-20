@@ -1898,7 +1898,20 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         method: "resources/read",
         params: { uri: "mmgis://docs/configure/layers/3dtiles" },
       });
-      expect(resRead.body.result.contents[0].text).toContain("3D Tiles");
+      const resText = resRead.body.result.contents[0].text;
+      expect(resText.startsWith("# ")).toBe(true);
+      expect(resText).toContain("3D Tiles");
+
+      // 6. read_doc resolves #anchor fragments directly to their heading section
+      const anchorRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "/MMGIS/setup/mcp#security-model" } },
+      });
+      const anchorPayload = JSON.parse(anchorRead.body.result.content[0].text);
+      expect(anchorPayload.found).toBe(true);
+      expect(anchorPayload.section).toBe("Security Model");
     } finally {
       await srv.close();
     }

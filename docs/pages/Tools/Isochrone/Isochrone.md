@@ -1,6 +1,7 @@
 ---
 title: Isochrone
 slug: tools/isochrone
+description: "The Isochrone tool shades regions of the map based on traverse time (or other \"costs\") from user-defined source points. Analysis is done by one of..."
 ---
 
 > **External Plugin:** The Isochrone tool is not bundled in `plugins/core/tools/`. It is maintained in the official plugin repository ([NASA-AMMOS/MMGIS-Plugins](https://github.com/NASA-AMMOS/MMGIS-Plugins)) and can be installed with `npm run plugins -- install MMGIS-Plugins`.

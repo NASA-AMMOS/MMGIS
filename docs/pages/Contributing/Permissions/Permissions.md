@@ -3,6 +3,7 @@ title: Backend Permissions
 slug: contributing/permissions
 sidebar:
   order: 2
+description: "s.authorize(capability, resolver) is Express middleware: you name the capability a route needs and, with a resolver, where in the request the target..."
 ---
 
 ##### Contents

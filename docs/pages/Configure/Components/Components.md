@@ -3,6 +3,7 @@ title: Components
 slug: configure/components
 sidebar:
   order: 7
+description: "For authoring custom component plugins (npm run plugins -- create component <Name> --container <container>), see plugins/core/components/README.md."
 ---
 
 **Component plugins** (`plugins/core/components/`) are page-level UI widgets initialized once when a mission loads (unlike sidebar Tools, they have no toolbar toggle or open/close lifecycle). They are enabled and configured in the **Components** tab of `/configure`.

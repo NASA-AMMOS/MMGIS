@@ -1,6 +1,7 @@
 ---
 title: Look
 slug: configure/tabs/look
+description: "Configure the look of MMGIS's UI for the mission"
 ---
 
 Configure the look of MMGIS's UI for the mission

@@ -3,6 +3,10 @@ title: Kinds
 slug: configure/kinds
 sidebar:
   order: 3
+  badge:
+    text: Deprecated
+    variant: caution
+description: "By default and if available, the clicked feature highlights, sends its metadata to the Info Tool and gets briefly described in the top bar. All Kinds..."
 ---
 
 > **Note:** In MMGIS v5.x, legacy layer `Kinds` are being superseded by composable **[Interaction plugins](/MMGIS/configure/interactions)** under `plugins/core/interactions/`. Existing `kind` values continue to map onto interaction behaviors for backward compatibility.

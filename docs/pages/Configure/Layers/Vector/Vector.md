@@ -1,6 +1,7 @@
 ---
 title: Vector
 slug: configure/layers/vector
+description: "A geojson or KML layer. When the URL ends with .kml, MMGIS automatically converts the KML to GeoJSON on load."
 ---
 
 A [geojson](https://geojson.org/) or KML layer. When the URL ends with `.kml`, MMGIS automatically converts the KML to GeoJSON on load.

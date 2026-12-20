@@ -3,9 +3,10 @@ title: Ancillary
 slug: database/ancillary
 sidebar:
   order: 4
+description: "The urlshorteners table stores mappings between short links (a short character sequence) and full links as well as the user who created the short link...."
 ---
 
-![](/MMGIS/assets/images/database_schemas/ancillary.png)
+![MMGIS Ancillary database tables entity-relationship diagram](/MMGIS/assets/images/database_schemas/ancillary.png)
 
 ## Tables
 

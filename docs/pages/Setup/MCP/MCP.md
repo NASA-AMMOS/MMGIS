@@ -3,9 +3,17 @@ title: MCP Server
 slug: setup/mcp
 sidebar:
   order: 5
+  badge:
+    text: New
+    variant: note
+description: "MMGIS includes a native Model Context Protocol (MCP) server inside the existing Express backend at ${ROOTPATH}/api/mcp (Streamable HTTP, stateless..."
 ---
 
 MMGIS includes a native [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server inside the existing Express backend at `${ROOT_PATH}/api/mcp` (Streamable HTTP, stateless JSON-RPC). It is **disabled by default** and **read-only by default**, allowing site administrators and AI clients (such as Claude Code or Cursor) to inspect and manage MMGIS missions under the same RBAC permissions as the web UI.
+
+:::caution[Safe Defaults & Write-Mode Guardrails]
+`/api/mcp` ships with `MCP_ENABLED=false` and `MCP_READ_ONLY=true`. Before enabling writes (`MCP_READ_ONLY=false`), scope `MCP_ALLOWED_MISSIONS` and `MCP_ALLOWED_AUTH_PROVIDERS` and keep destructive SuperAdmin capabilities (`mission.create`, `mission.manage`, `options.manage`) out of `MCP_ALLOWED_CAPABILITIES` unless explicitly required.
+:::
 
 ##### Contents
 
@@ -27,7 +35,7 @@ Unauthorized tools are hidden from `tools/list` and fail closed if invoked direc
 
 ## Enabling `/api/mcp`
 
-Configure the MCP environment variables in `.env` (see [Environment Variables](/setup/envs) for full reference):
+Configure the MCP environment variables in `.env` (see [Environment Variables](/MMGIS/setup/envs/) for full reference):
 
 ```bash
 # Required to enable the endpoint (default: false)

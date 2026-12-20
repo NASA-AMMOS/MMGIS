@@ -1,6 +1,7 @@
 ---
 title: Enhanced GeoJSON
 slug: configure/formats/enhanced-geojson
+description: "MMGIS's GeoJSON supports per-coordinate properties. For example:"
 ---
 
 MMGIS's GeoJSON supports per-coordinate properties. For example:

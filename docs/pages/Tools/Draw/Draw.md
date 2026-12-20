@@ -1,6 +1,7 @@
 ---
 title: Draw
 slug: tools/draw
+description: "The Draw tool is an advanced vector data creation and editing tool supporting a multi-user environment. Users can create and manage their own files..."
 ---
 
 The Draw tool is an advanced vector data creation and editing tool supporting a multi-user environment. Users can create and manage their own files which can have points, lines, and polygons as well as arrows and text to support annotation. Files can be viewed between users and features copied from one file to another.
@@ -124,7 +125,7 @@ The Draw Tool has three panels: one for making files and controlling the initial
 
 ### Panels
 
-![](/MMGIS/assets/images/draw_panels.jpg)
+![MMGIS Draw tool interface screenshot](/MMGIS/assets/images/draw_panels.jpg)
 
 #### Panel 1
 

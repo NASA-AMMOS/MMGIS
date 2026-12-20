@@ -3,6 +3,7 @@ title: LDAP Login
 slug: setup/ldap
 sidebar:
   order: 4
+description: "The ldap login provider checks usernames and passwords against your organization's directory (OpenLDAP, Active Directory, or anything else that speaks..."
 ---
 
 The `ldap` login provider checks usernames and passwords against your organization's directory (OpenLDAP, Active Directory, or anything else that speaks LDAP). People sign in on the normal MMGIS login form, MMGIS links them to an MMGIS account by a permanent directory id, and their directory groups can be given roles in Configure > Users & Access.

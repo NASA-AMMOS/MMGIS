@@ -3,9 +3,14 @@ title: ENVs
 slug: setup/envs
 sidebar:
   order: 2
+description: "Environment variables are set within MMGIS/.env. A sample file MMGIS/sample.env is provided. On startup, erroneous .env setups are logged."
 ---
 
-Environment variables are set within `MMGIS/.env`. A sample file `MMGIS/sample.env` is provided. On startup, erroneous .env setups are logged.
+Environment variables are set within `MMGIS/.env`. A sample file `MMGIS/sample.env` is provided. On startup, erroneous `.env` setups are logged.
+
+:::caution[Legacy `AUTH` Variable Removed in v5.5]
+MMGIS refuses to start while the legacy `AUTH` variable is set. Use `SITE_ACCESS` and `AUTH_PROVIDERS` instead — see the [Auth & Access Migration Guide](/MMGIS/migration/auth-access/).
+:::
 
 ## Required Variables
 

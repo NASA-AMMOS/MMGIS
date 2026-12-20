@@ -3,6 +3,7 @@ title: Writing an Auth Provider
 slug: contributing/auth-providers
 sidebar:
   order: 3
+description: "A login provider answers \"who is this?\"; MMGIS roles, groups and grants decide what that person may do, whichever provider answered."
 ---
 
 ##### Contents

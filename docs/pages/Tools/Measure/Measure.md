@@ -1,11 +1,12 @@
 ---
 title: Measure
 slug: tools/measure
+description: "Measure distances, angles, and generates elevation profiles."
 ---
 
 Measure distances, angles, and generates elevation profiles.
 
-![](/MMGIS/assets/images/Measure_tool.jpg)
+![MMGIS Measure tool elevation profile and distance measurement](/MMGIS/assets/images/Measure_tool.jpg)
 
 On the Configure page, under Tools, you can specify which digital elevation model (DEM) will be used to create profiles from:
 

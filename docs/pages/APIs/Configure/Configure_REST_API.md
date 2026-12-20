@@ -1,6 +1,7 @@
 ---
 title: Configure REST API
 slug: apis/configure
+description: "Enables programmatic control over configuration endpoints."
 ---
 
 Enables programmatic control over configuration endpoints.

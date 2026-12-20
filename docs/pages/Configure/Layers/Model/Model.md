@@ -1,6 +1,7 @@
 ---
 title: Model
 slug: configure/layers/model
+description: "The unique display name and identifier of the layer. It must be unique and contain no special characters."
 ---
 
 A 3D Model for the Globe

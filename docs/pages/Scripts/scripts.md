@@ -3,13 +3,14 @@ title: Auxiliary Scripts
 slug: scripts
 sidebar:
   order: 8
+description: "On the supporting scripts inside /auxiliary."
 ---
 
 On the supporting scripts inside `/auxiliary`.
 
 Scripts can help with processing and formatting data. Only the significant ones will be detailed below and otherwise check them from READMEs.
 
-# gdal2customtiles.py
+## gdal2customtiles.py
 
 _Python 3.10.5_
 
@@ -89,7 +90,7 @@ _Notes:_
 
 ---
 
-# raster2customtiles.py
+## raster2customtiles.py
 
 _Python 3.10.5_
 

@@ -59,24 +59,70 @@ function parseDoc(filePath) {
   }
   const body = (endIdx !== -1 ? lines.slice(endIdx + 1) : lines).join("\n").trim();
   let title = path.basename(filePath, path.extname(filePath));
+  let sidebarLabel = null;
+  let badgeText = null;
+  let badgeVariant = null;
   let slug = "";
   let order = 999;
 
+  let inSidebar = false;
+  let inBadge = false;
   for (let i = 1; i < endIdx; i++) {
-    const trimmed = lines[i].trim();
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent === 0) {
+      inSidebar = trimmed === "sidebar:";
+      inBadge = false;
+    } else if (inSidebar && indent === 2 && trimmed === "badge:") {
+      inBadge = true;
+      continue;
+    } else if (indent <= 2) {
+      inBadge = false;
+    }
+
     const colonIdx = trimmed.indexOf(":");
     if (colonIdx <= 0) continue;
     const key = trimmed.slice(0, colonIdx).trim();
     const val = trimmed.slice(colonIdx + 1).trim();
     if (!val) continue;
-    if (key === "title") title = stripQuotes(val);
-    else if (key === "slug") slug = trimSlashes(stripQuotes(val));
-    else if (key === "order" && /^\d+$/.test(val)) order = Number(val);
+
+    if (indent === 0 && key === "title") title = stripQuotes(val);
+    else if (indent === 0 && key === "slug") slug = trimSlashes(stripQuotes(val));
+    else if (inSidebar && !inBadge && key === "label") sidebarLabel = stripQuotes(val);
+    else if (inSidebar && !inBadge && key === "order" && /^\d+$/.test(val)) order = Number(val);
+    else if (inBadge && key === "text") badgeText = stripQuotes(val);
+    else if (inBadge && key === "variant") badgeVariant = stripQuotes(val);
   }
-  return { title, slug, order, isEmpty: body.length === 0 };
+
+  const badge = badgeText
+    ? badgeVariant
+      ? { text: badgeText, variant: badgeVariant }
+      : badgeText
+    : null;
+
+  return {
+    title,
+    label: sidebarLabel || title,
+    badge,
+    slug,
+    order,
+    isEmpty: body.length === 0,
+  };
 }
 
-function buildDirItems(dirPath, isTopLevel = false) {
+function makeLinkItem(doc, sortOrder) {
+  const item = {
+    label: doc.label,
+    link: doc.slug ? `/${doc.slug}/` : "/",
+    _order: sortOrder,
+  };
+  if (doc.badge) item.badge = doc.badge;
+  return item;
+}
+
+function buildDirNode(dirPath, isTopLevel = false) {
   const entries = fs.readdirSync(dirPath, { withFileTypes: true });
   const mdFiles = entries
     .filter((e) => e.isFile() && /\.(md|mdx)$/i.test(e.name))
@@ -85,50 +131,43 @@ function buildDirItems(dirPath, isTopLevel = false) {
     .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !e.name.startsWith("_"))
     .map((e) => e.name);
 
-  // If this folder only contains a single markdown file and no subdirs,
-  // unwrap it directly as a leaf link instead of a redundant 1-item group.
+  // Use the folder's own index doc order for positioning this folder among siblings
+  const folderOrder =
+    mdFiles.length > 0 ? Math.min(...mdFiles.map((d) => d.order)) : 999;
+
+  // Single-file leaf folder (e.g. Setup/ENVs/ENVs.md) -> unwrap directly as a link
   if (!isTopLevel && mdFiles.length === 1 && subdirs.length === 0) {
-    const doc = mdFiles[0];
-    return [
-      {
-        label: doc.title,
-        link: doc.slug ? `/${doc.slug}/` : "/",
-        _order: doc.order,
-      },
-    ];
+    if (mdFiles[0].isEmpty) return { items: [], folderOrder };
+    return { items: [makeLinkItem(mdFiles[0], mdFiles[0].order)], folderOrder };
   }
 
   const items = [];
 
   for (const doc of mdFiles) {
     if (doc.isEmpty) continue;
-    items.push({
-      label: doc.title,
-      link: doc.slug ? `/${doc.slug}/` : "/",
-      _order: Math.min(doc.order, 0),
-    });
+    // Pin non-empty section index page to top of its own group
+    items.push(makeLinkItem(doc, -1));
   }
 
   for (const sub of subdirs) {
     const subPath = path.join(dirPath, sub);
-    const childItems = buildDirItems(subPath, false);
-    if (childItems.length === 0) continue;
+    const child = buildDirNode(subPath, false);
+    if (child.items.length === 0) continue;
 
-    if (childItems.length === 1 && "link" in childItems[0]) {
-      items.push(childItems[0]);
+    if (child.items.length === 1 && "link" in child.items[0]) {
+      items.push(child.items[0]);
     } else {
-      const minOrder = Math.min(...childItems.map((c) => c._order ?? 999));
       items.push({
-        label: LABEL_OVERRIDES[sub] || sub.replace(/_/g, " "),
+        label: LABEL_OVERRIDES[sub] || sub.replaceAll("_", " "),
         collapsed: true,
-        items: childItems.map(({ _order, ...rest }) => rest),
-        _order: minOrder,
+        items: child.items.map(({ _order, ...rest }) => rest),
+        _order: child.folderOrder,
       });
     }
   }
 
-  items.sort((a, b) => (a._order - b._order) || a.label.localeCompare(b.label));
-  return items;
+  items.sort((a, b) => a._order - b._order || a.label.localeCompare(b.label));
+  return { items, folderOrder };
 }
 
 export function buildSidebar() {
@@ -149,16 +188,17 @@ export function buildSidebar() {
 
   for (const dir of topDirs) {
     const dirPath = path.join(pagesRoot, dir);
-    const items = buildDirItems(dirPath, true);
-    if (items.length === 0) continue;
-    if (items.length === 1 && "link" in items[0]) {
-      const { _order, ...leaf } = items[0];
+    const node = buildDirNode(dirPath, true);
+    if (node.items.length === 0) continue;
+    // Keep standalone top-level leaves (License, Scripts) unwrapped; keep named sections grouped
+    if (node.items.length === 1 && "link" in node.items[0] && (dir === "License" || dir === "Scripts")) {
+      const { _order, ...leaf } = node.items[0];
       sidebar.push(leaf);
     } else {
       sidebar.push({
         label: LABEL_OVERRIDES[dir] || dir,
         collapsed: dir !== "Setup" && dir !== "Configure",
-        items: items.map(({ _order, ...rest }) => rest),
+        items: node.items.map(({ _order, ...rest }) => rest),
       });
     }
   }

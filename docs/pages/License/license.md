@@ -3,6 +3,7 @@ title: License
 slug: license
 sidebar:
   order: 100
+description: "Open Source License Approved by Caltech/JPL"
 ---
 
 _Open Source License Approved by Caltech/JPL_

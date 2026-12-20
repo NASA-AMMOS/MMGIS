@@ -3,6 +3,7 @@ title: Development
 slug: contributing/development
 sidebar:
   order: 1
+description: "New tools are automatically found and included on start. You can also scaffold any plugin type (tool, backend, component, interaction, layertype, or..."
 ---
 
 ##### Contents

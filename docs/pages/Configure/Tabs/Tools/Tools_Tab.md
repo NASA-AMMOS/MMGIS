@@ -1,6 +1,7 @@
 ---
 title: Tools
 slug: configure/tabs/tools
+description: "The Tools tab lets mission administrators enable, disable, and configure sidebar tools for a mission:"
 ---
 
 The **Tools** tab lets mission administrators enable, disable, and configure sidebar tools for a mission:

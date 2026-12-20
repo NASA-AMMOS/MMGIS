@@ -1,6 +1,7 @@
 ---
 title: WebHooks
 slug: configure/managers/webhooks
+description: "The WebHooks page (configure/src/pages/WebHooks/, SuperAdmin-only) configures outbound HTTP webhooks triggered by Draw tool file changes."
 ---
 
 The **WebHooks** page (`configure/src/pages/WebHooks/`, SuperAdmin-only) configures outbound HTTP webhooks triggered by Draw tool file changes.

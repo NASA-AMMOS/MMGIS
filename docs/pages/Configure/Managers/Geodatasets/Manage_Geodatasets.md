@@ -1,6 +1,7 @@
 ---
 title: GeoDatasets
 slug: configure/managers/geodatasets
+description: "Instead of using flat geojson files to serve data, you can upload them into your database from here."
 ---
 
 Instead of using flat geojson files to serve data, you can upload them into your database from here.

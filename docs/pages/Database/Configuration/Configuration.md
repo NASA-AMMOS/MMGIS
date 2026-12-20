@@ -3,9 +3,10 @@ title: Configuration
 slug: database/configuration
 sidebar:
   order: 1
+description: "The configs table stores versioned configuration json objects per mission."
 ---
 
-![](/MMGIS/assets/images/database_schemas/configuration.png)
+![MMGIS Configuration database tables entity-relationship diagram](/MMGIS/assets/images/database_schemas/configuration.png)
 
 ## Tables
 

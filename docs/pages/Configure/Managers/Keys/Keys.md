@@ -1,6 +1,7 @@
 ---
 title: API Tokens (Keys)
 slug: configure/managers/keys
+description: "API Tokens (long-term tokens) authenticate scripts, CI pipelines, and external clients against MMGIS REST and MCP endpoints using the Authorization:..."
 ---
 
 API Tokens (long-term tokens) authenticate scripts, CI pipelines, and external clients against MMGIS REST and MCP endpoints using the `Authorization: Bearer <token>` header.

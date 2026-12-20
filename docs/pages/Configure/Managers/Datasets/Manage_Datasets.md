@@ -1,6 +1,7 @@
 ---
 title: Datasets
 slug: configure/managers/datasets
+description: "Instead of attaching massive amounts of data as geojson properties, you can use datasets to fetch the necessary data on feature click."
 ---
 
 Instead of attaching massive amounts of data as geojson properties, you can use datasets to fetch the necessary data on feature click.

@@ -1,6 +1,7 @@
 ---
 title: Layer Attachments
 slug: configure/layers/attachments
+description: "Attachments come in two shapes:"
 ---
 
 **Layer attachments** (`plugins/core/layerattachments/`) are auxiliary visuals built from a host layer's own data. They are configured under the host layer's `variables` (for example `variables.markerAttachments.*`) and are created, toggled, restyled, and torn down with their host layer.

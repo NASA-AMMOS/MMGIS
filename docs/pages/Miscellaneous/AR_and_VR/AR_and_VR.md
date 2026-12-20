@@ -3,6 +3,7 @@ title: AR and VR
 slug: miscellaneous/ar-and-vr
 sidebar:
   order: 1
+description: "MMGIS offers several immersive ways to better view and understand data through use of virtual and augmented reality."
 ---
 
 MMGIS offers several immersive ways to better view and understand data through use of virtual and augmented reality.

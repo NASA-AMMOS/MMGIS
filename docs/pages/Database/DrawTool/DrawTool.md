@@ -3,9 +3,10 @@ title: Draw Tool
 slug: database/drawtool
 sidebar:
   order: 3
+description: "The userfiles table stores an entry for each file a user created via the Draw Tool and contains common file metadata such as owner, name, description,..."
 ---
 
-![](/MMGIS/assets/images/database_schemas/drawtool.png)
+![MMGIS DrawTool database tables entity-relationship diagram](/MMGIS/assets/images/database_schemas/drawtool.png)
 
 ## Tables
 

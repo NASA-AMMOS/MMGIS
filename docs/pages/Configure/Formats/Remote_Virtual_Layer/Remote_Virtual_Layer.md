@@ -1,6 +1,7 @@
 ---
 title: Remote Virtual Layers
 slug: configure/formats/remote-virtual-layer
+description: "A remote virtual layer can be supported via various GDAL drivers. The most common is the GDAL WMS Driver. This allows MMGIS to treat remote datasets as..."
 ---
 
 A remote virtual layer can be supported via various GDAL drivers. The most common is the [GDAL WMS Driver](https://gdal.org/drivers/raster/wms.html). This allows MMGIS to treat remote datasets as if they were local.

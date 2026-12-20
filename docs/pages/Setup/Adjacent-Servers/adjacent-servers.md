@@ -3,9 +3,8 @@ title: Adjacent Servers
 slug: setup/adjacent-servers
 sidebar:
   order: 3
+description: "Version 4.0.0+ adds support for the following adjacent services:"
 ---
-
-## Adjacent Servers
 
 Version 4.0.0+ adds support for the following adjacent services:
 

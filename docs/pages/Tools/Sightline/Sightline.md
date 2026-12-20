@@ -1,6 +1,7 @@
 ---
 title: Sightline
 slug: tools/sightline
+description: "Computes and visualizes line-of-sight visibility to orbiting or celestial targets over terrain."
 ---
 
 _Computes and visualizes line-of-sight visibility to orbiting or celestial targets over terrain._

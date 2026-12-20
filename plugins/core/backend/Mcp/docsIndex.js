@@ -163,6 +163,7 @@ function buildDocEntry(realRoot, absPath, folderSet) {
   addFolderAncestors(folder, folderSet);
 
   const { meta, body } = parseFrontmatter(raw);
+  if (!body.trim()) return null;
   const title =
     meta.title || path.posix.basename(relPath, path.posix.extname(relPath));
   const slug = resolveEntrySlug(meta, relPath);
@@ -273,6 +274,7 @@ function listDocs({ folder } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
       slug: e.slug,
       uri: e.uri,
       title: e.title,
+      description: e.description || null,
       folder: e.folder,
       headingsCount: e.headings.length,
     })),
@@ -384,24 +386,50 @@ function searchDocs(
   };
 }
 
-function resolveDocEntry(idx, inputPath) {
-  let norm = String(inputPath || "").trim().replaceAll("\\", "/");
-  if (!norm || norm.includes("..")) return null;
-  norm = norm
+function slugifyHeading(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replaceAll(/\s+/g, "-");
+}
+
+function resolveDocTarget(idx, inputPath) {
+  let raw = String(inputPath || "").trim().replaceAll("\\", "/");
+  if (!raw || raw.includes("..")) return { entry: null, fragment: null };
+  let fragment = null;
+  const hashIdx = raw.indexOf("#");
+  if (hashIdx !== -1) {
+    fragment = raw.slice(hashIdx + 1).trim() || null;
+    raw = raw.slice(0, hashIdx);
+  }
+  let norm = raw
     .replace(/^mmgis:\/\/docs\//i, "")
     .replace(/^\/?MMGIS\//i, "")
     .replace(/^\/?docs\/pages\//i, "");
   norm = trimSlashes(norm).toLowerCase();
-  if (!norm) return idx.bySlug.get("overview") || null;
-  return idx.byPath.get(norm) || idx.bySlug.get(norm) || null;
+  if (!norm || norm === "index" || norm === "overview") {
+    return { entry: idx.bySlug.get("overview") || null, fragment };
+  }
+  const entry = idx.byPath.get(norm) || idx.bySlug.get(norm) || null;
+  return { entry, fragment };
+}
+
+function findHeadingIndex(headings, q) {
+  const exact = headings.findIndex((h) => h.text.toLowerCase() === q);
+  if (exact !== -1) return exact;
+  const qSlug = slugifyHeading(q);
+  if (qSlug) {
+    const bySlug = headings.findIndex((h) => slugifyHeading(h.text) === qSlug);
+    if (bySlug !== -1) return bySlug;
+  }
+  return headings.findIndex((h) => h.text.toLowerCase().includes(q));
 }
 
 function sliceByHeading(entry, headingQuery) {
   const q = String(headingQuery || "").trim().toLowerCase();
   if (!q) return null;
-  const targetIdx = entry.headings.findIndex(
-    (h) => h.text.toLowerCase() === q || h.text.toLowerCase().includes(q)
-  );
+  const targetIdx = findHeadingIndex(entry.headings, q);
   if (targetIdx === -1) return { found: false };
 
   const target = entry.headings[targetIdx];
@@ -425,7 +453,7 @@ function readDoc(
   docsRoot = DEFAULT_DOCS_ROOT
 ) {
   const idx = getDocsIndex(docsRoot);
-  const entry = resolveDocEntry(idx, docPath);
+  const { entry, fragment } = resolveDocTarget(idx, docPath);
   if (!entry) {
     return {
       found: false,
@@ -438,8 +466,9 @@ function readDoc(
     content = `# ${entry.title}\n\n${content}`;
   }
   let section = null;
-  if (heading) {
-    const sliced = sliceByHeading(entry, heading);
+  const effectiveHeading = heading || fragment;
+  if (effectiveHeading) {
+    const sliced = sliceByHeading(entry, effectiveHeading);
     if (!sliced || !sliced.found) {
       return {
         found: false,
@@ -447,7 +476,7 @@ function readDoc(
         slug: entry.slug,
         title: entry.title,
         headings: entry.headings.map((h) => h.text),
-        error: `Heading '${heading}' not found in '${entry.path}'. Available headings are listed in 'headings'.`,
+        error: `Heading '${effectiveHeading}' not found in '${entry.path}'. Available headings are listed in 'headings'.`,
       };
     }
     content = sliced.content;

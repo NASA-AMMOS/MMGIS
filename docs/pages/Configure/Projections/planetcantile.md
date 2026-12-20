@@ -3,6 +3,7 @@ title: Planetcantile Integration
 slug: configure/projections/planetcantile
 sidebar:
   order: 10
+description: "MMGIS now supports automatic projection setup using planetcantile TileMatrixSets for planetary mapping. This feature allows you to easily configure..."
 ---
 
 MMGIS now supports automatic projection setup using planetcantile TileMatrixSets for planetary mapping. This feature allows you to easily configure your map to work with Mars, Venus, Moon, and other celestial body coordinate systems.
@@ -138,7 +139,7 @@ If you encounter issues:
 
 ## Related Documentation
 
-- [TileMatrixSets](/configure/layers/tile/#tile-matrix-sets)
-- [Custom Projections](/configure/coordinates/)
-- [TiTiler Integration](/setup/adjacent-servers/#titiler)
+- [TileMatrixSets](/MMGIS/configure/layers/tile/#tile-matrix-sets)
+- [Custom Projections](/MMGIS/configure/tabs/coordinates/)
+- [TiTiler Integration](/MMGIS/setup/adjacent-servers/#titiler)
 - [Planetcantile Project](https://github.com/AndrewAnnex/planetcantile) 

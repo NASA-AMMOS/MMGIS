@@ -1,6 +1,7 @@
 ---
 title: Overall
 slug: configure/tabs/overall
+description: "This tab shows a history of the mission's configuration. From here you can:"
 ---
 
 This tab shows a history of the mission's configuration. From here you can:

@@ -3,9 +3,10 @@ title: Infrastructural
 slug: database/infrastructural
 sidebar:
   order: 2
+description: "The session table enables the MMGIS server to persist authenticated user sessions in PostgreSQL rather than in memory, allowing multiple server..."
 ---
 
-![](/MMGIS/assets/images/database_schemas/infrastructural.png)
+![MMGIS Infrastructural database tables entity-relationship diagram](/MMGIS/assets/images/database_schemas/infrastructural.png)
 
 > **Note:** The diagram above predates the v5.5 RBAC, Service Connections, and General Options tables documented below.
 

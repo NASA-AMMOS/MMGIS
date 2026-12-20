@@ -3,13 +3,14 @@ title: Rasters
 slug: data-processing/rasters
 sidebar:
   order: 4
+description: "Methods to get raster data into MMGIS"
 ---
 
 Methods to get raster data into MMGIS
 
 ## TMS
 
-See gdal2tiles and [Scripts](/scripts) for creating TMS tiles.
+See gdal2tiles and [Scripts](/MMGIS/scripts/) for creating TMS tiles.
 
 ## COGs (Cloud Optimized GeoTiffs)
 
@@ -41,4 +42,4 @@ A single tile layer can be the product of many individual COGs mosaicked togethe
 1. Set a Tile Layer URL to `stac-collection:{collection_name}` for a local collection
    - **Or** use `stac-collection:https://other-mmgis.com/titilerpgstac/collections/{collection_name}` to reference a collection from an external MMGIS instance
    - External collections require CORS to be enabled on the target server
-   - See [Layer URLs](/configure/formats/layer-urls) for more details on external STAC collections
+   - See [Layer URLs](/MMGIS/configure/formats/layer-urls/) for more details on external STAC collections

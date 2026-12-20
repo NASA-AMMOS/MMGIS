@@ -1,6 +1,7 @@
 ---
 title: Curtain
 slug: tools/curtain
+description: "Vertical imagery aligned under terrain for visualizing data from ground penetrating radar."
 ---
 
 Vertical imagery aligned under terrain for visualizing data from ground penetrating radar.

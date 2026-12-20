@@ -3,6 +3,7 @@ title: Tabs
 slug: configure/tabs
 sidebar:
   order: 1
+description: "The React Configure application (configure/src/components/Tabs/) organizes per-mission configuration into 7 tabs:"
 ---
 
 The React Configure application (`configure/src/components/Tabs/`) organizes per-mission configuration into **7 tabs**:

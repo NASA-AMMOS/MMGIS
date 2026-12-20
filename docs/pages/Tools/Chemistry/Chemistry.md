@@ -1,6 +1,7 @@
 ---
 title: Chemistry
 slug: tools/chemistry
+description: "Graphs a feature's oxide percentages by shot number."
 ---
 
 > **External Plugin:** The Chemistry tool is not bundled in `plugins/core/tools/`. It is maintained in the official plugin repository ([NASA-AMMOS/MMGIS-Plugins](https://github.com/NASA-AMMOS/MMGIS-Plugins)) and can be installed with `npm run plugins -- install MMGIS-Plugins`.

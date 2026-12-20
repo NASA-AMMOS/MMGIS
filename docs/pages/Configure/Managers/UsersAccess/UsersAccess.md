@@ -1,6 +1,7 @@
 ---
 title: "Users & Access"
 slug: configure/managers/users-access
+description: "The Users & Access page (configure/src/pages/UsersAccess/, SuperAdmin-only) is the central RBAC administration console for MMGIS."
 ---
 
 The **Users & Access** page (`configure/src/pages/UsersAccess/`, SuperAdmin-only) is the central RBAC administration console for MMGIS.

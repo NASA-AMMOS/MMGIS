@@ -3,6 +3,7 @@ title: "Site Access & Roles"
 slug: migration/auth-access
 sidebar:
   order: 1
+description: "This release replaces AUTH and the users.permission string with explicit site-access settings and named role bindings."
 ---
 
 This release replaces `AUTH` and the `users.permission` string with explicit site-access settings and named role bindings.

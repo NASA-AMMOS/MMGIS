@@ -179,3 +179,40 @@ starlight-toc a[aria-current="true"] {
 :root[data-theme="light"] starlight-toc a[aria-current="true"] {
   color: var(--sl-color-accent);
 }
+
+/* Fix white MMGIS logo visibility in Light Mode */
+:root[data-theme="light"] .site-title img {
+  filter: invert(1);
+}
+
+/* Prevent table inline code tokens from breaking mid-identifier */
+.sl-markdown-content td code {
+  white-space: nowrap;
+}
+
+/* Restrained MMGIS Native Console callout colors (replace bright purple :::tip) */
+:root {
+  --sl-color-purple-low: #18212b;
+  --sl-color-purple: #2e6b9e;
+  --sl-color-purple-high: #b8d4ec;
+  --sl-color-blue-low: #182029;
+  --sl-color-blue: #3b76ad;
+  --sl-color-blue-high: #c8ddf0;
+  --sl-color-orange-low: #261e12;
+  --sl-color-orange: #b87a24;
+  --sl-color-orange-high: #ebd09e;
+  --sl-color-red-low: #281617;
+  --sl-color-red: #b54549;
+  --sl-color-red-high: #f0b8ba;
+}
+
+:root[data-theme="light"] {
+  --sl-color-purple-low: #eef4fa;
+  --sl-color-purple: #1d4e89;
+  --sl-color-purple-high: #153a66;
+}
+
+.starlight-aside {
+  border-radius: 0 6px 6px 0;
+  border-inline-start-width: 3px;
+}

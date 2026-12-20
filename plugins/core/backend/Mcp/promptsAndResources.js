@@ -125,15 +125,20 @@ function registerMcpResourcesAndPrompts(server, z) {
         description: doc.description || `MMGIS documentation page (${doc.path})`,
         mimeType: "text/markdown",
       },
-      async (uri) => ({
-        contents: [
-          {
-            uri: uri.href,
-            mimeType: "text/markdown",
-            text: doc.body.trim(),
-          },
-        ],
-      })
+      async (uri) => {
+        const body = doc.body.trim();
+        const text =
+          body && !body.startsWith("# ") ? `# ${doc.title}\n\n${body}` : body;
+        return {
+          contents: [
+            {
+              uri: uri.href,
+              mimeType: "text/markdown",
+              text,
+            },
+          ],
+        };
+      }
     );
   }
 

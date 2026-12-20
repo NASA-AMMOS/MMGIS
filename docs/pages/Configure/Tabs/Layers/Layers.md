@@ -1,6 +1,7 @@
 ---
 title: Layers
 slug: configure/tabs/layers
+description: "Add, alter and remove Layers:"
 ---
 
 Add, alter and remove Layers:

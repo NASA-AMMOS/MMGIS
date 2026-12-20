@@ -1,6 +1,7 @@
 ---
 title: Coordinates
 slug: configure/tabs/coordinates
+description: "Configure the display coordinates MMGIS will use for the mission."
 ---
 
 Configure the display coordinates MMGIS will use for the mission.

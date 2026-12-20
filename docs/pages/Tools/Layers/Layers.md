@@ -1,6 +1,7 @@
 ---
 title: Layers
 slug: tools/layers
+description: "The Layers tool is MMGIS's primary layer-management panel, supporting missions with hundreds or thousands of nested layers via a virtualized layer tree."
 ---
 
 The **Layers** tool is MMGIS's primary layer-management panel, supporting missions with hundreds or thousands of nested layers via a virtualized layer tree.

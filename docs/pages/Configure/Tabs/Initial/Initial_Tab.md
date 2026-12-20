@@ -1,6 +1,7 @@
 ---
 title: Initial
 slug: configure/tabs/initial
+description: "Values that describe the initial state of MMGIS on page load."
 ---
 
 Values that describe the initial state of MMGIS on page load.
