@@ -6,7 +6,7 @@ description: "Vertical imagery aligned under terrain for visualizing data from g
 
 Vertical imagery aligned under terrain for visualizing data from ground penetrating radar.
 
-### Raw Variables
+## Raw Variables
 
 The following is an example of the Sites Tool's Tool Tab configuration:
 
@@ -18,7 +18,7 @@ The following is an example of the Sites Tool's Tool Tab configuration:
 
 - `withCredentials`: An array of objects required to add sites.
 
-### Configuring Features
+## Configuring Features
 
 To setup curtains, add objects of type "radargram" to a LineString feature's `properties.images` array and enable the Viewer Panel.
 

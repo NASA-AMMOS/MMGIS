@@ -6,7 +6,7 @@ sidebar:
 description: "A login provider answers \"who is this?\"; MMGIS roles, groups and grants decide what that person may do, whichever provider answered."
 ---
 
-##### Contents
+**Contents**
 
 - [In one sentence](#in-one-sentence)
 - [Quick start](#quick-start)

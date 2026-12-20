@@ -10,7 +10,7 @@ The `ldap` login provider checks usernames and passwords against your organizati
 
 MMGIS never stores directory passwords, but it does receive them when people sign in. If your organization offers single sign-on (an authenticating proxy, OIDC or SAML), prefer that.
 
-##### Contents
+**Contents**
 
 - [What to ask your directory admins for](#what-to-ask-your-directory-admins-for)
 - [Configuration](#configuration)

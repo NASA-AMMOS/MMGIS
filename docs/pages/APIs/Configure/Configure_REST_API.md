@@ -6,9 +6,9 @@ description: "Enables programmatic control over configuration endpoints."
 
 Enables programmatic control over configuration endpoints.
 
-### Root path: `/api/configure`
+**Root path: `/api/configure`**
 
-#### _Contents_
+**Contents**
 
 - [API Tokens](#api-tokens)
 - [Endpoints](#endpoints)

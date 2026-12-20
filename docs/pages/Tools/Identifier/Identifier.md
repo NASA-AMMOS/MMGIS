@@ -6,7 +6,7 @@ description: "Mouse over to query underlying datasets. This will read the raw va
 
 Mouse over to query underlying datasets. This will read the raw values from a geo-referenced dataset, which can be any bit-depth (8,16,32). You can set up multiple file to return values from.
 
-### Raw Variables
+## Raw Variables
 
 The following is an example of the Sites Tool's Tool Tab configuration:
 
@@ -32,7 +32,7 @@ The following is an example of the Sites Tool's Tool Tab configuration:
 - `unit`: A string that is appended to your returned value. e.g. " m" would be appended on a raw value ("41") and show "41 m". If it was "m", it would return "41m", without a space.
 - `timeFormat`: A string for formatting the injected '{starttime}' and '{endtime}' in the url. See syntax in https://d3js.org/d3-time-format#locale_format
 
-### Time Series
+## Time Series
 
 When a time-enabled STAC collection layer (`stac-collection:` source) is on, the hover readout ends with _Click for time series_. Hovering never queries history; clicking does.
 
@@ -63,7 +63,7 @@ How each chart is built:
 
 Layers that can't be charted are listed under _Not charted (N)_ with the reason: vector layers, pre-rendered tiles (colours only), COGs and Identifier `url` sources (see below), and layers that aren't time-enabled or have no time range set. The list is open when nothing is charted and collapsed while a chart is shown; once you open or close it, it stays that way until the panel closes. The panel only opens when at least one time-enabled layer is on.
 
-#### COG layers
+### COG layers
 
 COG layers (`COG:` sources) are not charted, time-enabled or not. A COG layer's time support is URL templating: `{time}`, `{starttime}`, `{endtime}` and `{customtime.N}` are filled from the time window, so each window resolves to one file, and TiTiler's COG reader has no `datetime` filter (the `datetime` MMGIS appends to COG tile URLs is ignored). Nothing in a COG layer's configuration lists the times it has files for, so building a history would mean guessing timestamps and file names.
 

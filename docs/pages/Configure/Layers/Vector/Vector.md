@@ -6,87 +6,87 @@ description: "A geojson or KML layer. When the URL ends with .kml, MMGIS automat
 
 A [geojson](https://geojson.org/) or KML layer. When the URL ends with `.kml`, MMGIS automatically converts the KML to GeoJSON on load.
 
-#### Layer Name
+## Layer Name
 
 _type:_ string  
 The unique display name and identifier of the layer. It must be unique and contain no special characters.
 
-#### Kind of Layer
+## Kind of Layer
 
 _type:_ enum  
 A special kind of interaction for the layer. Please see the Kinds page for more.
 
-#### URL
+## URL
 
 _type:_ string  
 A file path that points to a geojson. If the path is relative, it will be relative to the mission's directory. The URL must contain a proper placeholder ending such as: `{z}/{x}/{y}.png`. Alternatively vectors can be served with Geodatasets. Simply go to "Manage Geodatasets" at the bottom left, upload a geojson and link to it in this URL field with "geodatasets:{geodataset\*name}"
 
-#### Controlled
+## Controlled
 
 _type:_ bool  
 Whether the layer can be dynamically updated or not. If true, the layer can be dynamically updated and the URL is not required.
 
 If true and a URL is set and Time Enabled is true, the initial url query will be performed.
 
-#### Legend
+## Legend
 
 _type:_ string  
 An absolute or relative file path pointing to a `legend.csv` that describes the symbology of the layer. Please see the Legend Tool to see how to form a `legend.csv`.
 
-#### Initial Visibility
+## Initial Visibility
 
 _type:_ bool  
 Whether the layer is on initially.
 
-#### Visibility Cutoff
+## Visibility Cutoff
 
 _type:_ integer _optional_
 If set, this vector layer will be hidden if the current zoom level is less than or equal to that of the visibility cutoff. `Visibility Cutoff * -1` will invert its visibility condition. This is useful when the dataset is dense, local to a one region, or irrelevant when far away and the desired range of zoom levels is large.
 
-#### Initial Opacity
+## Initial Opacity
 
 _type:_ float  
 A value from 0 to 1 of the layer's initial opacity. 1 is fully opaque.
 
-#### Time Enabled
+## Time Enabled
 
 _type:_ bool  
 True if the layer is time enabled. URLs that contain `{starttime}` or `{endtime}` will be dynamically replaced by their set values when the layer is fetched.
 
 If true and a URL is set and Controlled is true, only the initial url query will be performed.
 
-#### Time Type
+## Time Type
 
 _type:_ enum [Requery, Local]  
 When the time changes, whether the layer should Requery the source or filter the layer Locally (based on feature properties. Note that)
 
-#### Start Time Property Name
+## Start Time Property Name
 
 _type:_ string _optional_  
 Optional and only in use if `Time Enabled = true` and `Time Type = Local`. The starting time property path. Setting this is addition to `Main Time Property Name` casts the feature's time over a range instead of as a single point in time. Can use dot-notation for nested path. Can be a unix timestamp or an ISO time (end the ISO with a `Z` to designate that it should be treated as a UTC time).
 
-#### Main Time Property Name
+## Main Time Property Name
 
 _type:_ string  
 Required in `Time Enabled = true` and `Time Type = Local`. The main time property path. Can use dot-notation for nested path. Can be a unix timestamp or an ISO time (end the ISO with a `Z` to designate that it should be treated as a UTC time).
 
-#### Time Format
+## Time Format
 
 _type:_ string _optional_  
 The string format to be used in the URL for `{starttime}` and `{endtime}`. Defaults to `YYYY-MM-DDTHH:mm:ssZ`.
 
-#### Refresh Interval Enabled
+## Refresh Interval Enabled
 
 _type:_ boolean
 If 'Time Enabled' and 'Refresh Interval Enabled', this layer will automatically refresh/requery its data every 'Refresh Every N Seconds'. This is useful when the layer's data updates at some uniform cadence. Be aware that this may be an expensive operation depending on the amount of data a layer needs and the number of layers that have this enabled.
 
-#### Refresh Every N Seconds
+## Refresh Every N Seconds
 
 _type:_ number
 _default:_ 60
 If 'Time Enabled' and 'Refresh Interval Enabled', this layer will automatically refresh/requery its data every n seconds.
 
-#### Stroke Color
+## Stroke Color
 
 _type:_ CSS color string or a prop _optional_  
 The border color of each feature. If the feature is a line, this field is the color of the line. See the Vector Styling page for more. Colors can be as follows:
@@ -104,28 +104,28 @@ The border color of each feature. If the feature is a line, this field is the co
   - `prop:geojson_property_key` will set the feature's color to the values of `features[i].properties.geojson_property_key`
   - If that property is not a valid CSS color and is a string, it will use a random and consistent color based on its hash.
 
-#### Fill Color
+## Fill Color
 
 _type:_ CSS color string or a prop _optional_  
 The fill color of each feature. See Stroke Color for color options. See the Vector Styling page for more.
 
-#### Stroke Weight
+## Stroke Weight
 
 _type:_ positive integer _optional_  
 The thickness of the stroke/border in pixels. See the Vector Styling page for more.
 
-#### Fill Opacity
+## Fill Opacity
 
 _type:_ float _optional_  
 A value from 0 to 1 of Fill Color's opacity. 1 is fully opaque. See the Vector Styling page for more.
 _Note: It's also possible to set the opacities of colors directly with #CCDDEEFF, rgba() and hsla()._
 
-#### Radius
+## Radius
 
 _type:_ positive integer _optional_  
 When a point feature is encountered, this value will be it's radius in pixels.
 
-#### Raw Variables
+## Raw Variables
 
 Clicking "Set Default Variables" will add a template of all possible raw variables (without overwriting ones that are already set). All raw variables are optional.
 

@@ -6,72 +6,72 @@ description: "The unique display name and identifier of the layer. It must be un
 
 A 3D Model for the Globe
 
-#### Layer Name
+## Layer Name
 
 _type:_ string  
 The unique display name and identifier of the layer. It must be unique and contain no special characters.
 
-#### URL
+## URL
 
 _type:_ string  
 A file path that points to a .dae or .obj. If the path is relative, it will be relative to the mission's directory.
 
-#### Longitude
+## Longitude
 
 _type:_ float  
 The longitude in decimal degrees at which to place the model.
 
-#### Latitude
+## Latitude
 
 _type:_ float  
 The latitude in decimal degrees at which to place the model.
 
-#### Elevation
+## Elevation
 
 _type:_ float  
 The elevation in meters at which to place the model.
 
-#### Rotation X
+## Rotation X
 
 _type:_ float _optional_  
 An x-axis rotation in radians to orient the model.
 
-#### Rotation Y
+## Rotation Y
 
 _type:_ float _optional_  
 A y-axis rotation in radians to orient the model.
 
-#### Rotation Z
+## Rotation Z
 
 _type:_ float _optional_  
 A z-axis rotation in radians to orient the model.
 
-#### Scale
+## Scale
 
 _type:_ float _optional_  
 A scaling factor to resize the model.
 
-#### Initial Visibility
+## Initial Visibility
 
 _type:_ bool  
 Whether the layer is on initially.
 
-#### Initial Opacity
+## Initial Opacity
 
 _type:_ float  
 A value from 0 to 1 of the layer's initial opacity. 1 is fully opaque.
 
-#### Time Enabled
+## Time Enabled
 
 _type:_ bool  
 True if the layer is time enabled. URLs that contain `{starttime}` or `{endtime}` will be dynamically replaced by their set values when the layer is fetched.
 
-#### Time Type
+## Time Type
 
 _type:_ enum [Global, Individual]  
 Whether the layer should use global time values or function independently with its own time values.
 
-#### Time Format
+## Time Format
 
 _type:_ string _optional_  
 The string format to be used in the URL for `{starttime}` and `{endtime}`. Defaults to `YYYY-MM-DDTHH:mm:ssZ`.
@@ -82,7 +82,7 @@ _Note:_ Additional vector layer stylings can be found on the [Vector Styling](/M
 
 ---
 
-#### Alternatively
+## Alternatively
 
 Do know that models can also be added via a Vector layer's `markerAttachments.model`. An example to have vector points show up in the Map and their respective models to appear in both the Viewer and Globe is as follows:
 

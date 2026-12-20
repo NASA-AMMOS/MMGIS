@@ -29,7 +29,7 @@ Tile partial world rasters. Useful for tiling non-mercator and non-geodetic proj
 - `--extentworld` followed by values `ulx,uly,lrx,lry,pixel_resolution`
   - The extentworld is the full bounding area of the projection for the planetary body. The extentworld is the full bounding area of the projection for the planetary body. Units are in meters using upper left (ul) and lower right (lr) order. These values are reported from gdalinfo. Units are in meters using upper left (ul) and lower right (lr) order. These values are reported from gdalinfo. Values are separated by commas with no spaces.
 
-#### Example:
+### Example:
 
 ```
 python gdal2customtiles.py -p raster --extentworld -931100.000,931100.000,931100.000,-931100.000,100 inputs/WAC_GLOBAL_P900S0000_100M.tif outputs/WAC_GLOBAL_P900S0000_100M

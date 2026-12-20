@@ -6,9 +6,9 @@ description: "Enables programmatic control over GeoDataset layers. GeoDatasets a
 
 Enables programmatic control over GeoDataset layers. GeoDatasets are GeoJSON files uploaded and managed by MMGIS and stored in MMGIS' Postgres/PostGIS database.
 
-### Root path: `/api/geodatasets`
+**Root path: `/api/geodatasets`**
 
-#### _Contents_
+**Contents**
 
 - [API Tokens](#api-tokens)
 - [Endpoints](#endpoints)

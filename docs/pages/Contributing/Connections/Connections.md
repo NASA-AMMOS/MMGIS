@@ -6,7 +6,7 @@ sidebar:
 description: "A connection lets MMGIS tools use an outside service (such as NASA Earthdata) with each person's own account at that service, without that service ever..."
 ---
 
-##### Contents
+**Contents**
 
 - [In one sentence](#in-one-sentence)
 - [Connections vs. auth providers](#connections-vs-auth-providers)

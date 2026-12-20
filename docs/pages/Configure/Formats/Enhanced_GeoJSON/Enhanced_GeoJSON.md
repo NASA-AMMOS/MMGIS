@@ -55,7 +55,7 @@ MMGIS's GeoJSON supports per-coordinate properties. For example:
 }
 ```
 
-### coord_properties
+## coord_properties
 
 - It names the members of every leaf coordinate array. ie. The 5th member in `coord_properties` names all the 5th member in the `geometry.coordinates` arrays.
 - A foreign member when used file-wide or a reserved property when feature specific. If it occurs within `feature.properties` it will take precedence over any file-wide definition.

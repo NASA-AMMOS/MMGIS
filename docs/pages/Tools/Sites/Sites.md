@@ -6,7 +6,7 @@ description: "Provides a way to navigate to specified latitude, longitude, zoom 
 
 Provides a way to navigate to specified latitude, longitude, zoom locations on the map.
 
-### Raw Variables
+## Raw Variables
 
 The following is an example of the Sites Tool's Tool Tab configuration:
 

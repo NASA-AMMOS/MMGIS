@@ -23,7 +23,7 @@ MMGIS offers several immersive ways to better view and understand data through u
 
 ---
 
-### Photosphere
+## Photosphere
 
 The Viewer's photosphere supports device orientation controls to navigate around its wrapped imagery.
 
@@ -43,7 +43,7 @@ Uses three.js' [Device Orientation Controls](https://github.com/mrdoob/three.js/
 
 ---
 
-### Headset VR
+## Headset VR
 
 Both the Viewer and Globe have basic support for headset VR. Controls are not supported. The support for Headset VR doesn't get much farther than simply looking around.
 
@@ -74,7 +74,7 @@ Uses three.js' vr configurations paired with the headset's utilization of [WebVR
 
 ---
 
-### Globe AR
+## Globe AR
 
 The Globe has the ability to render terrain such that looking through the phone shows it placed in the user's real world surroundings. Users can then replace, rotate, scale, pan and zoom the terrain. This technology is still experimental but we're confident it'll become standardized within the coming year or so.
 

@@ -6,7 +6,7 @@ sidebar:
 description: "s.authorize(capability, resolver) is Express middleware: you name the capability a route needs and, with a resolver, where in the request the target..."
 ---
 
-##### Contents
+**Contents**
 
 - [In one sentence](#in-one-sentence)
 - [Quick start for a backend plugin](#quick-start-for-a-backend-plugin)

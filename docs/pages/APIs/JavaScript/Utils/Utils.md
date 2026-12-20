@@ -6,7 +6,7 @@ description: "The src/essence/mmgisAPI/mmgisAPI.js file exposes functions that c
 
 The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called using the global `window.mmgisAPI` object.
 
-#### _Contents_
+**Contents**
 
 - [Object Manipulation](#object-manipulation)
 - [String Manipulation](#string-manipulation)

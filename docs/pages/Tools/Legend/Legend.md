@@ -16,7 +16,7 @@ On the Configure page, under Tools, you can specify additional options:
 }
 ```
 
-### legend.csv example:
+## legend.csv example:
 
         color,strokecolor,shape,value
         purple,#000,discreet,This
@@ -35,7 +35,7 @@ On the Configure page, under Tools, you can specify additional options:
         crimson,cyan,square,possibly
         indigo,#FFF,rect,contain
 
-### Raw Variables examples:
+## Raw Variables examples:
 
 ```json
 {
@@ -134,22 +134,22 @@ On the Configure page, under Tools, you can specify additional options:
 }
 ```
 
-#### header
+### header
 
 The header/properties must be `color,strokecolor,shape,value`.
 
-#### color
+### color
 
 Any [CSS color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) to use as the main fill color.
 
-#### strokecolor
+### strokecolor
 
 Any [CSS color](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) to use as the stroke/border color. _Note: discreet and continuous shapes have no borders._
 
-#### shape
+### shape
 
 Can be either `circle`, `square`, `rect`, `discreet` and `continuous`. Discreet and continuous describe scales. These scales are broken into groups by a change in shape value. For instance, "discreet, discreet, discreet, circle, discreet, discreet" represents a discreet scales of three colors, a circle and then a discreet scale of two colors.
 
-#### value
+### value
 
 A string value for the legend entry.

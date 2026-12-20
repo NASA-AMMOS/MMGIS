@@ -127,6 +127,7 @@ nav.sidebar {
   font-size: 0.88rem;
   display: block;
   overflow-x: auto;
+  width: 100%;
 }
 
 .sl-markdown-content th {
@@ -137,10 +138,12 @@ nav.sidebar {
   border-bottom: 1px solid var(--sl-color-gray-4);
 }
 
-.sl-markdown-content td,
-.sl-markdown-content th {
+/* Override Starlight's :first-child { padding-inline-start: 0 } reset so left column has clean padding */
+.sl-markdown-content :is(td, th),
+.sl-markdown-content :is(td, th):first-child,
+.sl-markdown-content :is(td, th):last-child {
   border: 1px solid var(--sl-color-hairline-light);
-  padding: 0.5rem 0.75rem;
+  padding: 0.6rem 1rem;
 }
 
 .sl-markdown-content tr:nth-child(even) td {
@@ -151,9 +154,34 @@ nav.sidebar {
   background: rgba(0, 0, 0, 0.018);
 }
 
-/* Subtle headings & blockquotes */
-.sl-markdown-content h1 {
+/* Balanced, scannable heading hierarchy */
+.sl-markdown-content h1,
+.content-panel h1 {
+  font-size: 1.95rem;
+  line-height: 1.2;
   letter-spacing: -0.02em;
+}
+
+.sl-markdown-content h2 {
+  font-size: 1.38rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  margin-top: 2.25rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content h3 {
+  font-size: 1.12rem;
+  line-height: 1.35;
+  margin-top: 1.65rem;
+}
+
+.sl-markdown-content h4 {
+  font-size: 0.98rem;
+  line-height: 1.4;
+  margin-top: 1.25rem;
+  color: var(--sl-color-gray-1);
 }
 
 .sl-markdown-content blockquote {

@@ -6,22 +6,22 @@ description: "A user queryable layer whose data comes from an external search en
 
 A user queryable layer whose data comes from an external search endpoint. Currently only supports ElasticSearch.
 
-#### Layer Name
+## Layer Name
 
 _type:_ string  
 The unique display name and identifier of the layer. It must be unique and contain no special characters.
 
-#### Endpoint
+## Endpoint
 
 _type:_ string  
 A file path that points to a search endpoint. Currently only supports ElasticSearch.
 
-#### Type
+## Type
 
 _type:_ enum
 Endpoint type.
 
-#### Stroke Color
+## Stroke Color
 
 _type:_ CSS color string or a prop _optional_  
 The border color of each feature. If the feature is a line, this field is the color of the line. See the Vector Styling page for more. Colors can be as follows:
@@ -39,28 +39,28 @@ The border color of each feature. If the feature is a line, this field is the co
   - `prop:geojson_property_key` will set the feature's color to the values of `features[i].properties.geojson_property_key`
   - If that property is not a valid CSS color and is a string, it will use a random and consistent color based on its hash.
 
-#### Fill Color
+## Fill Color
 
 _type:_ CSS color string or a prop _optional_  
 The fill color of each feature. See Stroke Color for color options. See the Vector Styling page for more.
 
-#### Stroke Weight
+## Stroke Weight
 
 _type:_ positive integer _optional_  
 The thickness of the stroke/border in pixels. See the Vector Styling page for more.
 
-#### Fill Opacity
+## Fill Opacity
 
 _type:_ float _optional_  
 A value from 0 to 1 of Fill Color's opacity. 1 is fully opaque. See the Vector Styling page for more.
 _Note: It's also possible to set the opacities of colors directly with #CCDDEEFF, rgba() and hsla()._
 
-#### Radius
+## Radius
 
 _type:_ positive integer _optional_  
 When a point feature is encountered, this value will be it's radius in pixels.
 
-#### Raw Variables
+## Raw Variables
 
 Clicking "Set Default Variables" will add a template of all possible raw variables (without overwriting ones that are already set). All raw variables are optional.
 
