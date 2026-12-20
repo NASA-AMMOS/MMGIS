@@ -438,3 +438,15 @@ main:has(.mmgis-splash) .sl-container {
   max-width: none;
   margin-inline: 0;
 }
+
+/* Right-align the search bar across the entire docs site */
+@media (min-width: 50rem) {
+  .header > .sl-flex:has(site-search) {
+    justify-content: flex-end;
+    width: 100%;
+  }
+
+  .header site-search {
+    margin-inline-start: auto;
+  }
+}
