@@ -23,6 +23,28 @@ Every plugin declares a `plugin.json` manifest so MMGIS can discover, validate, 
 | [Auth Providers](/MMGIS/plugins/auth/) | `plugins/<container>/auth/` | Pluggable login & token authentication providers (`AUTH_PROVIDERS`). | `Local`, `Oidc`, `Proxy`, `Ldap` |
 | [Service Connections](/MMGIS/plugins/connections/) | `plugins/<container>/connections/` | Outbound third-party credentials (e.g. NASA Earthdata) used by tools/backends. | External org-specific connectors |
 
-:::tip[Building External Plugins]
-Place external plugin repositories under `plugins/<your-org>/` (for example `plugins/MMGIS-Plugins/`). See [Plugin Development](/MMGIS/contributing/development/) for scaffolding, CI, and bundling conventions.
+## Installing External Plugins (`MMGIS-Plugins`)
+
+Official community and mission-specific plugins (such as `Chemistry`, `Isochrone`, and additional tools/backends) live in **[NASA-AMMOS/MMGIS-Plugins](https://github.com/NASA-AMMOS/MMGIS-Plugins)**, which is pre-registered as `MMGIS-Plugins` in `plugin-cli/registries.json`.
+
+Use the built-in **[Plugin CLI](/MMGIS/plugins/cli/)** (`npm run plugins -- <command>`) to install, filter, enable/disable, update, or scaffold plugins:
+
+```bash
+# Install the official NASA-AMMOS/MMGIS-Plugins repository
+npm run plugins -- install MMGIS-Plugins
+
+# Install only specific plugins from a repo (leaving others disabled)
+npm run plugins -- install MMGIS-Plugins --only Chemistry,Isochrone
+
+# Install from any Git URL or local directory (add --link to symlink for dev)
+npm run plugins -- install https://github.com/<org>/<repo>.git
+npm run plugins -- install ../my-local-plugins --link
+
+# Inspect installed plugins and validate manifests
+npm run plugins -- list
+npm run plugins -- validate
+```
+
+:::tip[Full Plugin CLI & Development Guides]
+See the [Plugin CLI Reference](/MMGIS/plugins/cli/) for all commands (`install`, `enable`/`disable`, `create`, `activate`, `validate`, `deps`, `registry`), and [Plugin Development](/MMGIS/contributing/development/) for authoring and testing conventions.
 :::
