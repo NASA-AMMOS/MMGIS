@@ -6,8 +6,8 @@
   },
   {
     "title": "Plugins",
-    "labels": ["Plugin System", "Tools", "Layer Types", "Backends", "Auth Providers"],
-    "folders": ["Plugins", "Tools", "LayerTypes", "Backends", "AuthProviders"]
+    "labels": ["Plugin System", "Tools", "Layer Types", "Layer Attachments", "Backends", "Auth Providers"],
+    "folders": ["Plugins", "Tools", "LayerTypes", "LayerAttachments", "Backends", "AuthProviders"]
   },
   {
     "title": "Services & APIs",

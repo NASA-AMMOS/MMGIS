@@ -1,7 +1,9 @@
 ---
 title: Layers
 slug: configure/tabs/layers
-description: "Add, alter and remove Layers:"
+sidebar:
+  order: 3
+description: "Configure a mission's hierarchical layer tree, layer types, styles, and attachments."
 ---
 
 Configure a mission’s hierarchical layer tree — adding, ordering, grouping, cloning, and editing layer definitions.
@@ -41,7 +43,7 @@ Add, alter and remove Layers:
 ## Configuring Individual Layers
 
 - Clicking a layer opens a form to edit its parameters.
-- Layers are divided into 11 core types (plus [Layer Attachments](/MMGIS/configure/layers/attachments/)), selected via the "Layer Type" field.
+- Layers are divided into 11 core types (plus [Layer Attachments](/MMGIS/layer-attachments/)), selected via the "Layer Type" field.
 
 ---
 

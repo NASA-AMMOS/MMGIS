@@ -1912,6 +1912,38 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       const anchorPayload = JSON.parse(anchorRead.body.result.content[0].text);
       expect(anchorPayload.found).toBe(true);
       expect(anchorPayload.section).toBe("Security Model");
+
+      // 7. Dynamic plugin docs discovery from plugins/<container>/<type>/<Name>/
+      const attachList = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { folder: "LayerAttachments" } },
+      });
+      const attachPayload = JSON.parse(attachList.body.result.content[0].text);
+      expect(attachPayload.docs.some((d) => d.slug === "layer-attachments/labels" && d.plugin?.type === "layerattachments")).toBe(true);
+
+      const backendRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 10,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "backends/config" } },
+      });
+      const backendPayload = JSON.parse(backendRead.body.result.content[0].text);
+      expect(backendPayload.found).toBe(true);
+      expect(backendPayload.path).toBe("plugins/core/backend/Config/README.md");
+      expect(backendPayload.plugin).toEqual({ container: "core", type: "backend", name: "Config" });
+
+      // OperationsClock has a plain README.md with no YAML frontmatter
+      const compRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "plugins/components/operations-clock" } },
+      });
+      const compPayload = JSON.parse(compRead.body.result.content[0].text);
+      expect(compPayload.found).toBe(true);
+      expect(compPayload.path).toBe("plugins/core/components/OperationsClock/README.md");
     } finally {
       await srv.close();
     }

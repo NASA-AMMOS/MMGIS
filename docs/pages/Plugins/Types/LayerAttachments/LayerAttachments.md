@@ -12,4 +12,4 @@ description: "Composable visual overlays and enrichments attached to existing MM
 
 `Bearing` · `CoordinateMarkers` · `ImageOverlays` · `Labels` · `Model` · `Pairings` · `PathGradient` · `UncertaintyEllipses`
 
-See [Configure → Layer Attachments](/MMGIS/configure/layers/attachments/) for per-attachment configuration schemas and mission JSON examples.
+See [Layer Attachments](/MMGIS/layer-attachments/) for per-attachment configuration schemas and mission JSON examples.

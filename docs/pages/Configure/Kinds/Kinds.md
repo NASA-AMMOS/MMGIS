@@ -28,7 +28,7 @@ Works just like the None Kind but automatically opens the Info Tool too (if it's
 
 This Kind is very specific to the Curiosity Rover and only works on point features. It takes hardcoded rover dimensions, `public/images/rovers/CuriosityTopDownOrthoSmall.png` and the geojson feature property `yaw_rad` to orient a to scale Curiosity Rover image under the clicked point.
 
-The Waypoint Kind only applies to point features and uses the `markerAttachments.image` and `markerAttachments.model` layer raw variables. When `show` is set to "click" (or undefined), clicking on a point will draw an image in the Map and a model in the Globe. Both image and model can be set, scaled and rotated dynamically. The Waypoint Kind is specifically useful for rover images and models. See [Vector Layer Documentation](/MMGIS/configure/layers/vector) and [Layer Attachments](/MMGIS/configure/layers/attachments) for more information about the image and model marker attachments.
+The Waypoint Kind only applies to point features and uses the `markerAttachments.image` and `markerAttachments.model` layer raw variables. When `show` is set to "click" (or undefined), clicking on a point will draw an image in the Map and a model in the Globe. Both image and model can be set, scaled and rotated dynamically. The Waypoint Kind is specifically useful for rover images and models. See [Vector Layer Documentation](/MMGIS/configure/layers/vector) and [Layer Attachments](/MMGIS/layer-attachments/) for more information about the image and model marker attachments.
 
 ```javascript
 markerAttachments: {

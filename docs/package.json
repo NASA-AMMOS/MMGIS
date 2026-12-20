@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "sync-assets": "node scripts/sync-assets.mjs",
-    "predev": "npm run sync-assets",
-    "prebuild": "npm run sync-assets",
+    "sync-plugins": "node scripts/sync-plugin-docs.mjs",
+    "predev": "npm run sync-assets && npm run sync-plugins",
+    "prebuild": "npm run sync-assets && npm run sync-plugins",
     "dev": "astro dev",
     "start": "astro dev",
     "build": "astro build",

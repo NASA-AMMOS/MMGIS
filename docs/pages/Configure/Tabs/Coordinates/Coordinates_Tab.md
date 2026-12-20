@@ -1,10 +1,24 @@
 ---
 title: Coordinates
 slug: configure/tabs/coordinates
-description: "Configure the display coordinates MMGIS will use for the mission."
+sidebar:
+  order: 6
+description: "Configure custom planetary projections, display coordinate readouts, elevation sampling, and right-click coordinate actions."
 ---
 
-Configure the display coordinates MMGIS will use for the mission.
+Configure custom map projections and display coordinates for the mission.
+
+## Custom Projection
+
+MMGIS supports tilesets in non-Web Mercator projections (such as polar stereographic or planetary body projections). All mission tilesets should match the configured projection; small discrepancies in bounds, origin, or resolution will shift tile placement.
+
+- **EPSG:** Spatial reference system code (see [spatialreference.org](https://spatialreference.org/)).
+- **Proj4 String:** Custom PROJ definition used by both the 2D Map and 3D Globe (see [PROJ projections](https://proj.org/operations/projections/index.html)).
+- **Path to `tilemapresource.xml`:** Point to a tileset's `tilemapresource.xml` and click **Populate from XML** to fill in projection bounds, origin, and resolution automatically.
+
+For worked planetary projection examples (Lunar South Pole, Mars polar stereographic), see [Custom Planetary Projections & CRS](/MMGIS/miscellaneous/custom-projections/).
+
+## Display Coordinates
 
 ## Longitude, Latitude
 

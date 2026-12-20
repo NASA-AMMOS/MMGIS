@@ -6,7 +6,7 @@ sidebar:
 description: "Overview of all 11 core MMGIS layer types (Vector, Tile, 3D Tiles, Data, Image, Model, Query, VectorTile, Velocity, Video, Header) and attachments."
 ---
 
-MMGIS ships with **11 core layer types** plus reusable [Layer Attachments](/MMGIS/configure/layers/attachments/).
+MMGIS ships with **11 core layer types** (plus reusable [Layer Attachments](/MMGIS/layer-attachments/)).
 
 | Layer Type | Use Case |
 | --- | --- |

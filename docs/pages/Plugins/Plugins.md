@@ -45,6 +45,14 @@ npm run plugins -- list
 npm run plugins -- validate
 ```
 
+## Automatic Plugin Documentation
+
+Both the **Starlight documentation site** and the **MCP docs reader** (`list_docs`, `search_docs`, `read_doc`, `mmgis://docs/<slug>`) automatically discover documentation placed directly inside any plugin directory (`plugins/<container>/<type>/<Name>/`):
+
+- Add a **`README.md`** (or **`docs.md`** if you want user-facing docs separate from a developer `README.md`) alongside `plugin.json`.
+- YAML frontmatter (`title`, `slug`, `description`) is optional — if omitted, MMGIS synthesizes it automatically from `plugin.json` (`display_name` / `name`, `description`) and maps the page into the matching top-level section (`Tools`, `Layer Types`, `Layer Attachments`, `Backends`, `Auth Providers`, or `Plugin System → Types`).
+- External plugins (`container !== "core"`) automatically receive an `External` badge in the sidebar.
+
 :::tip[Full Plugin CLI & Development Guides]
 See the [Plugin CLI Reference](/MMGIS/plugins/cli/) for all commands (`install`, `enable`/`disable`, `create`, `activate`, `validate`, `deps`, `registry`), and [Plugin Development](/MMGIS/contributing/development/) for authoring and testing conventions.
 :::

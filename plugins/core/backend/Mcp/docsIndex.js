@@ -6,8 +6,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const DEFAULT_DOCS_ROOT = path.resolve(__dirname, "../../../../docs/pages");
+const DEFAULT_PLUGINS_ROOT = path.resolve(__dirname, "../../../../plugins");
 const DEFAULT_MAX_CHARS = 24000;
 const MAX_ALLOWED_CHARS = 60000;
+
+const PLUGIN_TYPE_MAP = {
+  tools: { topDir: "Tools", subDir: "", slugPrefix: "tools" },
+  layertypes: { topDir: "LayerTypes", subDir: "", slugPrefix: "configure/layers" },
+  layerattachments: { topDir: "LayerAttachments", subDir: "", slugPrefix: "layer-attachments" },
+  backend: { topDir: "Backends", subDir: "", slugPrefix: "backends" },
+  auth: { topDir: "AuthProviders", subDir: "", slugPrefix: "auth-providers" },
+  components: { topDir: "Plugins", subDir: "Types/Components", slugPrefix: "plugins/components" },
+  interactions: { topDir: "Plugins", subDir: "Types/Interactions", slugPrefix: "plugins/interactions" },
+  connections: { topDir: "Plugins", subDir: "Types/Connections", slugPrefix: "plugins/connections" },
+};
 
 const indexCache = new Map();
 
@@ -209,7 +221,164 @@ function buildDocEntry(realRoot, absPath, folderSet, folderToCategory) {
   };
 }
 
-function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
+function toKebabCase(str) {
+  return String(str || "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase();
+}
+
+function readJsonSafe(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function resolvePluginsRoot(docsRoot, pluginsRoot) {
+  if (pluginsRoot !== undefined) return pluginsRoot;
+  if (path.resolve(docsRoot) === path.resolve(DEFAULT_DOCS_ROOT)) {
+    return DEFAULT_PLUGINS_ROOT;
+  }
+  const sibling = path.resolve(docsRoot, "../../plugins");
+  return fs.existsSync(sibling) ? sibling : null;
+}
+
+function discoverPluginDocEntries(pluginsRoot, folderSet, folderToCategory) {
+  if (!pluginsRoot) return [];
+  let realPluginsRoot;
+  try {
+    realPluginsRoot = fs.realpathSync(pluginsRoot);
+  } catch {
+    return [];
+  }
+
+  const out = [];
+  let containers;
+  try {
+    containers = fs
+      .readdirSync(realPluginsRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+      .map((d) => d.name)
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+
+  for (const container of containers) {
+    const containerDir = path.join(realPluginsRoot, container);
+    let types;
+    try {
+      types = fs
+        .readdirSync(containerDir, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+        .map((d) => d.name)
+        .sort((a, b) => a.localeCompare(b));
+    } catch {
+      continue;
+    }
+
+    for (const type of types) {
+      const mapping = PLUGIN_TYPE_MAP[type.toLowerCase()];
+      if (!mapping) continue;
+      const typeDir = path.join(containerDir, type);
+      let pluginNames;
+      try {
+        pluginNames = fs
+          .readdirSync(typeDir, { withFileTypes: true })
+          .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+          .map((d) => d.name)
+          .sort((a, b) => a.localeCompare(b));
+      } catch {
+        continue;
+      }
+
+      for (const pluginName of pluginNames) {
+        const pluginDir = path.join(typeDir, pluginName);
+        const manifestPath = path.join(pluginDir, "plugin.json");
+        if (!fs.existsSync(manifestPath)) continue;
+
+        const docsMd = path.join(pluginDir, "docs.md");
+        const readmeMd = path.join(pluginDir, "README.md");
+        const docPath = fs.existsSync(docsMd)
+          ? docsMd
+          : fs.existsSync(readmeMd)
+            ? readmeMd
+            : null;
+        if (!docPath) continue;
+
+        let realDocPath;
+        try {
+          realDocPath = fs.realpathSync(docPath);
+        } catch {
+          continue;
+        }
+        if (!realDocPath.startsWith(realPluginsRoot + path.sep)) continue;
+
+        let raw;
+        try {
+          raw = fs.readFileSync(realDocPath, "utf8");
+        } catch {
+          continue;
+        }
+
+        const { meta, body } = parseFrontmatter(raw);
+        if (!body.trim()) continue;
+
+        const manifest = readJsonSafe(manifestPath) || {};
+        const headings = extractHeadings(body);
+        const firstH1 = headings.find((h) => h.level === 1)?.text || null;
+        const title =
+          meta.title ||
+          manifest.display_name ||
+          manifest.name ||
+          firstH1 ||
+          pluginName;
+        const slug =
+          meta.slug !== undefined
+            ? meta.slug === ""
+              ? "overview"
+              : meta.slug
+            : `${mapping.slugPrefix}/${toKebabCase(pluginName)}`;
+        const description =
+          meta.description ||
+          (typeof manifest.description === "string"
+            ? manifest.description.trim()
+            : "");
+        const relPath = `plugins/${container}/${type}/${pluginName}/${path.basename(docPath)}`;
+        const folder = mapping.subDir
+          ? `${mapping.topDir}/${mapping.subDir}/${pluginName}`
+          : `${mapping.topDir}/${pluginName}`;
+        addFolderAncestors(folder, folderSet);
+        const category =
+          folderToCategory.get(mapping.topDir.toLowerCase()) || null;
+
+        out.push({
+          path: relPath,
+          folder,
+          category,
+          slug,
+          uri: `mmgis://docs/${slug}`,
+          title,
+          description,
+          order: Number.isFinite(meta.order) ? meta.order : null,
+          plugin: { container, type: type.toLowerCase(), name: pluginName },
+          headings,
+          body,
+          bodyLower: body.toLowerCase(),
+          titleLower: title.toLowerCase(),
+          pathLower: relPath.toLowerCase(),
+          slugLower: slug.toLowerCase(),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT, pluginsRoot) {
   let realRoot;
   try {
     realRoot = fs.realpathSync(docsRoot);
@@ -240,6 +409,26 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT) {
     entries.push(entry);
     byPath.set(entry.pathLower, entry);
     byPath.set(entry.pathLower.replace(/\.[^.]+$/, ""), entry);
+    bySlug.set(entry.slugLower, entry);
+  }
+
+  const resolvedPlugins = resolvePluginsRoot(realRoot, pluginsRoot);
+  const pluginEntries = discoverPluginDocEntries(
+    resolvedPlugins,
+    folderSet,
+    folderToCategory
+  );
+  for (const entry of pluginEntries) {
+    const existing = bySlug.get(entry.slugLower);
+    if (existing) {
+      const idx = entries.indexOf(existing);
+      if (idx !== -1) entries[idx] = entry;
+    } else {
+      entries.push(entry);
+    }
+    byPath.set(entry.pathLower, entry);
+    byPath.set(entry.pathLower.replace(/\.[^.]+$/, ""), entry);
+    byPath.set(entry.folder.toLowerCase(), entry);
     bySlug.set(entry.slugLower, entry);
   }
 
@@ -305,6 +494,7 @@ function listDocs({ folder } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
       description: e.description || null,
       category: e.category,
       folder: e.folder,
+      plugin: e.plugin || null,
       headingsCount: e.headings.length,
     })),
   };
@@ -528,6 +718,7 @@ function readDoc(
     uri: entry.uri,
     title: entry.title,
     folder: entry.folder,
+    plugin: entry.plugin || null,
     section,
     headings: entry.headings.map((h) => h.text),
     truncated,
@@ -538,6 +729,8 @@ function readDoc(
 
 module.exports = {
   DEFAULT_DOCS_ROOT,
+  DEFAULT_PLUGINS_ROOT,
+  PLUGIN_TYPE_MAP,
   buildDocsIndex,
   getDocsIndex,
   clearDocsIndexCache,

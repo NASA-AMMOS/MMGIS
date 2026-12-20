@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pagesRoot = path.join(docsRoot, "pages");
+const pluginDocsRoot = path.join(docsRoot, "generated-plugin-docs");
 
 const TOP_LEVEL_ORDER = [
   "Setup",
@@ -11,6 +12,7 @@ const TOP_LEVEL_ORDER = [
   "Plugins",
   "Tools",
   "LayerTypes",
+  "LayerAttachments",
   "Backends",
   "AuthProviders",
   "AdjacentServers",
@@ -136,16 +138,28 @@ function makeLinkItem(doc, sortOrder) {
   return item;
 }
 
-function buildDirNode(dirPath, isTopLevel = false) {
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-  const mdFiles = entries
-    .filter((e) => e.isFile() && /\.(md|mdx)$/i.test(e.name))
-    .map((e) => ({ name: e.name, ...parseDoc(path.join(dirPath, e.name)) }));
-  const subdirs = entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !e.name.startsWith("_"))
-    .map((e) => e.name);
+function readDirSafe(dirPath) {
+  if (!dirPath || !fs.existsSync(dirPath)) return [];
+  return fs.readdirSync(dirPath, { withFileTypes: true });
+}
 
-  // Use the folder's own index doc order for positioning this folder among siblings
+function buildDirNode(dirPaths, isTopLevel = false) {
+  const mdFiles = [];
+  const subdirMap = new Map();
+
+  for (const dirPath of dirPaths) {
+    for (const e of readDirSafe(dirPath)) {
+      if (e.name.startsWith(".") || e.name.startsWith("_")) continue;
+      if (e.isFile() && /\.(md|mdx)$/i.test(e.name)) {
+        mdFiles.push({ name: e.name, ...parseDoc(path.join(dirPath, e.name)) });
+      } else if (e.isDirectory()) {
+        if (!subdirMap.has(e.name)) subdirMap.set(e.name, []);
+        subdirMap.get(e.name).push(path.join(dirPath, e.name));
+      }
+    }
+  }
+
+  const subdirs = [...subdirMap.keys()];
   const folderOrder =
     mdFiles.length > 0 ? Math.min(...mdFiles.map((d) => d.order)) : 999;
 
@@ -156,23 +170,29 @@ function buildDirNode(dirPath, isTopLevel = false) {
   }
 
   const items = [];
+  const seenLinks = new Set();
 
   for (const doc of mdFiles) {
     if (doc.isEmpty) continue;
-    // Pin non-empty section index page to top of its own group as "Overview"
     const isGroupIndex = subdirs.length > 0;
     const item = makeLinkItem(doc, -1);
     if (isGroupIndex && !doc.hasCustomLabel) item.label = "Overview";
-    items.push(item);
+    if (!seenLinks.has(item.link)) {
+      seenLinks.add(item.link);
+      items.push(item);
+    }
   }
 
   for (const sub of subdirs) {
-    const subPath = path.join(dirPath, sub);
-    const child = buildDirNode(subPath, false);
+    const child = buildDirNode(subdirMap.get(sub), false);
     if (child.items.length === 0) continue;
 
     if (child.items.length === 1 && "link" in child.items[0]) {
-      items.push(child.items[0]);
+      const linkItem = child.items[0];
+      if (!seenLinks.has(linkItem.link)) {
+        seenLinks.add(linkItem.link);
+        items.push(linkItem);
+      }
     } else {
       items.push({
         label: LABEL_OVERRIDES[sub] || sub.replaceAll("_", " "),
@@ -190,22 +210,26 @@ function buildDirNode(dirPath, isTopLevel = false) {
 export function buildSidebar() {
   const sidebar = [{ label: "Overview", link: "/" }];
 
-  const topDirs = fs
-    .readdirSync(pagesRoot, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && e.name !== "Overview")
-    .map((e) => e.name)
-    .sort((a, b) => {
-      const ia = TOP_LEVEL_ORDER.indexOf(a);
-      const ib = TOP_LEVEL_ORDER.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
+  const topDirMap = new Map();
+  for (const root of [pagesRoot, pluginDocsRoot]) {
+    for (const e of readDirSafe(root)) {
+      if (!e.isDirectory() || e.name === "Overview" || e.name.startsWith(".")) continue;
+      if (!topDirMap.has(e.name)) topDirMap.set(e.name, []);
+      topDirMap.get(e.name).push(path.join(root, e.name));
+    }
+  }
+
+  const topDirs = [...topDirMap.keys()].sort((a, b) => {
+    const ia = TOP_LEVEL_ORDER.indexOf(a);
+    const ib = TOP_LEVEL_ORDER.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
 
   for (const dir of topDirs) {
-    const dirPath = path.join(pagesRoot, dir);
-    const node = buildDirNode(dirPath, true);
+    const node = buildDirNode(topDirMap.get(dir), true);
     if (node.items.length === 0) continue;
     // Keep standalone top-level leaves (License) unwrapped; keep named sections grouped
     if (node.items.length === 1 && "link" in node.items[0] && dir === "License") {
