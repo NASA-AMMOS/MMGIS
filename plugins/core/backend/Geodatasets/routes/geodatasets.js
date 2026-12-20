@@ -6,6 +6,7 @@ const express = require("express");
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
 const { defineRoute } = require("../../../../../API/routeBuilder");
+const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 
 function filterOccurrences(occurrences, mcpPolicy, cfg) {
   if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
@@ -1086,19 +1087,24 @@ defineRoute(router, {
 
         q += ` ORDER BY RANDOM() DESC LIMIT :limit;`;
 
+        const parsedAggLimit = req.query.limit != null ? Number.parseInt(req.query.limit, 10) : 500;
+        const clampedAggLimit = Number.isInteger(parsedAggLimit)
+          ? Math.min(Math.max(1, parsedAggLimit), 10000)
+          : 500;
+
         sequelize
           .query(q, {
             replacements: {
-              limit: req.query.limit != null ? parseInt(req.query.limit) : 500,
+              limit: clampedAggLimit,
               start_time: start_time,
               end_time: end_time,
             },
           })
           .then(([results]) => {
-            let aggs = {};
+            let aggs = Object.create(null);
             // Recursively aggregate values from nested objects
             function aggProps(obj, prefix) {
-              for (let p in obj) {
+              for (let p of Object.keys(obj)) {
                 let value = obj[p];
                 const fullKey = prefix ? `${prefix}.${p}` : p;
                 if (
@@ -1117,7 +1123,7 @@ defineRoute(router, {
                 else if (typeof value === "boolean") type = "boolean";
 
                 if (type != null) {
-                  aggs[fullKey] = aggs[fullKey] || { type: type, aggs: {} };
+                  aggs[fullKey] = aggs[fullKey] || { type: type, aggs: Object.create(null) };
                   if (aggs[fullKey].type === "number" && type === "string")
                     aggs[fullKey].type = type;
                   aggs[fullKey].aggs[value] = aggs[fullKey].aggs[value] || 0;
@@ -2118,6 +2124,16 @@ defineRoute(router, {
           opClause = `(${keyExpr})::NUMERIC ${searchOp} :value::NUMERIC`;
         }
 
+        const hasSearchKey = typeof req.body.key === "string" && req.body.key.trim().length > 0;
+        const bboxCondition = where ? where.replace(/^\s*WHERE\s+/i, "") : "";
+        const buildNormalWhere = (clause) => {
+          const parts = [];
+          if (hasSearchKey) parts.push(clause);
+          if (bboxCondition) parts.push(bboxCondition);
+          if (hasGeomTypeFilter) parts.push("geometry_type = :geomtype");
+          return parts.length > 0 ? ` WHERE ${parts.join(" AND ")}` : "";
+        };
+
         let q =
           `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${Utils.forceAlphaNumUnder(
             table
@@ -2126,7 +2142,7 @@ defineRoute(router, {
             ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
                 offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
               }`
-            : ` WHERE ${opClause}${geomTypeAnd}`);
+            : `${buildNormalWhere(opClause)} LIMIT 5000`);
 
         const sanitizedValue =
           typeof req.body.value === "string"
@@ -2140,10 +2156,10 @@ defineRoute(router, {
           ...keyAcc.replacements,
         };
 
-        // For IN operator, split value by comma into a list
+        // For IN operator, split value by comma into a bounded list (max 500)
         if (searchOp === "," || searchOp === "in") {
           const parsedList = sanitizedValue
-            ? sanitizedValue.split(",").map((v) => v.trim()).filter(Boolean)
+            ? sanitizedValue.split(",").map((v) => v.trim()).filter(Boolean).slice(0, 500)
             : [];
           replacements.valueList = parsedList.length > 0 ? parsedList : [""];
         }
@@ -2167,7 +2183,7 @@ defineRoute(router, {
                 ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
                     offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
                   }`
-                : ` WHERE ${opClause}${geomTypeAnd}`);
+                : `${buildNormalWhere(opClause)} LIMIT 5000`);
             }
           }
         }
@@ -2265,6 +2281,7 @@ defineRoute(router, {
   method: "get",
   path: "/validate/:name",
   capability: "data.geodatasets.read",
+  middleware: [computeLimiter],
   surfaces: {
     mcp: {
       name: "validate_geodataset",

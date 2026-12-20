@@ -16,6 +16,13 @@ from osgeo import gdal, osr
 gdal.UseExceptions()
 
 MAX_DIM = 1024
+SAFE_RASTER_DRIVERS = [
+    "GTiff", "COG", "PNG", "JPEG", "JP2OpenJPEG", "JP2ECW", "JP2KAK", "JP2MrSID",
+    "HFA", "ENVI", "EHdr", "ISIS2", "ISIS3", "PDS", "PDS4", "VICAR",
+    "NetCDF", "HDF5", "HDF5Image", "BMP", "GIF", "WEBP", "AAIGrid", "USGSDEM",
+    "GPKG", "MBTiles", "ERS", "NITF", "RPFTOC", "ECW", "MrSID", "KEA", "PCIDSK",
+    "FIT", "FITS",
+]
 
 
 def main():
@@ -32,7 +39,7 @@ def main():
         print(json.dumps({"status": "failure", "message": "bins must be between 2 and 256."}))
         sys.exit(1)
 
-    ds = gdal.Open(raster_path, gdal.GA_ReadOnly)
+    ds = gdal.OpenEx(raster_path, gdal.OF_RASTER | gdal.OF_READONLY, allowed_drivers=SAFE_RASTER_DRIVERS)
     if ds is None:
         print(json.dumps({"status": "failure", "message": "Unable to open raster dataset."}))
         sys.exit(1)

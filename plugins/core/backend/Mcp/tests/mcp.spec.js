@@ -1321,12 +1321,27 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
     );
 
     const tmpMission = "__mcp_test_tiles__";
+    const tmpOtherMission = "__mcp_test_other__";
     const tmpDir = path.resolve(__dirname, "../../../../../Missions", tmpMission, "Layers", "tiles");
+    const tmpOtherDir = path.resolve(__dirname, "../../../../../Missions", tmpOtherMission, "Layers", "secret_tiles");
     fs.mkdirSync(path.join(tmpDir, "2", "1"), { recursive: true });
     fs.mkdirSync(path.join(tmpDir, "5", "10"), { recursive: true });
+    fs.mkdirSync(tmpOtherDir, { recursive: true });
     fs.writeFileSync(path.join(tmpDir, "2", "1", "0.png"), "");
     fs.writeFileSync(path.join(tmpDir, "5", "10", "12.png"), "");
     fs.writeFileSync(path.join(tmpDir, "tilemapresource.xml"), "<TileMap/>");
+    const crossLink = path.resolve(__dirname, "../../../../../Missions", tmpMission, "Layers", "cross_link");
+    try { fs.unlinkSync(crossLink); } catch (_) { /* ignore */ }
+    fs.symlinkSync(tmpOtherDir, crossLink);
+
+    const missionsCache = require("../../../../../API/permissions/missions");
+    const { AuthMission } = require("../../../../../API/permissions/models");
+    const origFindAll = AuthMission.findAll;
+    missionsCache.clear();
+    AuthMission.findAll = async () => [
+      { name: "Alpha", uuid: "00000000-0000-4000-8000-00000000000a" },
+      { name: tmpMission, uuid: "00000000-0000-4000-8000-00000000000b" },
+    ];
 
     const srv = await startMcpTestServer({
       cfg: mcpPolicy.config({
@@ -1397,6 +1412,32 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(tileBody.extensions).toEqual([".png"]);
       expect(tileBody.tmsHint).toBe(true);
 
+      // 2b. Cross-mission symlink is rejected by realpath containment
+      const symlinkRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 31,
+        method: "tools/call",
+        params: {
+          name: "inspect_tile_pyramid",
+          arguments: { path: `/Missions/${tmpMission}/Layers/cross_link` },
+        },
+      });
+      expect(symlinkRes.body.result.isError).toBe(true);
+      expect(symlinkRes.body.result.content[0].text).toContain("cross mission boundaries");
+
+      // 2c. Root /Missions path fails closed under MCP_ALLOWED_MISSIONS
+      const rootRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 32,
+        method: "tools/call",
+        params: {
+          name: "inspect_tile_pyramid",
+          arguments: { path: "/Missions" },
+        },
+      });
+      expect(rootRes.body.result.isError).toBe(true);
+      expect(JSON.parse(rootRes.body.result.content[0].text).code).toBe("mcp_mission_denied");
+
       // 3. MCP_ALLOWED_MISSIONS blocks SecretMission on new raster/tile tools
       for (const [id, toolName] of [
         [4, "inspect_raster_metadata"],
@@ -1431,8 +1472,14 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(valRes.body.result.isError).toBe(false);
       expect(JSON.parse(valRes.body.result.content[0].text).body.valid).toBe(true);
     } finally {
+      AuthMission.findAll = origFindAll;
+      missionsCache.clear();
       await srv.close();
       fs.rmSync(path.resolve(__dirname, "../../../../../Missions", tmpMission), {
+        recursive: true,
+        force: true,
+      });
+      fs.rmSync(path.resolve(__dirname, "../../../../../Missions", tmpOtherMission), {
         recursive: true,
         force: true,
       });

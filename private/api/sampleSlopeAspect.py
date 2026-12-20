@@ -15,6 +15,14 @@ from osgeo import gdal, osr
 
 gdal.UseExceptions()
 
+SAFE_RASTER_DRIVERS = [
+    "GTiff", "COG", "PNG", "JPEG", "JP2OpenJPEG", "JP2ECW", "JP2KAK", "JP2MrSID",
+    "HFA", "ENVI", "EHdr", "ISIS2", "ISIS3", "PDS", "PDS4", "VICAR",
+    "NetCDF", "HDF5", "HDF5Image", "BMP", "GIF", "WEBP", "AAIGrid", "USGSDEM",
+    "GPKG", "MBTiles", "ERS", "NITF", "RPFTOC", "ECW", "MrSID", "KEA", "PCIDSK",
+    "FIT", "FITS",
+]
+
 
 def main():
     if len(sys.argv) < 3:
@@ -26,7 +34,7 @@ def main():
     band_num = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     z_scale = float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
 
-    ds = gdal.Open(raster_path, gdal.GA_ReadOnly)
+    ds = gdal.OpenEx(raster_path, gdal.OF_RASTER | gdal.OF_READONLY, allowed_drivers=SAFE_RASTER_DRIVERS)
     if ds is None:
         print(json.dumps({"status": "failure", "message": "Unable to open raster dataset."}))
         sys.exit(1)
@@ -114,7 +122,7 @@ def main():
         if dz_dx == 0.0 and dz_dy == 0.0:
             aspect_deg = None
         else:
-            aspect_deg = (math.degrees(math.atan2(dz_dy, -dz_dx)) + 90.0) % 360.0
+            aspect_deg = math.degrees(math.atan2(-dz_dx, dz_dy)) % 360.0
 
         if slope_deg > 85.0:
             steep_count += 1

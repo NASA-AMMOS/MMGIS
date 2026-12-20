@@ -8,7 +8,7 @@ try:
 except ImportError:
     from urllib import unquote
 
-SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 KERNEL_EXTS = (".bsp", ".bpc", ".bc", ".ck", ".tpc", ".tsc", ".tf", ".tls")
 MAX_FILES = 100
 MAX_COMMENT_BYTES = 4096

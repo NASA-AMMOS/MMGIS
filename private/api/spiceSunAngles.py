@@ -9,9 +9,10 @@ try:
 except ImportError:
     from urllib import unquote
 
-SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ALLOWED_ABCORR = {"NONE", "LT", "LT+S"}
 KERNEL_EXTS = (".bsp", ".tpc", ".tsc", ".tf", ".tls", ".bpc")
+MAX_FILES = 100
 AU_KM = 149597870.7
 
 
@@ -26,15 +27,23 @@ def load_body_kernels(spiceypy, body):
         dirs.append(body_dir)
 
     loaded = 0
+    seen = set()
     for d in dirs:
         try:
             for name in sorted(os.listdir(d)):
+                if loaded >= MAX_FILES:
+                    return loaded
                 if not name.lower().endswith(KERNEL_EXTS):
                     continue
                 full = os.path.realpath(os.path.join(d, name))
-                if full.startswith(kernels_root + os.sep) and os.path.isfile(full):
+                if full in seen or not full.startswith(kernels_root + os.sep) or not os.path.isfile(full):
+                    continue
+                seen.add(full)
+                try:
                     spiceypy.furnsh(full)
                     loaded += 1
+                except Exception:
+                    pass
         except OSError:
             pass
     return loaded

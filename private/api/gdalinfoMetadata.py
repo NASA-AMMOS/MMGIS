@@ -1,8 +1,12 @@
 # Usage: gdalinfoMetadata.py <encoded_path>
 # Returns JSON metadata for a GDAL raster dataset (dimensions, CRS, bbox, bands, overviews).
 
+import os
 import sys
 import json
+
+os.environ["GDAL_DISABLE_READDIR_ON_OPEN"] = "EMPTY_DIR"
+
 from osgeo import gdal, osr
 
 try:
@@ -12,6 +16,14 @@ except ImportError:
 
 gdal.UseExceptions()
 
+SAFE_RASTER_DRIVERS = [
+    "GTiff", "COG", "PNG", "JPEG", "JP2OpenJPEG", "JP2ECW", "JP2KAK", "JP2MrSID",
+    "HFA", "ENVI", "EHdr", "ISIS2", "ISIS3", "PDS", "PDS4", "VICAR",
+    "NetCDF", "HDF5", "HDF5Image", "BMP", "GIF", "WEBP", "AAIGrid", "USGSDEM",
+    "GPKG", "MBTiles", "ERS", "NITF", "RPFTOC", "ECW", "MrSID", "KEA", "PCIDSK",
+    "FIT", "FITS",
+]
+
 
 def main():
     if len(sys.argv) < 2:
@@ -19,7 +31,7 @@ def main():
         sys.exit(1)
 
     raster_path = unquote(sys.argv[1]).strip()
-    ds = gdal.Open(raster_path, gdal.GA_ReadOnly)
+    ds = gdal.OpenEx(raster_path, gdal.OF_RASTER | gdal.OF_READONLY, allowed_drivers=SAFE_RASTER_DRIVERS)
     if ds is None:
         print(json.dumps({"status": "failure", "message": "Could not open raster dataset."}))
         sys.exit(1)

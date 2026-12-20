@@ -9,8 +9,9 @@ try:
 except ImportError:
     from urllib import unquote
 
-SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 KERNEL_EXTS = (".bsp", ".tpc", ".tsc", ".tf", ".tls", ".bpc")
+MAX_FILES = 100
 MAX_SPAN_SECONDS = 31 * 86400  # 31 days
 MIN_STEP_SECONDS = 60.0
 MAX_STEPS = 5000
@@ -33,14 +34,19 @@ def load_kernels(spiceypy, body, target):
     for d in dirs:
         try:
             for name in sorted(os.listdir(d)):
+                if loaded >= MAX_FILES:
+                    return loaded
                 if not name.lower().endswith(KERNEL_EXTS):
                     continue
                 full = os.path.realpath(os.path.join(d, name))
                 if full in seen or not full.startswith(kernels_root + os.sep) or not os.path.isfile(full):
                     continue
                 seen.add(full)
-                spiceypy.furnsh(full)
-                loaded += 1
+                try:
+                    spiceypy.furnsh(full)
+                    loaded += 1
+                except Exception:
+                    pass
         except OSError:
             pass
     return loaded

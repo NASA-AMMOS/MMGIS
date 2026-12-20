@@ -988,7 +988,8 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/rasterMetadata",
-  capability: "site.view",
+  capability: "mission.view",
+  resolver: resolvers.mission((req) => extractMissionFromPath(req.body?.path)),
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -996,7 +997,7 @@ defineRoute(router, {
       description:
         "Inspect full GDAL raster metadata (dimensions, CRS/PROJ.4/WKT, native & WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band info) for a raster under '/Missions/...'.",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args.path),
+      missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z
           .string()
@@ -1008,31 +1009,15 @@ defineRoute(router, {
     },
   },
   handler(req, res) {
-    const pathResult = validateGdalDatasetPath(req.body?.path);
+    const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
     }
-    const rasterPath = encodeURIComponent(pathResult.resolved);
-    execFile(
-      PYTHON_BIN,
-      ["private/api/gdalinfoMetadata.py", rasterPath],
-      function (error, stdout, stderr) {
-        if (error) {
-          logger("warn", error);
-          return res.status(400).json({
-            status: "failure",
-            message: "Raster metadata inspection failed: verify the raster exists under '/Missions/...' and Python/GDAL is available.",
-          });
-        }
-        try {
-          return res.json(JSON.parse(stdout));
-        } catch (_parseErr) {
-          return res.status(502).json({
-            status: "failure",
-            message: "Failed to parse raster metadata output.",
-          });
-        }
-      }
+    runPythonJson(
+      "private/api/gdalinfoMetadata.py",
+      [encodeURIComponent(pathResult.resolved)],
+      res,
+      "Raster metadata inspection failed: verify the raster exists under '/Missions/...' and Python/GDAL is available."
     );
   },
 });
@@ -1041,7 +1026,8 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/sampleRasterPoints",
-  capability: "site.view",
+  capability: "mission.view",
+  resolver: resolvers.mission((req) => extractMissionFromPath(req.body?.path)),
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -1049,7 +1035,7 @@ defineRoute(router, {
       description:
         "Sample single-pixel raster values (e.g. elevation or temperature) at up to 200 [lng, lat] points from a GeoTIFF/DEM under '/Missions/...'.",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args.path),
+      missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z
           .string()
@@ -1078,7 +1064,7 @@ defineRoute(router, {
     },
   },
   handler(req, res) {
-    const pathResult = validateGdalDatasetPath(req.body?.path);
+    const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
     }
@@ -1096,7 +1082,7 @@ defineRoute(router, {
         message: "Provide 'points' as an array of 1..200 finite [lng, lat] tuples.",
       });
     }
-    const band = req.body?.band != null ? parseInt(req.body.band, 10) : 1;
+    const band = req.body?.band != null ? Number.parseInt(req.body.band, 10) : 1;
     if (!Number.isInteger(band) || band < 1) {
       return res.status(400).json({
         status: "failure",
@@ -1104,28 +1090,11 @@ defineRoute(router, {
       });
     }
 
-    const rasterPath = encodeURIComponent(pathResult.resolved);
-    const encodedPoints = encodeURIComponent(JSON.stringify(points));
-    execFile(
-      PYTHON_BIN,
-      ["private/api/sampleRasterPoints.py", rasterPath, encodedPoints, String(band)],
-      function (error, stdout, stderr) {
-        if (error) {
-          logger("warn", error);
-          return res.status(400).json({
-            status: "failure",
-            message: "Raster point sampling failed: verify the raster exists under '/Missions/...' and Python/GDAL is available.",
-          });
-        }
-        try {
-          return res.json(JSON.parse(stdout));
-        } catch (_parseErr) {
-          return res.status(502).json({
-            status: "failure",
-            message: "Failed to parse raster sample output.",
-          });
-        }
-      }
+    runPythonJson(
+      "private/api/sampleRasterPoints.py",
+      [encodeURIComponent(pathResult.resolved), encodeURIComponent(JSON.stringify(points)), String(band)],
+      res,
+      "Raster point sampling failed: verify the raster exists under '/Missions/...' and Python/GDAL is available."
     );
   },
 });
@@ -1134,7 +1103,8 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/inspectTilePyramid",
-  capability: "site.view",
+  capability: "mission.view",
+  resolver: resolvers.mission((req) => extractMissionFromPath(req.body?.path)),
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -1142,7 +1112,7 @@ defineRoute(router, {
       description:
         "Inspect a local '{z}/{x}/{y}' tile directory under '/Missions/...' (bounded & non-recursive) to detect zoomLevels, minZoom, maxNativeZoom, tile file extensions, and TMS/metadata hints.",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args.path),
+      missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z
           .string()
@@ -1153,7 +1123,7 @@ defineRoute(router, {
       toRequest: (args) => ({ body: { path: args.path } }),
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const rawPath = req.body?.path;
     if (typeof rawPath !== "string" || !rawPath.trim() || hasEncodedOrLiteralNull(rawPath)) {
       return res.status(400).json({
@@ -1167,18 +1137,18 @@ defineRoute(router, {
     }
 
     try {
-      const missionsRootReal = fs.realpathSync(path.resolve(rootDir, "Missions"));
-      const targetReal = fs.realpathSync(pathResult.resolved);
-      if (
-        targetReal !== missionsRootReal &&
-        !targetReal.startsWith(missionsRootReal + path.sep)
-      ) {
-        return res.status(400).json({
+      const realCheck = resolveSafeMissionsRealpath(
+        pathResult.resolved,
+        extractMissionFromPath(rawPath)
+      );
+      if (realCheck.error) {
+        return res.status(realCheck.status || 400).json({
           status: "failure",
-          message: "Invalid path: symlink escapes Missions directory.",
+          message: realCheck.error,
         });
       }
-      const stat = fs.statSync(targetReal);
+      const targetReal = realCheck.targetReal;
+      const stat = await fs.promises.stat(targetReal);
       if (!stat.isDirectory()) {
         return res.status(400).json({
           status: "failure",
@@ -1186,18 +1156,24 @@ defineRoute(router, {
         });
       }
 
-      const topEntries = fs.readdirSync(targetReal, { withFileTypes: true });
       const zoomLevels = [];
       let hasTilemapResourceXml = false;
       let hasMetadataJson = false;
-
-      for (const entry of topEntries) {
-        if (entry.name === "tilemapresource.xml") hasTilemapResourceXml = true;
-        if (entry.name === "metadata.json") hasMetadataJson = true;
-        if (entry.isDirectory() && /^\d{1,2}$/.test(entry.name)) {
-          const z = parseInt(entry.name, 10);
-          if (z >= 0 && z <= 24) zoomLevels.push(z);
+      let topSeen = 0;
+      const topDir = await fs.promises.opendir(targetReal);
+      try {
+        for await (const entry of topDir) {
+          topSeen++;
+          if (entry.name === "tilemapresource.xml") hasTilemapResourceXml = true;
+          if (entry.name === "metadata.json") hasMetadataJson = true;
+          if (entry.isDirectory() && /^\d{1,2}$/.test(entry.name)) {
+            const z = Number.parseInt(entry.name, 10);
+            if (z >= 0 && z <= 24) zoomLevels.push(z);
+          }
+          if (topSeen >= 2000) break;
         }
+      } finally {
+        await topDir.close().catch(() => {});
       }
       zoomLevels.sort((a, b) => a - b);
 
@@ -1210,20 +1186,36 @@ defineRoute(router, {
       const sampleTiles = [];
       for (const z of sampleZooms) {
         const zDir = path.join(targetReal, String(z));
-        const xEntries = fs
-          .readdirSync(zDir, { withFileTypes: true })
-          .filter((e) => e.isDirectory() && /^\d+$/.test(e.name))
-          .slice(0, 25);
-        for (const xEntry of xEntries) {
-          const xDir = path.join(zDir, xEntry.name);
-          const yEntries = fs.readdirSync(xDir, { withFileTypes: true }).slice(0, 25);
-          for (const yEntry of yEntries) {
-            if (!yEntry.isFile()) continue;
-            const ext = path.extname(yEntry.name).toLowerCase();
-            if (ext) extensions.add(ext);
-            if (sampleTiles.length < 10) {
-              sampleTiles.push(`${z}/${xEntry.name}/${yEntry.name}`);
+        const xNames = [];
+        const zHandle = await fs.promises.opendir(zDir);
+        try {
+          for await (const xEntry of zHandle) {
+            if (xEntry.isDirectory() && /^\d+$/.test(xEntry.name)) {
+              xNames.push(xEntry.name);
+              if (xNames.length >= 25) break;
             }
+          }
+        } finally {
+          await zHandle.close().catch(() => {});
+        }
+        for (const xName of xNames) {
+          const xDir = path.join(zDir, xName);
+          let ySeen = 0;
+          const xHandle = await fs.promises.opendir(xDir);
+          try {
+            for await (const yEntry of xHandle) {
+              ySeen++;
+              if (yEntry.isFile()) {
+                const ext = path.extname(yEntry.name).toLowerCase();
+                if (ext) extensions.add(ext);
+                if (sampleTiles.length < 10) {
+                  sampleTiles.push(`${z}/${xName}/${yEntry.name}`);
+                }
+              }
+              if (ySeen >= 25) break;
+            }
+          } finally {
+            await xHandle.close().catch(() => {});
           }
         }
       }
@@ -1261,13 +1253,29 @@ defineRoute(router, {
 
 
 
-const SAFE_SPICE_IDENT_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const SAFE_SPICE_IDENT_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const PYTHON_EXEC_OPTS = { timeout: 20000, maxBuffer: 2 * 1024 * 1024 };
 
 function runPythonJson(scriptPath, args, res, failMessage) {
   execFile(PYTHON_BIN, [scriptPath, ...args], PYTHON_EXEC_OPTS, function (error, stdout) {
     if (error) {
       logger("warn", error);
+      if (typeof stdout === "string" && stdout.trim()) {
+        try {
+          const parsed = JSON.parse(stdout);
+          if (
+            parsed &&
+            parsed.status === "failure" &&
+            typeof parsed.message === "string" &&
+            parsed.message.length > 0 &&
+            parsed.message.length <= 300
+          ) {
+            return res.status(400).json({ status: "failure", message: parsed.message });
+          }
+        } catch (_ignore) {
+          // Fall back to sanitized generic message
+        }
+      }
       return res.status(400).json({ status: "failure", message: failMessage });
     }
     try {
@@ -1281,11 +1289,49 @@ function runPythonJson(scriptPath, args, res, failMessage) {
   });
 }
 
+function resolveSafeMissionsRealpath(resolvedPath, expectedMission) {
+  let missionsRootReal;
+  let targetReal;
+  try {
+    missionsRootReal = fs.realpathSync(path.resolve(rootDir, "Missions"));
+    targetReal = fs.realpathSync(resolvedPath);
+  } catch (err) {
+    if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+      return { error: "Target path not found.", status: 404 };
+    }
+    return { error: "Invalid path.", status: 400 };
+  }
+  if (
+    targetReal === missionsRootReal ||
+    !targetReal.startsWith(missionsRootReal + path.sep)
+  ) {
+    return { error: "Invalid path: path must reside inside a mission under Missions.", status: 400 };
+  }
+  const realMission = path.relative(missionsRootReal, targetReal).split(path.sep)[0];
+  if (expectedMission && realMission !== expectedMission) {
+    return { error: "Invalid path: symlink cannot cross mission boundaries.", status: 400 };
+  }
+  return { targetReal, realMission };
+}
+
 function validateSafeLocalRasterPath(rawPath) {
+  if (typeof rawPath !== "string" || !rawPath.trim() || hasEncodedOrLiteralNull(rawPath)) {
+    return { error: "Provide a valid '/Missions/...' raster path." };
+  }
   const pathResult = validateGdalDatasetPath(rawPath);
   if (pathResult.error) return pathResult;
   if (String(pathResult.decoded || "").toLowerCase().endsWith(".vrt")) {
     return { error: "VRT datasets are not permitted for this diagnostic endpoint." };
+  }
+  if (!pathResult.isRemote) {
+    const realCheck = resolveSafeMissionsRealpath(
+      pathResult.resolved,
+      extractMissionFromPath(rawPath)
+    );
+    if (realCheck.error) {
+      return { error: realCheck.error };
+    }
+    return { ...pathResult, resolved: realCheck.targetReal };
   }
   return pathResult;
 }
@@ -1470,7 +1516,7 @@ defineRoute(router, {
       description:
         "Compute bounded raster percentiles (e.g. p2/p98 stretch bounds), histogram, nodata fraction, and valid-data footprint (native + WGS84) for a raster under '/Missions/...' (SuperAdmin & Data Admin only).",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args.path),
+      missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster path starting with '/Missions/' (non-VRT)."),
         band: z.number().int().positive().optional().describe("1-based band number (default 1)."),
@@ -1527,7 +1573,7 @@ defineRoute(router, {
       description:
         "Compute 3x3 Horn DEM slope (deg) and aspect (deg clockwise from North) at up to 200 [lng, lat] points, flagging vertical-unit/CRS anomalies (SuperAdmin & Data Admin only).",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args.path),
+      missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z.string().min(1).describe("DEM raster path starting with '/Missions/' (non-VRT)."),
         points: z
