@@ -1,45 +1,41 @@
 ---
-title: Rasters
+title: Rasters & TMS Tiles
 slug: data-processing/rasters
 sidebar:
-  order: 4
-description: "Methods to get raster data into MMGIS"
+  order: 1
+description: "Convert GeoTIFF imagery into static XYZ/TMS tile pyramids, handle nodata/overviews, and prepare planetary rasters for MMGIS."
 ---
 
-Methods to get raster data into MMGIS
+Prepare raster imagery (`.tif`, `.vrt`) into static XYZ/TMS tile pyramids for [Tile Layers](/MMGIS/configure/layers/tile/) or single-file overlays for [Image Layers](/MMGIS/configure/layers/image/). For dynamic on-the-fly tiling without pre-rendering pyramids, see [STAC & COG Processing](/MMGIS/data-processing/stac-and-cog/).
 
-## TMS
+## 1. Normalize Projection & Nodata
 
-See gdal2tiles and [Scripts](/MMGIS/scripts/) for creating TMS tiles.
+Ensure your source raster has a clean CRS and explicit nodata / alpha transparency before tiling:
 
-## COGs (Cloud Optimized GeoTiffs)
+```bash
+# Reproject to Web Mercator (EPSG:3857) or Geographic (EPSG:4326) with alpha transparency
+gdalwarp -t_srs EPSG:3857 -dstalpha -r bilinear input.tif warped.tif
+```
 
-### Individual COGs
+For non-Earth planetary bodies with custom radii or polar projections, see [Custom Planetary Projections & CRS](/MMGIS/miscellaneous/custom-projections/).
 
-_The TiTiler service in MMGIS must be enabled._
+## 2. Generate Static TMS / XYZ Tile Pyramids
 
-In a Tile Layer in the Configure Page, simply put the COG's path in the `URL` field and check `Use TiTiler`.
+Use MMGIS's bundled GDAL tiling utilities under `auxiliary/gdal2customtiles/` or `auxiliary/bulk_tiles/`:
 
-### Mosaicked
+```bash
+# Single raster with custom extent/projection support
+python auxiliary/gdal2customtiles/gdal2customtiles.py -p mercator -z 0-16 warped.tif output_tiles/
 
-_The TiTiler-PgStac and STAC services in MMGIS must be enabled._
+# Convenience wrapper that builds an EPSG:4326 VRT first
+python auxiliary/gdal2customtiles/rasters2customtiles.py input.tif
 
-A single tile layer can be the product of many individual COGs mosaicked together dynamically on-the-fly.
+# Batch-tile a directory of GeoTIFFs and generate legends + layer JSON
+python auxiliary/bulk_tiles/bulk_tiles.py /path/to/tifs/
+```
 
-1. Create a STAC Collection in the Configure Page.
-   1. Click 'STAC' in the bottom left of the Configure Page.
-   2. Click 'New Collection' in the top-right.
-   3. Fill out all the required fields and click 'Create STAC Collection'.
-1. Add COG Items to the Collection.
-   1. `MMGIS/auxiliary/stac` contains scripts for making COGs and for inserting them into MMGIS' STAC catalog.
-      1. `python MMGIS/auxiliary/stac/tifs2cogs/tifs2cogs.py --help`
-      1. `python MMGIS/auxiliary/stac/create-stac-items/create-stac-items.py --help`
-         1. In order to create and insert stac items, you must use an MMGIS API Token. One can be made through the Configure Page.
-         1. For example:
-         ```
-         python create-stac-items.py "http://localhost:8888" stac-c528a1badb86409f3c1e617aaaaaaaaa myCollection C:\Projects\MMGIS\Missions\Misc\sample_cogs
-         ```
-1. Set a Tile Layer URL to `stac-collection:{collection_name}` for a local collection
-   - **Or** use `stac-collection:https://other-mmgis.com/titilerpgstac/collections/{collection_name}` to reference a collection from an external MMGIS instance
-   - External collections require CORS to be enabled on the target server
-   - See [Layer URLs](/MMGIS/configure/formats/layer-urls/) for more details on external STAC collections
+See [`gdal2customtiles.py`](/MMGIS/scripts/gdal2customtiles/), [`rasters2customtiles.py`](/MMGIS/scripts/raster2customtiles/), and [`bulk_tiles.py`](/MMGIS/scripts/bulk-tiles/) for all flags.
+
+## 3. Wire into MMGIS
+
+Place the output tile directory under `/Missions/<Mission>/Layers/<LayerName>/` and point a **Tile** layer's `URL` field at `Layers/<LayerName>/{z}/{x}/{y}.png` (with `TMS` checked if generated in TMS Y-axis order).
