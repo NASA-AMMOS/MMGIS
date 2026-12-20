@@ -59,3 +59,7 @@ MSL Curiosity Rover · InSight · Mars 2020 Perseverance Rover · Mars Helicopte
 - **Dr. Fred J. Calef III** — fred.calef@jpl.nasa.gov
 - **Tariq K. Soliman** — tariq.k.soliman@jpl.nasa.gov
 - **Community:** Join us on **[Slack](https://nasa-ammos.slack.com/archives/C076L0Q1P4H)** or open an issue on **[GitHub](https://github.com/NASA-AMMOS/MMGIS)**
+
+## License
+
+MMGIS is open-source software licensed under the **Apache License 2.0** (California Institute of Technology / NASA-AMMOS). See the full [License](/MMGIS/license/) page for terms and notices.
