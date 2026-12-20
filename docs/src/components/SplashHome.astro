@@ -47,6 +47,31 @@
     </div>
   </section>
 
+  <section class="mmgis-mapping-band" aria-label="Mapping Together">
+    <div class="mmgis-splash-wrap mmgis-mapping-inner">
+      <div class="mmgis-mapping-copy">
+        <span class="mmgis-mapping-eyebrow">Mapping Together · FOSS (Apache 2.0)</span>
+        <p>
+          MMGIS is <strong>Free &amp; Open-Source Software (FOSS)</strong> built for collaborative planetary and Earth science — powering missions while keeping full control over your own data and infrastructure.
+        </p>
+      </div>
+      <div class="mmgis-mission-chips" aria-label="Missions using MMGIS">
+        <span>MSL Curiosity</span>
+        <span>Mars 2020 Perseverance</span>
+        <span>Ingenuity</span>
+        <span>InSight</span>
+        <span>EMIT</span>
+        <span>MAIA</span>
+        <span>BioSCape</span>
+        <span>FireSense</span>
+        <span>Lunar VIPER</span>
+        <span>MGViz</span>
+        <span>SHIFT</span>
+        <span>FROZON</span>
+      </div>
+    </div>
+  </section>
+
   <div class="mmgis-splash-wrap mmgis-splash-body">
     <div class="mmgis-sec-head">
       <h2>Core Capabilities</h2>
@@ -99,13 +124,12 @@
 
     <footer class="mmgis-splash-footer">
       <p class="mmgis-missions-line">
-        <strong>Mapping Together:</strong>
-        MSL Curiosity · Mars 2020 Perseverance · Ingenuity · InSight · EMIT · MAIA · BioSCape · FireSense · Lunar VIPER · MGViz · SHIFT · FROZON
+        <strong>NASA-AMMOS / MMGIS</strong> · Free &amp; Open-Source Software licensed under the Apache License 2.0.
       </p>
       <p class="mmgis-footer-links">
         <a href="/MMGIS/overview/">Overview</a> ·
         <a href="/MMGIS/setup/quick-start/">Quick Start</a> ·
-        <a href="/MMGIS/license/">Apache 2.0 License</a>
+        <a href="/MMGIS/license/">License</a>
       </p>
     </footer>
   </div>
@@ -455,6 +479,64 @@
     height: 2px;
     border-radius: 1px;
     display: inline-block;
+  }
+
+  .mmgis-mapping-band {
+    background: var(--sl-color-bg-sidebar);
+    border-bottom: 1px solid var(--sl-color-hairline);
+    padding: 1.35rem 0;
+  }
+
+  .mmgis-mapping-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .mmgis-mapping-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .mmgis-mapping-eyebrow {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #08aeea;
+  }
+
+  :root[data-theme="light"] .mmgis-mapping-eyebrow {
+    color: #06769e;
+  }
+
+  .mmgis-mapping-copy p {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--sl-color-gray-1);
+    max-width: 58rem;
+  }
+
+  .mmgis-mapping-copy strong {
+    color: var(--sl-color-white);
+  }
+
+  .mmgis-mission-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .mmgis-mission-chips span {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--sl-color-gray-1);
+    background: var(--sl-color-bg);
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 999px;
+    padding: 0.22rem 0.68rem;
   }
 
   .mmgis-splash-body {
