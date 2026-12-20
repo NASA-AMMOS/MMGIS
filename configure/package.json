@@ -1,6 +1,6 @@
 {
   "name": "configure",
-  "version": "5.5.14-20261219",
+  "version": "5.5.15-20261220",
   "homepage": "./configure/build",
   "private": true,
   "dependencies": {
