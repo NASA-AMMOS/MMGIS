@@ -233,26 +233,26 @@ nav.sidebar {
   font-size: 1.12rem;
   line-height: 1.35;
   margin-top: 1.65rem;
-  color: #f3c969;
+  color: #c7d2fe;
 }
 
 .sl-markdown-content h4 {
   font-size: 0.98rem;
   line-height: 1.4;
   margin-top: 1.25rem;
-  color: #93c5fd;
+  color: #cbd5e1;
 }
 
 :root[data-theme="light"] .sl-markdown-content h2 {
-  color: #4338ca;
+  color: #3730a3;
 }
 
 :root[data-theme="light"] .sl-markdown-content h3 {
-  color: #9a5b13;
+  color: #4f46e5;
 }
 
 :root[data-theme="light"] .sl-markdown-content h4 {
-  color: #1d4ed8;
+  color: #334155;
 }
 
 .sl-markdown-content blockquote {
