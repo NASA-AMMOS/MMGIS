@@ -449,7 +449,7 @@ Set MMGIS to be deployed under a subpath. For example if serving at the subpath 
 
 #### `EXTERNAL_ROOT_PATH=`
 
-Tell MMGIS that it's already deployed under a subpath. For example if already proxying to the subpath 'https://{domain}/path/where/I/serve/mmgis' is desired, set `ROOT_PATH=/path/where/I/serve/mmgis`. This differs from ROOT_PATH in that MMGIS will not place any of it's endpoints under this path but will still query as if it did. Should always begin with a `/`. If `ROOT_PATH` is also set, requests will use `EXTERNAL_ROOT_PATH` + `ROOT_PATH`. If no external subpath, leave blank. | string | default `""`
+Tell MMGIS that it's already deployed under a subpath. For example if already proxying to the subpath 'https://{domain}/path/where/I/serve/mmgis' is desired, set `EXTERNAL_ROOT_PATH=/path/where/I/serve/mmgis`. This differs from ROOT_PATH in that MMGIS will not place any of its endpoints under this path but will still query as if it did. Should always begin with a `/`. If `ROOT_PATH` is also set, requests will use `EXTERNAL_ROOT_PATH` + `ROOT_PATH`. If no external subpath, leave blank. | string | default `""`
 
 #### `WEBSOCKET_ROOT_PATH=`
 
@@ -554,7 +554,7 @@ TiTiler PG Vectors - https://github.com/developmentseed/tipg | default `false`
 
 #### `TIPG_PORT=`
 
-Port to ruproxyn tipg on | default `8882`
+Port to proxy tipg on | default `8882`
 
 #### `WITH_TITILER=`
 
@@ -576,7 +576,7 @@ A JSON array of regular expression patterns that define allowed URLs for TiTiler
 - **Unset or empty array `[]`**: Allow all URLs (backward compatible with existing deployments)
 - **Non-empty array**: URL must match at least one regex pattern to be proxied
 - **Invalid JSON or regex**: Logs error, disables validation (allows all URLs)
-- **Important**: To allow TiTiler to read from the local `/Missions` directory, include the file:// pattern in your configuration (see examples below).
+- **Important**: To allow TiTiler to read from the local `/Missions` directory, include a relative path pattern such as `^/Missions/(?!.*\.\.).*$` in your configuration (see examples below).
 
 **Security Recommendations**:
 - Always configure this in production environments
@@ -633,7 +633,7 @@ A JSON array of regular expression patterns that define allowed URLs for TiTiler
 
 **Note**: Changes to this ENV variable require server restart to take effect.
 
-**See Also**: [Adjacent Servers Security](../Adjacent-Servers/adjacent-servers.md#security)
+**See Also**: [Adjacent Servers Security](/MMGIS/setup/adjacent-servers#security)
 
 #### `WITH_TITILER_PGSTAC=`
 
@@ -681,4 +681,4 @@ Custom servers will be accessible at `{ROOT_PATH}/{routeName}` where `ROOT_PATH`
 
 **Note:**
 
-- Includes standard authentication middleware (allows all GETs, requires admin auth for other methods)
+- Enforces standard adjacent-server authentication (`SITE_ACCESS` + RBAC capabilities: `*.read` on `GET`/`HEAD`/`OPTIONS`, `*.write` on mutating methods). Unauthenticated `GET` requests are rejected when `SITE_ACCESS=required`.

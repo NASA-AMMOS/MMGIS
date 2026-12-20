@@ -6,7 +6,9 @@ parent: Configure
 nav_order: 3
 ---
 
-# Kinds
+# Kinds (Legacy — Replaced by Interactions)
+
+> **Note:** In MMGIS v5.x, legacy layer `Kinds` are being superseded by composable **[Interaction plugins](/MMGIS/configure/interactions)** under `plugins/core/interactions/`. Existing `kind` values continue to map onto interaction behaviors for backward compatibility.
 
 - The Kind of layer a layer is describes what happens when a feature of that layer is clicked on.
 - Internally, Kinds are treated as quasi-tools. Instead of adding a Tool to a mission, you add a Kind to a layer.
@@ -23,7 +25,7 @@ Works just like the None Kind but automatically opens the Info Tool too (if it's
 
 This Kind is very specific to the Curiosity Rover and only works on point features. It takes hardcoded rover dimensions, `public/images/rovers/CuriosityTopDownOrthoSmall.png` and the geojson feature property `yaw_rad` to orient a to scale Curiosity Rover image under the clicked point.
 
-The Waypoint Kind only applies to point features and uses the `markerAttachments.image` and `markerAttachments.model` layer raw variables. When `show` is set to "click" (or undefined), clicking on a point will draw an image in the Map and a model in the Globe. Both image and model can be set, scaled and rotated dynamically. The Waypoint Kind is specifically useful for rover images and models. See [Vector Layer Raw Variables](Layers_Tab#raw-variables-2) for more information about the image and model marker attachments.
+The Waypoint Kind only applies to point features and uses the `markerAttachments.image` and `markerAttachments.model` layer raw variables. When `show` is set to "click" (or undefined), clicking on a point will draw an image in the Map and a model in the Globe. Both image and model can be set, scaled and rotated dynamically. The Waypoint Kind is specifically useful for rover images and models. See [Vector Layer Documentation](/MMGIS/configure/layers/vector) and [Layer Attachments](/MMGIS/configure/layers/attachments) for more information about the image and model marker attachments.
 
 ```javascript
 markerAttachments: {
@@ -61,7 +63,7 @@ markerAttachments: {
 
 ### Chemistry Tool
 
-This Kind is used for the Chemistry Tool. Because chemistry data can be big and it's advise to link to it via a dataset, this Kind waits
+This Kind is used for the Chemistry Tool plugin. Because chemistry data can be large and is typically linked via a Dataset, this Kind waits for a feature click and queries the configured `datasetLinks` to populate the Chemistry chart.
 
 ### Draw Tool
 

@@ -10,16 +10,56 @@ nav_order: 2
 
 ![](/MMGIS/assets/images/database_schemas/infrastructural.png)
 
-## Tables
+> **Note:** The diagram above predates the v5.5 RBAC, Service Connections, and General Options tables documented below.
+
+## Core Infrastructure Tables
 
 ### session
 
-The `session` table enables the MMGIS Server to keep track of and authenticated user sessions. Storing session tokens in a table instead of in memory allows the MMGIS Backend to scale up machines without losing track of users.
+The `session` table enables the MMGIS server to persist authenticated user sessions in PostgreSQL rather than in memory, allowing multiple server instances to share session state.
 
 ### spatial_ref_sys
 
-The `spatial_ref_sys` is used by the PostGIS extension to maintain a catalog of common spatial reference systems such as EPSG and ESRI codes
+The `spatial_ref_sys` table is managed by the PostGIS extension to maintain a catalog of spatial reference systems (EPSG, ESRI, and planetary codes).
 
 ### users
 
-The `users` table is used when the ENV `AUTH=local` and for the Site Admin's account. It stores usernames, emails and encrypted passwords.
+The `users` table stores local user accounts (usernames, emails, and password hashes) when `local` is included in `AUTH_PROVIDERS`. Effective permissions are stored in the RBAC tables below rather than the legacy `permission` column.
+
+### generaloptions
+
+Stores site-wide general configuration options managed from **Configure → General Options** (such as custom landing-page mission cards and global UI settings).
+
+### user_defaults
+
+Stores default settings applied to newly created accounts (managed via `/api/accounts/defaults` and `/api/accounts/updateDefaults`).
+
+## RBAC, Authentication & Connections Tables
+
+### auth_identities
+
+Maps external or local authentication identities (`provider`, `subject`, `username`, `email`) to MMGIS principals across `local`, `ldap`, `proxy`, and `oidc` providers.
+
+### auth_groups
+
+Stores both manual MMGIS groups and external provider-mapped groups (e.g., LDAP, proxy, or OIDC group names) that can be granted roles.
+
+### auth_group_members
+
+Join table linking `auth_identities` to manual `auth_groups`.
+
+### role_bindings
+
+Stores RBAC role assignments (`superadmin`, `data_admin`, `mission_admin`, `layer_editor`, `viewer`) bound to a user, group, or audience (`everyone` / `authenticated`) at global, mission, or layer-subtree scope.
+
+### auth_missions
+
+Tracks registered missions for authorization checks and mission-scoped role bindings.
+
+### auth_meta
+
+Stores internal authentication and RBAC migration metadata (such as whether the one-time legacy `AUTH` import has already completed and the `SITE_ACCESS` mode recorded at import).
+
+### auth_connections
+
+Stores encrypted per-user credentials/tokens and metadata for external Service Connection plugins (see [Connections](/MMGIS/contributing/connections)).

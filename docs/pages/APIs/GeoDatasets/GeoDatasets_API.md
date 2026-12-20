@@ -36,13 +36,13 @@ Enables programmatic control over GeoDataset layers. GeoDatasets are GeoJSON fil
 
 ## API Tokens
 
-To use the Configure API through HTTP requests, an API Token must be used for authentication.
+To use the GeoDatasets API through HTTP requests, an API Token must be used for authentication.
 
 1. Login to the configuration page `/configure`
 2. Navigate to the "API Tokens" page
 3. Set a name and expiration time if desired and click "Generate New Token"
 4. Copy the newly generated token (you will not see it in full again)
-5. When interacting with the Configure API, use the header `Authorization:Bearer <token>`
+5. When interacting with the GeoDatasets API, use the header `Authorization:Bearer <token>`
 
 ---
 

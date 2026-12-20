@@ -15,7 +15,7 @@ nav_order: 1
   - [Developing](#developing)
     - [Overview](#overview)
     - [Template Walkthrough](#template-walkthrough)
-- [Developing A New Backend](#developing-a-new-tool)
+- [Developing A New Backend](#developing-a-new-backend)
   - [Setup](#setup)
   - [Developing](#developing)
     - [Overview](#overview)
@@ -27,16 +27,19 @@ nav_order: 1
 
 ### Setup
 
-New tools are automatically found and included on start.
+New tools are automatically found and included on start. You can also scaffold any plugin type (`tool`, `backend`, `component`, `interaction`, `layertype`, or `layerattachment`) with `npm run plugins -- create <type> <Name> --container <container>`.
 
-1. Go to `plugins/core/tools/`
+1. Go to `plugins/core/tools/` (or an external container `plugins/<container>/tools/`)
 
    1. Create a new directory here with the name of your new tool
    1. Create `[Your Tool's Name]Tool.js` (see tool template in `plugins/README.md`)
-   1. Add a `plugin.json` file so that MMGIS can find it. Do look at the existing tools' `plugin.json` but here's a template:
+   1. Add a `plugin.json` file so that MMGIS can find it. Do look at the existing tools' `plugin.json` (for example `plugins/core/tools/Measure/plugin.json`), and note that `type` is required and `paths` are relative to the plugin directory:
 
-   ```javascript
+   ```json
    {
+        "name": "{toolName}",
+        "type": "tool",
+        "tier": "core",
         "defaultIcon": "a material design icon https://pictogrammers.com/library/mdi/ identifier",
         "description": "A quick description of the tool's capabilities.",
         "descriptionFull": {
@@ -46,14 +49,12 @@ New tools are automatically found and included on start.
             }
         },
         "hasVars": true,
-        "name": "{toolName}",
         "toolbarPriority": 3,
         "paths": {
-            "{toolName}Tool": "../plugins/core/tools/{toolName}/{toolName}Tool"
+            "{toolName}Tool": "./{toolName}Tool"
         },
         "expandable": false
     }
-
    ```
 
 1. Restart the server with `npm start`
@@ -124,7 +125,7 @@ onceInit() is called immediately on `npm start`
 onceStarted() is called once the http server starts up
 onceSynced() is called once all table are created/has their existence verified.
 
-The s parameter is an object containing the app and middleware. A common form to attach an API within a `setup.js` is to fill onceInit() with:
+The `s` parameter is an object containing the app and middleware. A common form to attach an API within a `plugin.js` is to fill `onceInit()` with:
 
 ```javascript
 onceInit: (s) => {

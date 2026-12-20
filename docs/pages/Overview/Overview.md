@@ -19,7 +19,7 @@ nav_order: 0
 - 2D slippy map
 - 3D globe with tiled height data
 - Image viewer capable of showing mosaics with targets
-- 5 fully customizable layer types
+- 11 core layer types (`Data`, `Header`, `Image`, `Model`, `Query`, `3D Tiles`, `Tile`, `Vector`, `VectorTile`, `Velocity`, `Video`) plus extensible plugins
 - Easy to use CMS
 - Multi-user vector drawing
 - Elevation profiler

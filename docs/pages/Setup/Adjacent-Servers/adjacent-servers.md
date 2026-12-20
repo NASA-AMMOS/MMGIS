@@ -37,7 +37,7 @@ The TiTiler proxy accepts a `?url=` parameter that specifies which geospatial fi
 - Scan internal ports and services
 - Exfiltrate sensitive data
 
-**Mitigation**: Configure the `TITILER_ALLOWED_URL_PATTERNS` environment variable to restrict URLs to trusted sources. See [ENVs documentation](../ENVs/ENVs.md#titiler_allowed_url_patterns) for detailed configuration instructions.
+**Mitigation**: Configure the `TITILER_ALLOWED_URL_PATTERNS` environment variable to restrict URLs to trusted sources. See [ENVs documentation](/MMGIS/setup/envs#titiler_allowed_url_patterns) for detailed configuration instructions.
 
 **Recommended for Production**:
 ```bash
@@ -45,6 +45,11 @@ TITILER_ALLOWED_URL_PATTERNS='["^https://(?!.*\\.\\.)(?!.*\\x00).*$"]'
 ```
 
 This pattern requires HTTPS and blocks common attack vectors (path traversal, null bytes).
+
+### TiTiler Band-Math Expression Validation & Admin-Only Routes
+
+- **Expression allowlist:** Both `/titiler` and `/titilerpgstac` validate band-math `expression` parameters (query and request body) with `validateTitilerExpression`, restricting expressions to an allowlist of safe mathematical tokens and operators.
+- **Admin-only STAC creation:** `/titiler/cog/stac` always requires admin authorization regardless of `SITE_ACCESS`.
 
 ### Upgrading Python and Installing the Adjacent Services
 

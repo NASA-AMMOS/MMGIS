@@ -2,10 +2,27 @@
   "openapi": "3.0.0",
   "info": {
     "title": "MMGIS",
-    "version": "5.0.0",
+    "version": "5.5.12",
     "description": "A web-based mapping and localization solution for science operation on planetary missions."
   },
-  "tags": [],
+  "tags": [
+    {
+      "name": "Access",
+      "description": "RBAC roles, groups, role bindings, and effective permission inspection"
+    },
+    {
+      "name": "Auth",
+      "description": "Authentication provider login, signup, and password reset endpoints"
+    },
+    {
+      "name": "Connections",
+      "description": "Per-user external service connection OAuth/credential flows"
+    },
+    {
+      "name": "Sightline",
+      "description": "Terrain line-of-sight, visibility, and horizon profile analysis"
+    }
+  ],
   "servers": [
     {
       "url": "/"
@@ -3250,7 +3267,7 @@
                           "geometry": {
                             "type": "Point",
                             "coordinates": [
-                              102.0,
+                              102,
                               0.5
                             ]
                           },
@@ -3562,7 +3579,7 @@
                           "geometry": {
                             "type": "Point",
                             "coordinates": [
-                              102.0,
+                              102,
                               0.5
                             ]
                           },
@@ -3779,7 +3796,7 @@
                           "geometry": {
                             "type": "Point",
                             "coordinates": [
-                              102.0,
+                              102,
                               0.5
                             ]
                           },
@@ -3900,7 +3917,7 @@
                             "geometry": {
                               "type": "Point",
                               "coordinates": [
-                                102.0,
+                                102,
                                 0.5
                               ]
                             },
@@ -4310,7 +4327,7 @@
           {
             "name": "start_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its start time. Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'startProp') on every append or the appended features get a NULL start_time and won't match temporal queries.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its start time. Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'startProp') on every append or the appended features get a NULL start_time and won't match temporal queries.",
             "example": "start_time",
             "required": false,
             "schema": {
@@ -4320,7 +4337,7 @@
           {
             "name": "end_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its end time. Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'endProp') on every append or the appended features get a NULL end_time and won't match temporal queries.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its end time. Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'endProp') on every append or the appended features get a NULL end_time and won't match temporal queries.",
             "example": "end_time",
             "required": false,
             "schema": {
@@ -4330,7 +4347,7 @@
           {
             "name": "group_id_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its group id. Comma-separated to merge multiple properties (e.g. 'track,frame'). Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'groupIdProp') on every append or the appended features get a NULL group_id.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its group id. Comma-separated to merge multiple properties (e.g. 'track,frame'). Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'groupIdProp') on every append or the appended features get a NULL group_id.",
             "example": "track",
             "required": false,
             "schema": {
@@ -4340,7 +4357,7 @@
           {
             "name": "feature_id_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its feature id. Comma-separated to merge multiple properties (e.g. 'track,id'). Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'featureIdProp') on every append or the appended features get a NULL feature_id.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its feature id. Comma-separated to merge multiple properties (e.g. 'track,id'). Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'featureIdProp') on every append or the appended features get a NULL feature_id.",
             "example": "id",
             "required": false,
             "schema": {
@@ -4472,7 +4489,7 @@
           {
             "name": "start_end_prop",
             "in": "path",
-            "description": "Comma-separated 'startProp,endProp' \u2014 the property keys to use as each feature's start and end time. To set group id / feature id on this route, include body-level 'groupIdProp'/'featureIdProp' members instead.",
+            "description": "Comma-separated 'startProp,endProp' — the property keys to use as each feature's start and end time. To set group id / feature id on this route, include body-level 'groupIdProp'/'featureIdProp' members instead.",
             "example": "start_time,end_time",
             "required": true,
             "schema": {
@@ -6428,7 +6445,7 @@
                     "summary": "Success",
                     "value": [
                       [
-                        1.0,
+                        1,
                         -3709.4365234375
                       ]
                     ]
@@ -6489,8 +6506,8 @@
                     "value": [
                       [
                         1,
-                        -4229.0,
-                        21229.0
+                        -4229,
+                        21229
                       ]
                     ]
                   }
@@ -7626,7 +7643,7 @@
                   },
                   "zScale": {
                     "type": "number",
-                    "default": 1.0
+                    "default": 1
                   }
                 }
               }
@@ -7642,6 +7659,858 @@
           },
           "403": {
             "description": "Forbidden (requires SuperAdmin or Data Admin)"
+          }
+        }
+      }
+    },
+    "/api/access/me": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Return the caller's resolved identity, roles, and effective capabilities",
+        "responses": {
+          "200": {
+            "description": "Caller access summary"
+          }
+        }
+      }
+    },
+    "/api/access/roles": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List built-in RBAC role definitions and their capabilities",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List manual and provider-mapped RBAC groups",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/create": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Create a manual or provider-mapped group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Group creation payload",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string"
+                  },
+                  "externalId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/update": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Update an existing RBAC group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Group update payload",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/delete": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Delete an RBAC group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Group deletion payload",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/members/add": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Add an identity to a manual group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Membership payload",
+                "properties": {
+                  "groupId": {
+                    "type": "integer"
+                  },
+                  "identityId": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/members/remove": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Remove an identity from a manual group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Membership payload",
+                "properties": {
+                  "groupId": {
+                    "type": "integer"
+                  },
+                  "identityId": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/bindings": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List RBAC role bindings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/bindings/add": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Create a role binding for a user, group, or audience",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Role binding payload",
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "scopeType": {
+                    "type": "string"
+                  },
+                  "scopeId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/bindings/remove": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Remove a role binding",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Role binding removal payload",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/effective": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Inspect effective permissions and binding provenance for a user",
+        "parameters": [
+          {
+            "name": "identityId",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/missions": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List missions registered for RBAC role bindings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/auth/local/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Authenticate with local username/password credentials",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Login credentials",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/auth/local/signup": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Register a local MMGIS account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Signup payload",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/auth/local/resetPassword": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Reset a local account password",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Password reset payload",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "List configured external service connections and the caller's connection status",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections/{id}/connect": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Initiate OAuth/connection flow for an external service connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to provider"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections/{id}/callback": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Handle OAuth callback for an external service connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect back to MMGIS"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Disconnect and remove stored credentials for a service connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/sightline/sightmap": {
+      "post": {
+        "tags": [
+          "Sightline"
+        ],
+        "summary": "Compute a terrain line-of-sight viewshed / sightmap from an observer location",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Sightmap request parameters"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/sightline/visibility": {
+      "post": {
+        "tags": [
+          "Sightline"
+        ],
+        "summary": "Evaluate point-to-point terrain visibility between observer and targets",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Visibility request parameters"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/sightline/horizonprofile": {
+      "post": {
+        "tags": [
+          "Sightline"
+        ],
+        "summary": "Compute a 360-degree terrain horizon elevation profile from an observer location",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Horizon profile request parameters"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/accounts/allowRelink": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Allow an external auth identity to relink to an existing account (SuperAdmin)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Relink authorization payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/accounts/cancelRelink": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Cancel a pending external auth identity relink request (SuperAdmin)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Cancel relink payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/accounts/recheckLinked": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Recheck linked external auth identities against configured providers (SuperAdmin)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Recheck payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only GET webhook test receiver",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test_webhook_post": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only POST webhook test receiver",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test_webhook_del/{id}": {
+      "delete": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only DELETE webhook test receiver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test_webhook_patch/{id}": {
+      "patch": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only PATCH webhook test receiver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
