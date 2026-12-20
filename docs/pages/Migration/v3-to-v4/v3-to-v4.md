@@ -1,9 +1,9 @@
 ---
-title: "Migrating to v4.0 (from v3)"
+title: "Migrating to v4.0"
 slug: migration/v3-to-v4
 sidebar:
   order: 2
-  label: "To v4.0 (from v3)"
+  label: "To v4.0"
 description: "Upgrade guide for migrating an MMGIS v3 deployment to v4.0: adding proxied adjacent geospatial servers and upgrading PostgreSQL/PostGIS."
 ---
 

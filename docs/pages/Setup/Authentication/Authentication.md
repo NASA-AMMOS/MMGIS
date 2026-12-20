@@ -30,7 +30,7 @@ In addition to interactive login providers, admins can issue scoped **Long-Term 
 - **`required`** — Visitors must authenticate before viewing any mission or API.
 
 :::caution[Upgrading from Legacy `AUTH`?]
-The legacy `AUTH` variable was removed in v5.5. See [Migrating to v5.5 (Site Access & Roles)](/MMGIS/migration/auth-access/) and the full [ENVs Reference](/MMGIS/setup/envs/) for all authentication variables.
+The legacy `AUTH` variable was removed in v5.5. See [Migrating to v5.5](/MMGIS/migration/auth-access/) and the full [ENVs Reference](/MMGIS/setup/envs/) for all authentication variables.
 :::
 
 ## Extending Authentication

@@ -9,7 +9,7 @@ description: "Environment variables are set within MMGIS/.env. A sample file MMG
 Environment variables are configured in `MMGIS/.env` (copy from `MMGIS/sample.env`). Invalid or conflicting settings are logged on startup.
 
 :::caution[Legacy `AUTH` Variable Removed in v5.5]
-MMGIS refuses to start while the legacy `AUTH` variable is set. Use `SITE_ACCESS` and `AUTH_PROVIDERS` instead — see [Migrating to v5.5 (Site Access & Roles)](/MMGIS/migration/auth-access/).
+MMGIS refuses to start while the legacy `AUTH` variable is set. Use `SITE_ACCESS` and `AUTH_PROVIDERS` instead — see [Migrating to v5.5](/MMGIS/migration/auth-access/).
 :::
 
 ## Required Variables

@@ -1,9 +1,9 @@
 ---
-title: "Migrating to v5.5 (Site Access & Roles)"
+title: "Migrating to v5.5"
 slug: migration/auth-access
 sidebar:
   order: 1
-  label: "To v5.5 (Site Access & Roles)"
+  label: "To v5.5"
 description: "Upgrade guide for migrating to MMGIS v5.5: replacing AUTH and users.permission with SITE_ACCESS, pluggable AUTH_PROVIDERS, and named role bindings."
 ---
 
