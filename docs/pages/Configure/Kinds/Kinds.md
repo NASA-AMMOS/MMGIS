@@ -11,7 +11,7 @@ description: "By default and if available, the clicked feature highlights, sends
 
 Legacy layer Kind definitions that control click and feature-selection behaviors on vector layers.
 
-> **Note:** In MMGIS v5.x, legacy layer `Kinds` are being superseded by composable **[Interaction plugins](/MMGIS/configure/interactions)** under `plugins/core/interactions/`. Existing `kind` values continue to map onto interaction behaviors for backward compatibility.
+> **Note:** In MMGIS v5.x, legacy layer `Kinds` are being superseded by composable **[Interaction plugins](/MMGIS/plugins/interactions/)** under `plugins/core/interactions/`. Existing `kind` values continue to map onto interaction behaviors for backward compatibility.
 
 - The Kind of layer a layer is describes what happens when a feature of that layer is clicked on.
 - Internally, Kinds are treated as quasi-tools. Instead of adding a Tool to a mission, you add a Kind to a layer.
