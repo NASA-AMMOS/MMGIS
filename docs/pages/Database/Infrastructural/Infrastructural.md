@@ -28,7 +28,7 @@ The `users` table stores local user accounts (usernames, emails, and password ha
 
 ### generaloptions
 
-Stores site-wide general configuration options managed from **Configure → General Options** (such as custom landing-page mission cards and global UI settings).
+Stores site-wide general configuration options managed from **Configure → General Options** (landing page theme/branding and STAC/TiTiler COG mosaicking limits).
 
 ### user_defaults
 
@@ -38,7 +38,7 @@ Stores default settings applied to newly created accounts (managed via `/api/acc
 
 ### auth_identities
 
-Maps external or local authentication identities (`provider`, `subject`, `username`, `email`) to MMGIS principals across `local`, `ldap`, `proxy`, and `oidc` providers.
+Maps external provider identities (`provider`, `subject`, `username`, `last_login_at`, `subject_setting`, `user_id`) to MMGIS user records for external providers (`ldap`, `proxy`, `oidc`). Local accounts live directly in `users` rather than `auth_identities`.
 
 ### auth_groups
 
@@ -46,7 +46,7 @@ Stores both manual MMGIS groups and external provider-mapped groups (e.g., LDAP,
 
 ### auth_group_members
 
-Join table linking `auth_identities` to manual `auth_groups`.
+Join table linking `users` (`user_id` FK to `users.id`) to manual `auth_groups` (`group_id`).
 
 ### role_bindings
 

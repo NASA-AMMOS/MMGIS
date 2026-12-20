@@ -9,7 +9,7 @@ parent: APIs
 
 # Backend API
 
-MMGIS exposes a full interactive OpenAPI / Swagger UI at **`/api-docs`** on any running MMGIS server (backed by `docs/mmgis-openapi.json`). For dedicated walkthroughs, see [Configure REST API](/MMGIS/apis/configure) and [GeoDatasets API](/MMGIS/apis/geodatasets).
+MMGIS exposes a full interactive OpenAPI / Swagger UI at **`/api/docs`** on any running MMGIS server (backed by `docs/mmgis-openapi.json`). For dedicated walkthroughs, see [Configure REST API](/MMGIS/apis/configure) and [GeoDatasets API](/MMGIS/apis/geodatasets).
 
 ## Core Backend Route Families
 
@@ -19,7 +19,7 @@ Every route declares its required RBAC capability via `authorize(...)` (see [Bac
 |---|---|---|
 | `/api/access` | `Access` | Caller permissions (`/me`), RBAC roles, groups, group membership, role bindings, effective access audits, and manageable missions. |
 | `/api/accounts` | `Accounts` | SuperAdmin account management: list/update/remove users, default settings, external identity relinking (`allowRelink`, `cancelRelink`, `recheckLinked`), and password-reset link generation. |
-| `/api/auth/<provider>` | `plugins/core/auth/*` | Login provider endpoints (`local`, `ldap`, `proxy`, `oidc`), including `/login`, `/signup`, `/resetPassword`, `/callback`, and `/logout`. |
+| `/api/auth` & `/api/auth/<provider>` | `plugins/core/auth/*` | Enabled provider discovery (`GET /api/auth`) and provider endpoints (`local`, `ldap`, `oidc`), including `/login`, `/signup`, `/resetPassword`, and `/callback`. (`proxy` mounts no HTTP routes; logout is `POST /api/users/logout`.) |
 | `/api/broadcast` | `Broadcast` | Real-time layer refresh broadcasts (`POST /layerUpdate`) when `ENABLE_MMGIS_WEBSOCKETS=true`. |
 | `/api/configure` | `Config` | Mission CRUD, versioned configuration reads/writes, per-layer edits, validation, general options, and reference mission blueprints. See [Configure REST API](/MMGIS/apis/configure). |
 | `/api/connections` | `API/connections` | Per-user external service connections (`GET /`, `GET /:id/connect`, `GET /:id/callback`, `POST /:id/disconnect`). |

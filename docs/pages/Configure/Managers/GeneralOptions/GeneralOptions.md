@@ -12,5 +12,5 @@ The **General Options** page (`configure/src/pages/GeneralOptions/`, SuperAdmin-
 
 ## Configurable Options
 
-- **Landing Page Mission Cards:** Customize mission card titles, descriptions, thumbnails, ordering, and external links shown on the MMGIS landing page.
-- **Site-Wide Preferences:** Manage global defaults shared across missions without editing individual mission JSON configs.
+- **Landing Page (`landingPage.*`):** Site-wide landing page settings including `theme` (`dark` / `light`, default `dark`), `heading`, `subheading`, `logoUrl`, `backgroundImageUrl`, `hideArchived`, `creditText`, `creditUrl`, and `hideSearch`. *(Per-mission Landing Page Card fields `look.card.*` are configured per mission under the **Home** tab.)*
+- **STAC/TiTiler — COG Mosaicking (`stac.*`):** Site-wide mosaic query limits including `mosaicItemLimit` (default `100`), `mosaicScanLimit` (default `10000`), and `mosaicTimeLimit` (default `5` seconds).

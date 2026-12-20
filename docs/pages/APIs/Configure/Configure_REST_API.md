@@ -66,7 +66,7 @@ Gets a list of configured missions the caller is permitted to view. _Requires au
 
 ### GET /user-permissions
 
-Returns the caller's mission-level Configure permissions (viewable and editable missions, plus admin flags) used by the Configure UI.
+Returns the caller's Configure permissions (`role`, `superadmin`, `capabilities`, `missions_managing`, and `missions_layer_editing`) used by the Configure UI.
 
 #### Example
 
@@ -231,8 +231,6 @@ Updates the initial latitude, longitude, zoom of the map when users first arrive
 
 ---
 
----
-
 ### POST /add
 
 Creates a new mission with an initial configuration (requires `mission.create`, SuperAdmin-only).
@@ -247,13 +245,13 @@ Creates a new mission with an initial configuration (requires `mission.create`, 
 
 ### POST /clone
 
-Clones an existing mission's configuration and optional files into a new mission (requires `mission.create` and `mission.view` on `existingMission`).
+Clones an existing mission's configuration into a new mission (requires `mission.create` and `mission.view` on `existingMission`).
 
 | Parameter | Type | Required | Description |
 | :-------: | :--: | :------: | :---------- |
 | **existingMission** | _string_ | true | Source mission name |
 | **cloneMission** | _string_ | true | Target mission name |
-| **hasPaths** | _boolean_ | false | Whether to copy mission directory files |
+| **hasPaths** | _boolean_ | false | When `"true"`, relativizes config asset URLs (`url`, `demtileurl`, `legend`) to `../<existingMission>/` (does not copy files) |
 
 ---
 
@@ -264,23 +262,23 @@ Renames an existing mission and updates its configuration history and folder (re
 | Parameter | Type | Required | Description |
 | :-------: | :--: | :------: | :---------- |
 | **mission** | _string_ | true | Existing mission name |
-| **newMission** | _string_ | true | New mission name |
+| **newName** | _string_ | true | New mission name |
 
 ---
 
 ### POST /destroy
 
-Permanently deletes a mission, its configuration versions, and its mission directory (requires `mission.manage`, SuperAdmin-only). Use with caution.
+Removes a mission and its configuration versions from the database and renames `./Missions/<mission>` to `<mission>_deleted_` (or `<mission>_<timestamp>_deleted_` if a target already exists) (requires `mission.manage`, SuperAdmin-only). Use with caution.
 
 | Parameter | Type | Required | Description |
 | :-------: | :--: | :------: | :---------- |
-| **mission** | _string_ | true | Mission name to permanently delete |
+| **mission** | _string_ | true | Mission name to remove |
 
 ---
 
 ### GET /getGeneralOptions
 
-Retrieves site-wide general options (such as landing-page mission cards and branding preferences).
+Retrieves site-wide general options (`landingPage.*` and `stac.*` COG mosaicking limits).
 
 ---
 
@@ -288,8 +286,16 @@ Retrieves site-wide general options (such as landing-page mission cards and bran
 
 Updates site-wide general options stored in `generaloptions` (requires `options.manage`, SuperAdmin-only).
 
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **options** | _object_ | true | General options JSON object (`landingPage`, `stac`, etc.) |
+
 ---
 
 ### POST /reference-mission/save-to-base
 
-Saves a Reference Mission's current configuration back to its base blueprint template under `blueprints/Missions/` (requires `mission.config.edit` on the mission).
+Saves a Reference Mission's current configuration back to its base blueprint template under `blueprints/Missions/` (requires `mission.config.edit` on the mission; only available when `NODE_ENV=development`).
+
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **mission** | _string_ | true | Reference Mission name to save back to its blueprint |

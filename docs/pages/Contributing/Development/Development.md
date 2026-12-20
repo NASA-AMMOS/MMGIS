@@ -14,11 +14,10 @@ nav_order: 1
   - [Setup](#setup)
   - [Developing](#developing)
     - [Overview](#overview)
-    - [Template Walkthrough](#template-walkthrough)
 - [Developing A New Backend](#developing-a-new-backend)
-  - [Setup](#setup)
-  - [Developing](#developing)
-    - [Overview](#overview)
+  - [Setup](#setup-1)
+  - [Developing](#developing-1)
+    - [Overview](#overview-1)
     - [Template Walkthrough](#template-walkthrough)
 
 ---

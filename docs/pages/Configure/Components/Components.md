@@ -3,7 +3,7 @@ layout: page
 title: Components
 permalink: /configure/components
 parent: Configure
-nav_order: 5
+nav_order: 7
 ---
 
 # Components
@@ -15,6 +15,6 @@ nav_order: 5
 | Component | Description |
 |---|---|
 | **Search** | Global Feature Search bar for querying features across configured vector/GeoDataset layers and jumping directly to matches on the map and globe. |
-| **OperationsClock** | Persistent mission operations clock widget supporting UTC, spacecraft/planetary time (such as Mars Sol / LMST), and configurable clock readouts. |
+| **OperationsClock** | Interval-based time-range selector widget (`-2`, `-1`, `today`, `+1`, `+2` buttons, date picker, and tooltips) configurable with `pastInterval`, `futureInterval`, `pastUnit`, `futureUnit`, `liveRefreshInterval`, and `useInitialStartTime`. |
 
 For authoring custom component plugins (`npm run plugins -- create component <Name> --container <container>`), see [`plugins/core/components/README.md`](https://github.com/NASA-AMMOS/MMGIS/blob/development/plugins/core/components/README.md).

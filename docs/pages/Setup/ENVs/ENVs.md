@@ -681,4 +681,4 @@ Custom servers will be accessible at `{ROOT_PATH}/{routeName}` where `ROOT_PATH`
 
 **Note:**
 
-- Enforces standard adjacent-server authentication (`SITE_ACCESS` + RBAC capabilities: `*.read` on `GET`/`HEAD`/`OPTIONS`, `*.write` on mutating methods). Unauthenticated `GET` requests are rejected when `SITE_ACCESS=required`.
+- Enforces adjacent-server authentication (`GET` and `HEAD` follow `SITE_ACCESS`, requiring `site.view` for API tokens; all other methods including `OPTIONS` require an admin session or an unrestricted API token). Unlike `stac`, `titiler-pgstac`, and `tipg`, custom adjacent servers do not have a dedicated `*.read`/`*.write` capability family. Unauthenticated `GET` requests are rejected when `SITE_ACCESS=required`.

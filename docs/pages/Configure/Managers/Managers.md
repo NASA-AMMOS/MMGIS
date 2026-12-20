@@ -18,7 +18,8 @@ The Configure sidebar exposes site-wide management and reference pages alongside
 | **[Datasets](/MMGIS/configure/managers/datasets)** | Upload and manage tabular CSV datasets (`datasets:<name>`) stored in PostgreSQL. |
 | **[GeoDatasets](/MMGIS/configure/managers/geodatasets)** | Upload, inspect, and manage PostGIS vector feature tables (`geodatasets:<name>`). |
 | **[STAC](/MMGIS/configure/managers/stac)** | Manage STAC collections and items when `WITH_STAC=true`. |
-| **[WebHooks](/MMGIS/configure/managers/webhooks)** | Configure outbound Draw webhooks (`add`, `change`, `delete`) with custom headers and payload templates. |
-| **[General Options](/MMGIS/configure/managers/general-options)** | Configure site-wide settings, including landing-page mission cards and branding options. |
-| **Data Formats** | In-app reference of supported raster, vector, 3D, and tile formats discovered from installed layer-type plugins. |
-| **APIs** | Quick links to the MMGIS OpenAPI / Swagger UI (`/api-docs`) and adjacent-server API explorers. |
+| **[WebHooks](/MMGIS/configure/managers/webhooks)** | Configure outbound Draw webhooks (`DrawFileAdd`, `DrawFileChange`, `DrawFileDelete`) with custom headers and payload templates. |
+| **[General Options](/MMGIS/configure/managers/general-options)** | Configure site-wide landing page settings (`landingPage.*`) and STAC/TiTiler COG mosaicking limits (`stac.*`). |
+| **Access Help** | In-app reference explaining MMGIS roles, capabilities, audiences, and permission scoping. |
+| **Data Formats** (*Help* under *Data*) | In-app reference of supported raster, vector, 3D, and tile formats discovered from installed layer-type plugins. |
+| **APIs** | Quick links to the MMGIS OpenAPI / Swagger UI (`/api/docs`) and adjacent-server API explorers. |
