@@ -402,6 +402,10 @@ starlight-toc a[aria-current="true"] {
   user-select: none;
 }
 
+:root[data-theme="light"] .mmgis-nav-band-title {
+  color: #06769e;
+}
+
 .mmgis-nav-band > .top-level > li + li {
   border-top: none;
   margin-top: 0.15rem;
