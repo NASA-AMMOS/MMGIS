@@ -19,7 +19,7 @@ Web-based Mapping for Earth, Lunar and Planetary Visualization, Research, Scienc
 <p align="center" class="mmgis-badges">
   <a href="https://doi.org/10.5281/zenodo.21779898"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.21779898.svg" alt="DOI" /></a>
   <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0" /></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg" alt="Node.js >= 22" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg" alt="Node.js >= 26" /></a>
   <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-16%2B-336791.svg" alt="PostgreSQL 16+" /></a>
   <a href="https://github.com/NASA-AMMOS/MMGIS/issues"><img src="https://img.shields.io/github/issues/NASA-AMMOS/MMGIS" alt="GitHub Issues" /></a>
   <a href="https://github.com/NASA-AMMOS/MMGIS/commits/master"><img src="https://img.shields.io/github/last-commit/NASA-AMMOS/MMGIS" alt="GitHub Last Commit" /></a>

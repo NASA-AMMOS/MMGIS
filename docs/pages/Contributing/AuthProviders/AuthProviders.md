@@ -136,7 +136,7 @@ An identity is:
 
 **Per-request providers** create no account. Their users don't appear in People and can't hold a grant of their own; they get access through groups (matched on every request) and the Everyone / Logged-in users audiences.
 
-**Groups.** A provider's groups only matter for groups an admin has created in Users & Access as **From a <PROVIDER> group** with a group name exactly equal to the reported group, including capitalization. Other reported groups are ignored; MMGIS never creates groups on its own. For session providers, membership changes at the provider apply at the next login; a new grant to a group applies at the next request.
+**Groups.** A provider's groups only matter for groups an admin has created in Users & Access as **From a `<PROVIDER>` group** with a group name exactly equal to the reported group, including capitalization. Other reported groups are ignored; MMGIS never creates groups on its own. For session providers, membership changes at the provider apply at the next login; a new grant to a group applies at the next request.
 
 ## The ctx object
 
@@ -159,7 +159,7 @@ There's no database handle or config object; read settings from `process.env`.
 
 A provider whose `plugin.json` sets `"login_form": true` and a `login_path` shares MMGIS's username/password form on the login page, Configure sign-in and the in-app modal; it doesn't serve a login page of its own. MMGIS refuses posts to that `login_path` from other sites (login CSRF); a provider's other routes, such as a SAML or OIDC `form_post` callback, aren't checked and must validate their own `state`.
 
-- **Layout.** With one form provider that isn't `local`, the form shows a "Sign in with <title>" banner. With several (for example `ldap` and `local`), it shows a switch; the first in `AUTH_PROVIDERS` is the default and the browser remembers the last choice. The password is only sent to the selected provider. With `AUTH_LOCAL_LOGIN=admins`, `local` is only offered at Configure sign-in.
+- **Layout.** With one form provider that isn't `local`, the form shows a "Sign in with `<title>`" banner. With several (for example `ldap` and `local`), it shows a switch; the first in `AUTH_PROVIDERS` is the default and the browser remembers the last choice. The password is only sent to the selected provider. With `AUTH_LOCAL_LOGIN=admins`, `local` is only offered at Configure sign-in.
 - **Wording.** `loginForm(env)` returns `title` (the tab and banner name, default `display_name`), `usernameLabel` (default `Username`), and `hint` (shown with the form). Read them from `<PROVIDERID>_*` ENVs so each site can name the provider its own way. `GET /api/auth` returns them as `loginForms`.
 - **Request.** The form sends `POST /api/auth/<id><login_path>` with a JSON body `{ "username", "password" }`.
 - **Response.** On success call `ctx.completeLogin` and answer `{ "status": "success", "username", "provider": "<id>", "groups": ctx.sessionGroups(req, username) }`; the page then reloads (login page, Configure) or the modal closes. On failure answer `{ "status": "failure", "message" }` with `400` (missing input), `401` (wrong credentials; counts towards the rate limit), `409` (`ctx.LinkError`) or `503` (the backend is unreachable). The message is shown as is, so name the provider in it.

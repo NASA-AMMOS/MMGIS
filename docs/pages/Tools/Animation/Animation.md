@@ -1,7 +1,7 @@
 ---
 title: Animation
 slug: tools/animation
-description: "The Animation Tool allows users to create smooth animated sequences of map data by selecting a bounding box area, defining a time range, and..."
+description: "Create and export time-lapse animated map sequences across a bounding box and time range."
 ---
 
 The Animation Tool allows users to create smooth animated sequences of map data by selecting a bounding box area, defining a time range, and configuring export settings. Users can export animations as GIF, MP4, or image sequences with optional text overlays.

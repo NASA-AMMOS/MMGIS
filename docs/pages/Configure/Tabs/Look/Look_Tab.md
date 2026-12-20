@@ -20,7 +20,7 @@ Toggles user interface elements on or off.
 
 If checked, hides the top bar. The top bar contains descriptive elements and interactions as well as a search bar. Checking this may cause other setups to be irrelevant.
 
-### Tob Bar
+### Top Bar
 
 ### Tool Bar
 

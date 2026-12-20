@@ -15,9 +15,6 @@ Install and run MMGIS locally with Docker Compose or Node.js + PostgreSQL/PostGI
 1. Clone the repo  
    `git clone https://github.com/NASA-AMMOS/MMGIS`
 
-1. From within `/`  
-   `npm install`
-
 ### Building
 
 To build the Docker image, run:
@@ -33,23 +30,27 @@ Alternatively you can use a prebuilt image from [github here.](https://github.co
    `cp sample.env .env`
 - Open `.env` and update the following:
 
-  ```
+  ```bash
   DB_HOST=<host>
   DB_NAME=<name>
   DB_USER=<user>
   DB_PASS=<password>
+  SECRET=<random-string-at-least-24-chars>
+  SITE_ACCESS=required   # or "optional" / "public"
   ```
 
   From the Docker Compose install example:
 
-  ```
+  ```bash
   DB_HOST=db
   DB_NAME=mmgis
   DB_USER=postgres
   DB_PASS=<POSTGRES_PASSWORD (see below)>
+  SECRET=<random-string-at-least-24-chars>
+  SITE_ACCESS=required
   ```
 
-- Set all the ENV variables in `.env`. More information about the ENVs can be found [here.](/MMGIS/setup/envs)
+- Set all the ENV variables in `.env`. More information about the ENVs can be found [here](/MMGIS/setup/envs/).
   - If using the postgis/postgres image from within the `docker-compose.yml`, set the ENV `DB_HOST` to the name of the service (in this case `db`).
 
 #### docker-compose.yml
@@ -73,7 +74,7 @@ Run: `docker-compose up -d`
 
 1. Setup the admin account:
    - In your browser, navigate to `http://localhost:8888/configure`
-   - Sign up for an Administrator account (The Administrator account is always the first user in the database and you are only prompted to create an Administrator account if there are no other users)
+   - Sign up for a SuperAdmin account (you are prompted to create a SuperAdmin account while no SuperAdmin exists yet in the database)
    - Enter the one-time setup code. While no SuperAdmin exists, the server prints it in its log (`docker logs <container>` for Docker) as `MMGIS has no SuperAdmin yet ... one-time setup code: XXXX-XXXX-XXXX-XXXX`. A restart prints a new code; set `SETUP_CODE` to choose it yourself.
 
 1. Now sign in with you Administrator credentials
@@ -83,7 +84,7 @@ Run: `docker-compose up -d`
 
 Navigate to `http://localhost:8888`.
 
-See the [configuration documentation](https://nasa-ammos.github.io/MMGIS/configure/) for more information on how to use the configure page to customize and add data to MMGIS.
+See the [configuration documentation](/MMGIS/configure/) for more information on how to use the configure page to customize and add data to MMGIS.
 
 ## Installing Without Docker
 
@@ -99,31 +100,33 @@ See the [configuration documentation](https://nasa-ammos.github.io/MMGIS/configu
 #### Python Environment
 
 1. Install [micromamba 2+](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html)
-   #### Windows:
-   1. In powershell run:
-      ```
+
+**Windows:**
+   1. In PowerShell run:
+      ```powershell
       Invoke-Expression ((Invoke-WebRequest -Uri https://micro.mamba.pm/install.ps1).Content)
       ```
    1. Initialize the shell with:
-      ```
+      ```powershell
       micromamba shell init --shell cmd.exe --root-prefix=your\path\to\mamba
       ```
    1. In a command window in the MMGIS root directory run:
-      ```
+      ```bash
       micromamba env create -y --name mmgis --file=python-environment.yml
       ```
 
       - If you encounter an error like: `..\mamba\condabin\micromamba"' is not recognized as an internal or external command, operable program or batch file.`, then copy the `mamba.bat` file in that directory to `micromamba.bat`
    1. Confirm the installation and initialization went well with:
-      ```
+      ```bash
       micromamba run -n mmgis gdalinfo --version
       ```
    1. Activate the environment before running `npm start`
-      ```
+      ```bash
       micromamba activate mmgis
       ```
    1. If any tool, component, or backend plugin declares Python dependencies in its `plugin.json`, install them now (see the [Setup steps](#setup) below for the exact commands). This is only needed for plugin-declared deps — the core `python-environment.yml` packages are already installed by the `env create` step above.
-   #### Legacy (without micromamba):
+
+**Legacy (without micromamba):**
    - GDAL [3.4+](https://gdal.org/download.html) with Python bindings (Windows users may find [these](https://github.com/cgohlke/geospatial-wheels/releases) helpful)
    - Python [>=3.10 and <3.13](https://www.python.org/downloads/)
    - From root MMGIS directory: `python -m pip install -r python-requirements.txt`
@@ -145,18 +148,22 @@ See the [configuration documentation](https://nasa-ammos.github.io/MMGIS/configu
 
 1. Open `.env` and update the following:
 
-   ```
+   ```bash
    DB_NAME=<name>
    DB_USER=<user>
    DB_PASS=<password>
+   SECRET=<random-string-at-least-24-chars>
+   SITE_ACCESS=required   # or "optional" / "public"
    ```
 
    From the install example:
 
-   ```
+   ```bash
    DB_NAME=mmgis
    DB_USER=postgres
    DB_PASS=<password>
+   SECRET=<random-string-at-least-24-chars>
+   SITE_ACCESS=required
    ```
 
 1. Run `npm run build` to bundle up the code (first time or if there are any changes)
@@ -169,7 +176,7 @@ See the [configuration documentation](https://nasa-ammos.github.io/MMGIS/configu
 
 1. If any plugin declares Python dependencies, install them on top of the activated environment. `npm run build` (step 5 above) writes `plugin-python-requirements.txt` and `plugin-conda-deps.txt` at the repo root — install whichever side(s) are non-empty:
 
-   ```
+   ```bash
    # pip-side plugin deps
    micromamba run -n mmgis pip install -r plugin-python-requirements.txt
 
@@ -185,7 +192,7 @@ See the [configuration documentation](https://nasa-ammos.github.io/MMGIS/configu
 
 1. Setup the admin account:
    - In your browser, navigate to `http://localhost:8888/configure`
-   - Sign up for an Administrator account (The Administrator account is always the first user in the database and you are only prompted to create an Administrator account if there are no other users)
+   - Sign up for a SuperAdmin account (you are prompted to create a SuperAdmin account while no SuperAdmin exists yet in the database)
    - Enter the one-time setup code. While no SuperAdmin exists, the server prints it in its log (`docker logs <container>` for Docker) as `MMGIS has no SuperAdmin yet ... one-time setup code: XXXX-XXXX-XXXX-XXXX`. A restart prints a new code; set `SETUP_CODE` to choose it yourself.
 
 1. Now sign in with you Administrator credentials

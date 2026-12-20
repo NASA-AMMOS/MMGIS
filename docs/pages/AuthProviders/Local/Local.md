@@ -16,6 +16,9 @@ Enable `local` in `.env`:
 AUTH_PROVIDERS=["local"]
 # Optional: restrict local password logins to accounts with an admin role
 AUTH_LOCAL_LOGIN=all        # "all" (default) or "admins"
+# Optional: allow self-registration and tune brute-force lockout threshold
+AUTH_LOCAL_ALLOW_SIGNUP=false
+AUTH_MAX_FAILED_LOGINS=5
 ```
 
 ## First-Time SuperAdmin Setup

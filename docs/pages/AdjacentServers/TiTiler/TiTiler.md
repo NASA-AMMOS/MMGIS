@@ -13,19 +13,19 @@ description: "Configure the TiTiler adjacent server at /titiler for dynamic Clou
 | Setting | Value |
 | --- | --- |
 | **MMGIS Proxy Route** | `https://{mmgis-domain}/titiler` |
-| **Enable Flag** | `WITH_TITILER=true` |
+| **Enable Flag & Port** | `WITH_TITILER=true`, `TITILER_PORT=8883` |
 | **Docker Service Host** | `titiler` (or `localhost` outside Docker) |
 | **Local Env Template** | `/adjacent-servers/titiler/.env.example` → `.env` |
-| **RBAC Capabilities** | Reads require `titiler.read`; mutating methods require `titiler.write`; `/titiler/cog/stac` always requires admin authorization regardless of `SITE_ACCESS` |
+| **Access Control** | Reads pass through MMGIS's site-access gate (`site.view` when `SITE_ACCESS=required`); mutating methods require admin privileges; `/titiler/cog/stac` always requires admin authorization regardless of `SITE_ACCESS` |
 
 ## Security Hardening
 
 :::danger[TiTiler SSRF Protection]
 TiTiler accepts a `?url=` parameter specifying which geospatial file to fetch. Without an allowlist, attackers can probe internal services (`http://localhost:3306/`), read local files (`file:///etc/passwd`), or exfiltrate internal network resources.
 
-Configure `TITILER_ALLOWED_URL_PATTERNS` in `.env` (see [ENVs](/MMGIS/setup/envs/#titiler_allowed_url_patterns)):
+Configure `TITILER_ALLOWED_URL_PATTERNS` in `.env` (see [ENVs](/MMGIS/setup/envs/#titiler_allowed_url_patterns)). Include `"^/Missions/(?!.*\\.\\.).*$"` alongside remote patterns if you serve local mission COGs:
 ```bash
-TITILER_ALLOWED_URL_PATTERNS='["^https://(?!.*\\.\\.)(?!.*\\x00).*$"]'
+TITILER_ALLOWED_URL_PATTERNS='["^/Missions/(?!.*\\.\\.).*$","^https://(?!.*\\.\\.)(?!.*\\x00).*$"]'
 ```
 :::
 

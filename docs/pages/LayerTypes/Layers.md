@@ -16,8 +16,8 @@ MMGIS ships with **11 core layer types** plus reusable [Layer Attachments](/MMGI
 | [Vector Tile](/MMGIS/configure/layers/vector-tile/) | Mapbox Vector Tiles (MVT) and TiPG vector tile collections. |
 | [3D Tiles](/MMGIS/configure/layers/3dtiles/) | Cesium 3D Tilesets (photogrammetry meshes, point clouds, buildings) on the 3D globe. |
 | [Data](/MMGIS/configure/layers/data/) | DEM / elevation and scientific raster tiles rendered with WebGL DataShaders. |
-| [Image](/MMGIS/configure/layers/image/) | High-resolution panoramic, mosaic, and single-frame imagery in the Viewer panel. |
-| [Model](/MMGIS/configure/layers/model/) | 3D glTF/OBJ/DAE models placed on the 3D globe or Viewer. |
+| [Image](/MMGIS/configure/layers/image/) | Single-band GeoTIFF and Cloud Optimized GeoTIFF (COG) rasters rendered client-side on the 2D map. |
+| [Model](/MMGIS/configure/layers/model/) | 3D COLLADA (`.dae`) and OBJ (`.obj`) models placed on the LithoSphere 3D globe. |
 | [Query](/MMGIS/configure/layers/query/) | Dynamic parameterized spatial/tabular queries. |
 | [Velocity](/MMGIS/configure/layers/velocity/) | Animated wind/current/vector-field particle layers. |
 | [Video](/MMGIS/configure/layers/video/) | Georeferenced video overlays. |

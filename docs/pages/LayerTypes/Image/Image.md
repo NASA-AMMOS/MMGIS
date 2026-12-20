@@ -46,7 +46,7 @@ If using single banded COGs, the default minimum value for which to rescale.
 _type:_ float _optional_  
 If using single banded COGs, the default maximum value for which to rescale.
 
-## Maximum Pixel Data Value
+## Units
 
 _type:_ string _optional_  
 Units string by which to suffix values. For instance if the units are meters, use 'm' so that values are displayed as '100m'.

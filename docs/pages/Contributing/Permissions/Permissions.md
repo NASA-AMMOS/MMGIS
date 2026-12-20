@@ -3,7 +3,7 @@ title: Backend Permissions
 slug: contributing/permissions
 sidebar:
   order: 2
-description: "s.authorize(capability, resolver) is Express middleware: you name the capability a route needs and, with a resolver, where in the request the target..."
+description: "Declare route capabilities and resource resolvers with s.authorize() in MMGIS backend plugins."
 ---
 
 Developer guide to MMGIS’s capability-based RBAC permission model and route authorization via `s.authorize(...)`.
@@ -121,14 +121,14 @@ Use an existing capability; an unknown name throws when the route is defined. Th
 | `mission.layer.edit` | yes | Edit layers (a layer or folder and its children) |
 | `mission.config.edit` | yes | Edit a mission's whole configuration |
 | `mission.create` | | Create or clone missions |
-| `mission.manage` | yes | Rename or delete missions |
+| `mission.manage` | | Rename or delete missions (site-wide capability) |
 | `accounts.manage`, `groups.manage`, `options.manage`, `webhooks.manage` | | Site administration |
 | `broadcast.send` | | Broadcast messages to clients |
 | `tokens.create`, `tokens.manage` | | Long-term tokens |
 | `draw.use` | | Draw files and features |
 | `data.geodatasets.read` / `.write`, `data.datasets.read` / `.write`, `data.stac.read` / `.write` | | Data APIs |
 
-Which roles hold which capability is in Configure → Access Help, and `ROLE_CAPS` in `policy.js`.
+Which roles hold which capability is in Configure → Access Help, and `ROLES` in `policy.js`.
 
 ## Resolvers
 

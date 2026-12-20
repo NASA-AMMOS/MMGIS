@@ -8,17 +8,15 @@ _Computes and visualizes line-of-sight visibility to orbiting or celestial targe
 
 ## SPICE
 
-Site administrators are responsible for keeping SPICE kernels up-to-date in `/spice/kernels/` and CHRONOS setup files relevant in `/spice/chronosSetups/`.
+Site administrators are responsible for keeping SPICE kernels up-to-date in `/spice/kernels/` (see [SPICE](/MMGIS/configure/spice/) for kernel management and `spice/getKernels.js`).
 
-There are two SPICE python scripts that require these backend kernel setups:
+There are two SPICE python scripts in `private/api/` that use these kernels:
 
-- `chronice.py` (time conversion)
-  - Converts between time systems.
-  - Looks for `/spice/chronosSetups/chronos-{target}.setup` where `{target}` here is filled in as a lowercased SightlineTool variables `"observers"`s `"value"`.
-- `ll2aerll.py` (geometry)
-  - Turns a lnglat and target into a directional azimuth, elevation, range, and lntlat
-  - Reads in all kernels from `/spice/kernels/`.
-  - `/spice/getKernelUtils` has some wget scripts as examples for downloading new kernels (however these resources will quickly become outdated)
+- `private/api/chronice.py` (time conversion)
+  - Converts between time systems using the kernels in `/spice/kernels/`.
+- `private/api/ll2aerll.py` (geometry)
+  - Turns a lnglat and target into a directional azimuth, elevation, range, and lnglat.
+  - Reads kernels from `/spice/kernels/`.
 
 ## Tool Configuration
 
@@ -86,15 +84,15 @@ _**dems**_ - _(multiple DEMs)_ An array of selectable DEMs, mirroring the `Measu
 
 _**data**_ - At minimum, the Sightline tool requires at least one "data" source. A data source describes a DEM tileset (see /auxiliary/gdal2customtiles or /auxiliary/1bto4b) and allows users to select it by name to generate sightline maps over.
 
-_**source**_ - An array of objects with the properties "name" and "value". "name" is the display name for the Source Entity dropdown. "value" is the SPICE spacecraft ID that gets passed to the backend `ll2aerll.py` script. Ensure the right kernels for the configured source entities/targets exist in `/private/api/spice/kernels`.
+_**sources**_ - An array of objects with the properties "name" and "value". "name" is the display name for the Source Entity dropdown. "value" is the SPICE spacecraft/body ID passed to the backend `private/api/ll2aerll.py` script. Ensure the right kernels for the configured source entities/targets exist in `/spice/kernels/`.
 
-_**observers**_ - An array of objects with the properties "name" and "value". "name" is the display name for the Source Entity dropdown. "value" is the SPICE spacecraft ID that gets passed to the backend `chronos.py` scripts. Ensure the right kernels for the configured observers exist in `/private/api/spice/kernels` and that there is a proper chronos setup file for each observer's value `private/api/spice/chronosSetups/chronos-{lowercased_observer_value}.setup`.
+_**observers**_ - An array of objects with the properties "name" and "value". "name" is the display name for the Observer Entity dropdown. "value" is the SPICE spacecraft ID passed to the backend `private/api/chronice.py` script. Ensure the right kernels for the configured observers exist in `/spice/kernels/`.
 
 _**defaultHeight**_ - Sets a default for the 'Height' parameter (see below). The regular default is 0 meters.
 
-_**observerTimePlaceholder**_ - Sets the placeholder information for when the observer time's input box is cleared. Useful for denoting the expected time format to be inputed. For example "SOL DDDD HH:MM:SS". Default null.
+_**observerTimePlaceholder**_ - Sets the placeholder information for when the observer time's input box is cleared. Useful for denoting the expected time format to be inputted. For example `"SOL DDDD HH:MM:SS"`. Default `null`.
 
-_**utcTimeFormat**_ - Sets the placeholder information for when the observer time's input box is cleared. Useful for denoting the expected time format to be inputed. Uses [d3 time syntax](https://d3js.org/d3-time-format#locale_format). Example for day-of-year: `"%Y-%j %H:%M:%S"`. Defaults to times like so: `2023 SEP 06 19:27:05`.
+_**utcTimeFormat**_ - Display format for UTC timestamps using [d3 time syntax](https://d3js.org/d3-time-format#locale_format). Example for day-of-year: `"%Y-%j %H:%M:%S"`. Defaults to times like `2023 SEP 06 19:27:05`.
 
 ## Tool Use
 
@@ -267,11 +265,11 @@ Rather than sampling every pixel along each ray, the step size grows with distan
 - **Managed resolution** — The composite DEM working dimension is capped (4× max working dim) so large shadow reach values don't cause OOM.
 - **Curvature clamp** — Shadow reach is server-side clamped to `√(2 × planetRadius × 10km)` to prevent excessive padding.
 - **Batch streaming** — In batch mode (multiple timestamps), the DEM and SPICE kernels are loaded once; each frame only recomputes the source vector and re-runs the march kernel. Progress is reported per-frame via stderr.
-- **Frame limits** — Max frames per sweep scale inversely with resolution (fewer cells/frame → more frames allowed): 256 (`maxDim ≥ 800`), 512 (`≥ 400`), 1024 (`≥ 200`), 4096 (finer, e.g. 0.125×). Exceeding the limit requires a larger Step Size.
+- **Frame limits** — Max frames per sweep scale inversely with resolution (fewer cells/frame → more frames allowed): 256 (`maxDim ≥ 800`), 512 (`≥ 400`), 1024 (`≥ 200`), 4096 (coarser, e.g. 0.125×). Exceeding the limit requires a larger Step Size.
 
 ---
 
-#### Horizon Profile
+#### Horizon Profile Algorithm
 
 **Endpoint:** `POST /api/sightline/horizonprofile`
 

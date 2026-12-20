@@ -6,7 +6,7 @@ sidebar:
   badge:
     text: Deprecated
     variant: caution
-description: "By default and if available, the clicked feature highlights, sends its metadata to the Info Tool and gets briefly described in the top bar. All Kinds..."
+description: "By default and if available, the clicked feature highlights, sends its metadata to the Info Tool and gets briefly described in the top bar."
 ---
 
 Legacy layer Kind definitions that control click and feature-selection behaviors on vector layers.

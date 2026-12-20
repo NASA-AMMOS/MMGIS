@@ -22,10 +22,10 @@ Core variables that must be set in `.env` before starting MMGIS.
 | [`SITE_ACCESS`](#site_access) | string enum | no default (required) | Who can view the main site |
 | [`AUTH_PROVIDERS`](#auth_providers) | string[] | `["local"]` | Login methods, as a JSON array or comma-separated list |
 | [`NODE_ENV`](#node_env) | string enum | `production` | Instance type |
-| [`TRUST_PROXY`](#trust_proxy) | string | — | Which proxies in front of MMGIS to trust for the client's IP address (`X-Forwarded-For`), used by rate limits and logs. A number trusts that many proxies, `false` trusts none and uses the direct connection's address, and other values (such as `loopback` or a list of addresses) are passed to Express's `trust proxy` setting. Set it to `false` when browsers reach MMGIS directly, or a client can pick its own IP and get around per-IP rate limits. Everyone behind one NAT, VPN or proxy shares an address, and so shares its failed-login budget: 10 wrong passwords per 15 minutes on the local form, and 10 × `AUTH_MAX_FAILED_LOGINS` on a provider's. |
+| [`TRUST_PROXY`](#trust_proxy) | string | `1` | Which proxies in front of MMGIS to trust for the client's IP address (`X-Forwarded-For`), used by rate limits and logs. A number trusts that many proxies, `false` trusts none and uses the direct connection's address, and other values (such as `loopback` or a list of addresses) are passed to Express's `trust proxy` setting. Set it to `false` when browsers reach MMGIS directly, or a client can pick its own IP and get around per-IP rate limits. Everyone behind one NAT, VPN or proxy shares an address, and so shares its failed-login budget: 10 wrong passwords per 15 minutes on the local form, and 10 × `AUTH_MAX_FAILED_LOGINS` on a provider's. |
 | [`SECRET`](#secret) | string | — | **Required.** A cryptographically random string used to sign session cookies. This secret ensures that session IDs cannot be forged by attackers. |
 | `DB_HOST` | string | `null` | URL of Postgres database |
-| `DB_PORT` | string | `null` | Port for Postgres database |
+| `DB_PORT` | string | `5432` | Port for Postgres database |
 | `DB_NAME` | string | `null` | Name of Postgres database |
 | `DB_USER` | string | `null` | User of Postgres database |
 | `DB_PASS` | string | `null` | Password of Postgres database |
@@ -89,8 +89,8 @@ HTTP/HTTPS binding, URL prefixes, cookies, CORS, and Content Security Policy set
 | `HTTPS_KEY` | string | — | Relative path to key. If using docker, make sure the key is mounted. Everything under './ssl/' is gitignored and './ssl/' is mounted into docker. |
 | `HTTPS_CERT` | string | — | Relative path to cert. If using docker, make sure the cert is mounted. Everything under './ssl/' is gitignored and './ssl/' is mounted into docker. |
 | `VERBOSE_LOGGING` | bool | `false` | Potentially logs a bunch of extra stuff for development purposes |
-| `FRAME_ANCESTORS` | default `null` | ex. FRAME_ANCESTORS='["http://localhost:8888"]' | Sets the `Content-Security-Policy: frame-ancestors` header to allow the embedding of MMGIS in the specified external sites \| string[] |
-| `FRAME_SRC` | default `null` | ex. FRAME_SRC='["http://localhost:8888"]' | Sets the `Content-Security-Policy: frame-src` header to allow the embedding iframes from external origins into MMGIS \| string[] |
+| `FRAME_ANCESTORS` | string[] | `null` | Sets the `Content-Security-Policy: frame-ancestors` header to allow embedding MMGIS in the specified external sites (e.g. `FRAME_ANCESTORS='["http://localhost:8888"]'`) |
+| `FRAME_SRC` | string[] | `null` | Sets the `Content-Security-Policy: frame-src` header to allow embedding iframes from external origins into MMGIS (e.g. `FRAME_SRC='["http://localhost:8888"]'`) |
 | `THIRD_PARTY_COOKIES` | boolean | `false` | Sets "SameSite=None; Secure" on the login cookie. Useful when using SITE_ACCESS=required as an iframe within a cross-origin page. |
 | [`CORS_ORIGINS`](#cors_origins) | comma-separated origins | `""` | Comma-separated origins allowed for cross-origin HTTP requests and websockets. When unset, only same-origin requests are allowed. These origins may also post MMGIS's login and sign-up forms, which refuse other sites. |
 | [`SESSION_COOKIE_SECURE`](#session_cookie_secure) | boolean | `HTTPS=true \|\| THIRD_PARTY_COOKIES=true` | Controls the session cookie `Secure` flag. Set to `true` or `false`; when unset, it defaults to `true` if `HTTPS=true` or `THIRD_PARTY_COOKIES=true`. `THIRD_PARTY_COOKIES=true` requires this to remain enabled. |
@@ -113,8 +113,8 @@ PostgreSQL/PostGIS pooling, TLS, and dedicated test database credentials.
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |
 | `DB_POOL_MAX` | integer | `10` | Max number connections in the database's pool. CPUs \* 4 is a good number |
-| `DB_POOL_TIMEOUT` | integer | `30000` (30 sec) | How many milliseconds until a DB connection times out |
-| `DB_POOL_IDLE` | integer | `10000` (10 sec) | How many milliseconds for an incoming connection to wait for a DB connection before getting kicked away |
+| `DB_POOL_TIMEOUT` | integer | `30000` (30 sec) | Maps to Sequelize `pool.acquire`: maximum milliseconds an incoming request waits to acquire a DB connection from the pool before timing out |
+| `DB_POOL_IDLE` | integer | `10000` (10 sec) | Maps to Sequelize `pool.idle`: maximum milliseconds an unused DB connection may remain idle in the pool before being released |
 | `DB_SSL` | boolean | `false` | If the Postgres DB instance is enforcing SSL, set to true to have MMGIS connect to it via SSL |
 | `DB_SSL_CERT` | string | `null` | If `DB_SSL=true` and if needed, the path to a certificate for ssl |
 | `DB_SSL_CERT_BASE64` | string | `null` | Alternatively, if `DB_SSL=true` and if needed, a base64 encoded certificate for ssl. `DB_SSL_CERT_BASE64` will take priority over `DB_SSL_CERT` |
@@ -257,17 +257,17 @@ Enable flags, ports, and security allowlists for proxied microservices. See [Adj
 
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |
-| `WITH_STAC` | default `false` | — | STAC Catalogs - https://github.com/stac-utils/stac-fastapi-pgstac |
-| `STAC_PORT` | default `8881` | — | Port to proxy stac on |
-| `WITH_TIPG` | default `false` | — | TiTiler PG Vectors - https://github.com/developmentseed/tipg |
-| `TIPG_PORT` | default `8882` | — | Port to proxy tipg on |
-| `WITH_TITILER` | default `false` | — | TiTiler - https://developmentseed.org/titiler |
-| `TITILER_PORT` | default `8883` | — | Port to proxy titiler on |
-| [`TITILER_ALLOWED_URL_PATTERNS`](#titiler_allowed_url_patterns) | string | — | **Security Feature**: URL validation for TiTiler proxy to prevent Server-Side Request Forgery (SSRF) attacks. |
-| `WITH_TITILER_PGSTAC` | default `false` | — | TiTiler Mosaicking - https://github.com/stac-utils/titiler-pgstac |
-| `TITILER_PGSTAC_PORT` | default `8884` | — | Port to proxy titiler-pgstac on |
-| `WITH_VELOSERVER` | default `false` | — | Veloserver - Velocity and Wind Data Visualization Server - https://github.com/NASA-AMMOS/Veloserver |
-| `VELOSERVER_PORT` | default `8104` | — | Port to proxy veloserver on |
+| `WITH_STAC` | boolean | `false` | STAC Catalogs - https://github.com/stac-utils/stac-fastapi-pgstac |
+| `STAC_PORT` | integer | `8881` | Port to proxy stac on |
+| `WITH_TIPG` | boolean | `false` | TiTiler PG Vectors - https://github.com/developmentseed/tipg |
+| `TIPG_PORT` | integer | `8882` | Port to proxy tipg on |
+| `WITH_TITILER` | boolean | `false` | TiTiler - https://developmentseed.org/titiler |
+| `TITILER_PORT` | integer | `8883` | Port to proxy titiler on |
+| [`TITILER_ALLOWED_URL_PATTERNS`](#titiler_allowed_url_patterns) | string[] | `[]` | **Security Feature**: URL validation for TiTiler proxy to prevent Server-Side Request Forgery (SSRF) attacks. |
+| `WITH_TITILER_PGSTAC` | boolean | `false` | TiTiler Mosaicking - https://github.com/stac-utils/titiler-pgstac |
+| `TITILER_PGSTAC_PORT` | integer | `8884` | Port to proxy titiler-pgstac on |
+| `WITH_VELOSERVER` | boolean | `false` | Veloserver - Velocity and Wind Data Visualization Server - https://github.com/NASA-AMMOS/Veloserver |
+| `VELOSERVER_PORT` | integer | `8104` | Port to proxy veloserver on |
 | [`ADJACENT_SERVER_CUSTOM_X`](#adjacent_server_custom_x) | JSON array | `null` | Custom adjacent server configuration where X is a number (0, 1, 2, etc.) |
 
 ### `TITILER_ALLOWED_URL_PATTERNS`

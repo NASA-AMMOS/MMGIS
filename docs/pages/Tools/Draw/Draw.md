@@ -1,7 +1,7 @@
 ---
 title: Draw
 slug: tools/draw
-description: "The Draw tool is an advanced vector data creation and editing tool supporting a multi-user environment. Users can create and manage their own files..."
+description: "The Draw tool is an advanced vector data creation and editing tool supporting a multi-user environment."
 ---
 
 The Draw tool is an advanced vector data creation and editing tool supporting a multi-user environment. Users can create and manage their own files which can have points, lines, and polygons as well as arrows and text to support annotation. Files can be viewed between users and features copied from one file to another.
@@ -109,15 +109,15 @@ There are five files that are group editable with the correct permission. The gr
 }
 ```
 
-_"intents"_: The names in quotes will be the group file names.  
-_"preferredTags"_: Users can attach tags or keyword to files to organize them. Preferred Tags are curated tags and promoted over user generated ones.  
-_"hoverLengthOnLines"_: If true, the hover text for line features will include the total length of the line in meters.
-_"defaultDrawClipping"_: Default clipping mode for drawing: "over || under || off".
-_"defaultPublicFilter"_: When the DrawTool first opens, filter the file list down to only public files or not. default: false
-_"defaultYoursOnlyFilter"_: When the DrawTool first opens, filter the file list down to only files you own or not. default: true.
-_"defaultOnFilter"_: When the DrawTool first opens, filter the file list down to only files that are on or not. default: false.
-_"leadsCanEditFileInfo"_: If true, lead roles can edit the file info, (name, description, tags, folder, make private) of any user's public file.
-_"templates"_: Templates create forms for feature properties. For instance, all features in a given draw file could, in the feature's edit panel, have the field "Reviewed" be togglable via a checkbox. Users may make their own templates too but the ones configured here are promoted and cannot be delete.
+- **`intents`**: The names in quotes will be the group file names.
+- **`preferredTags`**: Users can attach tags or keywords to files to organize them. Preferred Tags are curated tags promoted over user-generated ones.
+- **`hoverLengthOnLines`**: If `true`, the hover text for line features includes the total length of the line in meters.
+- **`defaultDrawClipping`**: Default clipping mode for drawing (`"over"`, `"under"`, or `"off"`).
+- **`defaultPublicFilter`**: When the DrawTool first opens, filter the file list down to only public files (default `false`).
+- **`defaultYoursOnlyFilter`**: When the DrawTool first opens, filter the file list down to only files you own (default `true`).
+- **`defaultOnFilter`**: When the DrawTool first opens, filter the file list down to only files that are on (default `false`).
+- **`leadsCanEditFileInfo`**: If `true`, lead roles (`LEADS` / `PROXY_LEAD_GROUP`) can edit the file info (name, description, tags, folder, make private) of any user's public file.
+- **`templates`**: Templates create forms for feature properties (e.g. a `"Reviewed"` checkbox on all features in a draw file). Users may make their own templates too, while configured templates are promoted and cannot be deleted.
 
 ## Tool Use
 

@@ -1,45 +1,44 @@
 ---
 title: Velocity
 slug: configure/layers/velocity
-description: "For visualizing data that represents velocities with magnitude and horizontal direction (e.g., wind, ocean currents). They may be visualized as..."
+description: "For visualizing data that represents velocities with magnitude and horizontal direction (e.g., wind, ocean currents)."
 ---
 
 For visualizing data that represents velocities with magnitude and horizontal direction (e.g., wind, ocean currents). They may be visualized as streamlines or particles (with placeholders to fully support arrows and wind barbs in the future). May be used in conjunction with [Veloserver](https://github.com/NASA-AMMOS/Veloserver).
 
 ## Core
 
-#### Layer Name
+### Layer Name
 
 _type:_ string  
 The unique display name and identifier of the layer. It must be unique and contain no special characters
 
-#### Kind of Layer
+### Kind of Layer
 
 _type:_ enum  
 The kind of visualization for the layer: streamlines (animated flowlines), particles (similar to streamlines but single direction for all particles), arrows (similar to vectors with arrow styling), or wind barbs.
 
-#### URL
+### URL
 
 _type:_ string  
-A file path that points to a geojson, gribjson (streamlines only), or geotiff (arrows only). If the path is relative, it will be relative to the mission's directory. The URL must contain a proper placeholder ending such as: {z}/{x}/{y}.png. Works with [Veloserver](https://github.com/NASA-AMMOS/Veloserver) URLs.
+A file path that points to a GeoJSON, GRIB JSON (streamlines only), or GeoTIFF (arrows only), or a [Veloserver](https://github.com/NASA-AMMOS/Veloserver) endpoint. If the path is relative, it will be relative to the mission's directory.
 
-#### Minimum Zoom
-
-_type:_ integer  
-The lowest (smallest number) zoom level of the tile set.  
-_Note: This field can be automatically populate with "Populate from XML". "Populate from XML" uses looks for a `tilemapresource.xml` in the tileset directory specified by the URL field._
-
-#### Maximum Zoom
+### Minimum Zoom
 
 _type:_ integer  
-The highest (largest number) zoom level to see in MMGIS. This value is at least as high as Maximum Native Zoom. This allows zooms level higher than that of the tileset. Instead of rendering new tile image, it scales them in instead.
+The lowest (smallest number) zoom level at which the layer renders.
 
-#### Initial Opacity
+### Maximum Zoom
+
+_type:_ integer  
+The highest (largest number) zoom level at which the layer renders.
+
+### Initial Opacity
 
 _type:_ float  
 A value from 0 to 1 of the layer's initial opacity. 1 is fully opaque.
 
-#### Controlled
+### Controlled
 
 _type:_ boolean  
 Whether the layer can be dynamically updated via the JavaScript API or not. If true, the layer can be dynamically updated and the URL is not required. If true and a URL is set and Time Enabled is true, the initial url query will be performed.

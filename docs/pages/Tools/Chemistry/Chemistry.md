@@ -1,6 +1,10 @@
 ---
 title: Chemistry
 slug: tools/chemistry
+sidebar:
+  badge:
+    text: External
+    variant: tip
 description: "Graphs a feature's oxide percentages by shot number."
 ---
 

@@ -21,10 +21,14 @@ Any backend plugin under `plugins/<container>/backend/<PluginName>/` can expose 
   "name": "MyBackend",
   "mcp": {
     "routes": "./routes/myRouter.js",
-    "tools": "./mcp/index.js"
+    "tools": "./mcp/index.js",
+    "routerKey": "router",
+    "baseUrl": "/api/mybackend"
   }
 }
 ```
+
+`"routes"` may be a string or an array of route-module paths; `"routerKey"` (optional, default `"router"`) and `"baseUrl"` (optional) override the exported router key and mount path used by `invokeRouter`.
 
 ## Co-Located Route Example
 
@@ -52,5 +56,5 @@ defineRoute(router, {
 ```
 
 :::note[Automatic Namespacing & Validation]
-Non-core plugin tool names are automatically prefixed with `<plugin-slug>_` to prevent naming collisions, and every declared `capability` is validated against `API/permissions/policy.js` at startup.
+Non-core plugin tool names are automatically prefixed with `<plugin-slug>_` (with non-alphanumeric characters normalized to `_`) to prevent naming collisions, and every declared `capability` is validated against `API/permissions/policy.js` at startup.
 :::

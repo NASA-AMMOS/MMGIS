@@ -19,7 +19,7 @@ A special kind of interaction for the layer. Please see the Kinds page for more.
 ## URL
 
 _type:_ string  
-A file path that points to a geojson. If the path is relative, it will be relative to the mission's directory. The URL must contain a proper placeholder ending such as: `{z}/{x}/{y}.png`. Alternatively vectors can be served with Geodatasets. Simply go to "Manage Geodatasets" at the bottom left, upload a geojson and link to it in this URL field with "geodatasets:{geodataset\*name}"
+A file path that points to a GeoJSON (or KML) file. If the path is relative, it will be relative to the mission's directory. Alternatively, vectors can be served with Geodatasets: go to "Manage Geodatasets" in Configure, upload a GeoJSON, and link to it in this URL field with `geodatasets:{geodataset_name}`.
 
 ## Controlled
 
@@ -58,7 +58,7 @@ If true and a URL is set and Controlled is true, only the initial url query will
 ## Time Type
 
 _type:_ enum [Requery, Local]  
-When the time changes, whether the layer should Requery the source or filter the layer Locally (based on feature properties. Note that)
+When the time changes, whether the layer should Requery the source or filter the layer Locally based on feature properties.
 
 ## Start Time Property Name
 
@@ -73,7 +73,7 @@ Required in `Time Enabled = true` and `Time Type = Local`. The main time propert
 ## Time Format
 
 _type:_ string _optional_  
-The string format to be used in the URL for `{starttime}` and `{endtime}`. Defaults to `YYYY-MM-DDTHH:mm:ssZ`.
+The string format to be used in the URL for `{starttime}` and `{endtime}` (D3 time format). Defaults to `%Y-%m-%dT%H:%M:%SZ`.
 
 ## Refresh Interval Enabled
 

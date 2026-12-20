@@ -142,7 +142,7 @@ If you encounter issues:
 
 ## Related Documentation
 
-- [TileMatrixSets](/MMGIS/configure/layers/tile/#tile-matrix-sets)
+- [Tile Layers](/MMGIS/configure/layers/tile/)
 - [Custom Projections](/MMGIS/configure/tabs/coordinates/)
 - [TiTiler Integration](/MMGIS/adjacent-servers/titiler/)
 - [Planetcantile Project](https://github.com/AndrewAnnex/planetcantile)

@@ -13,10 +13,10 @@ description: "Configure and operate the stac-fastapi adjacent server proxied at 
 | Setting | Value |
 | --- | --- |
 | **MMGIS Proxy Route** | `https://{mmgis-domain}/stac` |
-| **Enable Flag** | `WITH_STAC=true` |
+| **Enable Flag & Port** | `WITH_STAC=true`, `STAC_PORT=8881` |
 | **Docker Service Host** | `stac-fastapi` (or `localhost` outside Docker) |
 | **Local Env Template** | `/adjacent-servers/stac/.env.example` → `.env` (`POSTGRES_*`) |
-| **RBAC Capabilities** | Reads require `stac.read`; mutating methods require `stac.write` |
+| **RBAC Capabilities** | Reads require `data.stac.read` (plus `POST /search` and `POST /queryables` as read-only queries); mutating methods require `data.stac.write` |
 
 ## MMGIS Integration
 

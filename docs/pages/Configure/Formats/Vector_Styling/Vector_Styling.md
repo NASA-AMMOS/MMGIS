@@ -9,6 +9,8 @@ There are two main ways to style a GeoJSON Vector Layer:
 1. Changing a Vector Layer's configuration style fields
 1. Adding a style object into a feature's `"properties"` object inside a GeoJSON file.
 
+## Styling Priority
+
 The priorities of stylings are as follows (from highest to lowest):
 
 1. Vector Layer configuration style fields with `prop:geojson_property_key` entered
@@ -49,8 +51,8 @@ The priorities of stylings are as follows (from highest to lowest):
    - `lineJoin`: How to join line segments. See [stroke-linejoin](https://developer.mozilla.org/en-US/docs/Web/SVG/Attribute/stroke-linejoin).
    - `noclick`: True sets the feature to be unclickable.
    - `nointeraction`: True sets the feature to have no interactions (no click, no hover, can click through).
-   - `minZoom`: Minimum zoom to render this feature. Overrides the layer's overall `minZoom` (and legeacy `visibilityCutoff`).
-   - `maxZoom`: Maximum zoom to render this feature. Overrides the layer's overall `maxZoom` (and legeacy `visibilityCutoff`).
+   - `minZoom`: Minimum zoom to render this feature. Overrides the layer's overall `minZoom` (and legacy `visibilityCutoff`).
+   - `maxZoom`: Maximum zoom to render this feature. Overrides the layer's overall `maxZoom` (and legacy `visibilityCutoff`).
 
 3. Vector Layer configuration style fields (non-`prop:geojson_property_key`)
    - A named color

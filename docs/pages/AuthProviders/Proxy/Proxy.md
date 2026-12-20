@@ -25,4 +25,4 @@ Never expose MMGIS directly to untrusted networks with `PROXY_TRUST=network`. Pr
 
 ## Group Mapping & Headers
 
-By default, MMGIS reads `X-Sub`, `X-Groups`, and `X-Session` (customizable via `PROXY_USER_HEADER`, `PROXY_GROUPS_HEADER`, and `PROXY_SESSION_HEADER`). Proxy groups can be assigned roles directly in **Configure → Users & Access**.
+By default, MMGIS reads `X-Sub`, `X-Groups`, and `X-Session` (customizable via `PROXY_USER_HEADER`, `PROXY_GROUPS_HEADER`, and `PROXY_SESSION_HEADER`), parsing groups according to `PROXY_GROUPS_FORMAT` (default `base64-json`). Optional proxy lifecycle endpoints (`PROXY_STATUS_URL`, `PROXY_LOGIN_URL`, `PROXY_LOGOUT_URL`, `PROXY_REFRESH_URL`) can also be configured in `.env`. Proxy groups can be assigned roles directly in **Configure → Users & Access**.

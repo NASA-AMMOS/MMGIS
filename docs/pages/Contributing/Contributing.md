@@ -3,7 +3,7 @@ title: Contributing
 slug: contributing
 sidebar:
   order: 6
-description: "Thanks for taking the time to consider contributing! We very much appreciate your time and effort. This document outlines the many ways you can..."
+description: "Thanks for taking the time to consider contributing!"
 ---
 
 Thanks for taking the time to consider contributing! We very much appreciate your time and effort. This document outlines the many ways you can contribute to our project, and provides detailed guidance on best practices. We look forward to your help!

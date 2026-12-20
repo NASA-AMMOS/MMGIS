@@ -84,31 +84,31 @@ Example:
         }
     ],
     "query": {
-        "bodyWrapper": "before{BODY}after`,
+        "bodyWrapper": "before{BODY}after",
         "stringifyBody": "boolean - should the body be stringified",
         "withCredentials": "boolean - send cookie credentials with the request",
         "esResponses":
           "boolean - is the es responses nested in a responses object",
         "headers": {
-          "Content-Type": "application/x-ndjson",
+          "Content-Type": "application/x-ndjson"
         },
         "fields": { "field1": "max_agg_size_number(0 for no agging)", "field2": 0 },
         "geoshapeProp": "propName of es geoshape field for spatial searches",
         "must": [
           {
             "match": {
-              "fieldName": "fieldValue",
-            },
-          },
+              "fieldName": "fieldValue"
+            }
+          }
         ],
         "collapse": "directFieldName",
-		    "sort": [
+        "sort": [
           {
             "fieldName": { "order": "desc or asc" }
           }
         ],
-        "size": 1000,
-      };
+        "size": 1000
+      }
 }
 ```
 

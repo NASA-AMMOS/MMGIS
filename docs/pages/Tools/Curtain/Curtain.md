@@ -8,7 +8,7 @@ Vertical imagery aligned under terrain for visualizing data from ground penetrat
 
 ## Raw Variables
 
-The following is an example of the Sites Tool's Tool Tab configuration:
+The following is an example of the Curtain Tool's Tool Tab configuration:
 
 ```javascript
 {
@@ -16,7 +16,7 @@ The following is an example of the Sites Tool's Tool Tab configuration:
 }
 ```
 
-- `withCredentials`: An array of objects required to add sites.
+- `withCredentials`: Boolean indicating whether to include credentials (cookies) when fetching cross-origin radargram imagery. Defaults to `false`.
 
 ## Configuring Features
 

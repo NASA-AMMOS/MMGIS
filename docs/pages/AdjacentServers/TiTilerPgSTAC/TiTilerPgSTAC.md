@@ -13,10 +13,10 @@ description: "Configure the TiTiler-pgSTAC adjacent server at /titilerpgstac for
 | Setting | Value |
 | --- | --- |
 | **MMGIS Proxy Route** | `https://{mmgis-domain}/titilerpgstac` |
-| **Enable Flag** | `WITH_TITILER_PGSTAC=true` |
+| **Enable Flag & Port** | `WITH_TITILER_PGSTAC=true`, `TITILER_PGSTAC_PORT=8884` |
 | **Docker Service Host** | `titiler-pgstac` (or `localhost` outside Docker) |
 | **Local Env Template** | `/adjacent-servers/titiler-pgstac/.env.example` → `.env` (`PGUSER`, `PGPASSWORD`, `PGHOST`, `PGPORT`) |
-| **RBAC Capabilities** | Reads require `titiler-pgstac.read`; mutating methods require `titiler-pgstac.write` |
+| **RBAC Capabilities** | Reads require `data.stac.read` (plus `POST /searches/register` as a mosaic search registration); mutating methods require `data.stac.write` |
 
 ## Security & Expression Validation
 

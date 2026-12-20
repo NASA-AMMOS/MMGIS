@@ -6,7 +6,7 @@ sidebar:
 description: "Compile FGDC geologic patterns, linework, and symbols into geologic.json and PNG assets for DrawTool."
 ---
 
-`auxiliary/compileGeologic/compileGeologic.js` processes PNG and SVG assets in `/patterns`, `/linework`, and `/symbols` to generate `geologic.json` and PNG icons for MMGIS's DrawTool.
+`auxiliary/compileGeologic/compileGeologic.js` scans SVG assets under `/public/images/geologic/` (`patterns/`, `linework/`, `symbols/`) and outputs `geologic.json` metadata for MMGIS's DrawTool.
 
 ## Usage
 
@@ -16,7 +16,6 @@ node compileGeologic.js
 
 ## Behavior
 
-- Outputs `geologic.json` for inclusion in DrawTool's scripts.
-- Writes processed PNG assets into `/public/images/geologic`, converting SVGs to PNGs.
-- Names output files using `FGDC-{P|L|S}-{code}-{color}`.
-- Populates descriptions in `geologic.json` when a matching `{filename}.desc` ASCII file is present.
+- Reads SVG files organized under `/public/images/geologic/` (`patterns`, `linework`, `symbols`).
+- Outputs `geologic.json` indexing the available geologic patterns, linework, and symbols for DrawTool.
+- Populates descriptions in `geologic.json` when a matching `.desc` ASCII file is present.

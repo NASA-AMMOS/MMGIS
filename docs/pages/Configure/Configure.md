@@ -10,7 +10,7 @@ Reference documentation for the MMGIS Configure CMS (`/configure`) and mission c
 
 | Section | What It Covers |
 | --- | --- |
-| [Tabs](/MMGIS/configure/tabs/) | Per-mission tabs: Overall, Initial, Projection, Look, Panels, Time, Coordinates, Layers, and Tools. |
+| [Tabs](/MMGIS/configure/tabs/) | Per-mission tabs: Home, Layers, Tools, Components, Coordinates, Time, and User Interface. |
 | [Layers](/MMGIS/configure/layers/) | All 11 core layer types plus layer attachments. |
 | [Managers](/MMGIS/configure/managers/) | Global data & access managers: Datasets, GeoDatasets, STAC, API Tokens, Users & Access, WebHooks, General Options. |
 | [Formats](/MMGIS/configure/formats/) | Layer URL prefixes, Enhanced GeoJSON, Vector Styling, Time Tiles, and Remote Virtual Layers. |

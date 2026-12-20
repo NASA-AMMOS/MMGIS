@@ -10,7 +10,7 @@ If you're serving from `/Missions`, MMGIS offers a simple in-built method for qu
 
 ### Overview
 
-A `{t}` parameter is added to the full tileset path. `.../layer/{t}/{z}/{x}/{y}.png` It is based on an ISO 9601 time but with `:` replaced with underscores and without the final `Z`.
+A `{t}` parameter is added to the full tileset path (`.../layer/{t}/{z}/{x}/{y}.png`). It is based on an ISO 8601 timestamp with `:` replaced by underscores and ending in `Z`.
 
 Examples:
 

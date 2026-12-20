@@ -3,7 +3,7 @@ title: Service Connections
 slug: contributing/connections
 sidebar:
   order: 4
-description: "A connection lets MMGIS tools use an outside service (such as NASA Earthdata) with each person's own account at that service, without that service ever..."
+description: "Build outbound Service Connection plugins (such as NASA Earthdata) that let MMGIS tools authenticate per user against external data APIs."
 ---
 
 Developer guide for building outbound third-party service connection plugins (such as NASA Earthdata) under `plugins/<container>/connections/`.

@@ -3,7 +3,7 @@ title: Backend API
 slug: apis/backend
 sidebar:
   order: 4
-description: "MMGIS exposes a full interactive OpenAPI / Swagger UI at /api/docs on any running MMGIS server (backed by docs/mmgis-openapi.json). For dedicated..."
+description: "MMGIS exposes a full interactive OpenAPI / Swagger UI at /api/docs on any running MMGIS server (backed by docs/mmgis-openapi.json)."
 ---
 
 MMGIS exposes a full interactive OpenAPI / Swagger UI at **`/api/docs`** on any running MMGIS server (backed by `docs/mmgis-openapi.json`). For dedicated walkthroughs, see [Configure REST API](/MMGIS/apis/configure) and [GeoDatasets API](/MMGIS/apis/geodatasets).

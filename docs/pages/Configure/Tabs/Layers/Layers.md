@@ -40,17 +40,21 @@ Add, alter and remove Layers:
 
 ## Configuring Individual Layers
 
-- Clicking a layer brings of a form to change its parameters.
-- Layers can be broken up by 7 types and can be set with the "Layer Type" field.
+- Clicking a layer opens a form to edit its parameters.
+- Layers are divided into 11 core types (plus [Layer Attachments](/MMGIS/configure/layers/attachments/)), selected via the "Layer Type" field.
 
 ---
 
 ## Layer Types
 
-- [Header](/MMGIS/configure/layers/header)
-- [Tile](/MMGIS/configure/layers/tile)
-- [Vector Tile](/MMGIS/configure/layers/vector-tile)
-- [Data](/MMGIS/configure/layers/data)
-- [Query](/MMGIS/configure/layers/query)
-- [Vector](/MMGIS/configure/layers/vector)
-- [Model](/MMGIS/configure/layers/model)
+- [Header](/MMGIS/configure/layers/header/)
+- [Tile](/MMGIS/configure/layers/tile/)
+- [Vector Tile](/MMGIS/configure/layers/vector-tile/)
+- [Data](/MMGIS/configure/layers/data/)
+- [Query](/MMGIS/configure/layers/query/)
+- [Vector](/MMGIS/configure/layers/vector/)
+- [Image](/MMGIS/configure/layers/image/)
+- [Model](/MMGIS/configure/layers/model/)
+- [3D Tiles](/MMGIS/configure/layers/3dtiles/)
+- [Velocity](/MMGIS/configure/layers/velocity/)
+- [Video](/MMGIS/configure/layers/video/)

@@ -40,8 +40,8 @@ When using the core `oidc` auth provider for per-request Bearer JWTs on `/api/mc
 | --- | --- | --- |
 | `MCP_ENABLED` | `false` | Master switch for `${ROOT_PATH}/api/mcp`. |
 | `MCP_READ_ONLY` | `true` | Hides and blocks all mutating tools even for SuperAdmins. |
-| `MCP_ALLOWED_CAPABILITIES` | Read + config/layer edit subset | Upper bound on capabilities callable through MCP. |
-| `MCP_ALLOWED_MISSIONS` | *(all permitted missions)* | Optional JSON allowlist of mission names visible/editable via MCP. |
-| `MCP_ALLOWED_AUTH_PROVIDERS` | *(all enabled providers)* | Locks `/api/mcp` to specific auth sources (e.g. `["oidc"]` or `["proxy"]`). |
-| `MCP_RATE_LIMIT_MAX` | `120` | Per-principal requests per minute on `/api/mcp`. |
-| `MCP_MAX_BODY_SIZE` | `2mb` | Maximum JSON-RPC request body size. |
+| `MCP_ALLOWED_CAPABILITIES` | `site.view`, `mission.view`, `data.geodatasets.read`, `data.datasets.read`, `data.stac.read` (when `MCP_READ_ONLY=true`); adds `mission.config.edit`, `mission.layer.edit`, `mission.create`, `mission.manage`, `options.manage` when `MCP_READ_ONLY=false` | Upper bound on capabilities callable through MCP (JSON array or comma-separated list). |
+| `MCP_ALLOWED_MISSIONS` | *(all permitted missions)* | Optional JSON array or comma-separated allowlist of mission names visible/editable via MCP. |
+| `MCP_ALLOWED_AUTH_PROVIDERS` | *(all enabled providers)* | Locks `/api/mcp` to specific auth sources (JSON array or comma-separated, e.g. `["oidc"]` or `["proxy"]`). |
+| `MCP_RATE_LIMIT_MAX` | `120` | Per-principal requests per minute on `/api/mcp` (hard cap `100000`). |
+| `MCP_MAX_BODY_SIZE` | `2mb` | Maximum JSON-RPC request body size (hard cap `25mb`). |

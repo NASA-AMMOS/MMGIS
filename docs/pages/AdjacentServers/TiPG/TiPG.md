@@ -13,9 +13,9 @@ description: "Configure the TiPG adjacent server at /tipg for dynamic OGC Featur
 | Setting | Value |
 | --- | --- |
 | **MMGIS Proxy Route** | `https://{mmgis-domain}/tipg` |
-| **Enable Flag** | `WITH_TIPG=true` |
+| **Enable Flag & Port** | `WITH_TIPG=true`, `TIPG_PORT=8882` |
 | **Docker Service Host** | `tipg` (or `localhost` outside Docker) |
 | **Local Env Template** | `/adjacent-servers/tipg/.env.example` → `.env` (`POSTGRES_*`) |
-| **RBAC Capabilities** | Reads require `tipg.read`; mutating methods require `tipg.write` |
+| **RBAC Capabilities** | Reads require `data.geodatasets.read`; mutating methods require `data.geodatasets.write` |
 
 Use TiPG vector tile endpoints in MMGIS [Vector Tile layers](/MMGIS/configure/layers/vector-tile/).

@@ -1,14 +1,14 @@
 ---
 title: Identifier
 slug: tools/identifier
-description: "Mouse over to query underlying datasets. This will read the raw values from a geo-referenced dataset, which can be any bit-depth (8,16,32). You can set..."
+description: "Mouse over to query underlying datasets."
 ---
 
 Mouse over to query underlying datasets. This will read the raw values from a geo-referenced dataset, which can be any bit-depth (8,16,32). You can set up multiple file to return values from.
 
 ## Raw Variables
 
-The following is an example of the Sites Tool's Tool Tab configuration:
+The following is an example of the Identifier Tool's Tool Tab configuration:
 
 ```javascript
 {

@@ -1,7 +1,11 @@
 ---
 title: Isochrone
 slug: tools/isochrone
-description: "The Isochrone tool shades regions of the map based on traverse time (or other \"costs\") from user-defined source points. Analysis is done by one of..."
+sidebar:
+  badge:
+    text: External
+    variant: tip
+description: "The Isochrone tool shades regions of the map based on traverse time (or other \"costs\") from user-defined source points."
 ---
 
 Terrain traversability and cost-surface isochrone analysis tool for rover and field mission planning.

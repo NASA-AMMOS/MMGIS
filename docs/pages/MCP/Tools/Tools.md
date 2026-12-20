@@ -24,11 +24,12 @@ MCP tools are dynamically discovered at startup from installed backend plugins a
 Write tools support `dryRun: true` previews and `expectedVersion` optimistic concurrency checks. `rollback_mission_config` appends a new version without erasing history, and permanent mission deletion (`destroy`) is intentionally excluded from MCP.
 :::
 
-## Geospatial Data (`Geodatasets`, `Datasets`, `Stac`)
+## Geospatial Data (`Geodatasets`, `Datasets`, `Stac`, `TiTiler`)
 
 - **GeoDatasets:** `list_geodatasets`, `inspect_geodataset`, `intersect_geodataset`, `aggregate_geodataset`, `search_geodataset`, `validate_geodataset`
 - **Datasets:** `list_datasets`, `search_dataset`
 - **STAC:** `list_stac_collections`, `search_stac_items`, `get_stac_item`
+- **TiTiler & TiTiler-pgSTAC (when enabled):** `titiler_cog_info`, `titiler_cog_bounds`, `titiler_cog_statistics`, `titiler_cog_point`, `titiler_colormaps`, `titiler_pgstac_collection_info`, `titiler_pgstac_collection_statistics`, `titiler_pgstac_collection_point`
 
 ## Shortener & Access Auditing (`Shortener`, `Access`)
 
@@ -39,3 +40,8 @@ Write tools support `dryRun: true` previews and `expectedVersion` optimistic con
 
 - **General & Spatial Compute:** `healthcheck`, `query_tileset_times`, `inspect_tile_pyramid`, `get_elevation_profile`, `get_raster_bands`, `get_raster_minmax`, `inspect_raster_metadata`, `sample_raster_points`, `transform_coordinates`, `spice_ll2aerll`, `spice_ll2aerll_bulk`, `spice_chronice`, `proj4_to_wkt`
 - **SuperAdmin & Data Admin Diagnostics (`data.datasets.write`):** `spice_kernel_coverage`, `spice_sun_angles`, `spice_visibility_windows`, `inspect_raster_stats`, `sample_slope_aspect`
+
+## Built-In Reference Resources & Workflow Prompts
+
+- **Reference Resources:** `mmgis://reference/url-conventions`, `mmgis://reference/layer-examples` (plus every `mmgis://docs/<slug>` documentation page)
+- **Workflow Prompts:** `add_layer_workflow`, `spatial_qa_geodataset`, `inspect_raster_or_tiles`

@@ -20,7 +20,7 @@ MMGIS v4.0.0+ supports proxying packaged geospatial microservices alongside the 
 | [Custom Adjacent Servers](/MMGIS/adjacent-servers/custom/) | `https://{mmgis-domain}/{custom-route}` | `ADJACENT_SERVER_CUSTOM_*` | User-defined upstream service |
 
 :::danger[Network Isolation Requirement]
-Adjacent services must **only** be reachable through MMGIS's proxy routes. Do **not** publish their container or host ports externally. MMGIS enforces `*.read` and `*.write` RBAC capabilities on the proxy routes, whereas the upstream microservices themselves have no knowledge of MMGIS site access or roles.
+Adjacent services must **only** be reachable through MMGIS's proxy routes. Do **not** publish their container or host ports externally. MMGIS enforces RBAC capabilities (`data.stac.read` / `data.stac.write`, `data.geodatasets.read` / `data.geodatasets.write`, and site-access / admin gates) on the proxy routes, whereas the upstream microservices themselves have no knowledge of MMGIS site access or roles.
 :::
 
 ## Installation

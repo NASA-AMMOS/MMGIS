@@ -12,6 +12,6 @@ description: "Outbound third-party service credential plugins (such as NASA Eart
 
 - Connections are **never** MMGIS sign-in providers — they authenticate MMGIS (or a user's linked external session) against upstream data APIs.
 - Tools and backend plugins declare required connections in their `plugin.json` under `"connections"`.
-- Configured connections are persisted in PostgreSQL (`service_connections`) and managed via Configure.
+- Per-user connection credentials are persisted in PostgreSQL (`auth_connections`) and connected/disconnected by users via the account menu (`/api/connections/*`), while admins can inspect connection status in **Configure → Users & Access**.
 
 See [Contributing → Service Connections](/MMGIS/contributing/connections/) for the full implementation guide and manifest contract.

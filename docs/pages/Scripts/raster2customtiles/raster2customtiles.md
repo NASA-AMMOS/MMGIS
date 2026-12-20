@@ -1,5 +1,5 @@
 ---
-title: raster2customtiles.py
+title: rasters2customtiles.py
 slug: scripts/raster2customtiles
 sidebar:
   order: 2

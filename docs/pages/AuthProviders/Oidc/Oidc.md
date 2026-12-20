@@ -14,11 +14,14 @@ The **`oidc`** auth provider (`plugins/core/auth/Oidc/`) supports both browser-b
 | --- | --- |
 | `AUTH_PROVIDERS` | Include `"oidc"`, e.g. `AUTH_PROVIDERS=["oidc","local"]`. |
 | `OIDC_ISSUER_URL` | OIDC issuer URL used for discovery and `iss` claim verification. |
-| `OIDC_CLIENT_ID` | OAuth 2.0 client ID registered with your identity provider. |
+| `OIDC_CLIENT_ID` | OAuth 2.0 client ID registered with your identity provider (required for browser SSO; optional for JWT-only mode if `OIDC_AUDIENCE` is set). |
 | `OIDC_CLIENT_SECRET` | OAuth 2.0 client secret (for confidential browser SSO flows). |
-| `OIDC_CALLBACK_URL` | Full redirect URI pointing to `${ROOT_PATH}/api/auth/oidc/callback`. |
-| `OIDC_USERNAME_CLAIM` | Token claim used as the MMGIS username (default `preferred_username` / `sub`). |
+| `OIDC_REDIRECT_URI` | Full redirect URI pointing to `${ROOT_PATH}/api/auth/oidc/callback`. |
+| `OIDC_AUDIENCE` | Expected `aud` claim for Bearer JWT validation (required in JWT-only mode when `OIDC_CLIENT_ID` is unset). |
+| `OIDC_USERNAME_CLAIM` | Token claim used as the MMGIS username (default fallback order: `preferred_username` → `email` → `sub`). |
 | `OIDC_GROUPS_CLAIM` | Token claim containing group memberships mapped to MMGIS role bindings. |
+| `OIDC_JWT_MCP_ONLY` | When `true`, restricts OIDC Bearer JWTs to `/api/mcp` only (rejecting them on browser/REST API routes). |
+| `OIDC_JWT_ALLOWED_AZP` | Optional JSON array of allowed `azp` (authorized party) client IDs for Bearer JWTs. |
 
 See [Environment Variables](/MMGIS/setup/envs/) for the complete set of `OIDC_*` options including JWKS and audience verification.
 

@@ -1,7 +1,7 @@
 ---
 title: Info
 slug: tools/info
-description: "Display the geojson properties field of a clicked point. Any clicked feature will open the Info tool and display the data in JSON formatting. Some..."
+description: "Display the geojson properties field of a clicked point."
 ---
 
 Display the geojson properties field of a clicked point. Any clicked feature will open the Info tool and display the data in JSON formatting. Some layer 'kinds' disable opening the Info tool and displaying data automatically, like the "Waypoints" kind layer.

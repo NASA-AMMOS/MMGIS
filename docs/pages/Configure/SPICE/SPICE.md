@@ -3,7 +3,7 @@ title: SPICE
 slug: configure/spice
 sidebar:
   order: 3
-description: "MMGIS utilizes SPICE through spiceypy. Some of MMGIS' tools may need to be configured properly with regards to SPICE. The following tools require..."
+description: "MMGIS utilizes SPICE through spiceypy."
 ---
 
 Configure NAIF SPICE kernels and mission ephemeris services for planetary coordinate and geometry calculations.

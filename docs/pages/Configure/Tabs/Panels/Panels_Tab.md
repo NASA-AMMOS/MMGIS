@@ -1,7 +1,7 @@
 ---
 title: Panels
 slug: configure/tabs/panels
-description: "The Viewer sits to the left of the main Map. It can be expanded by clicking the double arrow in the middle left of the page. The Viewer can render..."
+description: "The Viewer sits to the left of the main Map."
 ---
 
 Enable and configure MMGIS’s secondary visualization panels including the Viewer (OpenSeadragon/Photosphere/Model/PDF) and 3D Globe.
@@ -132,4 +132,4 @@ The main 2D Map. It cannot be disabled.
 
 ## Globe
 
-The Globe sits to the right of the main Map. It can be expanded by clicking the double arrow in the middle right of the page. It renders a 3D view of the Map. Elevation data is brought into it by generating DEM tiles and setting the DEM URL in the layers' configurations. Digital Elevation Map tilesets can be generated with `auxillary/1bto4b/rasterstotiles1bto4b.py`
+The Globe sits to the right of the main Map. It can be expanded by clicking the double arrow in the middle right of the page. It renders a 3D view of the Map. Elevation data is brought into it by generating DEM tiles and setting the DEM URL in the layers' configurations. Digital Elevation Map tilesets can be generated with `auxiliary/1bto4b/rasterstotiles1bto4b.py`

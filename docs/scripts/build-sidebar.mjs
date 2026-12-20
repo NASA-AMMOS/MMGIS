@@ -207,8 +207,8 @@ export function buildSidebar() {
     const dirPath = path.join(pagesRoot, dir);
     const node = buildDirNode(dirPath, true);
     if (node.items.length === 0) continue;
-    // Keep standalone top-level leaves (License, Scripts) unwrapped; keep named sections grouped
-    if (node.items.length === 1 && "link" in node.items[0] && (dir === "License" || dir === "Scripts")) {
+    // Keep standalone top-level leaves (License) unwrapped; keep named sections grouped
+    if (node.items.length === 1 && "link" in node.items[0] && dir === "License") {
       const { _order, ...leaf } = node.items[0];
       sidebar.push(leaf);
     } else {
