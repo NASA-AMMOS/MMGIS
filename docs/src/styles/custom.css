@@ -154,8 +154,8 @@ nav.sidebar {
 }
 
 :root[data-theme="light"] .sidebar-content a:hover {
-  color: var(--sl-color-black);
-  background: rgba(0, 0, 0, 0.04);
+  color: var(--sl-color-white);
+  background: rgba(0, 0, 0, 0.06);
 }
 
 /* Keep top-level standalone links (Overview, Auxiliary Scripts, License) crisp */
