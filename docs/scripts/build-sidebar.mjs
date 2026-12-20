@@ -13,7 +13,6 @@ const TOP_LEVEL_ORDER = [
   "AdjacentServers",
   "MCP",
   "APIs",
-  "Database",
   "DataProcessing",
   "Scripts",
   "Migration",
