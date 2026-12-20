@@ -466,7 +466,7 @@ defineRoute(router, {
     mcp: {
       name: "get_raster_bands",
       description:
-        "Sample raster band values at a point (x, y) from a mission raster dataset.",
+        "Sample raster band values at a single point (x, y) in lon/lat ('ll') or pixel/projected ('xy') coordinates from a mission raster dataset (requires Python/GDAL). Prefer sample_raster_points for batch [lng, lat] sampling.",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
@@ -543,7 +543,7 @@ defineRoute(router, {
     mcp: {
       name: "get_raster_minmax",
       description:
-        "Compute min/max statistics for bands of a mission raster dataset via gdalinfo.",
+        "Compute basic min/max statistics for bands of a mission raster dataset via gdalinfo (requires Python/GDAL). Prefer inspect_raster_stats for percentiles (e.g. p2/p98), histograms, nodata fraction, and valid-data footprint.",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
@@ -995,7 +995,7 @@ defineRoute(router, {
     mcp: {
       name: "inspect_raster_metadata",
       description:
-        "Inspect full GDAL raster metadata (dimensions, CRS/PROJ.4/WKT, native & WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band info) for a raster under '/Missions/...'.",
+        "Inspect full GDAL raster metadata (dimensions, CRS/PROJ.4/WKT, native & WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band info) for a raster under '/Missions/...' (requires Python/GDAL on the server).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
@@ -1514,7 +1514,7 @@ defineRoute(router, {
     mcp: {
       name: "inspect_raster_stats",
       description:
-        "Compute bounded raster percentiles (e.g. p2/p98 stretch bounds), histogram, nodata fraction, and valid-data footprint (native + WGS84) for a raster under '/Missions/...' (SuperAdmin & Data Admin only).",
+        "Compute bounded raster percentiles (e.g. p2/p98 stretch bounds), histogram, nodata fraction, and valid-data footprint (native + WGS84) for a raster under '/Missions/...' (SuperAdmin & Data Admin only; requires Python/GDAL on the server).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
@@ -1571,7 +1571,7 @@ defineRoute(router, {
     mcp: {
       name: "sample_slope_aspect",
       description:
-        "Compute 3x3 Horn DEM slope (deg) and aspect (deg clockwise from North) at up to 200 [lng, lat] points, flagging vertical-unit/CRS anomalies (SuperAdmin & Data Admin only).",
+        "Compute 3x3 Horn DEM slope (deg) and aspect (deg clockwise from North) at up to 200 [lng, lat] points, flagging vertical-unit/CRS anomalies (SuperAdmin & Data Admin only; requires Python/GDAL on the server).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({

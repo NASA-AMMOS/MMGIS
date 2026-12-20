@@ -42,11 +42,11 @@ defineRoute(router, {
     mcp: {
       name: "search_dataset",
       description:
-        "Search rows in a hosted MMGIS tabular dataset by exact column value match (returns up to 100 matching rows).",
+        "Search rows in a hosted MMGIS tabular dataset by exact column value match (returns up to 100 matching rows). Column names come from the uploaded CSV (key-value datasets often use 'key' and 'value'); list_datasets does not return column schemas.",
       mutating: false,
       inputSchema: (z) => ({
-        dataset: z.string().min(1).describe("Dataset name (from list_datasets)"),
-        column: z.string().min(1).describe("Column name to filter on"),
+        dataset: z.string().min(1).describe("Dataset name (from list_datasets, without 'datasets:' prefix)"),
+        column: z.string().min(1).describe("Exact column name in the dataset table to filter on (e.g. 'key' for key-value datasets)"),
         search: z.string().describe("Exact value to match in the specified column"),
       }),
       toRequest: (args) => ({
@@ -168,7 +168,7 @@ defineRoute(router, {
     mcp: {
       name: "list_datasets",
       description:
-        "List tabular CSV datasets hosted in MMGIS (name, updated timestamp, and mission layer occurrences) so you can wire real 'datasets:<name>' links when configuring layers.",
+        "List tabular CSV datasets hosted in MMGIS (name, updated timestamp, and mission layer occurrences; does not include column schemas) so you can wire 'datasets:<name>' links in layer configs or pass the bare <name> to search_dataset.",
       mutating: false,
       inputSchema: (z) => ({
         query: z

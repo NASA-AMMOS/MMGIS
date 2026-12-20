@@ -123,13 +123,21 @@ async function loadMcpDeps() {
 const MCP_SERVER_INSTRUCTIONS = [
   "MMGIS (Multi-Mission Geographic Information System) manages planetary and Earth GIS missions, each backed by a versioned JSON configuration containing map settings, tools, and a nested tree of header groups and map layers.",
   "",
+  "Data sources & URL conventions:",
+  "- GeoDatasets (hosted PostGIS vector tables): wire in vector layer JSON as url: \"geodatasets:<name>\" (from list_geodatasets). Pass the bare <name> (without 'geodatasets:') to *_geodataset tools. Note: inspect_geodataset and validate_geodataset take 'name'; search_geodataset, intersect_geodataset, and aggregate_geodataset take 'layer'.",
+  "- Datasets (hosted tabular CSV/key-value tables): wire as \"datasets:<name>\" in layer attachments/links; query exact column matches via search_dataset using the bare <name> (column names come from the uploaded CSV and are not returned by list_datasets).",
+  "- STAC collections (external STAC server, optional): wire imagery/mosaic layers as url: \"stac-collection:<id>\" (from list_stac_collections).",
+  "- Flat mission files (GeoTIFFs, DEMs, tile pyramids, static GeoJSON): in layer configs, relative paths resolve against the mission folder (e.g. \"Layers/dem.tif\"); in raster/tile inspection tools, always pass paths starting with \"/Missions/<Mission>/...\" (there is no MCP directory-listing tool for /Missions/).",
+  "",
   "Recommended workflow:",
   "- Call whoami first if you need to check your resolved identity, capabilities, or active MCP ceilings (readOnly, allowedMissions).",
-  "- Call describe_config_options to discover valid mission tab, tool, layer-attachment, component, and per-layertype field paths, types, bounds, and defaults instead of guessing.",
+  "- Call describe_config_options to discover valid mission tab, tool, layer-attachment, component, and per-layertype ('layertype:<typeId>') field paths, types, bounds, and defaults instead of guessing. Note: metaconfig reflects Configure UI fields (e.g. sourceType + bare url for vector layers), whereas raw layer JSON stores them combined in 'url' using the '<prefix>:<name>' forms above.",
   "- Prefer progressive reads (list_missions -> get_mission_summary -> list_layers -> get_layer) over get_mission_config, since full mission configs can be 100+ KB.",
   "- Use dot-separated header names for placement.path (e.g. \"Imagery.Basemaps\").",
-  "- For writes, pass dryRun: true to preview changes and chain the returned numeric version into expectedVersion to prevent lost updates.",
+  "- For writes, read the mission's numeric version from get_mission_summary, list_layers, get_layer, or a prior write response, and pass it as expectedVersion to prevent lost updates. Pass dryRun: true to preview changes before saving (note: add_layer dryRun echoes the payload without running full config/UUID validation or returning currentVersion; update_layer, remove_layer, and upsert_mission_config include currentVersion in dryRun).",
   "- Historical rollbacks (rollback_mission_config) append a new version and preserve history.",
+  "- shorten_url returns a bare short code in body.url; open it in MMGIS as \"/?s=<code>\".",
+  "- Optional backends: raster tools require Python/GDAL on the server, SPICE tools require SPICE kernels/SpiceyPy, and STAC tools require an adjacent STAC server.",
 ].join("\n");
 
 function createMcpRouter(options = {}) {

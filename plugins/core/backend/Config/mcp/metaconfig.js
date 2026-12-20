@@ -199,7 +199,7 @@ module.exports = function buildMetaconfigTools(z) {
     {
       name: "describe_config_options",
       description:
-        "Inspect MMGIS configuration metaconfig options (field names, types, allowed enum options, min/max bounds, defaults, and descriptions) dynamically discovered from mission tab metaconfigs (home, ui, coordinates, time) and installed tool, layerattachment, component, and layertype plugins. Call with no arguments or section='list' to see all available sections, or pass section and/or query to search.",
+        "Inspect MMGIS configuration metaconfig options (field names, types, allowed enum options, min/max bounds, defaults, and descriptions) dynamically discovered from mission tab metaconfigs (home, ui, coordinates, time) and installed tool, layerattachment, component, and layertype plugins. Call with no arguments or section='list' to see all available sections, pass section='layertype:<typeId>' (e.g. 'layertype:vector') for per-layertype options, or pass query to search. Note: metaconfig reflects Configure UI fields (e.g. vector sourceType + bare url), whereas raw layer JSON stores them combined in 'url' (e.g. 'geodatasets:<name>', 'stac-collection:<id>').",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit"],
       mutating: false,
@@ -216,7 +216,7 @@ module.exports = function buildMetaconfigTools(z) {
           .min(1)
           .optional()
           .describe(
-            "Section to inspect: 'list' (default when query omitted), mission tabs ('home', 'ui', 'coordinates', 'time'), 'tool:<Name>', 'attachment:<Name>', 'component:<Name>', or 'layertypes'"
+            "Section to inspect: 'list' (default when query omitted), mission tabs ('home', 'ui', 'coordinates', 'time'), 'tool:<Name>', 'attachment:<Name>', 'component:<Name>', 'layertypes', or 'layertype:<typeId>' (e.g. 'layertype:vector')"
           ),
         query: z
           .string()

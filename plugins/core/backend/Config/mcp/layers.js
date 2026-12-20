@@ -197,7 +197,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     },
     {
       name: "add_layer",
-      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer.`,
+      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). URL conventions for layer.url: 'geodatasets:<name>' (PostGIS GeoDatasets), 'stac-collection:<id>' (STAC collections), 'http(s)://...', or mission-relative file paths (e.g. 'Layers/data.geojson'). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer. Note: dryRun=true previews the payload without running full config/UUID validation or returning currentVersion (read version from get_mission_summary or list_layers for expectedVersion).`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -236,8 +236,11 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           .int()
           .nonnegative()
           .optional()
-          .describe("Optional optimistic concurrency guard on current mission version"),
-        dryRun: z.boolean().optional().describe("When true, preview the addition without persisting"),
+          .describe("Optional optimistic concurrency guard on current mission version (read from get_mission_summary or list_layers)"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, preview the addition payload without persisting (does not run full config/UUID validation or return currentVersion)"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {

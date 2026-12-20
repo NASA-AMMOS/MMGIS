@@ -1354,7 +1354,7 @@ defineRoute(router, {
         "Inspect a hosted PostGIS geodataset's property schema, dataset-wide field statistics (min/max/avg/types), and optional sample GeoJSON features so you can configure accurate layer styles, variables, and labels.",
       mutating: false,
       inputSchema: (z) => ({
-        name: z.string().min(1).describe("Geodataset name (from list_geodatasets)"),
+        name: z.string().min(1).describe("GeoDataset name (from list_geodatasets, without 'geodatasets:' prefix)."),
         sampleLimit: z
           .number()
           .int()
@@ -2286,7 +2286,7 @@ defineRoute(router, {
     mcp: {
       name: "validate_geodataset",
       description:
-        "Run read-only PostGIS geometry and coordinate-range diagnostics on a GeoDataset: checks ST_IsValid, null/empty geometries, bounding box, SRIDs, geometry types, and inverted [lat, lon] coordinate symptoms.",
+        "Run read-only PostGIS geometry and coordinate-range diagnostics on a GeoDataset: checks ST_IsValid, null/empty geometries, bounding box, SRIDs, geometry types, and inverted [lat, lon] coordinate symptoms. Note: invalidSamples only lists ST_IsValid=false features; when outOfLatRangeCount or outOfLonRangeCount > 0, use inspect_geodataset or search_geodataset (with bounding-box filters) to locate the out-of-range features.",
       mutating: false,
       inputSchema: (z) => ({
         name: z

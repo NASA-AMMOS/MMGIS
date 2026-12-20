@@ -45,7 +45,7 @@ defineRoute(router, {
     mcp: {
       name: "shorten_url",
       description:
-        "Create a shortened MMGIS URL token for a full MMGIS view URL (e.g. a mission view with coordinates and toggled layers; URL-encoded length <= 2048).",
+        "Create a shortened MMGIS URL token for a full MMGIS view URL (e.g. a mission view with coordinates and toggled layers; URL-encoded length <= 2048). Returns a bare short code in body.url; open it in MMGIS via '/?s=<code>'.",
       mutating: true,
       inputSchema: (z) => ({
         url: z
@@ -149,14 +149,14 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "expand_url",
-      description: "Expand a shortened MMGIS URL token back to its full URL.",
+      description: "Expand a shortened MMGIS URL token (the code after '?s=') back to its full URL.",
       mutating: false,
       inputSchema: (z) => ({
         short: z
           .string()
           .min(1)
           .max(256)
-          .describe("Shortened MMGIS URL code to expand."),
+          .describe("Bare shortened MMGIS URL code to expand (the value after '?s=', as returned in shorten_url's body.url)."),
       }),
       toRequest: (args) => ({ body: { short: args.short } }),
     },
