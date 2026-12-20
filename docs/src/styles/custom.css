@@ -397,13 +397,9 @@ starlight-toc a[aria-current="true"] {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  color: var(--sl-color-accent-high);
+  color: #08aeea;
   padding: 0 0.5rem 0.45rem 0.5rem;
   user-select: none;
-}
-
-:root[data-theme="light"] .mmgis-nav-band-title {
-  color: #0e7482;
 }
 
 .mmgis-nav-band > .top-level > li + li {
