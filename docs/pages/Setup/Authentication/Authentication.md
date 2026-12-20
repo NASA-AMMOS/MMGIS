@@ -20,7 +20,7 @@ Set `AUTH_PROVIDERS` in `.env` as a comma-separated list (e.g. `AUTH_PROVIDERS=l
 | **`ldap`** | Authenticates username/password against an OpenLDAP or Active Directory server with optional LDAPS/STARTTLS and group mapping. | See [LDAP Login](/MMGIS/setup/ldap/) |
 
 :::note[API & Automation Tokens]
-In addition to interactive login providers, admins can issue scoped **Long-Term Tokens** in [Configure → API Tokens](/MMGIS/configure/managers/keys/) for scripts and automated pipelines. For AI clients using `/api/mcp`, restrict accepted auth sources via `MCP_ALLOWED_AUTH_PROVIDERS` (see [MCP Server](/MMGIS/setup/mcp/)).
+In addition to interactive login providers, admins can issue scoped **Long-Term Tokens** in [Configure → API Tokens](/MMGIS/configure/managers/keys/) for scripts and automated pipelines. For AI clients using `/api/mcp`, restrict accepted auth sources via `MCP_ALLOWED_AUTH_PROVIDERS` (see [MCP Server](/MMGIS/mcp/)).
 :::
 
 ## Site Visibility (`SITE_ACCESS`)

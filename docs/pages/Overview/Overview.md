@@ -12,7 +12,7 @@ sidebar:
 ![MMGIS tri-renderer interface showing 2D map, 3D globe, and image viewer](/MMGIS/assets/images/Full_Example.png)
 
 :::tip[Single Source of Truth for Humans & AI Agents]
-Every page in this documentation site is read directly from `docs/pages/` — and is dynamically indexed by MMGIS's native [MCP Server](/MMGIS/setup/mcp/) (`list_docs`, `search_docs`, `read_doc`, and `mmgis://docs/*` resources), so human docs and AI-agent docs never drift out of sync.
+Every page in this documentation site is read directly from `docs/pages/` — and is dynamically indexed by MMGIS's native [MCP Server](/MMGIS/mcp/) (`list_docs`, `search_docs`, `read_doc`, and `mmgis://docs/*` resources), so human docs and AI-agent docs never drift out of sync.
 :::
 
 ## Quick Start
@@ -38,13 +38,13 @@ See [Installation](/MMGIS/setup/installation/) for local Node.js / PostGIS devel
 | **Tri-Renderer Interface** | Synchronized 2D Leaflet map, 3D Cesium/LithoSphere globe with tiled elevation, and high-resolution OpenSeadragon / Photosphere / 3D Model / PDF / Video viewer. | [Tools](/MMGIS/tools/layers/) |
 | **11 Core Layer Types** | `Vector`, `Tile`, `VectorTile`, `3D Tiles`, `Data`, `Image`, `Model`, `Velocity`, `Video`, `Query`, and `Header` — plus extensible plugin layer types. | [Layers](/MMGIS/configure/layers/) |
 | **Configure CMS & RBAC** | Browser-based mission authoring, versioned configs, GeoDatasets, Datasets, STAC collections, WebHooks, API Tokens, and capability-based access control. | [Configure](/MMGIS/configure/managers/) |
-| **Geospatial Services** | PostGIS GeoDatasets, STAC catalogs, TiTiler COG dynamic tiling, TiPG vector tiles, custom planetary CRS/projections, and NAIF SPICE integration. | [Adjacent Servers](/MMGIS/setup/adjacent-servers/) |
+| **Geospatial Services** | PostGIS GeoDatasets, STAC catalogs, TiTiler COG dynamic tiling, TiPG vector tiles, custom planetary CRS/projections, and NAIF SPICE integration. | [Adjacent Servers](/MMGIS/adjacent-servers/) |
 | **Auth & Security** | Pluggable `AUTH_PROVIDERS` (Local, OIDC/JWT, LDAP, Proxy), per-route permission enforcement, and long-term API tokens. | [ENVs](/MMGIS/setup/envs/) · [Permissions](/MMGIS/contributing/permissions/) |
-| **AI / MCP Administration** | Native Streamable HTTP MCP server with 54 tools, read-only default, mission/capability ceilings, dry-run validation, and live documentation search. | [MCP Server](/MMGIS/setup/mcp/) |
+| **AI / MCP Administration** | Native Streamable HTTP MCP server with 54 tools, read-only default, mission/capability ceilings, dry-run validation, and live documentation search. | [MCP Server](/MMGIS/mcp/) |
 
 ## Explore the Documentation
 
-- **Setup & Operations:** [Installation](/MMGIS/setup/installation/) · [Environment Variables](/MMGIS/setup/envs/) · [Authentication](/MMGIS/setup/authentication/) · [Adjacent Servers](/MMGIS/setup/adjacent-servers/) · [MCP Server](/MMGIS/setup/mcp/)
+- **Setup & Operations:** [Installation](/MMGIS/setup/installation/) · [Environment Variables](/MMGIS/setup/envs/) · [Authentication](/MMGIS/setup/authentication/) · [Adjacent Servers](/MMGIS/adjacent-servers/) · [MCP Server](/MMGIS/mcp/)
 - **Mission Authoring:** [Managers](/MMGIS/configure/managers/) · [Mission Tabs](/MMGIS/configure/tabs/) · [Layer Types](/MMGIS/configure/layers/) · [Data Formats & Layer URLs](/MMGIS/configure/formats/layer-urls/) · [SPICE](/MMGIS/configure/spice/)
 - **APIs & Internals:** [Configure REST API](/MMGIS/apis/configure/) · [Backend API](/MMGIS/apis/backend/) · [GeoDatasets API](/MMGIS/apis/geodatasets/) · [JavaScript API](/MMGIS/apis/javascript/) · [Database Schema](/MMGIS/database/configuration/)
 - **Extending MMGIS:** [Plugin Development](/MMGIS/contributing/development/) · [Auth Providers](/MMGIS/contributing/auth-providers/) · [Service Connections](/MMGIS/contributing/connections/) · [Permissions](/MMGIS/contributing/permissions/)

@@ -25,7 +25,7 @@ Every route declares its required RBAC capability via `authorize(...)` (see [Bac
 | `/api/files` | `Draw` | Draw file lifecycle (`getfiles`, `getfile`, `make`, `remove`, `restore`, `change`, `modifykeyword`, `compile`, `publish`, `gethistory`). |
 | `/api/geodatasets` | `Geodatasets` | PostGIS vector layer queries, GeoJSON/MVT serving, intersections, aggregations, schema, validation, and ingestion. See [GeoDatasets API](/MMGIS/apis/geodatasets). |
 | `/api/longtermtoken` | `LongTermToken` | Scoped long-term API token generation, listing, and revocation. |
-| `/api/mcp` | `Mcp` | Native Model Context Protocol (MCP) Streamable HTTP endpoint (opt-in via `MCP_ENABLED=true`). See [MCP Server](/MMGIS/setup/mcp). |
+| `/api/mcp` | `Mcp` | Native Model Context Protocol (MCP) Streamable HTTP endpoint (opt-in via `MCP_ENABLED=true`). See [MCP Server](/MMGIS/mcp/). |
 | `/api/shortener` | `Shortener` | Shortened deep-link creation (`/shorten`) and expansion (`/expand`). |
 | `/api/sightline` | `Sightline` | Line-of-sight and terrain visibility analysis (`POST /sightmap`, `POST /visibility`, `POST /horizonprofile`). |
 | `/api/stac` | `Stac` | STAC collection/item management helpers when `WITH_STAC=true`. |

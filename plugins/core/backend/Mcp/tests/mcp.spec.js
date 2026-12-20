@@ -1869,11 +1869,11 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         jsonrpc: "2.0",
         id: 4,
         method: "tools/call",
-        params: { name: "read_doc", arguments: { path: "setup/adjacent-servers", heading: "TiTiler Band-Math" } },
+        params: { name: "read_doc", arguments: { path: "adjacent-servers/titiler", heading: "Band-Math" } },
       });
       expect(readRes.body.result.isError).toBe(false);
       const readBody = JSON.parse(readRes.body.result.content[0].text);
-      expect(readBody.path).toBe("Setup/Adjacent-Servers/adjacent-servers.md");
+      expect(readBody.path).toBe("AdjacentServers/TiTiler/TiTiler.md");
       expect(readBody.content).toContain("validateTitilerExpression");
       expect(readBody.content).not.toContain("---\ntitle:");
 
@@ -1907,7 +1907,7 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         jsonrpc: "2.0",
         id: 8,
         method: "tools/call",
-        params: { name: "read_doc", arguments: { path: "/MMGIS/setup/mcp#security-model" } },
+        params: { name: "read_doc", arguments: { path: "/MMGIS/mcp#security-model" } },
       });
       const anchorPayload = JSON.parse(anchorRead.body.result.content[0].text);
       expect(anchorPayload.found).toBe(true);

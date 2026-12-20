@@ -141,5 +141,5 @@ If you encounter issues:
 
 - [TileMatrixSets](/MMGIS/configure/layers/tile/#tile-matrix-sets)
 - [Custom Projections](/MMGIS/configure/tabs/coordinates/)
-- [TiTiler Integration](/MMGIS/setup/adjacent-servers/#titiler)
+- [TiTiler Integration](/MMGIS/adjacent-servers/titiler/)
 - [Planetcantile Project](https://github.com/AndrewAnnex/planetcantile) 

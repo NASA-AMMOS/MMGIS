@@ -9,6 +9,9 @@ const TOP_LEVEL_ORDER = [
   "Setup",
   "Configure",
   "Tools",
+  "Plugins",
+  "AdjacentServers",
+  "MCP",
   "APIs",
   "Database",
   "DataProcessing",
@@ -28,6 +31,11 @@ const LABEL_OVERRIDES = {
   GeoDatasets: "GeoDatasets",
   AuthProviders: "Auth Providers",
   AdjacentServers: "Adjacent Servers",
+  LayerTypes: "Layer Types",
+  LayerAttachments: "Layer Attachments",
+  TiTilerPgSTAC: "TiTiler-pgSTAC",
+  PluginTools: "Plugin MCP Tools",
+  MCP: "MCP Server",
 };
 
 function stripQuotes(s) {

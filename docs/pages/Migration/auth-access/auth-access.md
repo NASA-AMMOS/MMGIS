@@ -153,4 +153,4 @@ Roles are granted to users, to groups, or to the `authenticated` / `everyone` au
 
 ## 5. Adjacent servers
 
-TiTiler, TiPG, STAC, titiler-pgstac and Veloserver must only be reachable through MMGIS' proxy routes. Don't publish their ports. See [Adjacent Servers](/MMGIS/setup/adjacent-servers).
+TiTiler, TiPG, STAC, titiler-pgstac and Veloserver must only be reachable through MMGIS' proxy routes. Don't publish their ports. See [Adjacent Servers](/MMGIS/adjacent-servers/).
