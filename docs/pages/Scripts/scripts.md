@@ -17,5 +17,8 @@ Standalone Python and Node.js utilities under `/auxiliary` for tiling rasters, e
 | [`quantize_colormap.py`](/MMGIS/scripts/quantize-colormap/) | `auxiliary/quantize_colormap/` | Generate quantized Matplotlib colormaps from GeoTIFF files. |
 | [`rastertolegend.py`](/MMGIS/scripts/rastertolegend/) | `auxiliary/rastertolegend/` | Generate color-relief rasters and MMGIS-compatible `legend.csv` files from a DEM. |
 | [`compileGeologic.js`](/MMGIS/scripts/compile-geologic/) | `auxiliary/compileGeologic/` | Compile FGDC geologic patterns, linework, and symbols into `geologic.json` for DrawTool. |
-
-Additional helper scripts in `/auxiliary` include STAC ingestion utilities under `auxiliary/stac/` (`create_stac_item.py`, `create_stac_collection.py`, `populate_stac.py`, `generate_stac_from_cogs.py`) and 1-band-to-4-band DEM tile encoders under `auxiliary/1bto4b/`.
+| [`resolve-tile-url.js`](/MMGIS/scripts/resolve-tile-url/) | `auxiliary/resolve-tile-url/` | Resolve rotating/versioned TileJSON endpoints into `{z}/{x}/{y}` vector tile URLs. |
+| [`tifs2cogs.py`](/MMGIS/scripts/tifs2cogs/) | `auxiliary/stac/tifs2cogs/` | Batch-convert GeoTIFF directories into Cloud-Optimized GeoTIFFs (COGs). |
+| [`create-stac-items.py`](/MMGIS/scripts/create-stac-items/) | `auxiliary/stac/create-stac-items/` | Generate STAC Item JSONs from COGs and bulk-ingest them into an MMGIS STAC collection. |
+| [`1bto4b`](/MMGIS/scripts/1bto4b/) | `auxiliary/1bto4b/` | Encode 1-band float32 rasters (DEMs/data) into 4-band RGBA PNG tile pyramids. |
+| [`populateMosaics.js`](/MMGIS/scripts/populate-mosaics/) | `auxiliary/populateMosaics/` | Populate panoramic `properties.images[]` entries on rover GeoJSON features from a CSV table. |
