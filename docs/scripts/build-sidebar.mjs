@@ -40,6 +40,7 @@ const LABEL_OVERRIDES = {
   PluginTools: "Plugin MCP Tools",
   MCP: "MCP Server",
   Backends: "Backends",
+  Scripts: "Auxiliary Scripts",
 };
 
 function stripQuotes(s) {
