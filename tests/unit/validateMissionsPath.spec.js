@@ -118,4 +118,15 @@ test.describe('validateMissionsPath', () => {
     expect(res.errors.some((e) => /msv|mission/i.test(e.reason))).toBe(true);
     expect(res.errors.some((e) => /BadTile|url/i.test(e.reason))).toBe(true);
   });
+
+  test('Config validate rejects non-array layers and null layer entries without throwing', () => {
+    const nonArray = validateConfig({ msv: {}, layers: 'not-an-array', tools: [] });
+    expect(nonArray.valid).toBe(false);
+    expect(nonArray.errors.some((e) => /must be an array/i.test(e.reason))).toBe(true);
+
+    const nullEntry = validateConfig({ layers: [null] });
+    expect(nullEntry.valid).toBe(false);
+    expect(nullEntry.errors.some((e) => /msv|mission/i.test(e.reason))).toBe(true);
+    expect(nullEntry.errors.some((e) => /must be an object/i.test(e.reason))).toBe(true);
+  });
 });

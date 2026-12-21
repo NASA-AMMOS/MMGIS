@@ -97,6 +97,8 @@ const validateStructure = (config) => {
     );
   if (config.layers == null)
     errs.push(err(`Configuration is missing the 'layers' object.`, ["layers"]));
+  else if (!Array.isArray(config.layers))
+    errs.push(err(`Configuration 'layers' must be an array.`, ["layers"]));
   if (config.tools == null)
     errs.push(err(`Configuration is missing the 'tools' object.`, ["tools"]));
 
@@ -108,6 +110,11 @@ const validateLayers = (config) => {
 
   let existingUUIDs = [];
   Utils.traverseLayers(config.layers, (layer) => {
+    if (!layer || typeof layer !== "object" || Array.isArray(layer)) {
+      errs.push(err(`Each layer entry must be an object.`, ["layers"]));
+      return;
+    }
+
     // Check layer name
     const validNameErrs = isValidLayerName(layer.name);
     if (validNameErrs.length > 0) {
