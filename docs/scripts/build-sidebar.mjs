@@ -22,6 +22,7 @@ const TOP_LEVEL_ORDER = [
   "MCP",
   "APIs",
   "DataProcessing",
+  "CustomFormats",
   "Scripts",
   "Migration",
   "Contributing",
@@ -31,7 +32,9 @@ const TOP_LEVEL_ORDER = [
 
 const LABEL_OVERRIDES = {
   Plugins: "Plugin System",
+  AdminUI: "Configure Admin UI",
   DataProcessing: "Data Processing",
+  CustomFormats: "Custom Formats",
   UserInterface: "User Interface",
   ThreeDTiles: "3D Tiles",
   UsersAccess: "Users & Access",
@@ -202,7 +205,7 @@ function buildDirNode(dirPaths, isTopLevel = false) {
     } else {
       items.push({
         label: LABEL_OVERRIDES[sub] || sub.replaceAll("_", " "),
-        collapsed: true,
+        collapsed: sub !== "AdminUI",
         items: child.items.map(({ _order, ...rest }) => rest),
         _order: child.folderOrder,
       });

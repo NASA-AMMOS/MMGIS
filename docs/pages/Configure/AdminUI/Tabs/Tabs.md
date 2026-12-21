@@ -2,7 +2,7 @@
 title: Tabs
 slug: configure/tabs
 sidebar:
-  order: 1
+  order: 3
 description: "Overview of the 7 per-mission configuration tabs in the MMGIS Configure application."
 ---
 

@@ -6,7 +6,7 @@ sidebar:
 description: "Declarative map, feature, cursor, and viewer event hook plugins wired into MMGIS lifecycle phases."
 ---
 
-**Interaction plugins** (`plugins/<container>/interactions/<InteractionName>/`) replace legacy monolithic layer [Kinds](/MMGIS/configure/kinds/) with a composable pipeline executed whenever a user clicks, hovers, or mouses out of a feature.
+**Interaction plugins** (`plugins/<container>/interactions/<InteractionName>/`) replace legacy monolithic layer *Kinds* with a composable pipeline executed whenever a user clicks, hovers, or mouses out of a feature.
 
 ## Execution Phases
 

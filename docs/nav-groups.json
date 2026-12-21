@@ -15,9 +15,9 @@
     "folders": ["AdjacentServers", "MCP", "APIs"]
   },
   {
-    "title": "Data & Migration",
-    "labels": ["Data Processing", "Auxiliary Scripts", "Migration"],
-    "folders": ["DataProcessing", "Scripts", "Migration"]
+    "title": "Getting Data In",
+    "labels": ["Data Processing", "Custom Formats", "Auxiliary Scripts"],
+    "folders": ["DataProcessing", "CustomFormats", "Scripts"]
   },
   {
     "title": "Contributing",
@@ -26,7 +26,7 @@
   },
   {
     "title": "Other",
-    "labels": ["Miscellaneous", "License"],
-    "folders": ["Miscellaneous", "License"]
+    "labels": ["Migration", "Miscellaneous", "License"],
+    "folders": ["Migration", "Miscellaneous", "License"]
   }
 ]

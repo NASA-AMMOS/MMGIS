@@ -1,5 +1,5 @@
 ---
-title: Formats
+title: Custom Formats
 slug: configure/formats
 sidebar:
   order: 5

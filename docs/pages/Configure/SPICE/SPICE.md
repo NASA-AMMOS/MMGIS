@@ -2,7 +2,7 @@
 title: SPICE
 slug: configure/spice
 sidebar:
-  order: 3
+  order: 5
 description: "MMGIS utilizes SPICE through spiceypy."
 ---
 

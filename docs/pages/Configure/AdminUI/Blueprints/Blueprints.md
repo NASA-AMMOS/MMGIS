@@ -2,7 +2,7 @@
 title: Reference Mission Blueprints
 slug: configure/blueprints
 sidebar:
-  order: 6
+  order: 2
 description: "Bootstrap sample missions from built-in Reference Mission blueprints (Earth, Lunar South Pole) and author new mission blueprint variants."
 ---
 
