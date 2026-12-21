@@ -1981,4 +1981,76 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("serves RFC 9728 OAuth Protected Resource Metadata and advertises resource_metadata on 401 when OIDC JWT is enabled", async () => {
+    const {
+      createOAuthProtectedResourceRouter,
+      buildWwwAuthenticate,
+    } = require("../oauthMetadata");
+
+    const saved = {
+      MCP_ENABLED: process.env.MCP_ENABLED,
+      OIDC_ISSUER_URL: process.env.OIDC_ISSUER_URL,
+      OIDC_AUDIENCE: process.env.OIDC_AUDIENCE,
+      OIDC_JWT_ENABLED: process.env.OIDC_JWT_ENABLED,
+      OIDC_SCOPES: process.env.OIDC_SCOPES,
+      MCP_ALLOWED_AUTH_PROVIDERS: process.env.MCP_ALLOWED_AUTH_PROVIDERS,
+    };
+
+    const app = express();
+    app.use("/.well-known/oauth-protected-resource", createOAuthProtectedResourceRouter(""));
+    const httpSrv = await new Promise((resolve) => {
+      const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    const port = httpSrv.address().port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    try {
+      process.env.MCP_ENABLED = "true";
+      process.env.OIDC_ISSUER_URL = "https://idp.example.org/realms/mmgis/";
+      process.env.OIDC_AUDIENCE = "mmgis-mcp";
+      process.env.OIDC_JWT_ENABLED = "true";
+      process.env.OIDC_SCOPES = "openid profile email groups";
+      delete process.env.MCP_ALLOWED_AUTH_PROVIDERS;
+
+      const metaRes = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/api/mcp`);
+      expect(metaRes.status).toBe(200);
+      const doc = await metaRes.json();
+      expect(doc).toEqual({
+        resource: `${baseUrl}/api/mcp`,
+        authorization_servers: ["https://idp.example.org/realms/mmgis"],
+        bearer_methods_supported: ["header"],
+        scopes_supported: ["openid", "profile", "email", "groups"],
+      });
+
+      const fakeReq = { protocol: "http", get: (h) => (h.toLowerCase() === "host" ? `127.0.0.1:${port}` : "") };
+      const hdr = buildWwwAuthenticate(fakeReq, {
+        error: "invalid_token",
+        description: "Authentication required for MMGIS MCP.",
+      });
+      expect(hdr).toContain(
+        `resource_metadata="${baseUrl}/.well-known/oauth-protected-resource/api/mcp"`
+      );
+
+      // Excluded when MCP_ALLOWED_AUTH_PROVIDERS omits oidc
+      process.env.MCP_ALLOWED_AUTH_PROVIDERS = '["proxy"]';
+      const excludedRes = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/api/mcp`);
+      expect(excludedRes.status).toBe(404);
+      expect(
+        buildWwwAuthenticate(fakeReq, { error: "unauthorized", description: "Auth required" })
+      ).not.toContain("resource_metadata");
+
+      // Disabled when OIDC_JWT_ENABLED=false
+      delete process.env.MCP_ALLOWED_AUTH_PROVIDERS;
+      process.env.OIDC_JWT_ENABLED = "false";
+      const offRes = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/api/mcp`);
+      expect(offRes.status).toBe(404);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      await new Promise((r) => httpSrv.close(r));
+    }
+  });
 });

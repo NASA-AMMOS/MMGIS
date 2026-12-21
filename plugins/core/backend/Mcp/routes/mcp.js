@@ -4,6 +4,7 @@ const { authorize } = require("../../../../../API/permissions/authorize");
 const siteAccess = require("../../../../../API/permissions/siteAccess");
 const logger = require("../../../../../API/logger");
 const mcpPolicy = require("../policy");
+const { buildWwwAuthenticate } = require("../oauthMetadata");
 const {
   buildToolDefinitions,
   assertToolDeclarations,
@@ -144,6 +145,7 @@ const MCP_SERVER_INSTRUCTIONS = [
 
 function createMcpRouter(options = {}) {
   const router = express.Router();
+  const rootPath = options.rootPath ?? process.env.ROOT_PATH ?? "";
   const getCfg = () => options.config || mcpPolicy.config();
   const initialCfg = getCfg();
   const maxBodyBytes = parseByteLimit(initialCfg.maxBodySize);
@@ -259,7 +261,11 @@ function createMcpRouter(options = {}) {
     if (!principal || principal.kind === "invalid_token") {
       res.setHeader(
         "WWW-Authenticate",
-        'Bearer error="invalid_token", error_description="Authentication required for MMGIS MCP."'
+        buildWwwAuthenticate(req, {
+          error: "invalid_token",
+          description: "Authentication required for MMGIS MCP.",
+          rootPath,
+        })
       );
       return res.status(401).json({
         jsonrpc: "2.0",
@@ -270,7 +276,11 @@ function createMcpRouter(options = {}) {
     if (!principal.authenticated && !siteAccess.guestsAllowed()) {
       res.setHeader(
         "WWW-Authenticate",
-        'Bearer error="unauthorized", error_description="Authentication required for MMGIS MCP."'
+        buildWwwAuthenticate(req, {
+          error: "unauthorized",
+          description: "Authentication required for MMGIS MCP.",
+          rootPath,
+        })
       );
       return res.status(401).json({
         jsonrpc: "2.0",
@@ -281,7 +291,11 @@ function createMcpRouter(options = {}) {
     if (!mcpPolicy.isAuthProviderAllowed(req, getCfg())) {
       res.setHeader(
         "WWW-Authenticate",
-        'Bearer error="unauthorized", error_description="Authentication method not permitted for MMGIS MCP."'
+        buildWwwAuthenticate(req, {
+          error: "unauthorized",
+          description: "Authentication method not permitted for MMGIS MCP.",
+          rootPath,
+        })
       );
       return res.status(401).json({
         jsonrpc: "2.0",

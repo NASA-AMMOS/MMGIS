@@ -45,3 +45,7 @@ When using the core `oidc` auth provider for per-request Bearer JWTs on `/api/mc
 | `MCP_ALLOWED_AUTH_PROVIDERS` | *(all enabled providers)* | Locks `/api/mcp` to specific auth sources (JSON array or comma-separated, e.g. `["oidc"]` or `["proxy"]`). |
 | `MCP_RATE_LIMIT_MAX` | `120` | Per-principal requests per minute on `/api/mcp` (hard cap `100000`, in-memory per process; enforce shared limits at your ingress/gateway for multi-replica deployments). |
 | `MCP_MAX_BODY_SIZE` | `2mb` | Maximum JSON-RPC request body size (hard cap `10mb`). |
+
+## OAuth 2.0 Protected Resource Metadata (RFC 9728)
+
+When `MCP_ENABLED=true` and OIDC Bearer JWT validation is configured (`OIDC_ISSUER_URL` + `OIDC_AUDIENCE`/`OIDC_CLIENT_ID`, `OIDC_JWT_ENABLED!=false`, and `oidc` permitted by `MCP_ALLOWED_AUTH_PROVIDERS`), MMGIS automatically serves RFC 9728 metadata at `/.well-known/oauth-protected-resource` (and `/.well-known/oauth-protected-resource${ROOT_PATH}/api/mcp`) and includes `resource_metadata="..."` on HTTP `401 WWW-Authenticate: Bearer` responses so MCP clients can auto-discover your OIDC issuer.
