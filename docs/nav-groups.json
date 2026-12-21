@@ -1,8 +1,8 @@
 [
   {
     "title": "Getting Started",
-    "labels": ["Overview", "Setup", "Configure", "Core Concepts"],
-    "folders": ["Overview", "Setup", "Configure", "CoreConcepts"]
+    "labels": ["Overview", "Setup", "Core Concepts", "Configure"],
+    "folders": ["Overview", "Setup", "CoreConcepts", "Configure"]
   },
   {
     "title": "Plugins",

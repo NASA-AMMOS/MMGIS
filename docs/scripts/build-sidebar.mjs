@@ -8,8 +8,8 @@ const pluginDocsRoot = path.join(docsRoot, "generated-plugin-docs");
 
 const TOP_LEVEL_ORDER = [
   "Setup",
-  "Configure",
   "CoreConcepts",
+  "Configure",
   "Plugins",
   "Tools",
   "LayerTypes",
