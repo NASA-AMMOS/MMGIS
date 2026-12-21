@@ -436,7 +436,12 @@ function principalMiddleware(req, res, next) {
       if (p.kind === "token") {
         req.isLongTermToken = true;
         req.user = p.username;
-      } else if (p.kind === "user" && p.provider && p.username) {
+      } else if (
+        p.kind === "user" &&
+        p.provider &&
+        p.username &&
+        (p.userId != null || p.provider === "proxy")
+      ) {
         req.user = p.username;
       }
       next();

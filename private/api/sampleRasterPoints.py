@@ -64,8 +64,10 @@ def main():
             dst_srs = osr.SpatialReference()
             dst_srs.ImportFromWkt(proj_wkt)
             if not dst_srs.IsGeographic():
-                src_srs = osr.SpatialReference()
-                src_srs.ImportFromEPSG(4326)
+                src_srs = dst_srs.CloneGeogCS()
+                if src_srs is None:
+                    src_srs = osr.SpatialReference()
+                    src_srs.ImportFromEPSG(4326)
                 if hasattr(src_srs, "SetAxisMappingStrategy"):
                     src_srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
                     dst_srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
@@ -112,11 +114,17 @@ def main():
             "outOfBounds": False,
         })
 
+    safe_nodata = (
+        None
+        if nodata is None
+        or (isinstance(nodata, float) and (math.isnan(nodata) or math.isinf(nodata)))
+        else nodata
+    )
     print(json.dumps({
         "status": "success",
         "body": {
             "band": band_idx,
-            "nodata": nodata,
+            "nodata": safe_nodata,
             "samples": samples,
         },
     }))
