@@ -294,7 +294,7 @@ async function tokenPrincipal(authorization) {
 // provider groups and user bindings); falls back to externalPrincipal if unlinked.
 async function linkedIdentityPrincipal(identity) {
   const { provider, subject, groups: groupNames } = identity;
-  const cacheKey = `linked:${provider}:${subject}:${(groupNames || []).join(",")}`;
+  const cacheKey = `linked:${provider}:${subject}:${JSON.stringify(groupNames || [])}`;
   return cached(cacheKey, async () => {
     const { AuthIdentity, AuthGroup } = models();
     const link =

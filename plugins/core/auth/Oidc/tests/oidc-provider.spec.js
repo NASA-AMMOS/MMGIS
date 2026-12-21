@@ -316,4 +316,31 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
         .some((e) => /reserved transport header/.test(e))
     ).toBe(true);
   });
+
+  test("P2 hardening: rejects c_hash/s_hash ID tokens, normalizes trailing-slash issuer, filters non-asymmetric algs in verifyJwt, and warns on OIDC_AUDIENCE fallback", async () => {
+    process.env.OIDC_ISSUER_URL = `${baseUrl}/`;
+    process.env.OIDC_AUDIENCE = "mmgis-api";
+    process.env.OIDC_ALLOW_INSECURE_HTTP = "true";
+
+    const okTok = await signJwt({ sub: "u-slash" });
+    const cHashTok = await signJwt({ sub: "u-chash", c_hash: "abc" });
+    const sHashTok = await signJwt({ sub: "u-shash", s_hash: "def" });
+
+    expect((await oidc.identify({ headers: { authorization: `Bearer ${okTok}` } }))?.subject).toBe(
+      `${baseUrl}|u-slash`
+    );
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${cHashTok}` } })).toBeNull();
+    expect(await oidc.identify({ headers: { authorization: `Bearer ${sHashTok}` } })).toBeNull();
+
+    await expect(
+      oidc.verifyJwt(okTok, { ...oidc.config(), jwtAlgorithms: ["HS256"] })
+    ).rejects.toThrow(/asymmetric/i);
+
+    const warns = oidc.warnings({
+      OIDC_ISSUER_URL: "https://idp.example.org",
+      OIDC_CLIENT_ID: "mmgis-web",
+      OIDC_JWT_ENABLED: "true",
+    });
+    expect(warns.some((w) => /OIDC_AUDIENCE/.test(w))).toBe(true);
+  });
 });
