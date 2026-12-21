@@ -251,6 +251,7 @@ export default function APITokens() {
     calls.api("access_roles", {}, (res) => setCapLabels(res?.body?.capabilities || {}), () => {});
   }, []);
   const [token, setToken] = useState(null);
+  const [tokenMcpOnly, setTokenMcpOnly] = useState(false);
   const [tokenList, setTokenList] = useState([]);
 
   // Get base URL by removing /configure from current URL
@@ -261,7 +262,27 @@ export default function APITokens() {
   const baseUrl = getBaseUrl();
 
   // API Examples configuration
-  const apiExamples = [
+  const apiExamples = tokenMcpOnly
+    ? [
+        {
+          title: "MCP Usage (MCP-only Token)",
+          code: `Send this token exclusively to ${baseUrl}/api/mcp with header: "Authorization: Bearer ${token != null ? token : "<token>"}"`,
+          note: {
+            text: "MCP-only tokens are rejected with HTTP 401 on all non-/api/mcp REST endpoints.",
+            color: "default",
+            variant: "outlined"
+          }
+        },
+        {
+          title: "Verify Token Identity (MCP whoami)",
+          code: `curl -X POST -H "Authorization: Bearer ${token != null ? token : "<token>"}" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}' "${baseUrl}/api/mcp"`
+        },
+        {
+          title: "List Available MCP Tools",
+          code: `curl -X POST -H "Authorization: Bearer ${token != null ? token : "<token>"}" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' "${baseUrl}/api/mcp"`
+        }
+      ]
+    : [
     {
       title: "General Usage",
       code: `All Configure API calls require the header: "Authorization:Bearer ${token != null ? token : "<token>"}"`,
@@ -398,6 +419,7 @@ print(response.json())`
             })
           );
           setToken(res.body.token);
+          setTokenMcpOnly(Boolean(res.body.mcp_only));
 
           updateExistingTokenList();
         } else {
