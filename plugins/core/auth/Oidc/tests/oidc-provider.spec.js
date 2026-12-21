@@ -209,7 +209,9 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     expect(onConfigure).toBeNull();
 
     const prevRoot = process.env.ROOT_PATH;
+    const prevNodeEnv = process.env.NODE_ENV;
     process.env.ROOT_PATH = "/mmgis";
+    process.env.NODE_ENV = "production";
     try {
       const onPrefixedMcp = await oidc.identify({
         originalUrl: "/mmgis/api/mcp?foo=1",
@@ -219,6 +221,8 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     } finally {
       if (prevRoot === undefined) delete process.env.ROOT_PATH;
       else process.env.ROOT_PATH = prevRoot;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
     }
   });
 
@@ -395,5 +399,47 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
       bindings: [],
     };
     expect(policy.can(unlinkedExternal, "tokens.create")).toBe(false);
+  });
+
+  test("Wave 2A: conflicting custom-header JWT + Bearer fails closed and isMcpRequest enforces strict parity", async () => {
+    const {
+      resolvePrincipal,
+      principalMiddleware,
+      isMcpRequest,
+    } = require("../../../../../API/permissions/principal");
+
+    // Simultaneous custom-header JWT + Authorization: Bearer LTT must fail closed
+    const conflictReq = {
+      headers: { authorization: "Bearer mmgis_fake_ltt_token" },
+      identity: {
+        provider: "oidc",
+        subject: "alice-sub",
+        username: "alice",
+        groups: ["mmgis-group"],
+        fromBearer: false,
+        resolveLinkedUser: true,
+      },
+      groups: { "mmgis-group": true },
+    };
+    const resolved = await resolvePrincipal(conflictReq);
+    expect(resolved.kind).toBe("invalid_token");
+    expect(resolved.authenticated).toBe(false);
+
+    // principalMiddleware must scrub stale req.groups and req.identity on invalid_token
+    await new Promise((resolve) =>
+      principalMiddleware(conflictReq, {}, () => resolve()),
+    );
+    expect(conflictReq.principal.kind).toBe("invalid_token");
+    expect(conflictReq.groups).toEqual({});
+    expect(conflictReq.identity).toBeUndefined();
+
+    // Strict isMcpRequest matching + ROOT_PATH normalization + dev parity
+    expect(isMcpRequest({ originalUrl: "/api/mcp" }, "")).toBe(true);
+    expect(isMcpRequest({ originalUrl: "/api/mcp/" }, "")).toBe(true);
+    expect(isMcpRequest({ originalUrl: "/api/mcp?foo=1" }, "")).toBe(true);
+    expect(isMcpRequest({ originalUrl: "/api/mcp/extra" }, "")).toBe(false);
+    expect(isMcpRequest({ originalUrl: "/api/mcp/../configure/missions" }, "")).toBe(false);
+    expect(isMcpRequest({ originalUrl: "/mmgis/api/mcp" }, "mmgis")).toBe(true);
+    expect(isMcpRequest({ originalUrl: "/mmgis/api/mcp" }, "/mmgis/")).toBe(true);
   });
 });
