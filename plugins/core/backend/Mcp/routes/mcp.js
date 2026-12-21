@@ -1,7 +1,6 @@
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 const { authorize } = require("../../../../../API/permissions/authorize");
-const siteAccess = require("../../../../../API/permissions/siteAccess");
 const logger = require("../../../../../API/logger");
 const mcpPolicy = require("../policy");
 const { buildWwwAuthenticate } = require("../oauthMetadata");
@@ -32,9 +31,14 @@ function isMcpOriginAllowed(origin, req) {
     .filter(Boolean);
   if (corsOrigins.includes(origin)) return true;
 
-  // Explicit EXTERNAL_HOST allowlist (host[:port] match).
+  // Explicit EXTERNAL_HOST allowlist (host[:port] match; require https:// in HTTPS/prod).
   const externalHost = (process.env.EXTERNAL_HOST || "").trim().toLowerCase();
-  if (externalHost && parsed.host.toLowerCase() === externalHost) return true;
+  if (externalHost && parsed.host.toLowerCase() === externalHost) {
+    const requireHttps =
+      process.env.HTTPS === "true" ||
+      String(process.env.NODE_ENV || "").trim().toLowerCase() === "production";
+    if (!requireHttps || parsed.protocol === "https:") return true;
+  }
 
   // Same-origin match against raw Host header ONLY for loopback hosts
   // (never trust spoofed X-Forwarded-Host or arbitrary DNS-rebound Host headers).
@@ -274,7 +278,7 @@ function createMcpRouter(options = {}) {
         id: null,
       });
     }
-    if (!principal.authenticated && !siteAccess.guestsAllowed()) {
+    if (!principal.authenticated) {
       res.setHeader(
         "WWW-Authenticate",
         buildWwwAuthenticate(req, {

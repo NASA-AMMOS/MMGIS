@@ -12,6 +12,8 @@ import Typography from "@mui/material/Typography";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import Checkbox from "@mui/material/Checkbox";
 import Select from "@mui/material/Select";
 import Button from "@mui/material/Button";
 import Autocomplete from "@mui/material/Autocomplete";
@@ -85,10 +87,17 @@ const useStyles = makeStyles((theme) => ({
   hint: { fontSize: "13px", opacity: 0.75, lineHeight: "18px" },
   form: {
     display: "grid",
-    gridTemplateColumns: "1.2fr auto 0.8fr 1.4fr auto",
+    gridTemplateColumns: "1.1fr auto 0.8fr 1.2fr auto auto",
     gap: "12px",
     alignItems: "center",
     padding: "4px 16px 8px 16px",
+  },
+  mcpToggle: {
+    margin: "0 !important",
+    whiteSpace: "nowrap",
+    "& .MuiFormControlLabel-label": {
+      fontSize: "13px",
+    },
   },
   toggle: {
     height: "40px",
@@ -177,6 +186,7 @@ const useStyles = makeStyles((theme) => ({
   chipRead: { background: "#5b8c32" },
   chipFull: { background: theme.palette.swatches.grey[300] },
   chipCustom: { background: "#3a8fb7", whiteSpace: "normal" },
+  chipMcp: { background: "#6a4c93", marginLeft: "6px" },
   dot: {
     display: "inline-block",
     width: "10px",
@@ -234,6 +244,7 @@ export default function APITokens() {
   const [expireAfter, setExpireAfter] = useState("never");
   const [tokenScope, setTokenScope] = useState("read");
   const [tokenMissions, setTokenMissions] = useState([]);
+  const [mcpOnly, setMcpOnly] = useState(false);
   const missionNames = useSelector((state) => state.core.missions) || [];
   const [capLabels, setCapLabels] = useState({});
   useEffect(() => {
@@ -376,6 +387,7 @@ print(response.json())`
         period: expireAfter,
         scopes: tokenScope === "read" ? "read" : null,
         missions: tokenMissions.length ? tokenMissions : null,
+        mcp_only: mcpOnly,
       },
       (res) => {
         if (res.status === "success") {
@@ -531,9 +543,10 @@ print(response.json())`
                 value={expireAfter}
                 onChange={(e) => setExpireAfter(e.target.value)}
               >
-                <MenuItem value={"never"}>Never</MenuItem>
-                <MenuItem value={"31557600000"}>1 year</MenuItem>
-                <MenuItem value={"2629800000"}>1 month</MenuItem>
+                {!mcpOnly && <MenuItem value={"never"}>Never</MenuItem>}
+                {!mcpOnly && <MenuItem value={"31557600000"}>1 year</MenuItem>}
+                {!mcpOnly && <MenuItem value={"2629800000"}>1 month</MenuItem>}
+                {mcpOnly && <MenuItem value={"2592000000"}>30 days</MenuItem>}
                 <MenuItem value={"604800000"}>1 week</MenuItem>
                 <MenuItem value={"86400000"}>1 day</MenuItem>
                 <MenuItem value={"3600000"}>1 hour</MenuItem>
@@ -555,6 +568,34 @@ print(response.json())`
                 />
               )}
             />
+            <Tooltip
+              title="Restrict this token to /api/mcp only (1 hour to 30 days expiry; rejected on direct REST API routes)"
+              placement="top"
+              arrow
+            >
+              <FormControlLabel
+                className={c.mcpToggle}
+                control={
+                  <Checkbox
+                    size="small"
+                    checked={mcpOnly}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setMcpOnly(next);
+                      if (next) {
+                        const ms = Number(expireAfter);
+                        if (!Number.isFinite(ms) || ms < 3600000 || ms > 2592000000) {
+                          setExpireAfter("2592000000");
+                        }
+                      } else if (expireAfter === "2592000000") {
+                        setExpireAfter("2629800000");
+                      }
+                    }}
+                  />
+                }
+                label="MCP only"
+              />
+            </Tooltip>
             <Button
               className={c.generate}
               variant="contained"
@@ -617,7 +658,14 @@ print(response.json())`
                       <TableCell className={c.mono}>{t.token}</TableCell>
                       <TableCell>{legacy ? "Legacy token" : t.created_by_username || "Unknown"}</TableCell>
                       <TableCell>
-                        {legacy ? "—" : <span className={`${c.chip} ${access.className}`}>{access.label}</span>}
+                        {legacy ? (
+                          "—"
+                        ) : (
+                          <>
+                            <span className={`${c.chip} ${access.className}`}>{access.label}</span>
+                            {t.mcp_only && <span className={`${c.chip} ${c.chipMcp}`}>MCP only</span>}
+                          </>
+                        )}
                       </TableCell>
                       <TableCell title={t.missions ? t.missions.join(", ") : undefined}>
                         {legacy ? "—" : missionsOf(t)}

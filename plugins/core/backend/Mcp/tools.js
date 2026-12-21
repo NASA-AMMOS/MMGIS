@@ -95,6 +95,7 @@ function buildBuiltinTools(z) {
               provider: p.provider || null,
               subject: p.subject || null,
               linkedUser: p.kind === "user" && p.userId != null,
+              mcpOnly: Boolean(p.token && p.token.mcpOnly),
             },
             capabilities: heldCaps,
             effectiveCapabilities,

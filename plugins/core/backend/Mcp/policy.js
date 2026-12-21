@@ -139,6 +139,10 @@ function validate(env = process.env) {
         errors.push(
           "MCP_ALLOWED_AUTH_PROVIDERS cannot include 'anonymous' (unauthenticated MCP access is forbidden)."
         );
+      } else if (p === "local") {
+        errors.push(
+          "MCP_ALLOWED_AUTH_PROVIDERS cannot include 'local' (local browser logins resolve to auth source 'session'; use 'session' or 'token' instead)."
+        );
       } else if (!known.has(p)) {
         errors.push(
           `MCP_ALLOWED_AUTH_PROVIDERS contains unknown auth source '${p}' (allowed: ${Array.from(known).sort().join(", ")}).`
@@ -172,6 +176,16 @@ function validate(env = process.env) {
   return errors;
 }
 
+const KNOWN_MCP_ENV_KEYS = new Set([
+  "MCP_ENABLED",
+  "MCP_READ_ONLY",
+  "MCP_ALLOWED_CAPABILITIES",
+  "MCP_ALLOWED_MISSIONS",
+  "MCP_ALLOWED_AUTH_PROVIDERS",
+  "MCP_RATE_LIMIT_MAX",
+  "MCP_MAX_BODY_SIZE",
+]);
+
 function warnings(env = process.env) {
   const c = config(env);
   const out = [];
@@ -180,6 +194,11 @@ function warnings(env = process.env) {
     out.push(
       "MCP_ALLOWED_AUTH_PROVIDERS is unset: any configured auth source (including browser sessions or LTTs) may call /api/mcp. Pin it (e.g. MCP_ALLOWED_AUTH_PROVIDERS=oidc) in production."
     );
+  }
+  for (const key of Object.keys(env || {})) {
+    if (key.startsWith("MCP_") && !KNOWN_MCP_ENV_KEYS.has(key) && String(env[key] || "").trim() !== "") {
+      out.push(`Unrecognized MCP environment variable '${key}' will be ignored (check for typos).`);
+    }
   }
   return out;
 }

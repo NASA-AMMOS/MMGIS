@@ -1783,19 +1783,33 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(itemRes.body.result.isError).toBe(false);
       expect(JSON.parse(itemRes.body.result.content[0].text).item.id).toBe("item-1");
 
-      // 3. TiTiler tools appear when WITH_TITILER=true & WITH_TITILER_PGSTAC=true
+      // 3. TiTiler COG tools stay hidden without TITILER_ALLOWED_URL_PATTERNS (fail-closed)
+      //    and appear once WITH_TITILER=true + TITILER_ALLOWED_URL_PATTERNS are both set
+      const savedTitilerPatterns = process.env.TITILER_ALLOWED_URL_PATTERNS;
       process.env.WITH_TITILER = "true";
       process.env.WITH_TITILER_PGSTAC = "true";
-      const listOn = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} });
-      const namesOn = listOn.body.result.tools.map((t) => t.name);
-      expect(namesOn).toContain("titiler_cog_info");
-      expect(namesOn).toContain("titiler_cog_statistics");
-      expect(namesOn).toContain("titiler_cog_point");
-      expect(namesOn).toContain("titiler_cog_tilejson");
-      expect(namesOn).toContain("titiler_pgstac_collection_tilejson");
-      expect(namesOn).toContain("titiler_pgstac_item_info");
-      expect(namesOn).toContain("titiler_pgstac_item_statistics");
-      expect(namesOn).toContain("titiler_pgstac_item_point");
+      delete process.env.TITILER_ALLOWED_URL_PATTERNS;
+      const listNoPatterns = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 31, method: "tools/list", params: {} });
+      const namesNoPatterns = listNoPatterns.body.result.tools.map((t) => t.name);
+      expect(namesNoPatterns).not.toContain("titiler_cog_info");
+      expect(namesNoPatterns).toContain("titiler_pgstac_collection_tilejson");
+
+      process.env.TITILER_ALLOWED_URL_PATTERNS = '["^https://data\\\\.example\\\\.org/"]';
+      try {
+        const listOn = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} });
+        const namesOn = listOn.body.result.tools.map((t) => t.name);
+        expect(namesOn).toContain("titiler_cog_info");
+        expect(namesOn).toContain("titiler_cog_statistics");
+        expect(namesOn).toContain("titiler_cog_point");
+        expect(namesOn).toContain("titiler_cog_tilejson");
+        expect(namesOn).toContain("titiler_pgstac_collection_tilejson");
+        expect(namesOn).toContain("titiler_pgstac_item_info");
+        expect(namesOn).toContain("titiler_pgstac_item_statistics");
+        expect(namesOn).toContain("titiler_pgstac_item_point");
+      } finally {
+        if (savedTitilerPatterns === undefined) delete process.env.TITILER_ALLOWED_URL_PATTERNS;
+        else process.env.TITILER_ALLOWED_URL_PATTERNS = savedTitilerPatterns;
+      }
 
       // 4. MCP resources/list + resources/read
       const resList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 5, method: "resources/list", params: {} });
@@ -2010,6 +2024,9 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
 
     const saved = {
       MCP_ENABLED: process.env.MCP_ENABLED,
+      AUTH_PROVIDERS: process.env.AUTH_PROVIDERS,
+      EXTERNAL_URL: process.env.EXTERNAL_URL,
+      EXTERNAL_HOST: process.env.EXTERNAL_HOST,
       OIDC_ISSUER_URL: process.env.OIDC_ISSUER_URL,
       OIDC_AUDIENCE: process.env.OIDC_AUDIENCE,
       OIDC_JWT_ENABLED: process.env.OIDC_JWT_ENABLED,
@@ -2027,6 +2044,9 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
 
     try {
       process.env.MCP_ENABLED = "true";
+      process.env.AUTH_PROVIDERS = "oidc";
+      delete process.env.EXTERNAL_URL;
+      delete process.env.EXTERNAL_HOST;
       process.env.OIDC_ISSUER_URL = "https://idp.example.org/realms/mmgis/";
       process.env.OIDC_AUDIENCE = "mmgis-mcp";
       process.env.OIDC_JWT_ENABLED = "true";
@@ -2035,6 +2055,7 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
 
       const metaRes = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/api/mcp`);
       expect(metaRes.status).toBe(200);
+      expect(metaRes.headers.get("cache-control")).toBe("private, no-store");
       const doc = await metaRes.json();
       expect(doc).toEqual({
         resource: `${baseUrl}/api/mcp`,
@@ -2042,6 +2063,20 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         bearer_methods_supported: ["header"],
         scopes_supported: ["openid", "profile", "email", "groups"],
       });
+
+      // Pinned EXTERNAL_URL uses public cache and ignores Host header
+      process.env.EXTERNAL_URL = "https://mmgis.example.org";
+      const pinnedRes = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/api/mcp`);
+      expect(pinnedRes.status).toBe(200);
+      expect(pinnedRes.headers.get("cache-control")).toBe("public, max-age=300");
+      expect((await pinnedRes.json()).resource).toBe("https://mmgis.example.org/api/mcp");
+      delete process.env.EXTERNAL_URL;
+
+      // Excluded when AUTH_PROVIDERS does not include oidc
+      process.env.AUTH_PROVIDERS = "local";
+      const noOidcRes = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/api/mcp`);
+      expect(noOidcRes.status).toBe(404);
+      process.env.AUTH_PROVIDERS = "oidc";
 
       const fakeReq = { protocol: "http", get: (h) => (h.toLowerCase() === "host" ? `127.0.0.1:${port}` : "") };
       const hdr = buildWwwAuthenticate(fakeReq, {
@@ -2071,6 +2106,208 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         else process.env[k] = v;
       }
       await new Promise((r) => httpSrv.close(r));
+    }
+  });
+
+  test("audit hardening: anonymous POST /api/mcp returns 401 under SITE_ACCESS=public, EXTERNAL_HOST enforces HTTPS in prod, and policy rejects local/warns on typos", async () => {
+    const saved = {
+      SITE_ACCESS: process.env.SITE_ACCESS,
+      EXTERNAL_HOST: process.env.EXTERNAL_HOST,
+      HTTPS: process.env.HTTPS,
+    };
+    const srv = await startMcpTestServer({
+      principal: { kind: "anonymous", authenticated: false, bindings: [], authSource: "anonymous" },
+      cfg: {
+        enabled: true,
+        readOnly: true,
+        allowedCapabilities: ["site.view", "mission.view"],
+        allowedMissions: null,
+        allowedAuthProviders: null,
+        rateLimitMax: 1000,
+      },
+    });
+    try {
+      process.env.SITE_ACCESS = "public";
+      const anonRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {},
+      });
+      expect(anonRes.status).toBe(401);
+
+      // EXTERNAL_HOST rejects http:// when HTTPS=true
+      process.env.EXTERNAL_HOST = "mmgis.example.org";
+      process.env.HTTPS = "true";
+      const httpOriginRes = await fetch(`${srv.baseUrl}/api/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          origin: "http://mmgis.example.org",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+      });
+      expect(httpOriginRes.status).toBe(403);
+
+      // Policy rejects 'local' in MCP_ALLOWED_AUTH_PROVIDERS and warns on unrecognized MCP_* keys
+      const errs = mcpPolicy.validate({
+        MCP_ENABLED: "true",
+        MCP_ALLOWED_AUTH_PROVIDERS: "local",
+      });
+      expect(errs.some((e) => /session/.test(e))).toBe(true);
+      const warns = mcpPolicy.warnings({
+        MCP_ENABLED: "true",
+        MCP_ALLOWED_ORIGINS: "https://example.org",
+      });
+      expect(warns.some((w) => /MCP_ALLOWED_ORIGINS/.test(w))).toBe(true);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      await srv.close();
+    }
+  });
+
+  test("MCP-only Long-Term Tokens: fail closed with 401 on external non-MCP routes, succeed on /api/mcp + invokeRouter, surface mcpOnly in whoami, and enforce 1h-30d expiry", async () => {
+    const principalMod = require("../../../../../API/permissions/principal");
+    const { authorize } = require("../../../../../API/permissions/authorize");
+
+    // 1. Path matching semantics
+    expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp" }, "")).toBe(true);
+    expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp/" }, "")).toBe(true);
+    expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp/sub?a=1" }, "")).toBe(true);
+    expect(principalMod.isMcpRequest({ originalUrl: "/mmgis/api/mcp" }, "/mmgis")).toBe(true);
+    expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp-evil" }, "")).toBe(false);
+    expect(principalMod.isMcpRequest({ originalUrl: "/api/configure/missions" }, "")).toBe(false);
+    expect(principalMod.isMcpRequest({ originalUrl: "/api/geodatasets/list" }, "")).toBe(false);
+
+    // 2. End-to-end: MCP-only LTT succeeds on POST /api/mcp (whoami + invokeRouter -> configRouter)
+    const mcpOnlyPrincipal = {
+      kind: "token",
+      authenticated: true,
+      userId: 7,
+      username: "mcp-admin",
+      authSource: "token",
+      token: { id: 42, name: "mcp-bot", scopes: null, missions: null, mcpOnly: true },
+      bindings: [{ role: "superadmin", scope: "global" }],
+    };
+    const { router: fakeConfig } = makeFakeConfigRouter();
+    const srv = await startMcpTestServer({
+      principal: mcpOnlyPrincipal,
+      configRouter: fakeConfig,
+      cfg: {
+        enabled: true,
+        readOnly: true,
+        allowedCapabilities: ["site.view", "mission.view"],
+        allowedMissions: null,
+        allowedAuthProviders: ["token"],
+        rateLimitMax: 1000,
+      },
+    });
+    try {
+      const whoRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "whoami", arguments: {} },
+      });
+      expect(whoRes.status).toBe(200);
+      const whoPayload = JSON.parse(whoRes.body.result.content[0].text);
+      expect(whoPayload.identity.mcpOnly).toBe(true);
+      expect(whoPayload.identity.authSource).toBe("token");
+
+      const missionsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_missions", arguments: {} },
+      });
+      expect(missionsRes.status).toBe(200);
+      expect(missionsRes.body.result.isError).toBe(false);
+      expect(JSON.parse(missionsRes.body.result.content[0].text).missions).toEqual(["Alpha", "Beta"]);
+    } finally {
+      await srv.close();
+    }
+
+    // 3. External non-MCP route rejects MCP-only token fail-closed with HTTP 401
+    const extApp = express();
+    extApp.use((req, _res, next) => {
+      // Simulate principalMiddleware after resolvePrincipal rejects an MCP-only LTT on a non-MCP route
+      req.principal = {
+        kind: "invalid_token",
+        authenticated: false,
+        bindings: [],
+        authSource: "invalid_token",
+        tokenStatus: 401,
+        tokenError: "Token is restricted to /api/mcp.",
+      };
+      next();
+    });
+    extApp.get("/api/configure/missions", authorize("site.view"), (_req, res) =>
+      res.json({ status: "success", missions: ["Alpha"] })
+    );
+    const extSrv = await new Promise((resolve) => {
+      const s = extApp.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      const port = extSrv.address().port;
+      const blocked = await fetch(`http://127.0.0.1:${port}/api/configure/missions`, {
+        headers: { authorization: "Bearer mmgis_mcp_only_tok" },
+      });
+      expect(blocked.status).toBe(401);
+      const body = await blocked.json();
+      expect(body.message).toBe("Token is restricted to /api/mcp.");
+    } finally {
+      await new Promise((r) => extSrv.close(r));
+    }
+
+    // 4. LongTermToken /generate enforces 1h min / 30d max and disallows 'never' for mcp_only
+    const lttRouter = require("../../LongTermToken/routes/longtermtokens");
+    const lttApp = express();
+    lttApp.use(express.json());
+    lttApp.use((req, _res, next) => {
+      req.principal = {
+        kind: "user",
+        authenticated: true,
+        userId: 1,
+        username: "admin",
+        authSource: "session",
+        bindings: [{ role: "superadmin", scope: "global" }],
+      };
+      next();
+    });
+    lttApp.use("/api/longtermtoken", lttRouter);
+    const lttSrv = await new Promise((resolve) => {
+      const s = lttApp.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      const port = lttSrv.address().port;
+      const postGen = (payload) =>
+        fetch(`http://127.0.0.1:${port}/api/longtermtoken/generate`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+      const badType = await postGen({ mcp_only: "yes", period: "86400000" });
+      expect(badType.body.status).toBe("failure");
+      expect(badType.body.message).toMatch(/mcp_only must be a boolean/i);
+
+      const neverRes = await postGen({ mcp_only: true, period: "never" });
+      expect(neverRes.body.status).toBe("failure");
+      expect(neverRes.body.message).toMatch(/1 hour and 30 days/i);
+
+      const tooShort = await postGen({ mcp_only: true, period: String(30 * 60 * 1000) });
+      expect(tooShort.body.status).toBe("failure");
+      expect(tooShort.body.message).toMatch(/1 hour and 30 days/i);
+
+      const tooLong = await postGen({ mcp_only: true, period: String(31 * 24 * 60 * 60 * 1000) });
+      expect(tooLong.body.status).toBe("failure");
+      expect(tooLong.body.message).toMatch(/1 hour and 30 days/i);
+    } finally {
+      await new Promise((r) => lttSrv.close(r));
     }
   });
 });
