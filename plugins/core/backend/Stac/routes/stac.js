@@ -37,6 +37,7 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "list_stac_collections",
+      isEnabled: () => process.env.WITH_STAC === "true",
       description:
         "List STAC collections available through MMGIS's STAC server (id, title, description, spatial/temporal extent, and mission layer occurrences) so you can wire 'stac-collection:<id>' URLs when configuring imagery or mosaic layers. Requires an adjacent STAC server (returns code 'stac_unavailable' if STAC is not configured).",
       mutating: false,
@@ -231,6 +232,7 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "search_stac_items",
+      isEnabled: () => process.env.WITH_STAC === "true",
       description:
         "Search or list individual STAC items within a STAC collection (read-only), optionally filtered by bounding box ([minX, minY, maxX, maxY]) and ISO-8601 datetime or interval. Requires an adjacent STAC server (returns code 'stac_unavailable' if STAC is not configured).",
       mutating: false,
@@ -339,6 +341,7 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "get_stac_item",
+      isEnabled: () => process.env.WITH_STAC === "true",
       description:
         "Fetch a single STAC item (full GeoJSON Feature including geometry, bbox, properties, and assets) by collection ID and item ID. Requires an adjacent STAC server (returns code 'stac_unavailable' if STAC is not configured).",
       mutating: false,
