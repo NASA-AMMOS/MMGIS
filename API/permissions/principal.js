@@ -256,7 +256,12 @@ async function tokensOffFor(userId) {
   return links.some((l) => siteAccess.hasProvider(l.provider)) ? [] : [...new Set(links.map((l) => l.provider))];
 }
 
-function isMcpRequest(req, rootPath = process.env.ROOT_PATH || "") {
+function isMcpRequest(
+  req,
+  rootPath = process.env.NODE_ENV === "development"
+    ? ""
+    : process.env.ROOT_PATH || ""
+) {
   const raw = (req && (req.originalUrl || req.url || req.path)) || "";
   const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
   const prefix = String(rootPath || "").replace(/\/+$/, "");

@@ -35,7 +35,16 @@ function isTitilerMcpEnabled() {
   if (!raw) return false;
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.some((p) => typeof p === "string" && p.trim() !== "");
+    if (!Array.isArray(parsed)) return false;
+    return parsed.some((p) => {
+      if (typeof p !== "string" || p.trim() === "") return false;
+      try {
+        new RegExp(p);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    });
   } catch (_) {
     return false;
   }
