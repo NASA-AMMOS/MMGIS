@@ -5,10 +5,10 @@
  */
 
 :root {
-  /* Native MMGIS planet accents (Planetary Spectrum) */
-  --sl-color-accent-low: rgba(114, 209, 203, 0.14);
-  --sl-color-accent: #72d1cb;
-  --sl-color-accent-high: #72d1cb;
+  /* Native MMGIS planet accents (Planetary Spectrum + Solar Gold primary links) */
+  --sl-color-accent-low: rgba(219, 182, 88, 0.15);
+  --sl-color-accent: #dbb658;
+  --sl-color-accent-high: #dbb658;
 
   /* MMGIS Native Console charcoal scale */
   --sl-color-white: #f4f5f5;
@@ -28,7 +28,7 @@
   --sl-color-hairline-light: #2c2f30;
   --sl-color-hairline: #282b2d;
   --sl-color-hairline-shade: #0f1010;
-  --sl-color-text-accent: #72d1cb;
+  --sl-color-text-accent: #dbb658;
 
   /* Sharper console geometry */
   --sl-nav-height: 3.5rem;
@@ -37,10 +37,10 @@
 }
 
 :root[data-theme="light"] {
-  --sl-color-accent-low: rgba(17, 73, 92, 0.1);
-  --sl-color-accent: #11495c;
-  --sl-color-accent-high: #11495c;
-  --sl-color-text-accent: #11495c;
+  --sl-color-accent-low: rgba(143, 92, 22, 0.11);
+  --sl-color-accent: #8f5c16;
+  --sl-color-accent-high: #8f5c16;
+  --sl-color-text-accent: #8f5c16;
 
   --sl-color-white: #111315;
   --sl-color-gray-1: #1d1f20;
