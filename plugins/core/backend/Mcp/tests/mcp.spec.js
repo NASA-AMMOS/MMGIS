@@ -984,8 +984,45 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         params: { name: "describe_config_options", arguments: { section: "home" } },
       });
       const home = JSON.parse(homeRes.body.result.content[0].text);
+      expect(home.compact).toBe(true);
+      expect(typeof home.hint).toBe("string");
       expect(home.options.some((o) => o.field === "look.card.status")).toBe(true);
+      expect(home.options.every((o) => o.description === undefined)).toBe(true);
 
+      // Compact vs. full mode on large layertype:vector section
+      const vecCompactRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 61,
+        method: "tools/call",
+        params: { name: "describe_config_options", arguments: { section: "layertype:vector" } },
+      });
+      const vecCompactText = vecCompactRes.body.result.content[0].text;
+      const vecCompact = JSON.parse(vecCompactText);
+      expect(vecCompact.compact).toBe(true);
+      expect(vecCompact.options.every((o) => o.description === undefined)).toBe(true);
+      expect(
+        vecCompact.options
+          .flatMap((o) => o.itemFields || [])
+          .every((f) => f.description === undefined)
+      ).toBe(true);
+
+      const vecFullRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 62,
+        method: "tools/call",
+        params: {
+          name: "describe_config_options",
+          arguments: { section: "layertype:vector", compact: false },
+        },
+      });
+      const vecFullText = vecFullRes.body.result.content[0].text;
+      const vecFull = JSON.parse(vecFullText);
+      expect(vecFull.compact).toBe(false);
+      expect(vecFull.hint).toBeUndefined();
+      expect(vecFull.options.some((o) => typeof o.description === "string" && o.description.length > 0)).toBe(true);
+      expect(vecCompactText.length).toBeLessThan(vecFullText.length);
+
+      // Query defaults to full details, unless compact: true is explicitly passed
       const qRes = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 7,
@@ -993,7 +1030,23 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         params: { name: "describe_config_options", arguments: { query: "expanded" } },
       });
       const qBody = JSON.parse(qRes.body.result.content[0].text);
+      expect(qBody.compact).toBe(false);
       expect(qBody.options.some((o) => o.section === "tool:Layers")).toBe(true);
+      expect(qBody.options.some((o) => typeof o.description === "string" && o.description.length > 0)).toBe(true);
+
+      const qCompactRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 71,
+        method: "tools/call",
+        params: {
+          name: "describe_config_options",
+          arguments: { query: "expanded", compact: true },
+        },
+      });
+      const qCompact = JSON.parse(qCompactRes.body.result.content[0].text);
+      expect(qCompact.compact).toBe(true);
+      expect(qCompact.options.some((o) => o.section === "tool:Layers")).toBe(true);
+      expect(qCompact.options.every((o) => o.description === undefined)).toBe(true);
 
       const badSec = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
