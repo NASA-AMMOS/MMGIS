@@ -261,6 +261,19 @@ function canListTool(principal, tool, cfg = config()) {
   return principalHasAnyCapability(principal, caps);
 }
 
+function resolveInstanceInfo(env = process.env) {
+  const siteName = String(env.SITE_NAME || "").trim() || null;
+  const externalUrl = String(env.EXTERNAL_URL || "").trim() || null;
+  const slug = siteName
+    ? siteName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+    : "";
+  const serverName = slug ? `mmgis-mcp-${slug}` : "mmgis-mcp";
+  return { siteName, externalUrl, serverName };
+}
+
 module.exports = {
   DEFAULT_READ_CAPABILITIES,
   DEFAULT_CONFIG_CAPABILITIES,
@@ -272,4 +285,5 @@ module.exports = {
   resolveRequestAuthSource,
   isAuthProviderAllowed,
   canListTool,
+  resolveInstanceInfo,
 };
