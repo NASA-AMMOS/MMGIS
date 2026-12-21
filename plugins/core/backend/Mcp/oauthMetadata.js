@@ -1,0 +1,130 @@
+const express = require("express");
+const { authorize } = require("../../../../API/permissions/authorize");
+const mcpPolicy = require("./policy");
+
+function normalizeRootPath(rootPath) {
+  const s = String(rootPath || "").trim().replace(/\/+$/, "");
+  if (!s || s === "/") return "";
+  return s.startsWith("/") ? s : `/${s}`;
+}
+
+function getOidcMetadataConfig(env = process.env) {
+  const issuerUrl = String(env.OIDC_ISSUER_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (!issuerUrl) return null;
+
+  const jwtFlag = String(env.OIDC_JWT_ENABLED ?? "true")
+    .trim()
+    .toLowerCase();
+  if (jwtFlag === "false" || jwtFlag === "0" || jwtFlag === "no") return null;
+
+  const hasAudience = Boolean(
+    String(env.OIDC_AUDIENCE || "").trim() ||
+      String(env.OIDC_CLIENT_ID || "").trim()
+  );
+  if (!hasAudience) return null;
+
+  const cfg = mcpPolicy.config(env);
+  if (
+    Array.isArray(cfg.allowedAuthProviders) &&
+    !cfg.allowedAuthProviders.includes("oidc")
+  ) {
+    return null;
+  }
+
+  const scopes = String(env.OIDC_SCOPES || "openid profile email")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  return { issuerUrl, scopes };
+}
+
+function resolveOrigin(req, env = process.env) {
+  const external = String(env.EXTERNAL_URL || "").trim();
+  if (external) {
+    try {
+      const parsed = new URL(external);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.origin;
+      }
+    } catch (_) {
+      // Fall through to request Host header.
+    }
+  }
+  const proto = req && req.protocol === "https" ? "https" : "http";
+  const rawHost =
+    req && typeof req.get === "function" ? String(req.get("host") || "") : "";
+  const safeHost = rawHost.replace(/["\\\r\n\s]/g, "") || "localhost";
+  return `${proto}://${safeHost}`;
+}
+
+function protectedResourceMetadataUrl(req, rootPath = "", env = process.env) {
+  if (!getOidcMetadataConfig(env)) return null;
+  const origin = resolveOrigin(req, env);
+  const cleanRoot = normalizeRootPath(rootPath);
+  return `${origin}/.well-known/oauth-protected-resource${cleanRoot}/api/mcp`;
+}
+
+function buildProtectedResourceMetadata(req, rootPath = "", env = process.env) {
+  const oidc = getOidcMetadataConfig(env);
+  if (!oidc) return null;
+  const origin = resolveOrigin(req, env);
+  const cleanRoot = normalizeRootPath(rootPath);
+  return {
+    resource: `${origin}${cleanRoot}/api/mcp`,
+    authorization_servers: [oidc.issuerUrl],
+    bearer_methods_supported: ["header"],
+    scopes_supported: oidc.scopes,
+  };
+}
+
+function buildWwwAuthenticate(
+  req,
+  { error, description, rootPath = "", env = process.env }
+) {
+  let header = `Bearer error="${error}", error_description="${description}"`;
+  const metaUrl = protectedResourceMetadataUrl(req, rootPath, env);
+  if (metaUrl) {
+    header += `, resource_metadata="${metaUrl}"`;
+  }
+  return header;
+}
+
+function createOAuthProtectedResourceRouter(rootPath = "") {
+  const router = express.Router();
+  const cleanRoot = normalizeRootPath(rootPath);
+  const handler = (req, res) => {
+    const cfg = mcpPolicy.config();
+    if (!cfg.enabled) {
+      return res.status(404).json({ error: "MCP endpoint is disabled." });
+    }
+    const doc = buildProtectedResourceMetadata(req, cleanRoot);
+    if (!doc) {
+      return res.status(404).json({
+        error: "OAuth Protected Resource Metadata is not configured.",
+      });
+    }
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.status(200).json(doc);
+  };
+
+  const guard = authorize.public(
+    "RFC 9728 OAuth 2.0 Protected Resource Metadata for MMGIS MCP"
+  );
+  router.get("/", guard, handler);
+  router.get(`${cleanRoot}/api/mcp`, guard, handler);
+  if (cleanRoot) {
+    router.get("/api/mcp", guard, handler);
+  }
+  return router;
+}
+
+module.exports = {
+  getOidcMetadataConfig,
+  protectedResourceMetadataUrl,
+  buildProtectedResourceMetadata,
+  buildWwwAuthenticate,
+  createOAuthProtectedResourceRouter,
+};
