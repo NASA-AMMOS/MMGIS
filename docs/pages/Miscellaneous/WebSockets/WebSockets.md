@@ -35,4 +35,4 @@ location / {
 }
 ```
 
-See [Production Deployment](/MMGIS/setup/production/) for complete TLS and reverse-proxy configuration.
+See [Environment Variables](/MMGIS/setup/envs/) for `ENABLE_MMGIS_WEBSOCKETS`, `WEBSOCKET_ROOT_PATH`, and `TRUST_PROXY` options.

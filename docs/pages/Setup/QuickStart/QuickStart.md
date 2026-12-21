@@ -33,4 +33,4 @@ Once running, MMGIS exposes:
 ## Next Steps
 
 - See [Installation](/MMGIS/setup/installation/) for building custom images (required when installing external [Plugins](/MMGIS/plugins/cli/)), local Node.js / PostGIS development setup, and Reference Mission blueprints.
-- See [Environment Variables](/MMGIS/setup/envs/) for full configuration options and [Production Deployment](/MMGIS/setup/production/) for hardening, TLS, and backups.
+- See [Environment Variables](/MMGIS/setup/envs/) for full server, TLS, database, and authentication configuration options.
