@@ -121,8 +121,21 @@ async function userPrincipal(userId) {
 }
 
 // identity: a normalized login-provider identity (see providers.js)
+function safeExternalUsername(provider, subject, username) {
+  const { reservedUsername, unsafeUsername } = require("./providers");
+  const candidate = username != null ? String(username).trim() : "";
+  if (candidate && !reservedUsername(candidate) && !unsafeUsername(candidate)) {
+    return candidate;
+  }
+  const cleanSub = String(subject || "unknown")
+    .replaceAll(/[\u0000-\u001f\u007f<>"`\\,\s]+/g, "_")
+    .slice(0, 64);
+  return `${String(provider || "ext").toLowerCase()}:${cleanSub || "unknown"}`;
+}
+
 async function externalPrincipal(identity) {
-  const { provider, subject, username, groups: groupNames } = identity;
+  const { provider, subject, groups: groupNames } = identity;
+  const username = safeExternalUsername(provider, subject, identity.username);
   return cached(`external:${provider}:${subject}:${username}:${groupNames.join(",")}`, async () => {
     const { AuthGroup } = models();
     const matched =
@@ -347,7 +360,7 @@ async function resolvePrincipal(req) {
       const p = req.identity.resolveLinkedUser
         ? await linkedIdentityPrincipal(req.identity)
         : await externalPrincipal(req.identity);
-      if (session.uid != null && p.userId != null && String(p.userId) !== String(session.uid))
+      if (session.uid != null && (p.userId == null || String(p.userId) !== String(session.uid)))
         return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
       return { ...p, authSource: String(req.identity.provider || "oidc").toLowerCase() };
     }
@@ -358,12 +371,14 @@ async function resolvePrincipal(req) {
       return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
     return { ...p, authSource: "token" };
   }
+  const session = req.session || {};
   // A custom-header per-request JWT (e.g. OIDC_JWT_HEADER) also takes precedence over cookies
   if (req.identity && req.identity.resolveLinkedUser) {
     const p = await linkedIdentityPrincipal(req.identity);
+    if (session.uid != null && (p.userId == null || String(p.userId) !== String(session.uid)))
+      return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
     return { ...p, authSource: String(req.identity.provider || "oidc").toLowerCase() };
   }
-  const session = req.session || {};
   if (session.uid != null) {
     // Sessions started through a login provider follow that provider
     const linked =
