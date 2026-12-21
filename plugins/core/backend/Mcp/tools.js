@@ -151,7 +151,11 @@ function buildBuiltinTools(z) {
         openWorldHint: false,
       },
       inputSchema: {
-        query: z.string().min(1).describe("Keyword or phrase to search for across MMGIS docs."),
+        query: z
+          .string()
+          .min(1)
+          .max(300)
+          .describe("Keyword or phrase to search for across MMGIS docs (max 300 chars)."),
         folder: z
           .string()
           .optional()

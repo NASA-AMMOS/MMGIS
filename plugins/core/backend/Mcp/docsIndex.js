@@ -682,6 +682,7 @@ function countWordOccurrences(haystack, needle, maxCount = 20) {
 
 function tokenizeSearchQuery(rawQuery) {
   const cleaned = String(rawQuery || "")
+    .slice(0, 300)
     .trim()
     .replaceAll(/^["'`]+|["'`]+$/g, "")
     .trim();
@@ -691,14 +692,15 @@ function tokenizeSearchQuery(rawQuery) {
     .map((t) => t.replaceAll(/^["'`(,.;!?]+|["'`(),.;!?]+$/g, ""))
     .filter((t) => t.length >= 2);
   const meaningful = rawTokens.filter((t) => !SEARCH_STOPWORDS.has(t));
-  const searchTerms =
+  const searchTerms = (
     meaningful.length > 0
       ? [...new Set(meaningful)]
       : rawTokens.length > 0
         ? [...new Set(rawTokens)]
         : phrase
           ? [phrase]
-          : [];
+          : []
+  ).slice(0, 16);
   return { phrase, searchTerms };
 }
 

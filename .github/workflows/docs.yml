@@ -6,10 +6,12 @@ on:
       - development
     paths:
       - "docs/**"
+      - "plugins/core/**/*.md"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "docs/**"
+      - "plugins/core/**/*.md"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
