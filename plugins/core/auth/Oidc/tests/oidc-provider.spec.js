@@ -226,10 +226,10 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     process.env.OIDC_ISSUER_URL = baseUrl;
     process.env.OIDC_AUDIENCE = "mmgis-api";
     process.env.OIDC_ALLOW_INSECURE_HTTP = "true";
-    process.env.OIDC_JWT_ALLOWED_AZP = '["agentgateway-mmgis"]';
+    process.env.OIDC_JWT_ALLOWED_AZP = '["mcp-gateway-client"]';
 
-    const okAzp = await signJwt({ sub: "u-ok", azp: "agentgateway-mmgis" });
-    const okClientId = await signJwt({ sub: "u-ok2", client_id: "agentgateway-mmgis" });
+    const okAzp = await signJwt({ sub: "u-ok", azp: "mcp-gateway-client" });
+    const okClientId = await signJwt({ sub: "u-ok2", client_id: "mcp-gateway-client" });
     const wrongAzp = await signJwt({ sub: "u-bad", azp: "some-other-client" });
     const missingAzp = await signJwt({ sub: "u-none" });
 
