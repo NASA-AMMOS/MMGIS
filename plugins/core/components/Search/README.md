@@ -7,7 +7,7 @@ description: "Global top-bar feature search component with autocomplete and conf
 The **Search** component (`plugins/core/components/Search/`) adds a persistent global feature search bar with autocomplete to the MMGIS top bar, allowing users to query vector and GeoDataset layers and jump directly to matching features on the 2D Map and 3D Globe.
 
 - **Plugin ID:** `core-search`
-- **Configure Location:** [Configure → Tabs → Components](/MMGIS/configure/tabs/components/)
+- **Configure Location:** [Configure → Tabs](/MMGIS/configure/tabs/) (**Components** tab)
 
 ## Configuration (`variables.searchGroups`)
 

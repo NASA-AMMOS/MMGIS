@@ -4,7 +4,7 @@ slug: miscellaneous/globe-and-viewer
 description: "Architecture and configuration of MMGIS's 3D Globe renderers (LithoSphere and Cesium) and left-hand Viewer panel."
 ---
 
-MMGIS uses a tri-renderer workspace combining the primary **2D Leaflet Map** with two optional side panels: the **3D Globe** (right) and the **Viewer Panel** (left). Both panels are toggled per mission under [Configure → Tabs → User Interface](/MMGIS/configure/tabs/user-interface/).
+MMGIS uses a tri-renderer workspace combining the primary **2D Leaflet Map** with two optional side panels: the **3D Globe** (right) and the **Viewer Panel** (left). Both panels are toggled per mission under [Configure → Tabs](/MMGIS/configure/tabs/) (**User Interface** tab).
 
 ## 3D Globe
 

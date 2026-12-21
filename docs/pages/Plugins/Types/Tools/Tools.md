@@ -21,4 +21,4 @@ Each tool directory provides a `plugin.json` manifest and a JavaScript module im
 - **`make()`** — Called when the user opens the tool; mounts UI into the tool panel and attaches map/globe/viewer listeners.
 - **`destroy()`** — Called when the user closes or switches tools; unmounts UI and cleans up event listeners and temporary layers.
 
-Tools can also declare `"connections"` in `plugin.json` when they depend on an outbound [Service Connection](/MMGIS/plugins/connections/), and configure per-mission options in [Configure → Tools Tab](/MMGIS/configure/tabs/tools/).
+Tools can also declare `"connections"` in `plugin.json` when they depend on an outbound [Service Connection](/MMGIS/plugins/connections/), and configure per-mission options in [Configure → Tabs](/MMGIS/configure/tabs/) (**Tools** tab).

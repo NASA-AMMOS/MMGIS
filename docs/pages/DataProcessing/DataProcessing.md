@@ -21,7 +21,7 @@ Pipelines and best practices for preparing every supported geospatial, 3D, media
 | [Viewer Media & Panoramas](/MMGIS/data-processing/viewer-media/) | `.xml` DZI, panoramas, mosaics, `.mp4`/`.webm`, `.gif`, `.pdf`, radargrams | [Viewer Panel](/MMGIS/miscellaneous/globe-and-viewer/), [Video](/MMGIS/configure/layers/video/), [Curtain](/MMGIS/tools/curtain/) |
 | [Tabular & Datasets](/MMGIS/data-processing/datasets/) | `.csv` tables, `legend.csv`, colormap LUTs | [Datasets](/MMGIS/configure/managers/datasets/), [Legend](/MMGIS/tools/legend/) |
 | [Velocity & Vector Fields](/MMGIS/data-processing/velocity/) | Velocity JSON / GRIB2-JSON, GeoJSON particles, GeoTIFF arrows | [Velocity](/MMGIS/configure/layers/velocity/), [Veloserver](/MMGIS/adjacent-servers/veloserver/) |
-| [Time-Enabled Data](/MMGIS/data-processing/time/) | `/{t}/` Time Tiles, temporal GeoJSON/GeoDatasets, STAC items | [Time Control](/MMGIS/configure/tabs/time/), [Time Tiles](/MMGIS/configure/formats/time-tiles/) |
+| [Time-Enabled Data](/MMGIS/data-processing/time/) | `/{t}/` Time Tiles, temporal GeoJSON/GeoDatasets, STAC items | [Time Control](/MMGIS/configure/tabs/), [Time Tiles](/MMGIS/configure/formats/time-tiles/) |
 
 ## Quick Decision Guide
 

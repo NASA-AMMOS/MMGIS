@@ -8,7 +8,7 @@ MMGIS supports both standard Earth Web Mercator (`EPSG:3857`) and custom planeta
 
 ## Planetary Radii
 
-Set the body's equatorial (`major`) and polar (`minor`) radii in meters under [Configure → Tabs → Home](/MMGIS/configure/tabs/home/) (`msv.radius.major` and `msv.radius.minor`):
+Set the body's equatorial (`major`) and polar (`minor`) radii in meters under [Configure → Tabs](/MMGIS/configure/tabs/) (**Home** tab: `msv.radius.major` and `msv.radius.minor`):
 
 | Body | Major Radius (m) | Minor Radius (m) |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Set the body's equatorial (`major`) and polar (`minor`) radii in meters under [C
 
 ## Custom Map Projection
 
-Under [Configure → Tabs → Coordinates](/MMGIS/configure/tabs/coordinates/), define the mission's custom projection:
+Under [Configure → Tabs](/MMGIS/configure/tabs/) (**Coordinates** tab), define the mission's custom projection:
 
 1. **EPSG:** Enter the projection code (e.g., `IAU_2015:30135` or a custom code like `MOON_SOUTH_POLE`).
 2. **Proj4 String:** Provide the full PROJ4 definition used by both the 2D Map (`proj4leaflet`) and 3D Globe.

@@ -143,6 +143,6 @@ If you encounter issues:
 ## Related Documentation
 
 - [Tile Layers](/MMGIS/configure/layers/tile/)
-- [Custom Projections](/MMGIS/configure/tabs/coordinates/)
+- [Custom Projections](/MMGIS/miscellaneous/custom-projections/)
 - [TiTiler Integration](/MMGIS/adjacent-servers/titiler/)
 - [Planetcantile Project](https://github.com/AndrewAnnex/planetcantile)

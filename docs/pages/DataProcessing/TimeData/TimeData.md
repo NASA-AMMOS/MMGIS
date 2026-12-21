@@ -6,7 +6,7 @@ sidebar:
 description: "Prepare time-indexed tile pyramids, temporal GeoJSON/GeoDatasets, and time-stamped STAC collections for MMGIS Time Control."
 ---
 
-MMGIS's [Time Control](/MMGIS/configure/tabs/time/) filters layers across time using three data patterns depending on whether your dataset is static tiles, vectors, or dynamic STAC imagery.
+MMGIS's [Time Control](/MMGIS/configure/tabs/) filters layers across time using three data patterns depending on whether your dataset is static tiles, vectors, or dynamic STAC imagery.
 
 ## 1. Static Time-Indexed Tile Pyramids (`/{t}/`)
 
