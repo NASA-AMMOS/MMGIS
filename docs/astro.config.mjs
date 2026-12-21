@@ -6,6 +6,15 @@ import { rehypeIndentSubsections } from "./scripts/rehype-indent-subsections.mjs
 export default defineConfig({
   site: "https://nasa-ammos.github.io",
   base: "/MMGIS",
+  redirects: {
+    "/configure/layers/attachments": "/MMGIS/layer-attachments",
+    "/setup/mcp": "/MMGIS/mcp",
+    "/setup/ldap": "/MMGIS/auth-providers/ldap",
+    "/setup/stac": "/MMGIS/adjacent-servers/stac",
+    "/setup/titiler": "/MMGIS/adjacent-servers/titiler",
+    "/setup/tipg": "/MMGIS/adjacent-servers/tipg",
+    "/setup/veloserver": "/MMGIS/adjacent-servers/veloserver",
+  },
   markdown: {
     rehypePlugins: [rehypeIndentSubsections],
   },
@@ -25,7 +34,7 @@ export default defineConfig({
         slack: "https://nasa-ammos.slack.com/archives/C076L0Q1P4H",
       },
       editLink: {
-        baseUrl: "https://github.com/NASA-AMMOS/MMGIS/edit/development/docs/pages/",
+        baseUrl: "https://github.com/NASA-AMMOS/MMGIS/edit/development/docs/",
       },
       customCss: ["./src/styles/custom.css"],
       components: {

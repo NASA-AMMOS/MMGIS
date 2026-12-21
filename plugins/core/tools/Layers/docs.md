@@ -13,5 +13,5 @@ The **Layers** tool is MMGIS's primary layer-management panel, supporting missio
 - **Opacity & Visual Controls:** Adjust layer opacity, blending/filter settings (brightness, contrast, saturation), and ordering.
 - **Data Shaders & Dynamic Styling:** For `data` / COG / TiTiler raster layers, switch color ramps, adjust min/max stretch bounds, and tune shader parameters live.
 - **STAC & Vector Filtering:** Filter STAC mosaic layers by collection/time/properties and inspect or filter GeoDataset / vector layer attributes.
-- **Composite Layer Attachments:** Toggle individual [Layer Attachments](/MMGIS/configure/layers/attachments) (such as Labels, Uncertainty Ellipses, Pairings, or Path Gradients) attached to a host layer.
+- **Composite Layer Attachments:** Toggle individual [Layer Attachments](/MMGIS/layer-attachments) (such as Labels, Uncertainty Ellipses, Pairings, or Path Gradients) attached to a host layer.
 - **Downloads & Info:** View layer Markdown descriptions, zoom to layer bounds, and download underlying vector GeoJSON or linked assets when permitted.
