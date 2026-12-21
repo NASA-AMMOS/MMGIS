@@ -338,7 +338,15 @@ function createMcpRouter(options = {}) {
           }
         );
 
-        registerMcpResourcesAndPrompts(server, z);
+        if (
+          mcpPolicy.canListTool(
+            req.principal,
+            { capability: "site.view", mutating: false },
+            cfg
+          )
+        ) {
+          registerMcpResourcesAndPrompts(server, z);
+        }
 
         // Register only the tools the caller is allowed to see under both
         // MMGIS policy and the MCP ceiling, so tools/list is scoped per caller.

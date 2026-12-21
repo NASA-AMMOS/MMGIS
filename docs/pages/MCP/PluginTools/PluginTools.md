@@ -28,7 +28,7 @@ Any backend plugin under `plugins/<container>/backend/<PluginName>/` can expose 
 }
 ```
 
-`"routes"` may be a string or an array of route-module paths; `"routerKey"` (optional, default `"router"`) and `"baseUrl"` (optional) override the exported router key and mount path used by `invokeRouter`.
+`"routes"` may be a string or an array of route-module paths; `"routerKey"` (optional, defaults to the plugin's first alias or lowercased plugin name) and `"baseUrl"` (optional) override the exported router key and mount path used by `invokeRouter`.
 
 ## Co-Located Route Example
 
