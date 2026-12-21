@@ -185,6 +185,8 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
         if (conflict) return conflict;
 
         if (args.dryRun) {
+          const denied = assertMissionCapability(ctx, "mission.config.edit", args.mission);
+          if (denied) return denied;
           const [currentRes, targetRes] = await Promise.all([
             fetchFullMissionConfig(args.mission, ctx),
             invokeRouter(resolveRouter(ctx), {

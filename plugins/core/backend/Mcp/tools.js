@@ -24,15 +24,24 @@ function principalLabel(principal) {
   );
 }
 
-function hasForbiddenKeys(val, depth = 0) {
-  if (!val || typeof val !== "object") return false;
-  if (depth > 25) return true;
-  if (Array.isArray(val)) return val.some((item) => hasForbiddenKeys(item, depth + 1));
-  for (const key of Object.keys(val)) {
-    if (FORBIDDEN_KEYS.has(key)) return true;
-    if (hasForbiddenKeys(val[key], depth + 1)) return true;
+const MAX_TOOL_ARG_DEPTH = 64;
+
+function inspectToolArgs(val, depth = 0) {
+  if (!val || typeof val !== "object") return null;
+  if (depth > MAX_TOOL_ARG_DEPTH) return "depth";
+  if (Array.isArray(val)) {
+    for (const item of val) {
+      const issue = inspectToolArgs(item, depth + 1);
+      if (issue) return issue;
+    }
+    return null;
   }
-  return false;
+  for (const key of Object.keys(val)) {
+    if (FORBIDDEN_KEYS.has(key)) return "forbidden";
+    const issue = inspectToolArgs(val[key], depth + 1);
+    if (issue) return issue;
+  }
+  return null;
 }
 
 function extractMissionsFromArgs(tool, args) {
@@ -368,7 +377,8 @@ async function runTool(
   const missions = extractMissionsFromArgs(tool, args);
   const mission = missions[0] || null;
 
-  if (hasForbiddenKeys(args)) {
+  const argIssue = inspectToolArgs(args);
+  if (argIssue) {
     return {
       isError: true,
       content: [
@@ -377,7 +387,10 @@ async function runTool(
           text: JSON.stringify({
             status: "failure",
             code: "invalid_arguments",
-            message: "Tool arguments contain forbidden object keys.",
+            message:
+              argIssue === "depth"
+                ? `Tool arguments exceed maximum nesting depth (${MAX_TOOL_ARG_DEPTH}).`
+                : "Tool arguments contain forbidden object keys.",
           }),
         },
       ],

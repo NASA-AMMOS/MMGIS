@@ -402,6 +402,26 @@ function createMcpRouter(options = {}) {
     });
   });
 
+  // Return JSON-RPC error objects for malformed JSON or oversized bodies on /api/mcp.
+  router.use((err, req, res, next) => {
+    if (!err || res.headersSent) return next(err);
+    if (err.type === "entity.parse.failed" || err instanceof SyntaxError) {
+      return res.status(400).json({
+        jsonrpc: "2.0",
+        error: { code: -32700, message: "Parse error: invalid JSON payload." },
+        id: null,
+      });
+    }
+    if (err.type === "entity.too.large" || err.status === 413) {
+      return res.status(413).json({
+        jsonrpc: "2.0",
+        error: { code: -32013, message: "Request body exceeds MCP_MAX_BODY_SIZE." },
+        id: null,
+      });
+    }
+    return next(err);
+  });
+
   return router;
 }
 

@@ -4,7 +4,7 @@
 const policy = require("../../../../API/permissions/policy");
 const providers = require("../../../../API/permissions/providers");
 
-const MAX_BODY_BYTES = 25 * 1024 * 1024;
+const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const MAX_RATE_LIMIT = 100000;
 const BUILTIN_AUTH_SOURCES = new Set(["session", "token", "ltt"]);
 
@@ -164,7 +164,7 @@ function validate(env = process.env) {
       );
     } else if (bytes > MAX_BODY_BYTES) {
       errors.push(
-        `MCP_MAX_BODY_SIZE exceeds maximum allowed limit of 25mb (got '${env.MCP_MAX_BODY_SIZE}').`
+        `MCP_MAX_BODY_SIZE exceeds maximum allowed limit of 10mb (got '${env.MCP_MAX_BODY_SIZE}').`
       );
     }
   }
@@ -219,6 +219,9 @@ function isAuthProviderAllowed(req, cfg = config()) {
   const allowed = new Set(
     cfg.allowedAuthProviders.map((p) => (p === "ltt" ? "token" : p))
   );
+  if (source === "proxy+session") {
+    return allowed.has("proxy+session") || (allowed.has("proxy") && allowed.has("session"));
+  }
   return allowed.has(source);
 }
 

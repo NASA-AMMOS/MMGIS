@@ -433,6 +433,7 @@ async function proxyAdjacentJsonGet(res, url, serviceLabel, unavailableCode) {
     const upstream = await fetch(url, {
       method: "GET",
       headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(20000),
     });
     const text = await upstream.text();
     let parsed = null;
