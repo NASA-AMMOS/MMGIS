@@ -13,4 +13,4 @@ See [Service Connections](/MMGIS/plugins/connections/) for deployment overview a
 ## Structure & Integration
 
 - **`plugin.json`** — Declares `type: "connection"`, environment variable requirements, and connection ID.
-- **Tool / Backend dependency** — Tools and backend plugins declare `"connections": ["<connectionId>"]` in their own `plugin.json` so MMGIS validates and exposes the outbound credential/proxy flow automatically.
+- **Tool / Backend dependency** — Tools and backend plugins declare `"connections": [{ "plugin": "<container>/connections/<Name>", "required": true }]` (or `{ "id": "<connectionId>" }`) in their own `plugin.json` so MMGIS validates and exposes the outbound credential/proxy flow automatically.

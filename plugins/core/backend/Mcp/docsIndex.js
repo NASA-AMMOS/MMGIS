@@ -473,19 +473,27 @@ function compactKey(s) {
     .replaceAll(/[^a-z0-9]/g, "");
 }
 
-function matchesFolderFilter(entry, normFolder) {
-  if (!normFolder) return true;
-  const fl = entry.folder.toLowerCase();
-  const topFolder = fl.split("/")[0];
-  const cat = entry.category ? entry.category.toLowerCase() : "";
+function filterEntriesByFolder(entries, normFolder) {
+  if (!normFolder) return entries;
   const compactNorm = compactKey(normFolder);
-  return (
-    fl === normFolder ||
-    fl.startsWith(normFolder + "/") ||
-    entry.slugLower === normFolder ||
-    entry.slugLower.startsWith(normFolder + "/") ||
-    cat === normFolder ||
-    (compactNorm.length > 0 && compactKey(topFolder) === compactNorm)
+  const byFolder = entries.filter((e) => {
+    const fl = e.folder.toLowerCase();
+    const topFolder = fl.split("/")[0];
+    return (
+      fl === normFolder ||
+      fl.startsWith(normFolder + "/") ||
+      (compactNorm.length > 0 && compactKey(topFolder) === compactNorm)
+    );
+  });
+  if (byFolder.length > 0) return byFolder;
+
+  const byCategory = entries.filter(
+    (e) => e.category && e.category.toLowerCase() === normFolder
+  );
+  if (byCategory.length > 0) return byCategory;
+
+  return entries.filter(
+    (e) => e.slugLower === normFolder || e.slugLower.startsWith(normFolder + "/")
   );
 }
 
@@ -538,15 +546,13 @@ function listDocs({ folder, includeAll = false } = {}, docsRoot = DEFAULT_DOCS_R
       mode: "tree",
       totalDocs: idx.entries.length,
       folderFilter: null,
-      hint: "Pass 'folder' (any category title or section folder below) to list its pages and subfolders, pass includeAll: true for all pages, or call search_docs for keyword search.",
+      hint: "Pass 'folder' (any section folder or category title below) to list its pages and subfolders, pass includeAll: true for all pages, or call search_docs for keyword search.",
       tree,
       folders: topFolders,
     };
   }
 
-  const matched = normFolder
-    ? idx.entries.filter((e) => matchesFolderFilter(e, normFolder))
-    : idx.entries;
+  const matched = filterEntriesByFolder(idx.entries, normFolder);
 
   const folders = normFolder
     ? [...new Set(matched.map((e) => e.folder).filter(Boolean))].sort((a, b) =>
@@ -807,9 +813,9 @@ function searchDocs(
     termIdf.set(t, Math.log(1 + (totalDocs - df + 0.5) / (df + 0.5)));
   }
 
+  const candidates = filterEntriesByFolder(idx.entries, normFolder);
   const scored = [];
-  for (const e of idx.entries) {
-    if (!matchesFolderFilter(e, normFolder)) continue;
+  for (const e of candidates) {
     const { score, matchedHeadings } = scoreDocEntry(
       e,
       phrase,

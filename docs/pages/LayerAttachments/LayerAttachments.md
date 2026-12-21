@@ -33,4 +33,4 @@ Scaffold an external layer-attachment plugin with the Plugin CLI:
 npm run plugins -- create layerattachment MyAttachment --container my-plugins
 ```
 
-Add a `README.md` (or `docs.md`) inside your plugin directory and it will automatically appear in this section and in the MCP docs reader. See [Layer Attachment Plugins](/MMGIS/plugins/layer-attachments/) for lifecycle details.
+Add a `README.md` (or `docs.md`) inside your plugin directory and it will automatically appear in this section and in the MCP docs reader. See [Layer Attachment Plugins](/MMGIS/plugins/types/layer-attachments/) for lifecycle details.

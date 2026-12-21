@@ -14,7 +14,7 @@ Access to `/configure` and `/api/configure/*` always requires an authenticated a
 
 ## How Missions Are Organized
 
-An MMGIS instance can host any number of independent **missions** (each representing a planetary body, campaign, instrument, or regional Earth study). Every mission combines two layers of state:
+An MMGIS instance can host any number of independent **missions** (each representing a planetary body, campaign, instrument, or regional Earth study). Every mission combines three layers of state:
 
 | Layer | Where It Lives | What It Holds |
 | --- | --- | --- |

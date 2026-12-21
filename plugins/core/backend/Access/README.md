@@ -27,5 +27,5 @@ The **Access** backend plugin (`plugins/core/backend/Access/`) implements MMGIS'
 ## Related Documentation
 
 - [Permissions & RBAC](/MMGIS/contributing/permissions/)
-- [Configure → Users & Access](/MMGIS/configure/pages/users-access/)
+- [Configure → Users & Access](/MMGIS/configure/managers/users-access/)
 - [MCP Tools](/MMGIS/mcp/tools/)
