@@ -204,16 +204,41 @@ async function getRemoteJwks(c) {
   return jwksCache.get(uri);
 }
 
+function deepMergeClaims(base, override) {
+  const out = { ...(base && typeof base === "object" ? base : {}) };
+  if (!override || typeof override !== "object") return out;
+  for (const [k, v] of Object.entries(override)) {
+    if (v === undefined || v === "") continue;
+    const prev = out[k];
+    if (
+      prev &&
+      typeof prev === "object" &&
+      !Array.isArray(prev) &&
+      v &&
+      typeof v === "object" &&
+      !Array.isArray(v)
+    ) {
+      out[k] = deepMergeClaims(prev, v);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 async function getOidcConfig(c) {
   const cacheKey = `client:${c.issuerUrl}:${c.clientId}:${Boolean(c.clientSecret)}:${c.allowInsecureHttp}`;
   const hit = discoveryCache.get(cacheKey);
   if (hit && Date.now() - hit.ts < DISCOVERY_TTL_MS) return hit.value;
   const client = await getOidcClient();
   const options = c.allowInsecureHttp ? { execute: [client.allowInsecureRequests] } : undefined;
-  const auth = c.clientSecret
-    ? client.ClientSecretPost(c.clientSecret)
-    : client.None();
-  const cfg = await client.discovery(new URL(c.issuerUrl), c.clientId, undefined, auth, options);
+  const cfg = await client.discovery(
+    new URL(c.issuerUrl),
+    c.clientId,
+    c.clientSecret || undefined,
+    c.clientSecret ? undefined : client.None(),
+    options
+  );
   discoveryCache.set(cacheKey, { ts: Date.now(), value: cfg });
   return cfg;
 }
@@ -311,15 +336,17 @@ module.exports = {
       if (present && !fromBearer && req) req.invalidJwtHeader = true;
       return null;
     }
+    // Fail closed up front: if verification times out or throws on a custom JWT header,
+    // req.invalidJwtHeader is already set so providers.identify() cannot fall back to cookies/proxy.
+    if (present && !fromBearer && req) req.invalidJwtHeader = true;
     try {
       const payload = await verifyJwt(token, c);
+      if (present && !fromBearer && req) req.invalidJwtHeader = false;
       return claimsToIdentity(payload, c, {
         fromBearer,
         resolveLinkedUser: true,
       });
     } catch (_) {
-      // Fail closed: mark custom JWT headers as invalid so principal.js does not fall back to session/guest.
-      if (present && !fromBearer && req) req.invalidJwtHeader = true;
       return null;
     }
   },
@@ -406,11 +433,7 @@ module.exports = {
         ) {
           try {
             const userinfo = await client.fetchUserInfo(cfg, tokens.access_token, claims.sub);
-            const merged = { ...userinfo };
-            for (const [k, v] of Object.entries(claims)) {
-              if (v !== undefined && v !== "") merged[k] = v;
-            }
-            claims = merged;
+            claims = deepMergeClaims(userinfo, claims);
           } catch (uiErr) {
             ctx.logger("warn", "OIDC userinfo lookup failed; proceeding with ID token claims.", "Oidc", req, uiErr);
           }
