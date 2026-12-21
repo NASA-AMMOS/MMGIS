@@ -1,4 +1,5 @@
 const express = require("express");
+const cors = require("cors");
 const { rateLimit } = require("express-rate-limit");
 const { authorize } = require("../../../../../API/permissions/authorize");
 const logger = require("../../../../../API/logger");
@@ -157,41 +158,36 @@ function createMcpRouter(options = {}) {
   // Origin check (prevents DNS rebinding / X-Forwarded-Host spoofing / cross-origin calls).
   router.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin) {
-      if (!isMcpOriginAllowed(origin, req)) {
-        res.removeHeader("Access-Control-Allow-Origin");
-        res.removeHeader("Access-Control-Allow-Credentials");
-        return res.status(403).json({
-          jsonrpc: "2.0",
-          error: { code: -32003, message: "Origin not allowed." },
-          id: null,
-        });
-      }
-      res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Access-Control-Allow-Credentials", "true");
-      res.setHeader("Vary", "Origin");
+    if (origin && !isMcpOriginAllowed(origin, req)) {
+      res.removeHeader("Access-Control-Allow-Origin");
+      res.removeHeader("Access-Control-Allow-Credentials");
+      return res.status(403).json({
+        jsonrpc: "2.0",
+        error: { code: -32003, message: "Origin not allowed." },
+        id: null,
+      });
     }
-    if (req.method === "OPTIONS") {
-      res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
-      const allowedHeaders = [
-        "Content-Type",
-        "Accept",
-        "Authorization",
-        "MCP-Protocol-Version",
-      ];
-      const customJwtHeader = String(process.env.OIDC_JWT_HEADER || "")
-        .trim()
-        .replace(/[\r\n,]/g, "");
-      if (
-        customJwtHeader &&
-        !allowedHeaders.some((h) => h.toLowerCase() === customJwtHeader.toLowerCase())
-      ) {
-        allowedHeaders.push(customJwtHeader);
-      }
-      res.setHeader("Access-Control-Allow-Headers", allowedHeaders.join(", "));
-      return res.status(204).end();
+    const allowedHeaders = [
+      "Content-Type",
+      "Accept",
+      "Authorization",
+      "MCP-Protocol-Version",
+    ];
+    const customJwtHeader = String(process.env.OIDC_JWT_HEADER || "")
+      .trim()
+      .replace(/[\r\n,]/g, "");
+    if (
+      customJwtHeader &&
+      !allowedHeaders.some((h) => h.toLowerCase() === customJwtHeader.toLowerCase())
+    ) {
+      allowedHeaders.push(customJwtHeader);
     }
-    next();
+    return cors({
+      credentials: true,
+      methods: ["POST", "GET", "DELETE", "OPTIONS"],
+      allowedHeaders,
+      origin: (reqOrigin, cb) => cb(null, isMcpOriginAllowed(reqOrigin, req)),
+    })(req, res, next);
   });
 
   // Per-principal rate limit (runs before body decompression/JSON parsing so
