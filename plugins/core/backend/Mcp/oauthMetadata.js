@@ -1,5 +1,6 @@
 const express = require("express");
 const { authorize } = require("../../../../API/permissions/authorize");
+const siteAccess = require("../../../../API/permissions/siteAccess");
 const mcpPolicy = require("./policy");
 
 function normalizeRootPath(rootPath) {
@@ -9,6 +10,9 @@ function normalizeRootPath(rootPath) {
 }
 
 function getOidcMetadataConfig(env = process.env) {
+  const activeProviders = siteAccess.parseProviders(env.AUTH_PROVIDERS);
+  if (!activeProviders.includes("oidc")) return null;
+
   const issuerUrl = String(env.OIDC_ISSUER_URL || "")
     .trim()
     .replace(/\/+$/, "");
@@ -50,8 +54,18 @@ function resolveOrigin(req, env = process.env) {
         return parsed.origin;
       }
     } catch (_) {
-      // Fall through to request Host header.
+      // Fall through to EXTERNAL_HOST or request Host header.
     }
+  }
+  const externalHost = String(env.EXTERNAL_HOST || "")
+    .trim()
+    .replace(/["\\\r\n\s]/g, "");
+  if (externalHost) {
+    const useHttps =
+      env.HTTPS === "true" ||
+      String(env.NODE_ENV || "").trim().toLowerCase() === "production" ||
+      (req && req.protocol === "https");
+    return `${useHttps ? "https" : "http"}://${externalHost}`;
   }
   const proto = req && req.protocol === "https" ? "https" : "http";
   const rawHost =
@@ -106,7 +120,11 @@ function createOAuthProtectedResourceRouter(rootPath = "") {
         error: "OAuth Protected Resource Metadata is not configured.",
       });
     }
-    res.setHeader("Cache-Control", "public, max-age=300");
+    const hasPinnedOrigin = Boolean(String(process.env.EXTERNAL_URL || "").trim());
+    res.setHeader(
+      "Cache-Control",
+      hasPinnedOrigin ? "public, max-age=300" : "private, no-store"
+    );
     return res.status(200).json(doc);
   };
 

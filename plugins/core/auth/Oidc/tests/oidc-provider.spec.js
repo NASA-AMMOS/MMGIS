@@ -343,4 +343,57 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     });
     expect(warns.some((w) => /OIDC_AUDIENCE/.test(w))).toBe(true);
   });
+
+  test("audit hardening: rejects unset-NODE_ENV HTTP, metadata hosts, prod audience fallback, proxy header collision, and warns on typos/MCP_ONLY", () => {
+    const base = { OIDC_ISSUER_URL: "https://idp.example.org", OIDC_AUDIENCE: "mmgis-mcp" };
+    expect(
+      oidc.validate({ ...base, OIDC_ALLOW_INSECURE_HTTP: "true" })
+        .some((e) => /OIDC_ALLOW_INSECURE_HTTP/.test(e))
+    ).toBe(true);
+    expect(
+      oidc.validate({ ...base, NODE_ENV: "development", OIDC_ALLOW_INSECURE_HTTP: "true" })
+    ).toEqual([]);
+    expect(
+      oidc.validate({
+        NODE_ENV: "development",
+        OIDC_ALLOW_INSECURE_HTTP: "true",
+        OIDC_ISSUER_URL: "http://169.254.169.254/latest",
+        OIDC_AUDIENCE: "mmgis-mcp",
+      }).some((e) => /OIDC_ISSUER_URL/.test(e))
+    ).toBe(true);
+    expect(
+      oidc.validate({
+        NODE_ENV: "production",
+        OIDC_ISSUER_URL: "https://idp.example.org",
+        OIDC_CLIENT_ID: "mmgis-web",
+        OIDC_REDIRECT_URI: "https://mmgis.example.org/api/auth/oidc/callback",
+        OIDC_JWT_ENABLED: "true",
+      }).some((e) => /OIDC_AUDIENCE/.test(e))
+    ).toBe(true);
+    expect(
+      oidc.validate({
+        ...base,
+        AUTH_PROVIDERS: "oidc,proxy",
+        OIDC_JWT_HEADER: "X-Sub",
+      }).some((e) => /collides with an active Proxy/.test(e))
+    ).toBe(true);
+
+    const warns = oidc.warnings({
+      ...base,
+      OIDC_JWT_ENABLED: "true",
+      MCP_ENABLED: "true",
+      OIDC_ALLOWED_ALGS: "RS256",
+    });
+    expect(warns.some((w) => /OIDC_JWT_MCP_ONLY/.test(w))).toBe(true);
+    expect(warns.some((w) => /OIDC_ALLOWED_ALGS/.test(w))).toBe(true);
+
+    const policy = require("../../../../../API/permissions/policy");
+    const unlinkedExternal = {
+      kind: "external",
+      authenticated: true,
+      userId: null,
+      bindings: [],
+    };
+    expect(policy.can(unlinkedExternal, "tokens.create")).toBe(false);
+  });
 });

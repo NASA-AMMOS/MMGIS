@@ -29,6 +29,18 @@ const createTitilerExpressionValidator = require("../../../../../adjacent-server
 const validateTitilerUrl = createTitilerUrlValidator();
 const validateTitilerExpression = createTitilerExpressionValidator();
 
+function isTitilerMcpEnabled() {
+  if (process.env.WITH_TITILER !== "true") return false;
+  const raw = String(process.env.TITILER_ALLOWED_URL_PATTERNS || "").trim();
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.some((p) => typeof p === "string" && p.trim() !== "");
+  } catch (_) {
+    return false;
+  }
+}
+
 // Wraps /stac/collections to include occurrences
 defineRoute(router, {
   method: "get",
@@ -502,7 +514,7 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "titiler_cog_info",
-      isEnabled: () => process.env.WITH_TITILER === "true",
+      isEnabled: isTitilerMcpEnabled,
       description:
         "Inspect metadata for a Cloud Optimized GeoTIFF (COG) via MMGIS's adjacent TiTiler server (bounds, zoom range, band descriptions, dtype, nodata, dimensions). Read-only; requires WITH_TITILER=true and respects TITILER_ALLOWED_URL_PATTERNS.",
       mutating: false,
@@ -538,7 +550,7 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "titiler_cog_statistics",
-      isEnabled: () => process.env.WITH_TITILER === "true",
+      isEnabled: isTitilerMcpEnabled,
       description:
         "Compute per-band statistics and histograms for a COG via MMGIS's adjacent TiTiler server (min, max, mean, std, percentiles, valid_percent, histogram). Read-only; requires WITH_TITILER=true.",
       mutating: false,
@@ -580,7 +592,7 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "titiler_cog_point",
-      isEnabled: () => process.env.WITH_TITILER === "true",
+      isEnabled: isTitilerMcpEnabled,
       description:
         "Sample pixel values at a single [lon, lat] coordinate from a COG via MMGIS's adjacent TiTiler server. Read-only; requires WITH_TITILER=true.",
       mutating: false,
@@ -629,7 +641,7 @@ defineRoute(router, {
   surfaces: {
     mcp: {
       name: "titiler_cog_tilejson",
-      isEnabled: () => process.env.WITH_TITILER === "true",
+      isEnabled: isTitilerMcpEnabled,
       description:
         "Fetch TileJSON metadata (tile URL template, bounds, minzoom, maxzoom, center) for a COG via MMGIS's adjacent TiTiler server. Supports WebMercatorQuad and Planetcantile planetary TileMatrixSet IDs. Read-only; requires WITH_TITILER=true.",
       mutating: false,

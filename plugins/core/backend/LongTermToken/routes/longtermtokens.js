@@ -57,6 +57,7 @@ async function present(rows) {
       period: r.period,
       scopes: r.scopes,
       missions: r.missions ? await missions.namesForUUIDs(r.missions) : null,
+      mcp_only: Boolean(r.mcp_only),
       expires_at: r.expires_at,
       last_used_at: r.last_used_at,
       created_by_user_id: r.created_by_user_id,
@@ -160,6 +161,9 @@ function hasAnyWrite(principal) {
   return caps.some((c) => !policy.READ_CAPABILITIES.includes(c) && !policy.BASELINE.authenticated.has(c));
 }
 
+const MCP_ONLY_MIN_PERIOD = 60 * 60 * 1000; // 1 hour
+const MCP_ONLY_MAX_PERIOD = 30 * 24 * 60 * 60 * 1000; // 30 days
+
 function expiryFrom(period) {
   if (period == null || period === "never") return null;
   const ms = /^\d+$/.test(String(period)) ? Number(period) : NaN;
@@ -171,14 +175,29 @@ router.post("/generate", authorize("tokens.create"), sessionOnly, async (req, re
   try {
     const principal = req.principal;
     if (principal.userId == null) throw new TokenError("Only signed-in accounts may create tokens.");
+    const body = req.body || {};
+    if (body.mcp_only != null && typeof body.mcp_only !== "boolean")
+      throw new TokenError("mcp_only must be a boolean.");
+    const mcp_only = body.mcp_only === true;
+    const expires_at = expiryFrom(body.period);
+    if (mcp_only) {
+      const periodMs = expires_at == null ? NaN : Number(body.period);
+      if (
+        !Number.isSafeInteger(periodMs) ||
+        periodMs < MCP_ONLY_MIN_PERIOD ||
+        periodMs > MCP_ONLY_MAX_PERIOD
+      ) {
+        throw new TokenError(
+          "MCP-only tokens must expire between 1 hour and 30 days (cannot be set to never expire)."
+        );
+      }
+    }
     const off = await tokensOffFor(principal.userId);
     if (off.length)
       throw new TokenError(
         `This account signs in with ${off.join(", ")}, which isn't enabled on this site right now, so its tokens won't work until it is.`
       );
-    const body = req.body || {};
     const { scopes, missions: missionUUIDs } = await resolveRequest(principal, body);
-    const expires_at = expiryFrom(body.period);
     const limits = limitsFor(principal);
     if (limits.max_period != null && (expires_at == null || Number(body.period) > limits.max_period))
       throw new TokenError(`Tokens can last at most ${limits.max_period / DAY} days.`);
@@ -211,6 +230,7 @@ router.post("/generate", authorize("tokens.create"), sessionOnly, async (req, re
           period: body.period == null ? "never" : String(body.period),
           scopes,
           missions: missionUUIDs,
+          mcp_only,
           expires_at,
           created_by_user_id: principal.userId,
         },
@@ -229,6 +249,7 @@ router.post("/generate", authorize("tokens.create"), sessionOnly, async (req, re
         period: created.period,
         scopes,
         missions: Array.isArray(body.missions) ? body.missions : null,
+        mcp_only,
         expires_at,
         created_by_user_id: principal.userId,
       },
