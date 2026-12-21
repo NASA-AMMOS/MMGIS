@@ -453,8 +453,8 @@ defineRoute(router, {
           args.version !== undefined &&
           ctx &&
           ctx.cfg &&
-          ctx.mcpPolicy &&
-          !ctx.mcpPolicy.isCapabilityAllowed("mission.config.edit", ctx.cfg)
+          (!Array.isArray(ctx.cfg.allowedCapabilities) ||
+            !ctx.cfg.allowedCapabilities.includes("mission.config.edit"))
         ) {
           return {
             errorResponse: {

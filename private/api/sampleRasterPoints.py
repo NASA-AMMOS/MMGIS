@@ -64,7 +64,12 @@ def main():
             dst_srs = osr.SpatialReference()
             dst_srs.ImportFromWkt(proj_wkt)
             if not dst_srs.IsGeographic():
-                src_srs = dst_srs.CloneGeogCS()
+                is_earth = False
+                try:
+                    is_earth = abs(float(dst_srs.GetSemiMajor()) - 6378137.0) < 10000.0
+                except Exception:
+                    is_earth = False
+                src_srs = None if is_earth else dst_srs.CloneGeogCS()
                 if src_srs is None:
                     src_srs = osr.SpatialReference()
                     src_srs.ImportFromEPSG(4326)
