@@ -256,19 +256,6 @@ async function tokensOffFor(userId) {
   return links.some((l) => siteAccess.hasProvider(l.provider)) ? [] : [...new Set(links.map((l) => l.provider))];
 }
 
-function isMcpRequest(
-  req,
-  rootPath = process.env.NODE_ENV === "development"
-    ? ""
-    : process.env.ROOT_PATH || ""
-) {
-  const raw = (req && (req.originalUrl || req.url || req.path)) || "";
-  const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
-  const prefix = String(rootPath || "").replace(/\/+$/, "");
-  const mcpPath = `${prefix}/api/mcp`;
-  return pathname === mcpPath || pathname.startsWith(`${mcpPath}/`);
-}
-
 async function tokenPrincipal(authorization) {
   const raw = String(authorization).replace(/^Bearer:?\s+/i, "").trim();
   if (!raw) return null;
@@ -473,7 +460,14 @@ function principalMiddleware(req, res, next) {
   resolvePrincipal(req)
     .then((p) => {
       req.principal = p;
-      if (p.kind === "invalid_token" && p.tokenStatus === 401 && p.tokenError) {
+      const reqPathname = String(req.originalUrl || req.url || req.path || "").split("?")[0];
+      const isPublicOAuthMetadata = reqPathname.startsWith("/.well-known/oauth-protected-resource");
+      if (
+        !isPublicOAuthMetadata &&
+        p.kind === "invalid_token" &&
+        p.tokenStatus === 401 &&
+        p.tokenError
+      ) {
         return res.status(401).json({ status: "failure", message: p.tokenError });
       }
       // The session's account was deleted or may no longer log in: sign it out
@@ -524,5 +518,4 @@ module.exports = {
   scrubLegacyTokenColumn,
   tokensOffFor,
   siteAccess,
-  isMcpRequest,
 };
