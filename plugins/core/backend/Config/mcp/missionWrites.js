@@ -270,11 +270,12 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
           });
           if (!isMissionReadFailure(targetRes)) {
             const targetCfg = extractConfigObject(targetRes) || {};
-            const targetFolder = targetCfg?.msv?.mission;
+            const targetFolder =
+              targetCfg?.msv?.missionFolderName || targetCfg?.msv?.mission;
             if (
               targetFolder &&
               typeof targetFolder === "string" &&
-              !ctx.mcpPolicy.isMissionAllowed(targetFolder, ctx.cfg)
+              !ctx.mcpPolicy.isMissionAllowedByCeiling(targetFolder, ctx.cfg)
             ) {
               return {
                 status: 403,
