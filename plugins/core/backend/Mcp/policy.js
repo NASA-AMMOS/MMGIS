@@ -195,6 +195,11 @@ function warnings(env = process.env) {
       "MCP_ALLOWED_AUTH_PROVIDERS is unset: any configured auth source (including browser sessions or LTTs) may call /api/mcp. Pin it (e.g. MCP_ALLOWED_AUTH_PROVIDERS=oidc) in production."
     );
   }
+  if (String(env.TRUST_PROXY ?? "").trim() === "") {
+    out.push(
+      "TRUST_PROXY is unset while MCP_ENABLED=true (defaults to 1, trusting X-Forwarded-For for rate limiting). Set TRUST_PROXY=false on direct non-proxied deployments."
+    );
+  }
   for (const key of Object.keys(env || {})) {
     if (key.startsWith("MCP_") && !KNOWN_MCP_ENV_KEYS.has(key) && String(env[key] || "").trim() !== "") {
       out.push(`Unrecognized MCP environment variable '${key}' will be ignored (check for typos).`);

@@ -256,19 +256,6 @@ async function tokensOffFor(userId) {
   return links.some((l) => siteAccess.hasProvider(l.provider)) ? [] : [...new Set(links.map((l) => l.provider))];
 }
 
-function isMcpRequest(
-  req,
-  rootPath = process.env.NODE_ENV === "development"
-    ? ""
-    : process.env.ROOT_PATH || ""
-) {
-  const raw = (req && (req.originalUrl || req.url || req.path)) || "";
-  const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
-  const prefix = String(rootPath || "").replace(/\/+$/, "");
-  const mcpPath = `${prefix}/api/mcp`;
-  return pathname === mcpPath || pathname.startsWith(`${mcpPath}/`);
-}
-
 async function tokenPrincipal(authorization) {
   const raw = String(authorization).replace(/^Bearer:?\s+/i, "").trim();
   if (!raw) return null;
@@ -361,6 +348,34 @@ async function linkedIdentityPrincipal(identity) {
   });
 }
 
+function normalizeRootPath(rootPath) {
+  const trimmed = String(rootPath || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (!trimmed || trimmed === "/") return "";
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
+function isMcpRequest(
+  req,
+  rootPath = process.env.NODE_ENV === "development"
+    ? ""
+    : process.env.ROOT_PATH || "",
+) {
+  if (
+    req &&
+    req.headers &&
+    String(req.headers.upgrade || "").trim().toLowerCase() === "websocket"
+  ) {
+    return false;
+  }
+  const raw = (req && (req.originalUrl || req.url || req.path)) || "";
+  const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
+  const prefix = normalizeRootPath(rootPath);
+  const mcpPath = `${prefix}/api/mcp`;
+  return pathname === mcpPath;
+}
+
 async function resolvePrincipal(req) {
   if (req.invalidJwtHeader) {
     return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
@@ -377,6 +392,10 @@ async function resolvePrincipal(req) {
       if (session.uid != null && (p.userId == null || String(p.userId) !== String(session.uid)))
         return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
       return { ...p, authSource: String(req.identity.provider || "oidc").toLowerCase() };
+    }
+    // Reject simultaneous custom-header JWT + Authorization: Bearer LTT (fail closed)
+    if (req.identity && req.identity.resolveLinkedUser && !req.identity.fromBearer) {
+      return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
     }
     const p = await tokenPrincipal(authorization);
     // An invalid token, an MCP-only token used outside /api/mcp, or one used
@@ -448,7 +467,14 @@ function principalMiddleware(req, res, next) {
   resolvePrincipal(req)
     .then((p) => {
       req.principal = p;
-      if (p.kind === "invalid_token" && p.tokenStatus === 401 && p.tokenError) {
+      const reqPathname = String(req.originalUrl || req.url || req.path || "").split("?")[0];
+      const isPublicOAuthMetadata = reqPathname.startsWith("/.well-known/oauth-protected-resource");
+      if (
+        !isPublicOAuthMetadata &&
+        p.kind === "invalid_token" &&
+        p.tokenStatus === 401 &&
+        p.tokenError
+      ) {
         return res.status(401).json({ status: "failure", message: p.tokenError });
       }
       // The session's account was deleted or may no longer log in: sign it out
@@ -463,6 +489,11 @@ function principalMiddleware(req, res, next) {
       if (p.kind === "token") {
         req.isLongTermToken = true;
         req.user = p.username;
+        req.groups = {};
+        req.identity = undefined;
+      } else if (p.kind === "invalid_token") {
+        req.groups = {};
+        req.identity = undefined;
       } else if (
         p.kind === "user" &&
         p.provider &&

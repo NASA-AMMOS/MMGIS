@@ -45,38 +45,71 @@ function getOidcMetadataConfig(env = process.env) {
   return { issuerUrl, scopes };
 }
 
+function parseStrictHostOrigin(proto, rawHost) {
+  const candidate = String(rawHost || "").trim();
+  if (!candidate || /["\\\r\n\s/@?#]/.test(candidate)) return null;
+  try {
+    const parsed = new URL(`${proto}://${candidate}`);
+    if (
+      parsed.pathname !== "/" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return null;
+    }
+    const normalizedCandidate = candidate.toLowerCase();
+    const expectedHost = parsed.host.toLowerCase();
+    const defaultPort = proto === "https" ? ":443" : ":80";
+    if (
+      expectedHost !== normalizedCandidate &&
+      `${expectedHost}${defaultPort}` !== normalizedCandidate
+    ) {
+      return null;
+    }
+    return parsed.origin;
+  } catch (_) {
+    return null;
+  }
+}
+
 function resolveOrigin(req, env = process.env) {
   const external = String(env.EXTERNAL_URL || "").trim();
   if (external) {
     try {
       const parsed = new URL(external);
       if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-        return parsed.origin;
+        return { origin: parsed.origin, pinned: true };
       }
     } catch (_) {
       // Fall through to EXTERNAL_HOST or request Host header.
     }
   }
-  const externalHost = String(env.EXTERNAL_HOST || "")
-    .trim()
-    .replace(/["\\\r\n\s]/g, "");
+  const externalHost = String(env.EXTERNAL_HOST || "").trim();
   if (externalHost) {
     const useHttps =
       env.HTTPS === "true" ||
       String(env.NODE_ENV || "").trim().toLowerCase() === "production" ||
       (req && req.protocol === "https");
-    return `${useHttps ? "https" : "http"}://${externalHost}`;
+    const validated = parseStrictHostOrigin(
+      useHttps ? "https" : "http",
+      externalHost
+    );
+    if (validated) {
+      return { origin: validated, pinned: true };
+    }
   }
   const proto = req && req.protocol === "https" ? "https" : "http";
   const rawHost =
     req && typeof req.get === "function" ? String(req.get("host") || "") : "";
-  const safeHost = rawHost.replace(/["\\\r\n\s]/g, "") || "localhost";
-  return `${proto}://${safeHost}`;
+  const validatedHost = parseStrictHostOrigin(proto, rawHost);
+  return { origin: validatedHost || `${proto}://localhost`, pinned: false };
 }
 
 function protectedResourceMetadataUrl(req, rootPath = "", env = process.env) {
   if (!getOidcMetadataConfig(env)) return null;
-  const origin = resolveOrigin(req, env);
+  const { origin } = resolveOrigin(req, env);
   const cleanRoot = normalizeRootPath(rootPath);
   return `${origin}/.well-known/oauth-protected-resource${cleanRoot}/api/mcp`;
 }
@@ -84,7 +117,7 @@ function protectedResourceMetadataUrl(req, rootPath = "", env = process.env) {
 function buildProtectedResourceMetadata(req, rootPath = "", env = process.env) {
   const oidc = getOidcMetadataConfig(env);
   if (!oidc) return null;
-  const origin = resolveOrigin(req, env);
+  const { origin } = resolveOrigin(req, env);
   const cleanRoot = normalizeRootPath(rootPath);
   return {
     resource: `${origin}${cleanRoot}/api/mcp`,
@@ -120,10 +153,10 @@ function createOAuthProtectedResourceRouter(rootPath = "") {
         error: "OAuth Protected Resource Metadata is not configured.",
       });
     }
-    const hasPinnedOrigin = Boolean(String(process.env.EXTERNAL_URL || "").trim());
+    const { pinned } = resolveOrigin(req);
     res.setHeader(
       "Cache-Control",
-      hasPinnedOrigin ? "public, max-age=300" : "private, no-store"
+      pinned ? "public, max-age=300" : "private, no-store"
     );
     return res.status(200).json(doc);
   };

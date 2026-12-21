@@ -214,9 +214,13 @@ test.describe("MMGIS MCP policy & tool declarations", { tag: "@unit" }, () => {
         .validate({ MCP_ENABLED: "true", MCP_RATE_LIMIT_MAX: "abc" })
         .some((e) => /MCP_RATE_LIMIT_MAX/.test(e))
     ).toBe(true);
-    expect(mcpPolicy.warnings({ MCP_ENABLED: "true" }).length).toBe(1);
+    expect(mcpPolicy.warnings({ MCP_ENABLED: "true", TRUST_PROXY: "false" }).length).toBe(1);
     expect(
-      mcpPolicy.warnings({ MCP_ENABLED: "true", MCP_ALLOWED_AUTH_PROVIDERS: "oidc" })
+      mcpPolicy.warnings({
+        MCP_ENABLED: "true",
+        MCP_ALLOWED_AUTH_PROVIDERS: "oidc",
+        TRUST_PROXY: "false",
+      })
     ).toEqual([]);
   });
 
@@ -2177,7 +2181,7 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
     // 1. Path matching semantics
     expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp" }, "")).toBe(true);
     expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp/" }, "")).toBe(true);
-    expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp/sub?a=1" }, "")).toBe(true);
+    expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp/sub?a=1" }, "")).toBe(false);
     expect(principalMod.isMcpRequest({ originalUrl: "/mmgis/api/mcp" }, "/mmgis")).toBe(true);
     expect(principalMod.isMcpRequest({ originalUrl: "/api/mcp-evil" }, "")).toBe(false);
     expect(principalMod.isMcpRequest({ originalUrl: "/api/configure/missions" }, "")).toBe(false);
@@ -2309,5 +2313,95 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
     } finally {
       await new Promise((r) => lttSrv.close(r));
     }
+  });
+
+  test("Wave 2B hardening: malformed Content-Encoding, OPTIONS X-Forwarded-Host, RFC 9728 pinned cache, and TRUST_PROXY warning", async () => {
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({ MCP_ENABLED: "true", MCP_READ_ONLY: "true" }),
+      principal: SUPERADMIN_PRINCIPAL,
+    });
+    try {
+      // 1. Malformed gzip Content-Encoding returns JSON-RPC -32700 (400), not HTML stack trace
+      const badGzip = await fetch(`${srv.baseUrl}/api/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-encoding": "gzip",
+          accept: "application/json, text/event-stream",
+        },
+        body: "not-valid-gzip-bytes",
+      });
+      expect(badGzip.status).toBe(400);
+      const badGzipBody = await badGzip.json();
+      expect(badGzipBody.error && badGzipBody.error.code).toBe(-32700);
+
+      // 2. OPTIONS preflight with spoofed X-Forwarded-Host + evil Origin returns 403
+      const badPreflight = await fetch(`${srv.baseUrl}/api/mcp`, {
+        method: "OPTIONS",
+        headers: {
+          origin: "https://evil.example.com",
+          "x-forwarded-host": "evil.example.com",
+        },
+      });
+      expect(badPreflight.status).toBe(403);
+      expect(badPreflight.headers.get("access-control-allow-origin")).toBeNull();
+    } finally {
+      await srv.close();
+    }
+
+    // 3. RFC 9728 invalid EXTERNAL_URL does not emit public Cache-Control; malformed Host falls back to localhost
+    const {
+      createOAuthProtectedResourceRouter,
+      buildProtectedResourceMetadata,
+    } = require("../oauthMetadata");
+    const prevEnv = {
+      MCP_ENABLED: process.env.MCP_ENABLED,
+      AUTH_PROVIDERS: process.env.AUTH_PROVIDERS,
+      OIDC_ISSUER_URL: process.env.OIDC_ISSUER_URL,
+      OIDC_AUDIENCE: process.env.OIDC_AUDIENCE,
+      EXTERNAL_URL: process.env.EXTERNAL_URL,
+      EXTERNAL_HOST: process.env.EXTERNAL_HOST,
+    };
+    process.env.MCP_ENABLED = "true";
+    process.env.AUTH_PROVIDERS = "oidc";
+    process.env.OIDC_ISSUER_URL = "https://idp.example.org";
+    process.env.OIDC_AUDIENCE = "mmgis-api";
+    process.env.EXTERNAL_URL = "not-a-valid-url";
+    delete process.env.EXTERNAL_HOST;
+    const metaApp = express();
+    metaApp.use("/.well-known/oauth-protected-resource", createOAuthProtectedResourceRouter(""));
+    const metaSrv = await new Promise((resolve) => {
+      const s = metaApp.listen(0, "127.0.0.1", () => resolve(s));
+    });
+    try {
+      const r = await fetch(
+        `http://127.0.0.1:${metaSrv.address().port}/.well-known/oauth-protected-resource/api/mcp`
+      );
+      expect(r.status).toBe(200);
+      expect(r.headers.get("cache-control")).toBe("private, no-store");
+
+      const doc = buildProtectedResourceMetadata(
+        { protocol: "https", get: () => "evil.test/fake#" },
+        "",
+        process.env
+      );
+      expect(doc.resource).toBe("https://localhost/api/mcp");
+    } finally {
+      await new Promise((r) => metaSrv.close(r));
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+
+    // 4. TRUST_PROXY unset warning when MCP_ENABLED=true
+    const warns = mcpPolicy.warnings({ MCP_ENABLED: "true", MCP_ALLOWED_AUTH_PROVIDERS: "oidc" });
+    expect(warns.some((w) => /TRUST_PROXY/.test(w))).toBe(true);
+    const noTrustWarn = mcpPolicy.warnings({
+      MCP_ENABLED: "true",
+      MCP_ALLOWED_AUTH_PROVIDERS: "oidc",
+      TRUST_PROXY: "false",
+    });
+    expect(noTrustWarn.some((w) => /TRUST_PROXY/.test(w))).toBe(false);
   });
 });
