@@ -242,12 +242,19 @@ function isMcpRequest(req, rootPath = process.env.ROOT_PATH || "") {
 }
 
 async function verifyJwt(token, c) {
+  const allowedAlgs = (c.jwtAlgorithms || []).filter((a) => ALLOWED_ASYMMETRIC_ALGS.has(a));
+  if (allowedAlgs.length === 0) {
+    throw new Error("No allowed asymmetric JWT algorithms configured");
+  }
   const jose = await getJose();
   const jwks = await getRemoteJwks(c);
+  const trimmedIssuer = String(c.issuerUrl || "").replace(/\/+$/, "");
+  const expectedIssuer =
+    trimmedIssuer && trimmedIssuer !== c.issuerUrl ? [c.issuerUrl, trimmedIssuer] : c.issuerUrl;
   const { payload, protectedHeader } = await jose.jwtVerify(token, jwks, {
-    issuer: c.issuerUrl,
+    issuer: expectedIssuer,
     audience: c.audiences.length === 1 ? c.audiences[0] : c.audiences,
-    algorithms: c.jwtAlgorithms,
+    algorithms: allowedAlgs,
     clockTolerance: c.clockTolerance,
     requiredClaims: ["exp", "sub"],
   });
@@ -259,6 +266,8 @@ async function verifyJwt(token, c) {
   if (
     payload.nonce !== undefined ||
     payload.at_hash !== undefined ||
+    payload.c_hash !== undefined ||
+    payload.s_hash !== undefined ||
     payloadTyp === "ID" ||
     headerTyp === "id+jwt"
   ) {
@@ -517,6 +526,11 @@ module.exports = {
     }
     if (!c.clientId && c.jwtEnabled) {
       out.push("OIDC_CLIENT_ID is not set: OIDC is running in per-request JWT mode only (no browser login redirect).");
+    }
+    if (c.jwtEnabled && c.clientId && !String(env.OIDC_AUDIENCE || "").trim()) {
+      out.push(
+        "OIDC_AUDIENCE is not set and falls back to OIDC_CLIENT_ID: configure a dedicated API OIDC_AUDIENCE (or OIDC_JWT_ALLOWED_AZP) to prevent browser ID tokens from matching API Bearer validation."
+      );
     }
     return out;
   },
