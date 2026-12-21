@@ -33,7 +33,7 @@ MMGIS separates **signing into MMGIS** from **authenticating outbound to third-p
 
 Permissions are evaluated uniformly across Express routes, `/configure`, WebSockets, adjacent-server proxies, and the [MCP Server](/MMGIS/mcp/) by binding **roles** to **subjects** at a **scope**:
 
-- **Roles:** `superadmin`, `data_admin`, `mission_admin`, `layer_editor`, and `viewer` — mapped to fine-grained capabilities (such as `mission:read`, `mission:write`, `config:write`, `draw:write`, `geodatasets:write`, and `users:manage`).
+- **Roles:** `superadmin`, `data_admin`, `mission_admin`, `layer_editor`, and `viewer` — mapped to fine-grained capabilities (such as `mission.view`, `mission.layer.edit`, `mission.config.edit`, `mission.create`, `draw.use`, `data.geodatasets.write`, and `accounts.manage`).
 - **Subjects:** Individual `user` accounts, external IdP `group`s, or built-in `audience`s (`everyone`, `authenticated`).
 - **Scopes:** `global` (entire instance), `mission:<uuid>` (a single mission), or `layer:<mission>:<layerUUID>` (individual layer).
 

@@ -447,6 +447,11 @@ function buildDocsIndex(docsRoot = DEFAULT_DOCS_ROOT, pluginsRoot) {
     bySlug,
     folders: [...folderSet].sort((a, b) => a.localeCompare(b)),
     categories,
+    avgDocLen:
+      entries.length > 0
+        ? entries.reduce((sum, e) => sum + Math.max(e.body.length, 200), 0) /
+          entries.length
+        : 2000,
   };
 }
 
@@ -462,16 +467,25 @@ function clearDocsIndexCache() {
   indexCache.clear();
 }
 
+function compactKey(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]/g, "");
+}
+
 function matchesFolderFilter(entry, normFolder) {
   if (!normFolder) return true;
   const fl = entry.folder.toLowerCase();
+  const topFolder = fl.split("/")[0];
   const cat = entry.category ? entry.category.toLowerCase() : "";
+  const compactNorm = compactKey(normFolder);
   return (
     fl === normFolder ||
     fl.startsWith(normFolder + "/") ||
     entry.slugLower === normFolder ||
     entry.slugLower.startsWith(normFolder + "/") ||
-    cat === normFolder
+    cat === normFolder ||
+    (compactNorm.length > 0 && compactKey(topFolder) === compactNorm)
   );
 }
 
@@ -527,49 +541,186 @@ function makeSnippet(body, terms) {
   );
 }
 
-function countOccurrencesCapped(haystack, needle, maxCount = 10) {
-  let pos = 0;
-  let count = 0;
-  while (count < maxCount && (pos = haystack.indexOf(needle, pos)) !== -1) {
-    count++;
-    pos += needle.length;
-  }
-  return count;
+const SEARCH_STOPWORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "are",
+  "as",
+  "at",
+  "be",
+  "by",
+  "can",
+  "do",
+  "does",
+  "for",
+  "from",
+  "get",
+  "how",
+  "in",
+  "is",
+  "it",
+  "my",
+  "of",
+  "on",
+  "or",
+  "set",
+  "that",
+  "the",
+  "this",
+  "to",
+  "use",
+  "using",
+  "what",
+  "when",
+  "where",
+  "why",
+  "with",
+  "your",
+]);
+
+function isWordChar(ch) {
+  if (!ch) return false;
+  const c = ch.charCodeAt(0);
+  return (
+    (c >= 48 && c <= 57) ||
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    c === 95
+  );
 }
 
-function scoreDocEntry(entry, phrase, searchTerms) {
-  let score = 0;
-  if (entry.titleLower.includes(phrase)) score += 25;
-  if (entry.slugLower.includes(phrase) || entry.pathLower.includes(phrase)) {
-    score += 18;
+function isWholeWordMatch(haystack, pos, len) {
+  const before = pos > 0 ? haystack[pos - 1] : "";
+  const after = pos + len < haystack.length ? haystack[pos + len] : "";
+  return !isWordChar(before) && !isWordChar(after);
+}
+
+function hasWordMatch(haystack, needle) {
+  if (!haystack || !needle) return false;
+  let pos = 0;
+  while ((pos = haystack.indexOf(needle, pos)) !== -1) {
+    if (isWholeWordMatch(haystack, pos, needle.length)) return true;
+    pos += 1;
   }
-  if (entry.bodyLower.includes(phrase)) score += 12;
+  return false;
+}
+
+function countWordOccurrences(haystack, needle, maxCount = 20) {
+  if (!haystack || !needle) return { whole: 0, partial: 0 };
+  let pos = 0;
+  let whole = 0;
+  let partial = 0;
+  while (whole + partial < maxCount && (pos = haystack.indexOf(needle, pos)) !== -1) {
+    if (isWholeWordMatch(haystack, pos, needle.length)) {
+      whole++;
+    } else if (needle.length >= 4) {
+      partial++;
+    }
+    pos += needle.length;
+  }
+  return { whole, partial };
+}
+
+function tokenizeSearchQuery(rawQuery) {
+  const cleaned = String(rawQuery || "")
+    .trim()
+    .replaceAll(/^["'`]+|["'`]+$/g, "")
+    .trim();
+  const phrase = cleaned.toLowerCase();
+  const rawTokens = phrase
+    .split(/\s+/)
+    .map((t) => t.replaceAll(/^["'`(,.;!?]+|["'`(),.;!?]+$/g, ""))
+    .filter((t) => t.length >= 2);
+  const meaningful = rawTokens.filter((t) => !SEARCH_STOPWORDS.has(t));
+  const searchTerms =
+    meaningful.length > 0
+      ? [...new Set(meaningful)]
+      : rawTokens.length > 0
+        ? [...new Set(rawTokens)]
+        : phrase
+          ? [phrase]
+          : [];
+  return { phrase, searchTerms };
+}
+
+function scoreDocEntry(entry, phrase, searchTerms, termIdf, avgDocLen) {
+  let score = 0;
+  const descLower = (entry.description || "").toLowerCase();
+
+  if (phrase && searchTerms.length > 1) {
+    if (entry.titleLower.includes(phrase)) score += 30;
+    if (entry.slugLower.includes(phrase) || entry.pathLower.includes(phrase)) {
+      score += 22;
+    }
+    if (descLower.includes(phrase)) score += 14;
+    if (entry.bodyLower.includes(phrase)) score += 14;
+  }
 
   const matchedHeadings = [];
+  let headingBonus = 0;
   for (const h of entry.headings) {
     const hl = h.text.toLowerCase();
-    const hasPhrase = hl.includes(phrase);
-    if (hasPhrase || searchTerms.some((t) => hl.includes(t))) {
+    const hasPhrase = phrase && searchTerms.length > 1 && hl.includes(phrase);
+    let hTermHits = 0;
+    for (const t of searchTerms) {
+      if (hasWordMatch(hl, t)) hTermHits++;
+    }
+    if (hasPhrase || hTermHits > 0) {
       matchedHeadings.push(h.text);
-      score += hasPhrase ? 10 : 4;
+      headingBonus += hasPhrase ? 10 : Math.min(hTermHits * 4, 8);
     }
   }
+  score += Math.min(headingBonus, 16);
+
+  const docLen = Math.max(entry.body.length, 200);
+  const lenNorm = 1 - 0.75 + 0.75 * (docLen / Math.max(avgDocLen, 200));
 
   let termHits = 0;
   for (const t of searchTerms) {
-    if (entry.titleLower.includes(t)) score += 8;
-    if (entry.pathLower.includes(t) || entry.slugLower.includes(t)) score += 5;
-    if (entry.bodyLower.includes(t)) {
-      termHits++;
-      score += countOccurrencesCapped(entry.bodyLower, t, 10);
+    const idf = termIdf.get(t) || 1;
+    let matchedThisTerm = false;
+
+    if (hasWordMatch(entry.titleLower, t)) {
+      score += 14 * idf;
+      matchedThisTerm = true;
+    } else if (t.length >= 4 && entry.titleLower.includes(t)) {
+      score += 6 * idf;
+      matchedThisTerm = true;
     }
+
+    if (hasWordMatch(entry.slugLower, t) || hasWordMatch(entry.pathLower, t)) {
+      score += 10 * idf;
+      matchedThisTerm = true;
+    } else if (
+      t.length >= 4 &&
+      (entry.slugLower.includes(t) || entry.pathLower.includes(t))
+    ) {
+      score += 4 * idf;
+      matchedThisTerm = true;
+    }
+
+    if (hasWordMatch(descLower, t)) {
+      score += 6 * idf;
+      matchedThisTerm = true;
+    }
+
+    const { whole, partial } = countWordOccurrences(entry.bodyLower, t, 20);
+    const effectiveTf = whole + partial * 0.2;
+    if (effectiveTf > 0) {
+      const bm25Tf = (effectiveTf * 2.2) / (effectiveTf + 1.2 * lenNorm);
+      score += bm25Tf * 6 * idf;
+      matchedThisTerm = true;
+    }
+
+    if (matchedThisTerm) termHits++;
   }
 
   if (searchTerms.length > 1 && termHits === searchTerms.length) {
-    score += 10;
+    score += 12;
   }
 
-  return { score, matchedHeadings };
+  return { score: Math.round(score * 100) / 100, matchedHeadings };
 }
 
 function searchDocs(
@@ -583,14 +734,37 @@ function searchDocs(
   const idx = getDocsIndex(docsRoot);
   const normFolder = folder ? trimSlashes(folder).toLowerCase() : "";
   const cap = Math.min(Math.max(Number(limit) || 10, 1), 25);
-  const phrase = q.toLowerCase();
-  const terms = phrase.split(/\s+/).filter((t) => t.length >= 2);
-  const searchTerms = terms.length > 0 ? terms : [phrase];
+  const { phrase, searchTerms } = tokenizeSearchQuery(q);
+  if (searchTerms.length === 0) {
+    return { query: q, totalMatches: 0, results: [] };
+  }
+
+  const totalDocs = Math.max(idx.entries.length, 1);
+  const termIdf = new Map();
+  for (const t of searchTerms) {
+    let df = 0;
+    for (const e of idx.entries) {
+      if (
+        hasWordMatch(e.titleLower, t) ||
+        hasWordMatch(e.slugLower, t) ||
+        hasWordMatch(e.bodyLower, t)
+      ) {
+        df++;
+      }
+    }
+    termIdf.set(t, Math.log(1 + (totalDocs - df + 0.5) / (df + 0.5)));
+  }
 
   const scored = [];
   for (const e of idx.entries) {
     if (!matchesFolderFilter(e, normFolder)) continue;
-    const { score, matchedHeadings } = scoreDocEntry(e, phrase, searchTerms);
+    const { score, matchedHeadings } = scoreDocEntry(
+      e,
+      phrase,
+      searchTerms,
+      termIdf,
+      idx.avgDocLen || 2000
+    );
     if (score > 0) {
       scored.push({
         path: e.path,

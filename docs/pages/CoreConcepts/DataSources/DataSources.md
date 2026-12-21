@@ -15,7 +15,7 @@ MMGIS separates **where data is stored** from **how a layer renders it**. A sing
 | **Mission-Local Static Files** | `Layers/...` or `Data/...` (resolved under `/Missions/<Mission>/`) | Baked TMS/XYZ tile pyramids, small-to-medium GeoJSON, 3D models, panoramas, PDFs. | Disk (`Missions/<Mission>/`) |
 | **External HTTP(S) Services** | `https://...` | Public/CORS-enabled XYZ/WMTS tiles, remote GeoJSON, external STAC/COG endpoints, 3D Tilesets. | External host (or [Service Connections](/MMGIS/plugins/connections/)) |
 | **PostGIS GeoDatasets** | `geodatasets:<name>` | Large vector datasets needing spatial/temporal queries, pagination, or dynamic MVT vector tiles. | [Configure → GeoDatasets](/MMGIS/configure/managers/geodatasets/) |
-| **Tabular Datasets** | `datasets:<name>` | Science/chemistry CSV tables joined to vector features by key (e.g., Chemistry tool plots). | [Configure → Datasets](/MMGIS/configure/managers/datasets/) |
+| **Tabular Datasets** | `variables.datasetLinks` (references bare dataset name on a vector layer) | Science/chemistry CSV tables joined to vector features by key (e.g., Chemistry tool plots). | [Configure → Datasets](/MMGIS/configure/managers/datasets/) |
 | **STAC Collections & COGs** | `stac-collection:<name>` (or external STAC URL) | Dynamic raster tiling, band math, colormaps, and time-series queries without pre-tiling. | [Configure → STAC](/MMGIS/configure/managers/stac/) + [Adjacent Servers](/MMGIS/adjacent-servers/) |
 | **Dynamic Draw & API Feeds** | `api:publishedall`, `api:published:<intent>`, `api:drawn:<file_id>`, `api:tacticaltargets` | Live collaborative annotations, ROIs, traverses, and published operational targets. | [Draw Tool](/MMGIS/tools/draw/) |
 

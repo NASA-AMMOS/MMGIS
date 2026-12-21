@@ -11,7 +11,7 @@ Planetary and Earth science operations unfold over time as well as space. MMGIS 
 ## How Time State Works
 
 - **Global Time Window:** `TimeControl` maintains an active start/end time range (fixed UTC timestamps or relative rolling windows) and optional live/follow refresh. Per-mission defaults and UI visibility are configured under [Configure → Tabs](/MMGIS/configure/tabs/) (**Time** tab).
-- **OperationsClock:** The [OperationsClock](/MMGIS/plugins/components/operations-clock/) component displays mission-relevant clocks (UTC, Local Solar Time / LMST, or Sol counters) in the workspace chrome.
+- **OperationsClock:** The [OperationsClock](/MMGIS/plugins/components/operations-clock/) component provides a configurable interval-based time-range bar (`-2`, `-1 week`, `today`, `+1 week`, `+2`, plus a date picker) for quick operational time navigation.
 - **Shareable Time State:** Active time bounds serialize directly into [Deep Links](/MMGIS/miscellaneous/deep-linking/) (`startTime`, `endTime`) so shared URLs open to the exact temporal slice.
 
 ## Three Temporal Layer Patterns
