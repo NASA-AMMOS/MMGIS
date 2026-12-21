@@ -1051,6 +1051,9 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
     fakeUtils.get("/healthcheck", (_req, res) => res.send("Alive and Well!"));
     fakeUtils.get("/proj42wkt", (req, res) => res.send(`WKT(${req.query.proj4})`));
 
+    const prevStac = process.env.WITH_STAC;
+    process.env.WITH_STAC = "true";
+
     const srv = await startMcpTestServer({
       cfg: mcpPolicy.config({
         MCP_ENABLED: "true",
@@ -1156,6 +1159,8 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       expect(projRes.body.result.content[0].text).toContain("WKT(+proj=longlat)");
     } finally {
+      if (prevStac === undefined) delete process.env.WITH_STAC;
+      else process.env.WITH_STAC = prevStac;
       await srv.close();
     }
   });
@@ -1706,8 +1711,10 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
   });
 
   test("STAC item tools, TiTiler env gating, and MCP resources & prompts @unit", async () => {
+    const prevStac = process.env.WITH_STAC;
     const prevTitiler = process.env.WITH_TITILER;
     const prevTitilerPgstac = process.env.WITH_TITILER_PGSTAC;
+    delete process.env.WITH_STAC;
     delete process.env.WITH_TITILER;
     delete process.env.WITH_TITILER_PGSTAC;
 
@@ -1740,13 +1747,22 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
     });
 
     try {
-      // 1. TiTiler tools hidden when WITH_TITILER / WITH_TITILER_PGSTAC unset; STAC item tools visible
+      // 1. STAC & TiTiler tools hidden when WITH_STAC / WITH_TITILER / WITH_TITILER_PGSTAC unset
       const listOff = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
       const namesOff = listOff.body.result.tools.map((t) => t.name);
-      expect(namesOff).toContain("search_stac_items");
-      expect(namesOff).toContain("get_stac_item");
+      expect(namesOff).not.toContain("list_stac_collections");
+      expect(namesOff).not.toContain("search_stac_items");
+      expect(namesOff).not.toContain("get_stac_item");
       expect(namesOff).not.toContain("titiler_cog_info");
       expect(namesOff).not.toContain("titiler_pgstac_item_info");
+
+      // 1b. Enable WITH_STAC and verify STAC tools appear
+      process.env.WITH_STAC = "true";
+      const listStacOn = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 11, method: "tools/list", params: {} });
+      const namesStacOn = listStacOn.body.result.tools.map((t) => t.name);
+      expect(namesStacOn).toContain("list_stac_collections");
+      expect(namesStacOn).toContain("search_stac_items");
+      expect(namesStacOn).toContain("get_stac_item");
 
       // 2. Call search_stac_items & get_stac_item
       const itemsRes = await mcpPost(srv.baseUrl, {
@@ -1810,6 +1826,8 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       expect(promptGet.body.result.messages[0].content.text).toContain("landing_sites");
     } finally {
+      if (prevStac === undefined) delete process.env.WITH_STAC;
+      else process.env.WITH_STAC = prevStac;
       if (prevTitiler === undefined) delete process.env.WITH_TITILER;
       else process.env.WITH_TITILER = prevTitiler;
       if (prevTitilerPgstac === undefined) delete process.env.WITH_TITILER_PGSTAC;
