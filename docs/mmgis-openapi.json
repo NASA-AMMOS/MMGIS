@@ -4378,7 +4378,7 @@
           {
             "name": "start_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its start time. Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'startProp') on every append or the appended features get a NULL start_time and won't match temporal queries.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its start time. Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'startProp') on every append or the appended features get a NULL start_time and won't match temporal queries.",
             "example": "start_time",
             "required": false,
             "schema": {
@@ -4388,7 +4388,7 @@
           {
             "name": "end_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its end time. Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'endProp') on every append or the appended features get a NULL end_time and won't match temporal queries.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its end time. Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'endProp') on every append or the appended features get a NULL end_time and won't match temporal queries.",
             "example": "end_time",
             "required": false,
             "schema": {
@@ -4398,7 +4398,7 @@
           {
             "name": "group_id_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its group id. Comma-separated to merge multiple properties (e.g. 'track,frame'). Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'groupIdProp') on every append or the appended features get a NULL group_id.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its group id. Comma-separated to merge multiple properties (e.g. 'track,frame'). Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'groupIdProp') on every append or the appended features get a NULL group_id.",
             "example": "track",
             "required": false,
             "schema": {
@@ -4408,7 +4408,7 @@
           {
             "name": "feature_id_prop",
             "in": "query",
-            "description": "Name of the property inside each feature's 'properties' object to use as its feature id. Comma-separated to merge multiple properties (e.g. 'track,id'). Append does NOT auto-reuse the field configured at creation — supply it (or the body-level 'featureIdProp') on every append or the appended features get a NULL feature_id.",
+            "description": "Name of the property inside each feature's 'properties' object to use as its feature id. Comma-separated to merge multiple properties (e.g. 'track,id'). Append does NOT auto-reuse the field configured at creation \u2014 supply it (or the body-level 'featureIdProp') on every append or the appended features get a NULL feature_id.",
             "example": "id",
             "required": false,
             "schema": {
@@ -4540,7 +4540,7 @@
           {
             "name": "start_end_prop",
             "in": "path",
-            "description": "Comma-separated 'startProp,endProp' — the property keys to use as each feature's start and end time. To set group id / feature id on this route, include body-level 'groupIdProp'/'featureIdProp' members instead.",
+            "description": "Comma-separated 'startProp,endProp' \u2014 the property keys to use as each feature's start and end time. To set group id / feature id on this route, include body-level 'groupIdProp'/'featureIdProp' members instead.",
             "example": "start_time,end_time",
             "required": true,
             "schema": {
@@ -8182,7 +8182,7 @@
         },
         "responses": {
           "200": {
-            "description": "Login result JSON — returns { status: \"success\", ... } on valid credentials or { status: \"failure\", message } when credentials are rejected."
+            "description": "Login result JSON \u2014 returns { status: \"success\", ... } on valid credentials or { status: \"failure\", message } when credentials are rejected."
           },
           "401": {
             "description": "Unauthorized"
@@ -8342,11 +8342,11 @@
           {
             "name": "code",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             },
-            "description": "OAuth 2.0 authorization code"
+            "description": "Authorization code returned by the external OAuth provider (omitted when the user declines and `error` is returned instead)."
           },
           {
             "name": "state",
@@ -8356,6 +8356,24 @@
               "type": "string"
             },
             "description": "CSRF/session state token issued on /authorize"
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "description": "OAuth error code returned when the user declines authorization or the provider rejects the request.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error_description",
+            "in": "query",
+            "required": false,
+            "description": "Optional human-readable error description from the OAuth provider.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8469,7 +8487,21 @@
                     "type": "integer",
                     "description": "Maximum output grid dimension (default 400)"
                   }
-                }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "time"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "startTime",
+                      "endTime",
+                      "stepSeconds"
+                    ]
+                  }
+                ]
               }
             }
           }
