@@ -9,6 +9,7 @@ const pluginDocsRoot = path.join(docsRoot, "generated-plugin-docs");
 const TOP_LEVEL_ORDER = [
   "Setup",
   "Configure",
+  "CoreConcepts",
   "Plugins",
   "Tools",
   "LayerTypes",
@@ -24,15 +25,15 @@ const TOP_LEVEL_ORDER = [
   "DataProcessing",
   "CustomFormats",
   "Scripts",
-  "Migration",
   "Contributing",
-  "Miscellaneous",
+  "Migration",
   "License",
 ];
 
 const LABEL_OVERRIDES = {
   Plugins: "Plugin System",
   AdminUI: "Configure Admin UI",
+  CoreConcepts: "Core Concepts",
   DataProcessing: "Data Processing",
   CustomFormats: "Custom Formats",
   UserInterface: "User Interface",

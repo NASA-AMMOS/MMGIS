@@ -1,8 +1,8 @@
 [
   {
     "title": "Getting Started",
-    "labels": ["Overview", "Setup", "Configure"],
-    "folders": ["Overview", "Setup", "Configure"]
+    "labels": ["Overview", "Setup", "Configure", "Core Concepts"],
+    "folders": ["Overview", "Setup", "Configure", "CoreConcepts"]
   },
   {
     "title": "Plugins",
@@ -20,13 +20,8 @@
     "folders": ["DataProcessing", "CustomFormats", "Scripts"]
   },
   {
-    "title": "Contributing",
-    "labels": ["Contributing"],
-    "folders": ["Contributing"]
-  },
-  {
-    "title": "Other",
-    "labels": ["Migration", "Miscellaneous", "License"],
-    "folders": ["Migration", "Miscellaneous", "License"]
+    "title": "Project",
+    "labels": ["Contributing", "Migration", "License"],
+    "folders": ["Contributing", "Migration", "License"]
   }
 ]
