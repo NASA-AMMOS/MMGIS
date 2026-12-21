@@ -164,14 +164,20 @@ function createConfigRuntimeHelpers(invokeRouter) {
     if (expectedVersion === undefined) return null;
     const fullRes = await fetchFullMissionConfig(mission, ctx);
     if (fullRes.status >= 400) return fullRes;
+    if (fullRes.body && fullRes.body.status === "failure") {
+      return { status: 404, body: fullRes.body };
+    }
     const currentVersion = extractVersionNumber(fullRes);
-    if (currentVersion !== null && currentVersion !== expectedVersion) {
+    if (currentVersion === null || currentVersion !== expectedVersion) {
       return {
         status: 409,
         body: {
           status: "failure",
           code: "version_conflict",
-          message: `Expected mission '${mission}' to be at version ${expectedVersion}, but current version is ${currentVersion}. Re-read the mission config before retrying.`,
+          message:
+            currentVersion === null
+              ? `Could not determine current version for mission '${mission}' to verify expectedVersion=${expectedVersion}. Re-read the mission config before retrying.`
+              : `Expected mission '${mission}' to be at version ${expectedVersion}, but current version is ${currentVersion}. Re-read the mission config before retrying.`,
           expectedVersion,
           currentVersion,
         },

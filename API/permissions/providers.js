@@ -182,9 +182,16 @@ function requestWait(result, waitMs = IDENTIFY_TIMEOUT_MS, meanwhileValue = true
   return Promise.race([result, meanwhile]).finally(() => clearTimeout(timer));
 }
 
-// The first enabled provider that recognizes this request, or null
+// The first enabled provider that recognizes this request, or null.
+// Explicit JWT/Bearer providers run before header-only proxy providers so a
+// Bearer JWT or custom JWT header is never shadowed or failed open by proxy.
 async function identify(req) {
-  for (const p of enabledProviders()) {
+  const providers = enabledProviders();
+  const ordered = [
+    ...providers.filter((p) => p.id !== "proxy"),
+    ...providers.filter((p) => p.id === "proxy"),
+  ];
+  for (const p of ordered) {
     if (typeof p.impl.identify !== "function") continue;
     let raw;
     try {
@@ -193,6 +200,7 @@ async function identify(req) {
       logger("error", `Auth provider '${p.id}': identify(req) ${err && err.code === "ETIMEDOUT" ? `took over ${IDENTIFY_TIMEOUT_MS / 1000} s` : "threw"}; treating the request as not identified.`, "AuthProviders", req, err);
       continue;
     }
+    if (req.invalidJwtHeader) return null;
     const identity = normalizeIdentity(p.id, raw);
     if (identity) return identity;
   }

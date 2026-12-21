@@ -234,7 +234,7 @@ function createMcpRouter(options = {}) {
 
   // Per-principal rate limit (req.principal is already resolved by server.js middleware,
   // so placing rateLimit before requireMcpAuth rate-limits both auth checks and tool calls
-  // without collapsing users behind agentgateway onto one IP bucket).
+  // without collapsing users behind a shared gateway or proxy onto one IP bucket).
   if (!options.disableRateLimit) {
     router.use(
       rateLimit({
