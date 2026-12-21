@@ -1,10 +1,12 @@
 ---
 title: Real-Time Collaboration & WebSockets
 slug: miscellaneous/websockets
-description: "Configure MMGIS WebSockets for real-time collaborative drawing, live layer broadcasts, and reverse-proxy upgrades."
+sidebar:
+  order: 8
+description: "How MMGIS supports real-time multi-user collaboration via Draw files, live layer broadcasts, WebHooks, and WebSockets."
 ---
 
-MMGIS uses WebSockets (`ws`) attached to the Express HTTP server to synchronize multi-user [Draw Tool](/MMGIS/tools/draw/) edits and push live layer refresh events to connected browser clients.
+MMGIS supports multi-user operational collaboration through shared [Draw Tool](/MMGIS/tools/draw/) files (personal, public, and group-editable lead files published to `api:published:*` layers), outbound [WebHooks](/MMGIS/configure/managers/webhooks/), live [Broadcast](/MMGIS/backends/broadcast/) layer refresh notifications, and WebSockets (`ws`) attached to the Express HTTP server.
 
 ## Enabling WebSockets
 

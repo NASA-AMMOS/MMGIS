@@ -1,8 +1,8 @@
 ---
-title: Deep Linking
+title: Deep Linking & Shareable State
 slug: miscellaneous/deep-linking
 sidebar:
-  order: 2
+  order: 9
 description: "The main state of MMGIS can be saved and shared by manipulating the URL."
 ---
 

@@ -1,10 +1,12 @@
 ---
-title: 3D Globe & Viewer Panel
+title: Tri-Renderer Workspace (Map, Globe & Viewer)
 slug: miscellaneous/globe-and-viewer
-description: "Architecture and configuration of MMGIS's 3D Globe renderers (LithoSphere and Cesium) and left-hand Viewer panel."
+sidebar:
+  order: 2
+description: "Architecture and configuration of MMGIS's synchronized tri-renderer workspace: 2D Leaflet Map, 3D Globe (LithoSphere and Cesium), and Viewer panel."
 ---
 
-MMGIS uses a tri-renderer workspace combining the primary **2D Leaflet Map** with two optional side panels: the **3D Globe** (right) and the **Viewer Panel** (left). Both panels are toggled per mission under [Configure → Tabs](/MMGIS/configure/tabs/) (**User Interface** tab).
+MMGIS uses a synchronized **tri-renderer workspace** combining the primary **2D Leaflet Map** with two optional, resizable side panels: the **3D Globe** (right) and the **Viewer Panel** (left). Camera position, cursor coordinates, and selected features stay synchronized across active panes. Both side panels are toggled per mission under [Configure → Tabs](/MMGIS/configure/tabs/) (**User Interface** tab).
 
 ## 3D Globe
 

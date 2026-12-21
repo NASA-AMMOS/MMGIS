@@ -2,7 +2,7 @@
 title: Custom Planetary Projections & CRS
 slug: miscellaneous/custom-projections
 sidebar:
-  order: 2
+  order: 4
 description: "Configure arbitrary planetary and non-Earth coordinate reference systems (Mars, Moon, polar stereographic, PROJ4, custom body radii, and dynamic planetary TileMatrixSets) in MMGIS."
 ---
 
@@ -10,7 +10,7 @@ MMGIS natively supports **arbitrary custom planetary and non-Earth coordinate re
 
 ## Planetary Radii
 
-Set the body's equatorial (`major`) and polar (`minor`) radii in meters under [Configure → Tabs](/MMGIS/configure/tabs/) (**Home** tab: `msv.radius.major` and `msv.radius.minor`):
+Set the body's equatorial (`major`) and polar (`minor`) radii in meters under [Configure → Tabs](/MMGIS/configure/tabs/) (**Home** tab: `msv.radius.major` and `msv.radius.minor`). These radii also drive distance, area, and scale-bar calculations across the [Measure Tool](/MMGIS/tools/measure/) and coordinate readouts:
 
 | Body | Major Radius (m) | Minor Radius (m) |
 | --- | --- | --- |
