@@ -320,8 +320,17 @@
     position: relative;
     overflow: hidden;
     border-bottom: 1px solid var(--sl-color-hairline-light);
-    background: var(--sl-color-bg);
+    background:
+      radial-gradient(ellipse 85% 55% at 50% 108%, rgba(8, 174, 234, 0.28) 0%, rgba(17, 73, 92, 0.16) 45%, transparent 78%),
+      radial-gradient(ellipse 60% 45% at 50% 0%, rgba(28, 38, 56, 0.55) 0%, transparent 75%),
+      linear-gradient(180deg, #0e131a 0%, #131516 55%, #0f1b22 100%);
     cursor: crosshair;
+  }
+
+  :root[data-theme="light"] .mmgis-topo-hero {
+    background:
+      radial-gradient(ellipse 85% 55% at 50% 108%, rgba(6, 118, 158, 0.22) 0%, rgba(120, 177, 194, 0.16) 45%, transparent 78%),
+      linear-gradient(180deg, #f4f8fb 0%, #ffffff 55%, #e6f3f8 100%);
   }
 
   .mmgis-topo-svg {
@@ -336,7 +345,11 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: radial-gradient(ellipse 56% 52% at 50% 36%, var(--sl-color-bg) 22%, transparent 100%);
+    background: radial-gradient(ellipse 54% 46% at 50% 35%, rgba(19, 21, 22, 0.72) 18%, transparent 100%);
+  }
+
+  :root[data-theme="light"] .mmgis-topo-fade {
+    background: radial-gradient(ellipse 54% 46% at 50% 35%, rgba(255, 255, 255, 0.78) 18%, transparent 100%);
   }
 
   .mmgis-topo-content {
