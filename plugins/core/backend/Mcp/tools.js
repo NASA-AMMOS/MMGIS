@@ -454,6 +454,7 @@ async function runTool(
     res = await tool.execute(args || {}, {
       req,
       cfg,
+      mcpPolicy,
       configRouter,
       routers: routers || {},
       validateConfig,

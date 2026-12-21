@@ -64,7 +64,8 @@ def main():
             except Exception:
                 pass
             if not is_geographic:
-                src_srs = dst_srs.CloneGeogCS()
+                is_earth = abs(semi_major - 6378137.0) < 10000.0
+                src_srs = None if is_earth else dst_srs.CloneGeogCS()
                 if src_srs is None:
                     src_srs = osr.SpatialReference()
                     src_srs.ImportFromEPSG(4326)
