@@ -207,7 +207,7 @@ test.describe("MMGIS MCP policy & tool declarations", { tag: "@unit" }, () => {
     expect(
       mcpPolicy
         .validate({ MCP_ENABLED: "true", MCP_MAX_BODY_SIZE: "100gb" })
-        .some((e) => /25mb/.test(e))
+        .some((e) => /10mb/.test(e))
     ).toBe(true);
     expect(
       mcpPolicy
