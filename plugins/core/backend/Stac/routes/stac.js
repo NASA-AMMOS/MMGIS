@@ -483,10 +483,11 @@ async function proxyAdjacentJsonGet(res, url, serviceLabel, unavailableCode) {
       body: parsed !== null ? parsed : text,
     });
   } catch (err) {
+    logger("warn", `${serviceLabel} upstream request failed`, "stac", null, err);
     return res.status(502).send({
       status: "failure",
       code: unavailableCode,
-      message: `${serviceLabel} service is unreachable (${err.message}).`,
+      message: `${serviceLabel} service is unreachable.`,
     });
   }
 }

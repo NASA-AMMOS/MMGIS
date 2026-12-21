@@ -157,20 +157,52 @@ function createMcpRouter(options = {}) {
   // Origin check (prevents DNS rebinding / X-Forwarded-Host spoofing / cross-origin calls).
   router.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && !isMcpOriginAllowed(origin, req)) {
-      res.removeHeader("Access-Control-Allow-Origin");
-      res.removeHeader("Access-Control-Allow-Credentials");
-      return res.status(403).json({
-        jsonrpc: "2.0",
-        error: { code: -32003, message: "Origin not allowed." },
-        id: null,
-      });
+    if (origin) {
+      if (!isMcpOriginAllowed(origin, req)) {
+        res.removeHeader("Access-Control-Allow-Origin");
+        res.removeHeader("Access-Control-Allow-Credentials");
+        return res.status(403).json({
+          jsonrpc: "2.0",
+          error: { code: -32003, message: "Origin not allowed." },
+          id: null,
+        });
+      }
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+      res.setHeader("Vary", "Origin");
+    }
+    if (req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
+      res.setHeader(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Accept, Authorization, MCP-Protocol-Version"
+      );
+      return res.status(204).end();
     }
     next();
   });
 
-  // Enforce MCP_MAX_BODY_SIZE even when an earlier global body parser (e.g. 10mb)
-  // already parsed req.body.
+  // Per-principal rate limit (runs before body decompression/JSON parsing so
+  // oversized or compressed floods are throttled before hitting express.json).
+  if (!options.disableRateLimit) {
+    router.use(
+      rateLimit({
+        windowMs: 60 * 1000,
+        max: initialCfg.rateLimitMax,
+        keyGenerator: principalRateKey,
+        validate: { ip: false },
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: {
+          jsonrpc: "2.0",
+          error: { code: -32029, message: "Too many MCP requests." },
+          id: null,
+        },
+      })
+    );
+  }
+
+  // Enforce MCP_MAX_BODY_SIZE before and during JSON stream parsing.
   router.use((req, res, next) => {
     const cl = Number(req.headers["content-length"]);
     if (Number.isFinite(cl) && cl > maxBodyBytes) {
@@ -188,22 +220,6 @@ function createMcpRouter(options = {}) {
   router.use(express.json({ limit: initialCfg.maxBodySize }));
   router.use((req, res, next) => {
     if (req.body && typeof req.body === "object") {
-      const cl = Number(req.headers["content-length"]);
-      const needsSerializedCheck =
-        !Number.isFinite(cl) || Boolean(req.headers["content-encoding"]);
-      if (needsSerializedCheck) {
-        const bytes = Buffer.byteLength(JSON.stringify(req.body), "utf8");
-        if (bytes > maxBodyBytes) {
-          return res.status(413).json({
-            jsonrpc: "2.0",
-            error: {
-              code: -32013,
-              message: `Request body exceeds MCP_MAX_BODY_SIZE (${initialCfg.maxBodySize}).`,
-            },
-            id: null,
-          });
-        }
-      }
       if (Array.isArray(req.body)) {
         return res.status(400).json({
           jsonrpc: "2.0",
@@ -234,30 +250,25 @@ function createMcpRouter(options = {}) {
           id: null,
         });
       }
+      const cl = Number(req.headers["content-length"]);
+      const needsSerializedCheck =
+        !Number.isFinite(cl) || Boolean(req.headers["content-encoding"]);
+      if (needsSerializedCheck) {
+        const bytes = Buffer.byteLength(JSON.stringify(req.body), "utf8");
+        if (bytes > maxBodyBytes) {
+          return res.status(413).json({
+            jsonrpc: "2.0",
+            error: {
+              code: -32013,
+              message: `Request body exceeds MCP_MAX_BODY_SIZE (${initialCfg.maxBodySize}).`,
+            },
+            id: null,
+          });
+        }
+      }
     }
     next();
   });
-
-  // Per-principal rate limit (req.principal is already resolved by server.js middleware,
-  // so placing rateLimit before requireMcpAuth rate-limits both auth checks and tool calls
-  // without collapsing users behind a shared gateway or proxy onto one IP bucket).
-  if (!options.disableRateLimit) {
-    router.use(
-      rateLimit({
-        windowMs: 60 * 1000,
-        max: initialCfg.rateLimitMax,
-        keyGenerator: principalRateKey,
-        validate: { ip: false },
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: {
-          jsonrpc: "2.0",
-          error: { code: -32029, message: "Too many MCP requests." },
-          id: null,
-        },
-      })
-    );
-  }
 
   // MCP-compliant HTTP 401 when unauthenticated or token is invalid.
   function requireMcpAuth(req, res, next) {
@@ -423,10 +434,16 @@ function createMcpRouter(options = {}) {
   // Return JSON-RPC error objects for malformed JSON or oversized bodies on /api/mcp.
   router.use((err, req, res, next) => {
     if (!err || res.headersSent) return next(err);
-    if (err.type === "entity.parse.failed" || err instanceof SyntaxError) {
+    if (
+      err.type === "entity.parse.failed" ||
+      err.type === "encoding.unsupported" ||
+      err instanceof SyntaxError ||
+      err.status === 400 ||
+      (typeof err.code === "string" && err.code.startsWith("Z_"))
+    ) {
       return res.status(400).json({
         jsonrpc: "2.0",
-        error: { code: -32700, message: "Parse error: invalid JSON payload." },
+        error: { code: -32700, message: "Parse error: invalid JSON or encoded payload." },
         id: null,
       });
     }
