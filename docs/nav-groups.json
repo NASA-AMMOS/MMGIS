@@ -1,8 +1,8 @@
 [
   {
     "title": "Getting Started",
-    "labels": ["Overview", "Setup", "Core Concepts", "Configure"],
-    "folders": ["Overview", "Setup", "CoreConcepts", "Configure"]
+    "labels": ["Overview", "License", "Setup", "Core Concepts", "Configure"],
+    "folders": ["Overview", "License", "Setup", "CoreConcepts", "Configure"]
   },
   {
     "title": "Plugins",
@@ -21,7 +21,7 @@
   },
   {
     "title": "Project",
-    "labels": ["Contributing", "Migration", "License"],
-    "folders": ["Contributing", "Migration", "License"]
+    "labels": ["Contributing", "Migration"],
+    "folders": ["Contributing", "Migration"]
   }
 ]

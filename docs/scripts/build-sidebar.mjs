@@ -7,6 +7,7 @@ const pagesRoot = path.join(docsRoot, "pages");
 const pluginDocsRoot = path.join(docsRoot, "generated-plugin-docs");
 
 const TOP_LEVEL_ORDER = [
+  "License",
   "Setup",
   "CoreConcepts",
   "Configure",
@@ -27,7 +28,6 @@ const TOP_LEVEL_ORDER = [
   "Scripts",
   "Contributing",
   "Migration",
-  "License",
 ];
 
 const LABEL_OVERRIDES = {
