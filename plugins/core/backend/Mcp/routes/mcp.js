@@ -174,10 +174,22 @@ function createMcpRouter(options = {}) {
     }
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
-      res.setHeader(
-        "Access-Control-Allow-Headers",
-        "Content-Type, Accept, Authorization, MCP-Protocol-Version"
-      );
+      const allowedHeaders = [
+        "Content-Type",
+        "Accept",
+        "Authorization",
+        "MCP-Protocol-Version",
+      ];
+      const customJwtHeader = String(process.env.OIDC_JWT_HEADER || "")
+        .trim()
+        .replace(/[\r\n,]/g, "");
+      if (
+        customJwtHeader &&
+        !allowedHeaders.some((h) => h.toLowerCase() === customJwtHeader.toLowerCase())
+      ) {
+        allowedHeaders.push(customJwtHeader);
+      }
+      res.setHeader("Access-Control-Allow-Headers", allowedHeaders.join(", "));
       return res.status(204).end();
     }
     next();
