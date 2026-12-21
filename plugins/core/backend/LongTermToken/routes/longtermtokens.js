@@ -13,7 +13,7 @@ const crypto = require("crypto");
 const logger = require("../../../../../API/logger");
 const policy = require("../../../../../API/permissions/policy");
 const missions = require("../../../../../API/permissions/missions");
-const { authorize } = require("../../../../../API/permissions/authorize");
+const { authorize, routeTable } = require("../../../../../API/permissions/authorize");
 const { hashToken, invalidate, unusableLegacyToken, tokensOffFor, tokenExpired } = require("../../../../../API/permissions/principal");
 const { sequelize } = require("../../../../../API/connection");
 const LongTermTokens = require("../models/longtermtokens").LongTermTokens;
@@ -68,6 +68,12 @@ async function present(rows) {
   );
 }
 
+function isMcpEndpointMounted() {
+  return routeTable().some(
+    (r) => r.path === "/api/mcp" || r.path === "/api/mcp/"
+  );
+}
+
 router.get(
   "/get",
   authorize.inHandler(
@@ -90,7 +96,11 @@ router.get(
         where.created_by_user_id == null &&
         !policy.can(principal, "tokens.manage")
       )
-        return res.send({ status: "success", tokens: [] });
+        return res.send({
+          status: "success",
+          tokens: [],
+          mcp_enabled: isMcpEndpointMounted(),
+        });
       const rows = await LongTermTokens.findAll({
         where,
         order: [["createdAt", "DESC"]],
@@ -102,6 +112,7 @@ router.get(
         user_id: principal.userId == null ? null : principal.userId,
         limits: limitsFor(principal),
         can_create: policy.can(principal, "tokens.create"),
+        mcp_enabled: isMcpEndpointMounted(),
       });
     } catch (err) {
       logger("error", "Failed to get all tokens.", req.originalUrl, req, err);
