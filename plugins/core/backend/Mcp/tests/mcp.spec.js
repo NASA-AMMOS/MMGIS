@@ -1829,18 +1829,22 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       principal: SUPERADMIN_PRINCIPAL,
     });
     try {
-      // 1. list_docs full + folder filter
-      const listAll = await mcpPost(srv.baseUrl, {
+      // 1. list_docs compact top-level tree + progressive drill-down + includeAll
+      const listTree = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
         params: { name: "list_docs", arguments: {} },
       });
-      expect(listAll.body.result.isError).toBe(false);
-      const listAllBody = JSON.parse(listAll.body.result.content[0].text);
-      expect(listAllBody.totalDocs).toBeGreaterThan(80);
-      expect(listAllBody.folders).toContain("Setup");
-      expect(listAllBody.folders).toContain("LayerTypes");
+      expect(listTree.body.result.isError).toBe(false);
+      const listTreeBody = JSON.parse(listTree.body.result.content[0].text);
+      expect(listTreeBody.mode).toBe("tree");
+      expect(listTreeBody.totalDocs).toBeGreaterThan(80);
+      expect(listTreeBody.docs).toBeUndefined();
+      expect(Array.isArray(listTreeBody.tree)).toBe(true);
+      expect(listTreeBody.tree.some((c) => c.category === "Getting Started")).toBe(true);
+      expect(listTreeBody.folders).toContain("Setup");
+      expect(listTreeBody.folders).toContain("LayerTypes");
 
       const listSetup = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
@@ -1849,10 +1853,30 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         params: { name: "list_docs", arguments: { folder: "Setup" } },
       });
       const listSetupBody = JSON.parse(listSetup.body.result.content[0].text);
+      expect(listSetupBody.mode).toBe("folder");
       expect(listSetupBody.docs.some((d) => d.slug === "setup/envs")).toBe(true);
       expect(listSetupBody.docs.every((d) => d.folder.startsWith("Setup"))).toBe(true);
 
-      // 2. search_docs
+      const listCoreKebab = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 21,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { folder: "core-concepts" } },
+      });
+      const listCoreBody = JSON.parse(listCoreKebab.body.result.content[0].text);
+      expect(listCoreBody.totalDocs).toBeGreaterThanOrEqual(9);
+
+      const listAll = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 22,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { includeAll: true } },
+      });
+      const listAllBody = JSON.parse(listAll.body.result.content[0].text);
+      expect(listAllBody.mode).toBe("all");
+      expect(listAllBody.docs.length).toBe(listTreeBody.totalDocs);
+
+      // 2. search_docs (exact env var + natural-language BM25 ranking)
       const searchRes = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 3,
@@ -1863,6 +1887,15 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       const searchBody = JSON.parse(searchRes.body.result.content[0].text);
       expect(searchBody.totalMatches).toBeGreaterThan(0);
       expect(searchBody.results.some((r) => r.slug === "setup/envs")).toBe(true);
+
+      const searchNatural = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 31,
+        method: "tools/call",
+        params: { name: "search_docs", arguments: { query: "Docker setup code", limit: 3 } },
+      });
+      const searchNaturalBody = JSON.parse(searchNatural.body.result.content[0].text);
+      expect(searchNaturalBody.results[0].slug).toBe("setup/quick-start");
 
       // 3. read_doc by slug with heading slice
       const readRes = await mcpPost(srv.baseUrl, {

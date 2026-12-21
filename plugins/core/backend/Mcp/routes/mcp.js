@@ -139,7 +139,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   "- Historical rollbacks (rollback_mission_config) append a new version and preserve history.",
   "- shorten_url returns a bare short code in body.url; open it in MMGIS as \"/?s=<code>\".",
   "- Optional backends: raster tools and proj4_to_wkt require Python/GDAL (osgeo) on the server (transform_coordinates runs in pure JS), SPICE tools require SPICE kernels/SpiceyPy, STAC tools require an adjacent STAC server, and TiTiler / TiTiler-pgSTAC read-only tools appear automatically when WITH_TITILER=true or WITH_TITILER_PGSTAC=true.",
-  "- Live MMGIS documentation (indexed dynamically from docs/pages/): call list_docs, search_docs, or read_doc (with optional heading slicing) — or read mmgis://docs/<slug> via MCP resources/list and resources/read. Quick reference resources (mmgis://reference/url-conventions, mmgis://reference/layer-examples) and workflow prompts are also available via resources/list and prompts/list.",
+  "- Live MMGIS documentation (indexed dynamically from docs/pages/ and plugins/*/*/README.md): for targeted questions call search_docs({ query, folder?, limit? }) first; to browse hierarchically call list_docs({}) to get the compact top-level category/section tree (Getting Started, Plugins, Services & APIs, Getting Data In, Project), then drill down with list_docs({ folder }); read full pages or individual sections with read_doc({ path, heading? }) (or mmgis://docs/<slug> via resources/read). Quick reference resources (mmgis://reference/url-conventions, mmgis://reference/layer-examples) and workflow prompts are also available via resources/list and prompts/list.",
 ].join("\n");
 
 function createMcpRouter(options = {}) {

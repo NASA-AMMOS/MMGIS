@@ -102,7 +102,7 @@ function buildBuiltinTools(z) {
     {
       name: "list_docs",
       description:
-        "List MMGIS documentation pages dynamically indexed from docs/pages/ in their folder hierarchy (path, slug, mmgis://docs/<slug> URI, title, and heading count). Optionally filter by a folder or slug prefix (e.g. 'Setup', 'Configure/Layers', 'Tools').",
+        "Browse MMGIS documentation dynamically indexed from docs/pages/ and plugins/*/*/README.md. Call with no arguments to get a compact top-level tree of categories and section folders with doc counts, then pass 'folder' (any category title, section folder, or slug prefix such as 'Getting Started', 'Setup', 'CoreConcepts', 'Configure/AdminUI/Managers', or 'tools') to drill down to its pages. Pass includeAll: true only if you need the full flat list.",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
       mutating: false,
@@ -117,14 +117,21 @@ function buildBuiltinTools(z) {
         folder: z
           .string()
           .optional()
-          .describe("Optional folder or slug prefix to filter by (e.g. 'Setup', 'Configure/Managers', 'tools')."),
+          .describe("Optional category title, folder path, or slug prefix to drill into (e.g. 'Getting Started', 'Setup', 'CoreConcepts', 'Configure/AdminUI/Managers', 'tools'). Omit to get the compact top-level tree."),
+        includeAll: z
+          .boolean()
+          .optional()
+          .describe("When true with no folder, return the full flat list of all documentation pages instead of the compact top-level tree (default false)."),
       },
       async execute(args) {
         return {
           status: 200,
           body: {
             status: "success",
-            ...listDocs({ folder: args?.folder }),
+            ...listDocs({
+              folder: args?.folder,
+              includeAll: args?.includeAll === true,
+            }),
           },
         };
       },
@@ -132,7 +139,7 @@ function buildBuiltinTools(z) {
     {
       name: "search_docs",
       description:
-        "Search across all MMGIS Markdown documentation pages under docs/pages/ by keyword or phrase. Returns ranked pages with matched headings, snippets, paths, and slugs to pass to read_doc.",
+        "Full-text BM25 search across all MMGIS Markdown documentation (docs/pages/ and plugins/*/*/README.md) by keyword or natural-language query. Returns ranked pages with matched headings, snippets, paths, and slugs to pass to read_doc.",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
       mutating: false,
@@ -148,7 +155,7 @@ function buildBuiltinTools(z) {
         folder: z
           .string()
           .optional()
-          .describe("Optional folder or slug prefix to narrow the search (e.g. 'Setup', 'Configure')."),
+          .describe("Optional category, folder, or slug prefix to narrow the search (e.g. 'Setup', 'CoreConcepts', 'Configure')."),
         limit: z
           .number()
           .int()
@@ -174,7 +181,7 @@ function buildBuiltinTools(z) {
     {
       name: "read_doc",
       description:
-        "Read an MMGIS documentation page from docs/pages/ by relative path (e.g. 'Setup/ENVs/ENVs.md') or Starlight slug (e.g. 'setup/envs'). Pass an optional heading to read just that section of a large document, and inspect the returned headings list to navigate.",
+        "Read an MMGIS documentation page (from docs/pages/ or plugin READMEs) by relative path (e.g. 'Setup/ENVs/ENVs.md'), Starlight slug (e.g. 'setup/envs'), or mmgis://docs/<slug> URI. Pass an optional 'heading' (or '#anchor') to read just that section of a large document, and inspect the returned headings list to navigate.",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
       mutating: false,

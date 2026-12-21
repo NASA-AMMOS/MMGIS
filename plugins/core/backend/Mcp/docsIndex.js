@@ -489,9 +489,60 @@ function matchesFolderFilter(entry, normFolder) {
   );
 }
 
-function listDocs({ folder } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
+function listDocs({ folder, includeAll = false } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
   const idx = getDocsIndex(docsRoot);
   const normFolder = folder ? trimSlashes(folder).toLowerCase() : "";
+
+  if (!normFolder && !includeAll) {
+    const folderCounts = new Map();
+    for (const e of idx.entries) {
+      const top = e.folder ? e.folder.split("/")[0] : "";
+      if (!top) continue;
+      folderCounts.set(top.toLowerCase(), (folderCounts.get(top.toLowerCase()) || 0) + 1);
+    }
+
+    const seenTopFolders = new Set();
+    const tree = idx.categories.map((cat) => {
+      const sections = [];
+      let docCount = 0;
+      for (const f of cat.folders) {
+        const key = String(f).toLowerCase();
+        seenTopFolders.add(key);
+        const count = folderCounts.get(key) || 0;
+        if (count > 0) {
+          sections.push({ folder: f, docCount: count });
+          docCount += count;
+        }
+      }
+      return { category: cat.title, docCount, sections };
+    });
+
+    const uncategorized = [];
+    for (const f of idx.folders) {
+      if (f.includes("/")) continue;
+      const key = f.toLowerCase();
+      if (!seenTopFolders.has(key) && (folderCounts.get(key) || 0) > 0) {
+        uncategorized.push({ folder: f, docCount: folderCounts.get(key) });
+      }
+    }
+    if (uncategorized.length > 0) {
+      tree.push({
+        category: "Other",
+        docCount: uncategorized.reduce((s, x) => s + x.docCount, 0),
+        sections: uncategorized,
+      });
+    }
+
+    const topFolders = idx.folders.filter((f) => !f.includes("/"));
+    return {
+      mode: "tree",
+      totalDocs: idx.entries.length,
+      folderFilter: null,
+      hint: "Pass 'folder' (any category title or section folder below) to list its pages and subfolders, pass includeAll: true for all pages, or call search_docs for keyword search.",
+      tree,
+      folders: topFolders,
+    };
+  }
 
   const matched = normFolder
     ? idx.entries.filter((e) => matchesFolderFilter(e, normFolder))
@@ -504,6 +555,7 @@ function listDocs({ folder } = {}, docsRoot = DEFAULT_DOCS_ROOT) {
     : idx.folders;
 
   return {
+    mode: normFolder ? "folder" : "all",
     totalDocs: matched.length,
     folderFilter: folder || null,
     categories: idx.categories,
