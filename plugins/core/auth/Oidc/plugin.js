@@ -572,14 +572,15 @@ module.exports = {
       errors.push(
         `OIDC_JWT_HEADER cannot be set to reserved transport header '${c.jwtHeader}'.`
       );
-    } else if (c.jwtHeader.toLowerCase() !== "authorization") {
+    } else if (c.jwtEnabled && c.jwtHeader.toLowerCase() !== "authorization") {
       const authProviders = String(env.AUTH_PROVIDERS || "").toLowerCase();
       if (authProviders.includes("proxy")) {
         const proxyHeaders = new Set(
           [
             env.PROXY_USER_HEADER || "x-sub",
-            env.PROXY_EMAIL_HEADER || "x-email",
             env.PROXY_GROUPS_HEADER || "x-groups",
+            env.PROXY_SESSION_HEADER || "x-session",
+            env.PROXY_SECRET_HEADER || "x-mmgis-proxy-secret",
           ].map((h) => String(h).trim().toLowerCase())
         );
         if (proxyHeaders.has(c.jwtHeader.toLowerCase())) {
