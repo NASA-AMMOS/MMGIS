@@ -5,8 +5,11 @@
  */
 
 import { test, expect } from '@playwright/test';
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const validateMissionsPath = require('../../API/validateMissionsPath');
+const validateConfig = require('../../plugins/core/backend/Config/validate');
 
 const missionsDir = path.resolve(__dirname, '../..', 'Missions');
 
@@ -78,5 +81,41 @@ test.describe('validateMissionsPath', () => {
     expect(validateMissionsPath(undefined).error).toBeTruthy();
     expect(validateMissionsPath(null).error).toBeTruthy();
     expect(validateMissionsPath('/Missions/%E0%A4%A').error).toBeTruthy();
+  });
+
+  test('rejects raw, encoded, and double-encoded null bytes', () => {
+    expect(validateMissionsPath('/Missions/MSL/a\0b.tif').error).toMatch(/null byte/i);
+    expect(validateMissionsPath('/Missions/MSL/a%00b.tif').error).toMatch(/null byte/i);
+    expect(validateMissionsPath('/Missions/MSL/a%2500b.tif').error).toMatch(/null byte/i);
+  });
+
+  test('rejects symlinks inside Missions pointing outside Missions', () => {
+    const tmpLink = path.join(missionsDir, `_test_symlink_escape_${process.pid}_${Date.now()}`);
+    const createdMissions = !fs.existsSync(missionsDir);
+    if (createdMissions) fs.mkdirSync(missionsDir, { recursive: true });
+    fs.symlinkSync(os.tmpdir(), tmpLink);
+    try {
+      const linkName = path.basename(tmpLink);
+      expect(validateMissionsPath(`/Missions/${linkName}/secret.tif`).error).toMatch(/access denied/i);
+    } finally {
+      try {
+        fs.unlinkSync(tmpLink);
+      } catch (_) {}
+      if (createdMissions) {
+        try {
+          fs.rmdirSync(missionsDir);
+        } catch (_) {}
+      }
+    }
+  });
+
+  test('Config validate reports layer errors even when top-level structure has errors', () => {
+    const res = validateConfig({
+      layers: [{ name: 'BadTile', type: 'tile' }],
+    });
+    expect(res.valid).toBe(false);
+    expect(res.errors.length).toBeGreaterThanOrEqual(2);
+    expect(res.errors.some((e) => /msv|mission/i.test(e.reason))).toBe(true);
+    expect(res.errors.some((e) => /BadTile|url/i.test(e.reason))).toBe(true);
   });
 });
