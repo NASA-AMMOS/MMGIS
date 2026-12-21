@@ -115,6 +115,7 @@ async function loadMcpDeps() {
       import("zod"),
     ]).then(([mcpMod, httpMod, zodMod]) => ({
       McpServer: mcpMod.McpServer,
+      ResourceTemplate: mcpMod.ResourceTemplate,
       StreamableHTTPServerTransport: httpMod.StreamableHTTPServerTransport,
       z: zodMod.z || zodMod.default || zodMod,
     }));
@@ -333,7 +334,7 @@ function createMcpRouter(options = {}) {
       let transport = null;
       let server = null;
       try {
-        const { McpServer, StreamableHTTPServerTransport, z } =
+        const { McpServer, ResourceTemplate, StreamableHTTPServerTransport, z } =
           await loadMcpDeps();
         if (!cachedTools) {
           const discovered = buildToolDefinitions(z, {
@@ -359,7 +360,7 @@ function createMcpRouter(options = {}) {
             cfg
           )
         ) {
-          registerMcpResourcesAndPrompts(server, z);
+          registerMcpResourcesAndPrompts(server, z, ResourceTemplate);
         }
 
         // Register only the tools the caller is allowed to see under both

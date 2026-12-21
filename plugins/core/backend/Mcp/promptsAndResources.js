@@ -1,5 +1,5 @@
-// Read-only MCP Reference Resources, dynamic docs/pages/ Resources, and Workflow Prompts.
-const { getDocsIndex } = require("./docsIndex");
+// Read-only MCP Reference Resources, dynamic docs/pages/ ResourceTemplate, and Workflow Prompts.
+const { readDoc } = require("./docsIndex");
 
 const URL_CONVENTIONS_MD = `# MMGIS Data Sources & URL Conventions
 
@@ -71,7 +71,7 @@ Strip \`/Missions/<Mission>/\`, append \`/{z}/{x}/{y}<ext>\`, set \`tileformat: 
 \`\`\`
 `;
 
-function registerMcpResourcesAndPrompts(server, z) {
+function registerMcpResourcesAndPrompts(server, z, ResourceTemplate) {
   server.registerResource(
     "mmgis-url-conventions",
     "mmgis://reference/url-conventions",
@@ -112,23 +112,33 @@ function registerMcpResourcesAndPrompts(server, z) {
     })
   );
 
-  // Dynamically expose every Markdown page in docs/pages/ as an MCP resource
-  // (mmgis://docs/<slug>) so resources never drift from the Starlight docs site.
-  const docsIdx = getDocsIndex();
-  for (const doc of docsIdx.entries) {
-    const resourceName = `mmgis-doc-${doc.slug.replace(/[^a-z0-9]+/gi, "-")}`;
+  // Expose all Markdown docs & plugin READMEs via a single MCP ResourceTemplate
+  // (mmgis://docs/{+slug}) so resources/list stays compact while any doc URI
+  // discovered via list_docs/search_docs can be read directly via resources/read.
+  if (ResourceTemplate) {
     server.registerResource(
-      resourceName,
-      doc.uri,
+      "mmgis-doc",
+      new ResourceTemplate("mmgis://docs/{+slug}", { list: undefined }),
       {
-        title: doc.title,
-        description: doc.description || `MMGIS documentation page (${doc.path})`,
+        title: "MMGIS Documentation Page",
+        description:
+          "Read any MMGIS documentation page or core plugin README by slug (discover slugs via list_docs or search_docs, e.g. mmgis://docs/setup/quick-start).",
         mimeType: "text/markdown",
       },
-      async (uri) => {
-        const body = doc.body.trim();
+      async (uri, variables) => {
+        const rawSlug = Array.isArray(variables?.slug)
+          ? variables.slug.join("/")
+          : String(variables?.slug || "");
+        const result = readDoc({ path: rawSlug, maxChars: 200000 });
+        if (!result || !result.found) {
+          throw new Error(
+            (result && result.error) ||
+              `MMGIS documentation page not found: ${rawSlug}`
+          );
+        }
+        const body = String(result.content || "").trim();
         const text =
-          body && !body.startsWith("# ") ? `# ${doc.title}\n\n${body}` : body;
+          body && !body.startsWith("# ") ? `# ${result.title}\n\n${body}` : body;
         return {
           contents: [
             {

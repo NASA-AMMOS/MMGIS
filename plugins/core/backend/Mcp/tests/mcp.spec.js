@@ -1937,11 +1937,13 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       expect(traversal.body.result.isError).toBe(true);
 
-      // 5. Dynamic mmgis://docs/* MCP resource discovery & read
+      // 5. Compact resources/list + mmgis://docs/{+slug} ResourceTemplate & read
       const resList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 6, method: "resources/list", params: {} });
-      const uris = resList.body.result.resources.map((r) => r.uri);
-      expect(uris).toContain("mmgis://docs/setup/envs");
-      expect(uris).toContain("mmgis://docs/configure/layers/3dtiles");
+      expect(resList.body.result.resources.length).toBeLessThanOrEqual(5);
+
+      const tplList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 61, method: "resources/templates/list", params: {} });
+      const tplUris = tplList.body.result.resourceTemplates.map((t) => t.uriTemplate);
+      expect(tplUris).toContain("mmgis://docs/{+slug}");
 
       const resRead = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
