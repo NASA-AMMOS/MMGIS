@@ -85,6 +85,7 @@ HTTP/HTTPS binding, URL prefixes, cookies, CORS, and Content Security Policy set
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |
 | `PORT` | positive integer | `8888` | Port to run on |
+| `SITE_NAME` | string | `""` | Optional human-readable label for this MMGIS instance (e.g. `Mars Ops Staging`). Surfaced in MCP `serverInfo`, server instructions, and `whoami` (alongside `EXTERNAL_URL`) so AI clients connected to multiple MMGIS instances can distinguish them |
 | `HTTPS` | boolean | false | If true, MMGIS will use an https server with the, now required, `HTTPS_KEY` and `HTTPS_CERT` envs. If false, use a wrapping https proxy server instead and block `PORT` from being public |
 | `HTTPS_KEY` | string | — | Relative path to key. If using docker, make sure the key is mounted. Everything under './ssl/' is gitignored and './ssl/' is mounted into docker. |
 | `HTTPS_CERT` | string | — | Relative path to cert. If using docker, make sure the cert is mounted. Everything under './ssl/' is gitignored and './ssl/' is mounted into docker. |

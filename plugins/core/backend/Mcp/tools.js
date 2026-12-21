@@ -66,7 +66,7 @@ function buildBuiltinTools(z) {
     {
       name: "whoami",
       description:
-        "Inspect the caller's resolved MMGIS identity, held MMGIS capabilities, and active MCP server ceilings (readOnly, allowedMissions, allowedCapabilities). Useful for diagnosing why a tool or mission is unavailable.",
+        "Inspect this MMGIS instance's identity (siteName, serverName, externalUrl), the caller's resolved MMGIS identity, held MMGIS capabilities, and active MCP server ceilings (readOnly, allowedMissions, allowedCapabilities). Useful for confirming which MMGIS instance you are connected to and diagnosing why a tool or mission is unavailable.",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
       mutating: false,
@@ -83,10 +83,12 @@ function buildBuiltinTools(z) {
         const heldCaps = policy.capabilitiesOf(p);
         const allowedSet = new Set(cfg.allowedCapabilities || []);
         const effectiveCapabilities = heldCaps.filter((c) => allowedSet.has(c));
+        const instance = mcpPolicy.resolveInstanceInfo();
         return {
           status: 200,
           body: {
             status: "success",
+            instance,
             identity: {
               authenticated: Boolean(p.authenticated),
               kind: p.kind || "anonymous",

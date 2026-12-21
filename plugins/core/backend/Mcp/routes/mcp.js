@@ -368,11 +368,24 @@ function createMcpRouter(options = {}) {
         }
         const allTools = cachedTools;
 
+        const instance = mcpPolicy.resolveInstanceInfo();
+        const instanceParts = [];
+        if (instance.siteName) instanceParts.push(instance.siteName);
+        if (instance.externalUrl) instanceParts.push(`(${instance.externalUrl})`);
+        const instructions =
+          instanceParts.length > 0
+            ? `MMGIS Instance: ${instanceParts.join(" ")}\n\n${MCP_SERVER_INSTRUCTIONS}`
+            : MCP_SERVER_INSTRUCTIONS;
+
         server = new McpServer(
-          { name: "mmgis-mcp", version: "1.0.0" },
+          {
+            name: instance.serverName,
+            ...(instance.siteName ? { title: `MMGIS (${instance.siteName})` } : {}),
+            version: "1.0.0",
+          },
           {
             capabilities: { tools: {}, resources: {}, prompts: {} },
-            instructions: MCP_SERVER_INSTRUCTIONS,
+            instructions,
           }
         );
 

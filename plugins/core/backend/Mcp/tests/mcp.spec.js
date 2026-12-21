@@ -2457,4 +2457,82 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
     });
     expect(noTrustWarn.some((w) => /TRUST_PROXY/.test(w))).toBe(false);
   });
+
+  test("SITE_NAME and EXTERNAL_URL surface instance identity in initialize and whoami @unit", async () => {
+    const prevSiteName = process.env.SITE_NAME;
+    const prevExternalUrl = process.env.EXTERNAL_URL;
+    const srv = await startMcpTestServer({
+      principal: {
+        authenticated: true,
+        kind: "external",
+        provider: "oidc",
+        subject: "alice",
+        username: "alice",
+        role: "viewer",
+        missionRoles: {},
+      },
+      cfg: {
+        enabled: true,
+        readOnly: true,
+        allowedCapabilities: ["site.view", "mission.view"],
+        allowedMissions: null,
+        allowedAuthProviders: null,
+        rateLimitMax: 120,
+        maxBodySize: "2mb",
+      },
+    });
+    try {
+      delete process.env.SITE_NAME;
+      delete process.env.EXTERNAL_URL;
+      const defaultInit = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "test", version: "1.0" },
+        },
+      });
+      expect(defaultInit.body.result.serverInfo.name).toBe("mmgis-mcp");
+      expect(defaultInit.body.result.serverInfo.title).toBeUndefined();
+
+      process.env.SITE_NAME = "Mars Ops Staging";
+      process.env.EXTERNAL_URL = "https://mars-staging.example.org";
+      const namedInit = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "test", version: "1.0" },
+        },
+      });
+      expect(namedInit.body.result.serverInfo.name).toBe("mmgis-mcp-mars-ops-staging");
+      expect(namedInit.body.result.serverInfo.title).toBe("MMGIS (Mars Ops Staging)");
+      expect(namedInit.body.result.instructions).toContain(
+        "MMGIS Instance: Mars Ops Staging (https://mars-staging.example.org)"
+      );
+
+      const whoamiRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "whoami", arguments: {} },
+      });
+      const whoami = JSON.parse(whoamiRes.body.result.content[0].text);
+      expect(whoami.instance).toEqual({
+        siteName: "Mars Ops Staging",
+        serverName: "mmgis-mcp-mars-ops-staging",
+        externalUrl: "https://mars-staging.example.org",
+      });
+    } finally {
+      await srv.close();
+      if (prevSiteName === undefined) delete process.env.SITE_NAME;
+      else process.env.SITE_NAME = prevSiteName;
+      if (prevExternalUrl === undefined) delete process.env.EXTERNAL_URL;
+      else process.env.EXTERNAL_URL = prevExternalUrl;
+    }
+  });
 });
