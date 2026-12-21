@@ -63,13 +63,15 @@ const { parseTilesetTimeDir } = require("./timeTiles");
 const rootDir = `${__dirname}/../../../../..`;
 
 const PYTHON_CANDIDATES = [
+  process.env.VIRTUAL_ENV ? path.join(process.env.VIRTUAL_ENV, "bin", "python") : null,
+  process.env.CONDA_PREFIX ? path.join(process.env.CONDA_PREFIX, "bin", "python") : null,
   "/opt/micromamba/envs/mmgis/bin/python",
   "/opt/conda/envs/mmgis/bin/python",
   "/opt/conda/bin/python",
   "/usr/local/bin/python3",
   "/usr/bin/python3",
   "/usr/bin/python",
-];
+].filter(Boolean);
 const PYTHON_BIN =
   PYTHON_CANDIDATES.find((candidate) => fs.existsSync(candidate)) ||
   "/usr/bin/python3";
@@ -627,8 +629,8 @@ defineRoute(router, {
           time: args.time,
           obsRefFrame: args.obsRefFrame ?? "IAU_MARS",
           obsBody: args.obsBody ?? "MARS",
-          includeSunEarth: args.includeSunEarth ? "True" : "False",
-          isCustom: args.isCustom ? "True" : "False",
+          includeSunEarth: args.includeSunEarth ? "true" : "false",
+          isCustom: args.isCustom ? "true" : "false",
           customAz: args.customAz ?? 0,
           customEl: args.customEl ?? 0,
           customRange: args.customRange ?? 0,

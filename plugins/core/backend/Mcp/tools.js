@@ -229,6 +229,10 @@ function compileRouteMcpTool(entry, routerKey, defaultRouter, baseUrl, z, helper
           ? { query: args || {} }
           : { body: args || {} };
 
+      if (reqSpec && reqSpec.errorResponse) {
+        return reqSpec.errorResponse;
+      }
+
       const res = await helpers.invokeRouter(targetRouter, {
         method: reqSpec.method || entry.method,
         path: reqSpec.path || entry.path,

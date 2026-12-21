@@ -4,6 +4,7 @@
 import os
 import sys
 import json
+import math
 
 os.environ["GDAL_DISABLE_READDIR_ON_OPEN"] = "EMPTY_DIR"
 
@@ -101,10 +102,17 @@ def main():
             has_overviews = True
         if bx > 1 and by > 1 and bx < width and by < height:
             is_tiled = True
+        raw_nodata = b.GetNoDataValue()
+        nodata_val = (
+            None
+            if raw_nodata is None
+            or (isinstance(raw_nodata, float) and (math.isnan(raw_nodata) or math.isinf(raw_nodata)))
+            else raw_nodata
+        )
         bands.append({
             "band": idx,
             "dataType": gdal.GetDataTypeName(b.DataType),
-            "nodata": b.GetNoDataValue(),
+            "nodata": nodata_val,
             "blockSize": [bx, by],
             "overviewCount": ov_count,
             "colorInterpretation": gdal.GetColorInterpretationName(b.GetColorInterpretation()),

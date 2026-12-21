@@ -128,6 +128,12 @@ def main():
                 except Exception:
                     pass
 
+    safe_nodata = (
+        None
+        if nodata is None
+        or (isinstance(nodata, float) and (math.isnan(nodata) or math.isinf(nodata)))
+        else nodata
+    )
     print(
         json.dumps(
             {
@@ -138,7 +144,7 @@ def main():
                     "nativeDimensions": {"width": width, "height": height},
                     "sampledDimensions": {"width": buf_x, "height": buf_y},
                     "downsampled": bool(buf_x < width or buf_y < height),
-                    "nodataValue": nodata,
+                    "nodataValue": safe_nodata,
                     "validPixelCount": valid_count,
                     "nodataPixelCount": nodata_count,
                     "validFraction": round(valid_count / float(total_pixels), 6) if total_pixels else 0.0,

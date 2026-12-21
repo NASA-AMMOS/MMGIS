@@ -185,7 +185,7 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
         if (conflict) return conflict;
 
         if (args.dryRun) {
-          const denied = assertMissionCapability(ctx, "mission.config.edit", args.mission);
+          const denied = await assertMissionCapability(ctx, "mission.config.edit", args.mission);
           if (denied) return denied;
           const [currentRes, targetRes] = await Promise.all([
             fetchFullMissionConfig(args.mission, ctx),
@@ -257,6 +257,35 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
               topLevelKeysChanged,
             },
           };
+        }
+
+        // Verify the historical target config doesn't point to a mission folder outside MCP_ALLOWED_MISSIONS
+        if (ctx && ctx.cfg && ctx.mcpPolicy && Array.isArray(ctx.cfg.allowedMissions)) {
+          const targetRes = await invokeRouter(resolveRouter(ctx), {
+            method: "GET",
+            path: "/get",
+            baseUrl: "/api/configure",
+            query: { mission: args.mission, version: args.version, full: "true" },
+            sourceReq: ctx.req,
+          });
+          if (!isMissionReadFailure(targetRes)) {
+            const targetCfg = extractConfigObject(targetRes) || {};
+            const targetFolder = targetCfg?.msv?.mission;
+            if (
+              targetFolder &&
+              typeof targetFolder === "string" &&
+              !ctx.mcpPolicy.isMissionAllowed(targetFolder, ctx.cfg)
+            ) {
+              return {
+                status: 403,
+                body: {
+                  status: "failure",
+                  code: "mission_not_allowed",
+                  message: `Rollback target references mission folder '${targetFolder}', which is outside MCP_ALLOWED_MISSIONS.`,
+                },
+              };
+            }
+          }
         }
 
         const res = await invokeRouter(resolveRouter(ctx), {
