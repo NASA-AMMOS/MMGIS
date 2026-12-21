@@ -98,6 +98,10 @@ Password of Postgres database | string | default `null`
 
 Port to run on | positive integer | default `8888`
 
+#### `SITE_NAME=`
+
+Optional human-readable label for this MMGIS instance (e.g. `Mars Ops Staging`). Surfaced in MCP `serverInfo`, server instructions, and `whoami` (alongside `EXTERNAL_URL`) so AI clients connected to multiple MMGIS instances can distinguish them | string | default `""`
+
 #### `HTTPS=`
 
 If true, MMGIS will use an https server with the, now required, `HTTPS_KEY` and `HTTPS_CERT` envs. If false, use a wrapping https proxy server instead and block `PORT` from being public | boolean | false
