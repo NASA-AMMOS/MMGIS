@@ -441,5 +441,8 @@ test.describe("OIDC auth provider", { tag: "@unit" }, () => {
     expect(isMcpRequest({ originalUrl: "/api/mcp/../configure/missions" }, "")).toBe(false);
     expect(isMcpRequest({ originalUrl: "/mmgis/api/mcp" }, "mmgis")).toBe(true);
     expect(isMcpRequest({ originalUrl: "/mmgis/api/mcp" }, "/mmgis/")).toBe(true);
+    expect(
+      isMcpRequest({ originalUrl: "/api/mcp", headers: { upgrade: "websocket" } }, ""),
+    ).toBe(false);
   });
 });

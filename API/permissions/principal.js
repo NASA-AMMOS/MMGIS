@@ -362,6 +362,13 @@ function isMcpRequest(
     ? ""
     : process.env.ROOT_PATH || "",
 ) {
+  if (
+    req &&
+    req.headers &&
+    String(req.headers.upgrade || "").trim().toLowerCase() === "websocket"
+  ) {
+    return false;
+  }
   const raw = (req && (req.originalUrl || req.url || req.path)) || "";
   const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
   const prefix = normalizeRootPath(rootPath);
