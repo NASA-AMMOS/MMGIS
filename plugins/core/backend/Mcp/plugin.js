@@ -1,6 +1,7 @@
 const logger = require("../../../../API/logger");
 const mcpPolicy = require("./policy");
 const { createMcpRouter } = require("./routes/mcp");
+const { createOAuthProtectedResourceRouter } = require("./oauthMetadata");
 
 const setup = {
   onceInit: (s) => {
@@ -21,11 +22,18 @@ const setup = {
       logger("warn", warning, "Mcp");
     }
 
-    const router = createMcpRouter();
+    const router = createMcpRouter({ rootPath: s.ROOT_PATH });
     s.app.use(
       s.ROOT_PATH + "/api/mcp",
       s.checkHeadersCodeInjection,
       s.registerRouter("/api/mcp", router)
+    );
+
+    const oauthMetaRouter = createOAuthProtectedResourceRouter(s.ROOT_PATH);
+    s.app.use(
+      "/.well-known/oauth-protected-resource",
+      s.checkHeadersCodeInjection,
+      s.registerRouter("/.well-known/oauth-protected-resource", oauthMetaRouter)
     );
 
     logger(
