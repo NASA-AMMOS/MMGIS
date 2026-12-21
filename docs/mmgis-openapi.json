@@ -5135,7 +5135,7 @@
                     "type": "boolean",
                     "default": false,
                     "description": "When true, restricts the token exclusively to /api/mcp (external requests to any other route fail closed with HTTP 401) and requires 'period' to be between 1 hour (3600000 ms) and 30 days (2592000000 ms); 'never' is disallowed.",
-                    "example": true
+                    "example": false
                   }
                 }
               }
