@@ -96,9 +96,41 @@ function config(env = process.env) {
   };
 }
 
+const BLOCKED_METADATA_HOSTS = new Set([
+  "169.254.169.254",
+  "fd00:ec2::254",
+  "[fd00:ec2::254]",
+  "metadata.google.internal",
+  "metadata.goog",
+]);
+
+const KNOWN_OIDC_ENV_KEYS = new Set([
+  "OIDC_ISSUER_URL",
+  "OIDC_CLIENT_ID",
+  "OIDC_CLIENT_SECRET",
+  "OIDC_REDIRECT_URI",
+  "OIDC_SCOPES",
+  "OIDC_JWKS_URI",
+  "OIDC_AUDIENCE",
+  "OIDC_JWT_ENABLED",
+  "OIDC_JWT_MCP_ONLY",
+  "OIDC_JWT_ALLOWED_AZP",
+  "OIDC_JWT_HEADER",
+  "OIDC_JWT_ALGORITHMS",
+  "OIDC_USERNAME_CLAIM",
+  "OIDC_EMAIL_CLAIM",
+  "OIDC_GROUPS_CLAIM",
+  "OIDC_DISPLAY_NAME",
+  "OIDC_LOGOUT_URL",
+  "OIDC_ALLOW_INSECURE_HTTP",
+  "OIDC_CLOCK_TOLERANCE_SECONDS",
+]);
+
 function isValidUrl(raw, allowHttp) {
   try {
     const u = new URL(raw);
+    const host = (u.hostname || "").toLowerCase();
+    if (BLOCKED_METADATA_HOSTS.has(host)) return false;
     if (u.protocol === "https:") return true;
     return allowHttp && u.protocol === "http:";
   } catch (_) {
@@ -498,9 +530,21 @@ module.exports = {
     if (c.jwtEnabled && c.audiences.length === 0) {
       errors.push("OIDC_AUDIENCE (or OIDC_CLIENT_ID) must be set when OIDC_JWT_ENABLED=true so JWT audience is verified.");
     }
-    if (c.allowInsecureHttp && String(env.NODE_ENV || "").trim().toLowerCase() === "production") {
+    const nodeEnv = String(env.NODE_ENV || "").trim().toLowerCase();
+    if (c.allowInsecureHttp && nodeEnv !== "development" && nodeEnv !== "test") {
       errors.push(
-        "OIDC_ALLOW_INSECURE_HTTP=true is forbidden when NODE_ENV=production (use https:// OIDC endpoints)."
+        "OIDC_ALLOW_INSECURE_HTTP=true is forbidden when NODE_ENV=production or unset (only permitted in NODE_ENV=development or NODE_ENV=test; use https:// OIDC endpoints)."
+      );
+    }
+    if (
+      nodeEnv === "production" &&
+      c.jwtEnabled &&
+      c.clientId &&
+      !String(env.OIDC_AUDIENCE || "").trim() &&
+      c.jwtAllowedAzp.length === 0
+    ) {
+      errors.push(
+        "OIDC_AUDIENCE (or OIDC_JWT_ALLOWED_AZP) must be set when OIDC_JWT_ENABLED=true and OIDC_CLIENT_ID is configured in NODE_ENV=production."
       );
     }
     for (const [key, raw] of [
@@ -528,6 +572,22 @@ module.exports = {
       errors.push(
         `OIDC_JWT_HEADER cannot be set to reserved transport header '${c.jwtHeader}'.`
       );
+    } else if (c.jwtHeader.toLowerCase() !== "authorization") {
+      const authProviders = String(env.AUTH_PROVIDERS || "").toLowerCase();
+      if (authProviders.includes("proxy")) {
+        const proxyHeaders = new Set(
+          [
+            env.PROXY_USER_HEADER || "x-sub",
+            env.PROXY_EMAIL_HEADER || "x-email",
+            env.PROXY_GROUPS_HEADER || "x-groups",
+          ].map((h) => String(h).trim().toLowerCase())
+        );
+        if (proxyHeaders.has(c.jwtHeader.toLowerCase())) {
+          errors.push(
+            `OIDC_JWT_HEADER '${c.jwtHeader}' collides with an active Proxy identity header.`
+          );
+        }
+      }
     }
     const badAlgs = c.jwtAlgorithms.filter((a) => !ALLOWED_ASYMMETRIC_ALGS.has(a));
     if (badAlgs.length > 0) {
@@ -554,6 +614,20 @@ module.exports = {
       out.push(
         "OIDC_AUDIENCE is not set and falls back to OIDC_CLIENT_ID: configure a dedicated API OIDC_AUDIENCE (or OIDC_JWT_ALLOWED_AZP) to prevent browser ID tokens from matching API Bearer validation."
       );
+    }
+    if (
+      c.jwtEnabled &&
+      !c.jwtMcpOnly &&
+      String(env.MCP_ENABLED || "").trim().toLowerCase() === "true"
+    ) {
+      out.push(
+        "OIDC_JWT_ENABLED=true with OIDC_JWT_MCP_ONLY=false allows Bearer JWTs on all REST routes; set OIDC_JWT_MCP_ONLY=true if JWTs are only intended for /api/mcp."
+      );
+    }
+    for (const key of Object.keys(env || {})) {
+      if (key.startsWith("OIDC_") && !KNOWN_OIDC_ENV_KEYS.has(key) && String(env[key] || "").trim() !== "") {
+        out.push(`Unrecognized OIDC environment variable '${key}' will be ignored (check for typos).`);
+      }
     }
     return out;
   },
