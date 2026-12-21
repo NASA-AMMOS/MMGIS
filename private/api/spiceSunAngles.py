@@ -92,9 +92,9 @@ def main():
         incidence_deg = math.degrees(solar_inc)
         solar_elevation_deg = 90.0 - incidence_deg
 
-        # Subsolar point on body
+        # Subsolar point on body (SUN as observer so target != observer)
         sub_pt, _sub_epc, _sub_vec = spiceypy.subslr(
-            "NEAR POINT/ELLIPSOID", body, et, ref_frame, abcorr, body
+            "NEAR POINT/ELLIPSOID", body, et, ref_frame, abcorr, "SUN"
         )
         _sub_r, sub_lon_rad, sub_lat_rad = spiceypy.reclat(sub_pt)
 

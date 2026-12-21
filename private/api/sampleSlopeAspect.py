@@ -64,8 +64,10 @@ def main():
             except Exception:
                 pass
             if not is_geographic:
-                src_srs = osr.SpatialReference()
-                src_srs.ImportFromEPSG(4326)
+                src_srs = dst_srs.CloneGeogCS()
+                if src_srs is None:
+                    src_srs = osr.SpatialReference()
+                    src_srs.ImportFromEPSG(4326)
                 if hasattr(src_srs, "SetAxisMappingStrategy"):
                     src_srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
                 ct = osr.CoordinateTransformation(src_srs, dst_srs)

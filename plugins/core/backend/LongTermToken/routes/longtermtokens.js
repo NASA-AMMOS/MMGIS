@@ -29,9 +29,12 @@ function limitsFor(principal) {
   return { unlimited, max_tokens: unlimited ? null : 1, max_period: unlimited ? null : 90 * DAY };
 }
 
-// Tokens can't be used to manage tokens
+// Tokens and stateless Bearer/JWT credentials can't be used to manage long-term tokens
 function sessionOnly(req, res, next) {
-  if (req.principal && req.principal.kind === "token") {
+  if (
+    req.principal &&
+    (req.principal.kind === "token" || req.principal.authSource === "oidc")
+  ) {
     res.status(403).send({ status: "failure", message: "Unauthorized!" });
     return;
   }

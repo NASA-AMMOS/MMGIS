@@ -115,7 +115,9 @@ function deepMergePreview(base, patch) {
   const out = { ...base };
   for (const [k, v] of Object.entries(patch)) {
     if (FORBIDDEN_MERGE_KEYS.has(k)) continue;
-    if (
+    if (Array.isArray(out[k]) && Array.isArray(v)) {
+      out[k] = out[k].concat(v);
+    } else if (
       v &&
       typeof v === "object" &&
       !Array.isArray(v) &&

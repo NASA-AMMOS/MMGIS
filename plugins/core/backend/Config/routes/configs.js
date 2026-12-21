@@ -448,13 +448,34 @@ defineRoute(router, {
           .optional()
           .describe("When true, include full metadata wrapper (version, updated, config)"),
       }),
-      toRequest: (args) => ({
-        query: {
-          mission: args.mission,
-          ...(args.version !== undefined ? { version: args.version } : {}),
-          ...(args.full ? { full: "true" } : {}),
-        },
-      }),
+      toRequest: (args, ctx) => {
+        if (
+          args.version !== undefined &&
+          ctx &&
+          ctx.cfg &&
+          ctx.mcpPolicy &&
+          !ctx.mcpPolicy.isCapabilityAllowed("mission.config.edit", ctx.cfg)
+        ) {
+          return {
+            errorResponse: {
+              status: 403,
+              body: {
+                status: "failure",
+                code: "capability_not_allowed",
+                message:
+                  "Reading historical mission versions requires 'mission.config.edit' in MCP_ALLOWED_CAPABILITIES.",
+              },
+            },
+          };
+        }
+        return {
+          query: {
+            mission: args.mission,
+            ...(args.version !== undefined ? { version: args.version } : {}),
+            ...(args.full ? { full: "true" } : {}),
+          },
+        };
+      },
     },
   },
   handler(req, res, next) {
