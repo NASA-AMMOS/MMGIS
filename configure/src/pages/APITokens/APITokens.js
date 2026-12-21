@@ -87,10 +87,13 @@ const useStyles = makeStyles((theme) => ({
   hint: { fontSize: "13px", opacity: 0.75, lineHeight: "18px" },
   form: {
     display: "grid",
-    gridTemplateColumns: "1.1fr auto 0.8fr 1.2fr auto auto",
+    gridTemplateColumns: "1.1fr auto 0.8fr 1.2fr auto",
     gap: "12px",
     alignItems: "center",
     padding: "4px 16px 8px 16px",
+  },
+  formWithMcp: {
+    gridTemplateColumns: "1.1fr auto 0.8fr 1.2fr auto auto",
   },
   mcpToggle: {
     margin: "0 !important",
@@ -244,6 +247,7 @@ export default function APITokens() {
   const [expireAfter, setExpireAfter] = useState("never");
   const [tokenScope, setTokenScope] = useState("read");
   const [tokenMissions, setTokenMissions] = useState([]);
+  const [mcpEnabled, setMcpEnabled] = useState(false);
   const [mcpOnly, setMcpOnly] = useState(false);
   const missionNames = useSelector((state) => state.core.missions) || [];
   const [capLabels, setCapLabels] = useState({});
@@ -380,6 +384,12 @@ print(response.json())`
       (res) => {
         if (res.status === "success") {
           setTokenList(res.tokens);
+          const enabled = Boolean(res.mcp_enabled);
+          setMcpEnabled(enabled);
+          if (!enabled) {
+            setMcpOnly(false);
+            setExpireAfter((prev) => (prev === "2592000000" ? "2629800000" : prev));
+          }
         } else {
           dispatch(
             setSnackBarText({
@@ -408,7 +418,7 @@ print(response.json())`
         period: expireAfter,
         scopes: tokenScope === "read" ? "read" : null,
         missions: tokenMissions.length ? tokenMissions : null,
-        mcp_only: mcpOnly,
+        mcp_only: mcpEnabled && mcpOnly,
       },
       (res) => {
         if (res.status === "success") {
@@ -541,7 +551,7 @@ print(response.json())`
               tokens can view missions and data but change nothing.
             </div>
           </div>
-          <div className={c.form}>
+          <div className={mcpEnabled ? `${c.form} ${c.formWithMcp}` : c.form}>
             <TextField
               label="Name (optional)"
               size="small"
@@ -590,34 +600,36 @@ print(response.json())`
                 />
               )}
             />
-            <Tooltip
-              title="Restrict this token to /api/mcp only (1 hour to 30 days expiry; rejected on direct REST API routes)"
-              placement="top"
-              arrow
-            >
-              <FormControlLabel
-                className={c.mcpToggle}
-                control={
-                  <Checkbox
-                    size="small"
-                    checked={mcpOnly}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      setMcpOnly(next);
-                      if (next) {
-                        const ms = Number(expireAfter);
-                        if (!Number.isFinite(ms) || ms < 3600000 || ms > 2592000000) {
-                          setExpireAfter("2592000000");
+            {mcpEnabled && (
+              <Tooltip
+                title="Restrict this token to /api/mcp only (1 hour to 30 days expiry; rejected on direct REST API routes)"
+                placement="top"
+                arrow
+              >
+                <FormControlLabel
+                  className={c.mcpToggle}
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={mcpOnly}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setMcpOnly(next);
+                        if (next) {
+                          const ms = Number(expireAfter);
+                          if (!Number.isFinite(ms) || ms < 3600000 || ms > 2592000000) {
+                            setExpireAfter("2592000000");
+                          }
+                        } else if (expireAfter === "2592000000") {
+                          setExpireAfter("2629800000");
                         }
-                      } else if (expireAfter === "2592000000") {
-                        setExpireAfter("2629800000");
-                      }
-                    }}
-                  />
-                }
-                label="MCP only"
-              />
-            </Tooltip>
+                      }}
+                    />
+                  }
+                  label="MCP only"
+                />
+              </Tooltip>
+            )}
             <Button
               className={c.generate}
               variant="contained"
