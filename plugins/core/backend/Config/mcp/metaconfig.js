@@ -194,12 +194,35 @@ function loadConfigOptionSections() {
   return sections;
 }
 
+function toCompactOption(opt, singleSection) {
+  const compactItemFields =
+    Array.isArray(opt.itemFields) && opt.itemFields.length > 0
+      ? opt.itemFields.map((f) => ({
+          field: f.field,
+          ...(f.type ? { type: f.type } : {}),
+        }))
+      : null;
+  return {
+    ...(!singleSection && opt.section ? { section: opt.section } : {}),
+    field: opt.field,
+    ...(opt.name ? { name: opt.name } : {}),
+    ...(opt.type ? { type: opt.type } : {}),
+    ...(opt.group ? { group: opt.group } : {}),
+    ...(opt.options ? { options: opt.options } : {}),
+    ...(compactItemFields ? { itemFields: compactItemFields } : {}),
+    ...(opt.min !== undefined ? { min: opt.min } : {}),
+    ...(opt.max !== undefined ? { max: opt.max } : {}),
+    ...(opt.required ? { required: true } : {}),
+    ...(opt.default !== undefined ? { default: opt.default } : {}),
+  };
+}
+
 module.exports = function buildMetaconfigTools(z) {
   return [
     {
       name: "describe_config_options",
       description:
-        "Inspect MMGIS configuration metaconfig options (field names, types, allowed enum options, min/max bounds, defaults, and descriptions) dynamically discovered from mission tab metaconfigs (home, ui, coordinates, time) and installed tool, layerattachment, component, and layertype plugins. Call with no arguments or section='list' to see all available sections, pass section='layertype:<typeId>' (e.g. 'layertype:vector') for per-layertype options, or pass query to search. Note: metaconfig reflects Configure UI fields (e.g. vector sourceType + bare url), whereas raw layer JSON stores them combined in 'url' (e.g. 'geodatasets:<name>', 'stac-collection:<id>').",
+        "Inspect MMGIS configuration metaconfig options (field names, types, allowed enum options, min/max bounds, defaults, and descriptions) dynamically discovered from mission tab metaconfigs (home, ui, coordinates, time) and installed tool, layerattachment, component, and layertype plugins. Call with no arguments or section='list' to see all available sections, pass section='layertype:<typeId>' (e.g. 'layertype:vector') for per-layertype options, or pass query to search. Section browses without 'query' default to compact=true (concise field summaries without verbose descriptions); 'query' searches default to compact=false (full descriptions). Pass compact=false for full section details. Note: metaconfig reflects Configure UI fields (e.g. vector sourceType + bare url), whereas raw layer JSON stores them combined in 'url' (e.g. 'geodatasets:<name>', 'stac-collection:<id>').",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit"],
       mutating: false,
@@ -224,6 +247,12 @@ module.exports = function buildMetaconfigTools(z) {
           .optional()
           .describe(
             "Optional case-insensitive substring filter across field path, name, and description (searches all sections when section is omitted)"
+          ),
+        compact: z
+          .boolean()
+          .optional()
+          .describe(
+            "When true, return concise field summaries (field, name, type, group, required, default, bounds, enum options) without verbose descriptions. Defaults to true when browsing a section without 'query', and false when 'query' is provided."
           ),
       },
       async execute(args) {
@@ -277,6 +306,11 @@ module.exports = function buildMetaconfigTools(z) {
         }
 
         const single = matchedSections.length === 1 ? matchedSections[0] : null;
+        const useCompact = typeof args.compact === "boolean" ? args.compact : !q;
+        const resultOptions = useCompact
+          ? options.map((o) => toCompactOption(o, Boolean(single)))
+          : options;
+
         return {
           status: 200,
           body: {
@@ -288,12 +322,18 @@ module.exports = function buildMetaconfigTools(z) {
                   appliesTo: single.appliesTo,
                   title: single.title,
                   description: single.description,
-                  ...(single.example ? { example: single.example } : {}),
+                  ...(single.example && !useCompact ? { example: single.example } : {}),
                 }
               : { sectionsSearched: matchedSections.length }),
             ...(q ? { query: args.query } : {}),
-            count: options.length,
-            options,
+            compact: useCompact,
+            ...(useCompact
+              ? {
+                  hint: "Compact mode omits verbose field descriptions. Pass 'query' to filter with full details or 'compact: false' for full descriptions.",
+                }
+              : {}),
+            count: resultOptions.length,
+            options: resultOptions,
           },
         };
       },
