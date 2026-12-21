@@ -5,8 +5,19 @@ const { EventEmitter } = require("node:events");
 
 function buildSynthReq({ method, path, baseUrl = "/api/configure", query, body, sourceReq }) {
   const qs = new URLSearchParams();
+  const queryObj = {};
   for (const [k, v] of Object.entries(query || {})) {
-    if (v !== undefined && v !== null) qs.set(k, String(v));
+    if (v === undefined || v === null) continue;
+    if (Array.isArray(v)) {
+      const items = v.filter((item) => item !== undefined && item !== null).map(String);
+      if (items.length === 0) continue;
+      for (const item of items) qs.append(k, item);
+      queryObj[k] = items.length === 1 ? items[0] : items;
+    } else {
+      const s = String(v);
+      qs.set(k, s);
+      queryObj[k] = s;
+    }
   }
   const queryStr = qs.toString();
   const url = queryStr ? `${path}?${queryStr}` : path;
@@ -19,7 +30,7 @@ function buildSynthReq({ method, path, baseUrl = "/api/configure", query, body, 
     originalUrl: `${baseUrl}${url}`,
     baseUrl,
     path,
-    query: Object.fromEntries(qs.entries()),
+    query: queryObj,
     params: {},
     body: body !== undefined ? body : {},
     headers: reqHeaders,
