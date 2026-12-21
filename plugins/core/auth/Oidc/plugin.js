@@ -290,13 +290,7 @@ function extractJwtFromRequest(req, c) {
   return { token: isCompactJws(token) ? token : null, fromBearer: false, present: true };
 }
 
-function isMcpRequest(req, rootPath = process.env.ROOT_PATH || "") {
-  const raw = (req && (req.originalUrl || req.url || req.path)) || "";
-  const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
-  const prefix = String(rootPath || "").replace(/\/+$/, "");
-  const mcpPath = `${prefix}/api/mcp`;
-  return pathname === mcpPath || pathname.startsWith(`${mcpPath}/`);
-}
+const { isMcpRequest } = require("../../../../API/permissions/principal");
 
 async function verifyJwt(token, c) {
   const allowedAlgs = (c.jwtAlgorithms || []).filter((a) => ALLOWED_ASYMMETRIC_ALGS.has(a));
