@@ -25,7 +25,9 @@
  * note, on the device that should have a camera. The provider is read when a
  * form opens, so it must be set before then.
  */
+import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
+import { claimedOrAsWritten } from '@basics/Layers_/inspect/imageResolvers'
 import ToolController_ from '@basics/ToolController_/ToolController_'
 import { safeLinkUrl } from '@essence/services/Sanitize'
 import {
@@ -77,8 +79,11 @@ const thumbOf = (p) => {
         const u = provider.thumbUrl(p)
         if (u) return u
     }
-    // Only http(s) or relative: the url is stored feature data.
-    return typeof p.url === 'string' ? safeLinkUrl(p.url) : null
+    // Only http(s) or relative: the url is stored feature data. A plugin may
+    // say where a relative one lives (Layers_/inspect/imageResolvers.js).
+    return typeof p.url === 'string'
+        ? safeLinkUrl(claimedOrAsWritten(p.url, L_.missionPath, F_.isUrlAbsolute))
+        : null
 }
 
 export const photoType = {

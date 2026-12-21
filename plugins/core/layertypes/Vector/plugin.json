@@ -1694,13 +1694,6 @@
                 "description": "Comma-separated numeric field names to summarize per 'Group Id' group. Each feature comes back with '_.stats.<field>' holding the group's 'min', 'max', 'avg', 'sum' and 'stddev' - so a feature can be styled or labelled by its group rather than only by itself, e.g. by the property '_.stats.depth_m.avg'. Fields named by a Dynamic Style rule are requested automatically.",
                 "type": "text",
                 "width": 4
-              },
-              {
-                "field": "variables.imageRoot",
-                "name": "Image Root",
-                "description": "Optional. Where this layer's images live, for features that name their images relatively (e.g. images: [{url: 'field-photos/a.jpg'}]). Either a full URL ('https://bucket.s3.amazonaws.com/photos/') or a folder inside the mission ('Data/field/'). Used by the Viewer and by Thumbnail markers, and takes precedence over the data's own metadata.base_url. Leave blank to resolve image paths against the mission folder, as before.",
-                "type": "text",
-                "width": 4
               }
             ]
           },

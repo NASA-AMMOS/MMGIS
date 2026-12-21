@@ -1,7 +1,6 @@
 import $ from 'jquery'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
-import { imageRootFor } from '../Layers_/inspect/imageRoot'
 
 import * as THREE from '../../../external/THREE/three118'
 
@@ -273,14 +272,9 @@ var Viewer_ = {
     //images is [ { 'url': '', 'name': '', 'isPanoramic': false },{...}, ... ]
     //Shows the first image too
     changeImages: function (feature, layer) {
-        // The layer's Image Root (Configure) or the data's base_url — see
-        // Layers_/inspect/imageRoot.js.
         let images = L_.propertiesToImages(
             feature.properties,
-            imageRootFor(
-                L_.layers.data[layer?.options?.layerName],
-                layer.options.metadata
-            )
+            layer.options.metadata ? layer.options.metadata.base_url || '' : ''
         )
 
         // Don't refresh if the same exact point is clicked,

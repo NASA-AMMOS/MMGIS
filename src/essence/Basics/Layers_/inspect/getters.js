@@ -1,4 +1,5 @@
 import F_ from '../../Formulae_/Formulae_'
+import { resolveImageUrl } from './imageResolvers'
 
 import { transformStacUrl } from '../LayerUtils'
 import LayerInterface from '../interface/LayerInterface'
@@ -197,8 +198,14 @@ export function propertiesToImages(L_, props, baseUrl) {
                 continue
             }
             if (props.images[i].url) {
-                var url = baseUrl + props.images[i].url
-                if (!F_.isUrlAbsolute(url)) url = L_.missionPath + url
+                // base_url, then the mission folder — unless a plugin claims
+                // the url (inspect/imageResolvers.js).
+                var url = resolveImageUrl(
+                    props.images[i].url,
+                    baseUrl,
+                    L_.missionPath,
+                    F_.isUrlAbsolute
+                )
                 if (props.images[i].isModel) {
                     images.push({
                         url: url,
