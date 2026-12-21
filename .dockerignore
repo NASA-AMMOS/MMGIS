@@ -32,9 +32,10 @@ build/
 **/build/
 dist/
 
-# Documentation (keep OpenAPI spec, docs/pages, and plugin docs for Swagger UI + native Docs MCP)
+# Documentation (keep OpenAPI spec, nav-groups, docs/pages, and plugin docs for Swagger UI + native Docs MCP)
 docs/*
 !docs/mmgis-openapi.json
+!docs/nav-groups.json
 !docs/pages/
 specs/
 *.md
