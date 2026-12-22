@@ -2029,25 +2029,25 @@ defineRoute(router, {
     mcp: {
       name: "search_geodataset",
       description:
-        "Search features in a PostGIS GeoDataset by property key/value/operator, geometry type, or bounding box. Use `limit`, `fields`, and `includeGeometry: false` to keep responses compact on large vector layers.",
+        "Search PostGIS GeoDataset features by property, geometry type, or bbox. Use `limit`, `fields`, and `includeGeometry: false` for compact results.",
       mutating: false,
       inputSchema: (z) => ({
-        layer: z.string().min(1).describe("GeoDataset name (without 'geodatasets:' prefix)."),
-        key: z.string().optional().describe("Property key to filter on (supports dot-notation for nested properties)."),
-        value: z.string().optional().describe("Value to match against `key`."),
+        layer: z.string().min(1).describe("Bare GeoDataset name"),
+        key: z.string().optional().describe("Property key (supports dot-notation)"),
+        value: z.string().optional().describe("Value to match against key"),
         operator: z
           .enum(["=", "!=", "<", ">", "<=", ">=", "contains", "beginswith", "endswith", "in", "isnull", "isnotnull", "regex"])
           .optional()
-          .describe("Comparison operator (defaults to '=')."),
-        type: z.enum(["string", "number"]).optional().describe("Set 'number' for numeric <, >, <=, >= comparisons."),
+          .describe("Comparison operator (default '=')"),
+        type: z.enum(["string", "number"]).optional().describe("'number' for numeric comparisons"),
         restrictToGeometryType: z
           .enum(["Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon"])
           .optional()
-          .describe("Optional geometry type filter."),
-        minx: z.number().optional().describe("Optional bounding box minimum longitude (supply all four of minx/miny/maxx/maxy; accepts out-of-range values when hunting inverted coordinates)."),
-        miny: z.number().optional().describe("Optional bounding box minimum latitude (e.g. -180 to hunt inverted [lat, lon] points)."),
-        maxx: z.number().optional().describe("Optional bounding box maximum longitude."),
-        maxy: z.number().optional().describe("Optional bounding box maximum latitude (e.g. -90 or 180 to hunt inverted [lat, lon] points)."),
+          .describe("Geometry type filter"),
+        minx: z.number().optional().describe("Bbox min lon"),
+        miny: z.number().optional().describe("Bbox min lat"),
+        maxx: z.number().optional().describe("Bbox max lon"),
+        maxy: z.number().optional().describe("Bbox max lat"),
         last: z.boolean().optional().describe("If true, return the most recently added feature."),
         limit: z
           .number()

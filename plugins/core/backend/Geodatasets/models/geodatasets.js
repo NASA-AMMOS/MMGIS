@@ -324,17 +324,32 @@ function makeNewGeodatasetTable(
                         }
                       )
                       .then(() => {
+                        const timeIdx = Utils.forceAlphaNumUnder(
+                          `${newTable}_time_idx`
+                        );
+                        const safeTable = Utils.forceAlphaNumUnder(newTable);
                         sequelize
                           .query(
-                            `CREATE INDEX ${Utils.forceAlphaNumUnder(
-                              `${newTable}_time_idx`
-                            )} on ${Utils.forceAlphaNumUnder(
-                              newTable
-                            )} USING gist (start_time, end_time);`,
+                            `CREATE INDEX ${timeIdx} on ${safeTable} USING gist (start_time, end_time);`,
                             {
                               replacements: {},
                             }
                           )
+                          .catch((gistErr) => {
+                            logger(
+                              "warn",
+                              "GiST temporal index failed (btree_gist may not be installed); falling back to btree index.",
+                              "geodatasets",
+                              null,
+                              gistErr
+                            );
+                            return sequelize.query(
+                              `CREATE INDEX IF NOT EXISTS ${timeIdx} on ${safeTable} (start_time, end_time);`,
+                              {
+                                replacements: {},
+                              }
+                            );
+                          })
                           .then(() => {
                             success({
                               name: name,
