@@ -435,6 +435,17 @@ function validateLayerValues(layer) {
     }
   }
 
+  if (Array.isArray(layer.sublayers)) {
+    for (let i = 0; i < layer.sublayers.length; i++) {
+      const sub = layer.sublayers[i];
+      if (!sub || typeof sub !== "object") continue;
+      const subLabel = sub.name ? `sublayers[${i}] (${sub.name})` : `sublayers[${i}]`;
+      for (const w of validateLayerValues(sub)) {
+        warnings.push(`${subLabel}: ${w}`);
+      }
+    }
+  }
+
   return warnings;
 }
 
