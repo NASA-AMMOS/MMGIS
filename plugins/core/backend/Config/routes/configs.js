@@ -852,7 +852,7 @@ async function missionFolderNameError(req, mission, configJSON) {
  */
 const configUpsertLockKeys = (mission) => {
   const digest = crypto
-    .createHash("sha1")
+    .createHash("sha256")
     .update("config_upsert:" + String(mission || ""))
     .digest();
   return [digest.readInt32BE(0), digest.readInt32BE(4)];
