@@ -413,6 +413,26 @@ module.exports = function buildMetaconfigTools(z) {
           }
         }
 
+        const itemFieldsMatchQuery = (items, queryStr) => {
+          if (!Array.isArray(items)) return false;
+          for (const it of items) {
+            if (!it || typeof it !== "object") continue;
+            if (
+              (it.field && it.field.toLowerCase().includes(queryStr)) ||
+              (it.name && it.name.toLowerCase().includes(queryStr)) ||
+              (it.description && it.description.toLowerCase().includes(queryStr)) ||
+              (Array.isArray(it.options) &&
+                it.options.some((opt) => String(opt).toLowerCase().includes(queryStr)))
+            ) {
+              return true;
+            }
+            if (Array.isArray(it.itemFields) && itemFieldsMatchQuery(it.itemFields, queryStr)) {
+              return true;
+            }
+          }
+          return false;
+        };
+
         let options = matchedSections.flatMap((s) => s.options);
         if (q) {
           options = options
@@ -421,7 +441,8 @@ module.exports = function buildMetaconfigTools(z) {
                 (o.field && o.field.toLowerCase().includes(q)) ||
                 (o.name && o.name.toLowerCase().includes(q)) ||
                 (o.description && o.description.toLowerCase().includes(q)) ||
-                (o.section && o.section.toLowerCase().includes(q))
+                (o.section && o.section.toLowerCase().includes(q)) ||
+                itemFieldsMatchQuery(o.itemFields, q)
             )
             .sort((a, b) => {
               const rank = (o) => {
@@ -431,7 +452,8 @@ module.exports = function buildMetaconfigTools(z) {
                 if (f === q || leaf === q || n === q) return 0;
                 if (leaf.startsWith(q) || f.startsWith(q) || n.startsWith(q)) return 1;
                 if (f.includes(q) || n.includes(q)) return 2;
-                return 3;
+                if (itemFieldsMatchQuery(o.itemFields, q)) return 3;
+                return 4;
               };
               return rank(a) - rank(b);
             });
