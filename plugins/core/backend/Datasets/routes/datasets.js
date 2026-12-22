@@ -45,7 +45,7 @@ defineRoute(router, {
         "Query rows in a hosted MMGIS tabular dataset. Pass `column` + `search` for exact-value matching, or omit both to sample up to `limit` rows (default 20 when browsing, 100 when filtering).",
       mutating: false,
       inputSchema: (z) => ({
-        dataset: z.string().min(1).describe("Dataset name (without 'datasets:' prefix)"),
+        dataset: z.string().min(1).describe("Bare dataset name (from list_datasets)"),
         column: z.string().min(1).optional().describe("Exact column name to filter on (omit with `search` to sample rows)"),
         search: z.string().optional().describe("Exact value to match in `column`"),
         limit: z.number().int().positive().max(100).optional().describe("Max rows to return (1–100)"),
@@ -211,7 +211,7 @@ defineRoute(router, {
     mcp: {
       name: "list_datasets",
       description:
-        "List tabular CSV datasets hosted in MMGIS (name, updated timestamp, column names, and mission layer occurrences) so you can wire 'datasets:<name>' links in layer configs or pass the bare <name> and column to search_dataset.",
+        "List tabular datasets hosted in MMGIS (name, updated timestamp, columns, num_rows, and mission layer occurrences). Wire datasets onto vector layers using the bare <name> in variables.datasetLinks[].dataset (no 'datasets:' prefix).",
       mutating: false,
       inputSchema: (z) => ({
         query: z
@@ -806,7 +806,6 @@ defineRoute(router, {
             body: {
               ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
               name: storedName,
-              url: `datasets:${storedName}`,
               mode,
               rowsSubmitted,
               columns,
