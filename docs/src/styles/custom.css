@@ -439,6 +439,33 @@ main:has(.mmgis-splash) .sl-container {
   margin-inline: 0;
 }
 
+/* Clear glass header on the splash home page (matches starlight.astro.build) */
+body:has(.mmgis-splash) header.header {
+  --sl-color-bg-nav: transparent;
+  background-color: transparent;
+  border-bottom-color: transparent;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+body:has(.mmgis-splash) header.header site-search button[data-open-modal] {
+  background: rgba(19, 21, 22, 0.35);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme="light"] body:has(.mmgis-splash) header.header site-search button[data-open-modal] {
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+body:has(.mmgis-splash) .main-frame {
+  padding-top: 0;
+}
+
+body:has(.mmgis-splash) .mmgis-topo-hero {
+  padding-top: var(--sl-nav-height);
+}
+
 /* Right-align the search bar across the entire docs site */
 @media (min-width: 50rem) {
   .header > .sl-flex:has(site-search) {
