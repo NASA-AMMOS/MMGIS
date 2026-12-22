@@ -75,17 +75,51 @@ function buildFieldTrie(fields) {
   return root;
 }
 
+const OMIT_FIELD = Symbol("OMIT_FIELD");
+
+function mergeFieldTries(a, b) {
+  if (a === true || b === true) return true;
+  const out = Object.create(null);
+  for (const key of Object.keys(a)) {
+    out[key] = a[key];
+  }
+  for (const key of Object.keys(b)) {
+    if (Object.prototype.hasOwnProperty.call(out, key)) {
+      out[key] = mergeFieldTries(out[key], b[key]);
+    } else {
+      out[key] = b[key];
+    }
+  }
+  return out;
+}
+
 function applyFieldTrie(val, trie, isLayerNode = false) {
   if (trie === true) return val;
-  if (val === null || typeof val !== "object") return val;
+  if (val === null || typeof val !== "object") return OMIT_FIELD;
   if (Array.isArray(val)) {
-    return val.map((item) => applyFieldTrie(item, trie, isLayerNode));
+    const projected = [];
+    for (const item of val) {
+      const next = applyFieldTrie(item, trie, isLayerNode);
+      if (next !== OMIT_FIELD) projected.push(next);
+    }
+    return projected;
   }
   const out = {};
   for (const key of Object.keys(trie)) {
     if (Object.prototype.hasOwnProperty.call(val, key)) {
       const childIsLayer = key === "layers" || key === "sublayers";
-      out[key] = applyFieldTrie(val[key], trie[key], childIsLayer);
+      let childTrie = trie[key];
+      if (isLayerNode && key === "sublayers" && childTrie !== true) {
+        const inherited = Object.create(null);
+        for (const k of Object.keys(trie)) {
+          if (k !== "sublayers") inherited[k] = trie[k];
+        }
+        childTrie = mergeFieldTries(inherited, childTrie);
+      }
+      const next = applyFieldTrie(val[key], childTrie, childIsLayer);
+      if (next !== OMIT_FIELD) {
+        out[key] = next;
+      }
     }
   }
   if (
@@ -94,7 +128,9 @@ function applyFieldTrie(val, trie, isLayerNode = false) {
     Array.isArray(val.sublayers) &&
     val.sublayers.length > 0
   ) {
-    out.sublayers = val.sublayers.map((sub) => applyFieldTrie(sub, trie, true));
+    out.sublayers = val.sublayers
+      .map((sub) => applyFieldTrie(sub, trie, true))
+      .filter((sub) => sub !== OMIT_FIELD);
   }
   return out;
 }
@@ -105,7 +141,8 @@ function projectConfigFields(obj, fields) {
   }
   const trie = buildFieldTrie(fields);
   if (Object.keys(trie).length === 0) return {};
-  return applyFieldTrie(obj, trie, false);
+  const projected = applyFieldTrie(obj, trie, false);
+  return projected === OMIT_FIELD ? {} : projected;
 }
 
 function flattenLayers(layers, parentPath = "", out = [], opts = null) {

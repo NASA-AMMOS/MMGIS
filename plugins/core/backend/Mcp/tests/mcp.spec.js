@@ -2385,6 +2385,7 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
             uuid: "lyr-1",
             type: "tile",
             url: "Missions/Alpha/Layers/HiRISE/{z}/{x}/{y}.png",
+            legend: "https://example.org/legend.png",
             description: "High-res Mars imagery",
             visibility: true,
           },
@@ -2462,6 +2463,26 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(projFull.version).toBe(3);
       expect(projFull.config.msv).toBeUndefined();
       expect(projFull.config.layers[0].sublayers[0]).toEqual({ name: "HiRISE" });
+
+      // 2b. Explicit sublayers selection retains parent layer fields and omits non-object nested paths
+      const projSubRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 21,
+        method: "tools/call",
+        params: {
+          name: "get_mission_config",
+          arguments: {
+            mission: "Alpha",
+            fields: ["layers.name", "layers.sublayers.description", "layers.legend.title"],
+          },
+        },
+      });
+      const projSub = JSON.parse(projSubRes.body.result.content[0].text);
+      expect(projSub.layers[0].sublayers[0]).toEqual({
+        name: "HiRISE",
+        description: "High-res Mars imagery",
+      });
+      expect(projSub.layers[0].sublayers[0].legend).toBeUndefined();
 
       // 3. list_layers with fields + missingField + limit
       const missingRes = await mcpPost(srv.baseUrl, {
