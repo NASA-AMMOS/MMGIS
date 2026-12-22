@@ -3314,6 +3314,26 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       expect(badMove.body.result.isError).toBe(true);
 
+      // Geometryless feature rejected before hitting /recreate (prevents TRUNCATE data loss)
+      const beforeGdCount = gdCalls.length;
+      const nullGeom = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 101,
+        method: "tools/call",
+        params: {
+          name: "create_geodataset",
+          arguments: {
+            name: "landing_sites",
+            geojson: {
+              type: "FeatureCollection",
+              features: [{ type: "Feature", properties: { a: 1 }, geometry: null }],
+            },
+          },
+        },
+      });
+      expect(nullGeom.body.result.isError).toBe(true);
+      expect(gdCalls.length).toBe(beforeGdCount);
+
       const moveRes = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 11,
@@ -3324,14 +3344,12 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         },
       });
       expect(moveRes.body.result.isError).not.toBe(true);
-      expect(lastUpdateLayerBody).toMatchObject({
-        mission: "Alpha",
-        layerUUID: "u-quakes",
-        layer: {},
-        placement: { path: "", index: 0 },
-      });
+      expect(lastUpsertBody).toBeTruthy();
+      expect(lastUpsertBody.mission).toBe("Alpha");
+      expect(lastUpsertBody.config.layers[0].uuid).toBe("u-quakes");
+      lastUpsertBody = null;
 
-      // 5. batch_layer_edits (dryRun + atomic /upsert)
+      // 5. batch_layer_edits (dryRun + atomic /upsert, including UUID change + placement move)
       const batchDry = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
         id: 12,
@@ -3364,7 +3382,12 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
           arguments: {
             mission: "Alpha",
             operations: [
-              { op: "update", layerUUID: "u-quakes", layer: { description: "Updated" } },
+              {
+                op: "update",
+                layerUUID: "u-quakes",
+                layer: { uuid: "u-quakes-v2", description: "Updated" },
+                placement: { path: "", index: 0 },
+              },
               { op: "add", layer: { name: "Sites", type: "vector", visibility: true }, placement: { path: "Science" } },
               { op: "remove", layerUUID: "u-base" },
             ],
@@ -3373,10 +3396,54 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       });
       expect(batchSave.body.result.isError).not.toBe(true);
       expect(lastUpsertBody).toBeTruthy();
-      expect(lastUpsertBody.config.layers).toHaveLength(1);
-      expect(lastUpsertBody.config.layers[0].sublayers).toHaveLength(2);
+      expect(lastUpsertBody.config.layers).toHaveLength(2);
+      expect(lastUpsertBody.config.layers[0].uuid).toBe("u-quakes-v2");
+      expect(lastUpsertBody.config.layers[1].sublayers).toHaveLength(1);
     } finally {
       await srv.close();
+    }
+
+    // 6. MCP ceiling excludes mission.config.edit -> move_layer hidden and update_layer with placement denied
+    const layerOnlySrv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES: "site.view,mission.view,mission.layer.edit",
+        MCP_ALLOWED_MISSIONS: "Alpha",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter,
+      routers: { config: configRouter },
+      validateConfig: () => ({ valid: true, errors: [] }),
+    });
+    try {
+      const listRes = await mcpPost(layerOnlySrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 14,
+        method: "tools/list",
+        params: {},
+      });
+      const names = (listRes.body.result.tools || []).map((t) => t.name);
+      expect(names).not.toContain("move_layer");
+
+      const updMoveDenied = await mcpPost(layerOnlySrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 15,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Alpha",
+            layerUUID: "u-quakes",
+            layer: {},
+            placement: { path: "", index: 0 },
+          },
+        },
+      });
+      expect(updMoveDenied.body.result.isError).toBe(true);
+      expect(JSON.parse(updMoveDenied.body.result.content[0].text).code).toBe("mcp_ceiling_denied");
+    } finally {
+      await layerOnlySrv.close();
     }
   });
 });
