@@ -125,6 +125,66 @@ _Note: It's also possible to set the opacities of colors directly with #CCDDEEFF
 _type:_ positive integer _optional_  
 When a point feature is encountered, this value will be it's radius in pixels.
 
+## Dynamic Style
+
+_field:_ `variables.dynamicStyle` _optional_  
+Data-driven styling that maps feature properties (or GeoDataset group statistics) to color ramps or numeric style attributes at render time.
+
+Top-level options under `variables.dynamicStyle`:
+- `enabled` (`boolean`, default `false`): Enables dynamic styling on the layer.
+- `domain` (`"dataset" | "view"`, default `"dataset"`): Whether auto-computed min/max scales are measured across the whole dataset or the current map view.
+- `userSettable` (`boolean`): Allows viewers to adjust dynamic style rules for their own session in the layer settings panel.
+- `showStats` (`boolean`): Displays summary statistics in the layer settings panel.
+- `rules` (`object[]`): Ordered list of style rules. Each active rule requires a non-empty `property` and a valid `attribute`; incomplete rules are ignored at render time.
+
+Rule fields (`variables.dynamicStyle.rules[]`):
+- `enabled` (`boolean`, default `true`): Whether the rule is active initially.
+- `propertyType` (`"properties" | "stats"`, default `"properties"`): Style by a feature property or by a GeoDataset group statistic.
+- `property` (`string`, required): Feature property name or dot-path (e.g. `"mag"` or `"meta.reading.value"`).
+- `stat` (`"avg" | "min" | "max" | "sum" | "stddev"`, default `"avg"`): Group statistic to use when `propertyType` is `"stats"`.
+- `attribute` (`"fillColor" | "color" | "fillOpacity" | "opacity" | "weight" | "radius"`, default `"fillColor"`): Style attribute controlled by this rule.
+- `type` (`"numeric" | "categorical"`, default `"numeric"`): Numeric ramp/range interpolation or categorical value mapping.
+- `ramp` (`string`, default `"viridis"`): Color ramp for numeric `fillColor`/`color` rules. Valid ramp names:
+  `viridis`, `plasma`, `inferno`, `magma`, `cividis`, `turbo`, `jet`, `rainbow`, `coolwarm`, `Spectral`, `RdYlBu`, `RdYlGn`, `Blues`, `Greens`, `Reds`, `Greys`, `YlOrRd`, `BrBG`, `terrain`, `gist_earth`, `Set1`, `tab10`, `tab20`, `Paired`.
+- `reverse` (`boolean`, default `false`): Reverses the color ramp direction.
+- `discrete` (`boolean`, default `false`): Divides the domain into flat bins (`bins`: integer `1`–`20`, default `5`).
+- `range` (`[min, max]`): Output `[low, high]` values for numeric attributes (`fillOpacity`, `opacity`, `weight`, `radius`).
+- `domain.source` (`"auto" | "fieldStats" | "stddev" | "literal"`, default `"auto"`): How domain bounds are resolved (`domain.sigma` for `"stddev"`, `domain.min` / `domain.max` for `"literal"`).
+
+Example:
+
+```json
+{
+  "variables": {
+    "dynamicStyle": {
+      "enabled": true,
+      "domain": "dataset",
+      "userSettable": true,
+      "rules": [
+        {
+          "enabled": true,
+          "propertyType": "properties",
+          "property": "mag",
+          "attribute": "fillColor",
+          "type": "numeric",
+          "ramp": "inferno",
+          "domain": { "source": "literal", "min": 2.5, "max": 6.5 }
+        },
+        {
+          "enabled": true,
+          "propertyType": "properties",
+          "property": "mag",
+          "attribute": "radius",
+          "type": "numeric",
+          "range": [4, 18],
+          "domain": { "source": "auto" }
+        }
+      ]
+    }
+  }
+}
+```
+
 ## Raw Variables
 
 Clicking "Set Default Variables" will add a template of all possible raw variables (without overwriting ones that are already set). All raw variables are optional.

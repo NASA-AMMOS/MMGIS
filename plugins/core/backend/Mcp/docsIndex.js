@@ -724,7 +724,9 @@ function scoreDocEntry(entry, phrase, searchTerms, termIdf, avgDocLen) {
     const hasPhrase = phrase && searchTerms.length > 1 && hl.includes(phrase);
     let hTermHits = 0;
     for (const t of searchTerms) {
-      if (hasWordMatch(hl, t)) hTermHits++;
+      if (hasWordMatch(hl, t)) {
+        hTermHits++;
+      }
     }
     if (hasPhrase || hTermHits > 0) {
       matchedHeadings.push(h.text);
@@ -776,8 +778,12 @@ function scoreDocEntry(entry, phrase, searchTerms, termIdf, avgDocLen) {
     if (matchedThisTerm) termHits++;
   }
 
-  if (searchTerms.length > 1 && termHits === searchTerms.length) {
-    score += 12;
+  if (searchTerms.length > 1) {
+    if (termHits === searchTerms.length) {
+      score += 12;
+    } else if (termHits >= 2) {
+      score += (termHits / searchTerms.length) * 8;
+    }
   }
 
   return { score: Math.round(score * 100) / 100, matchedHeadings };

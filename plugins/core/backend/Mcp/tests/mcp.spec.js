@@ -1986,6 +1986,18 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       const searchNaturalBody = JSON.parse(searchNatural.body.result.content[0].text);
       expect(searchNaturalBody.results[0].slug).toBe("setup/quick-start");
 
+      const searchRamps = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 32,
+        method: "tools/call",
+        params: {
+          name: "search_docs",
+          arguments: { query: "dynamic style color ramp names viridis inferno", limit: 3 },
+        },
+      });
+      const searchRampsBody = JSON.parse(searchRamps.body.result.content[0].text);
+      expect(searchRampsBody.results[0].slug).toBe("configure/layers/vector");
+
       // 3. read_doc by slug with heading slice
       const readRes = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
