@@ -680,6 +680,13 @@ function countWordOccurrences(haystack, needle, maxCount = 20) {
   return { whole, partial };
 }
 
+const QUERY_SYNONYMS = {
+  deeplink: ["deep", "linking"],
+  deeplinks: ["deep", "linking"],
+  "deep-link": ["deep", "linking"],
+  "deep-links": ["deep", "linking"],
+};
+
 function tokenizeSearchQuery(rawQuery) {
   const cleaned = String(rawQuery || "")
     .slice(0, 300)
@@ -690,7 +697,8 @@ function tokenizeSearchQuery(rawQuery) {
   const rawTokens = phrase
     .split(/\s+/)
     .map((t) => t.replaceAll(/^["'`(,.;!?]+|["'`(),.;!?]+$/g, ""))
-    .filter((t) => t.length >= 2);
+    .filter((t) => t.length >= 2)
+    .flatMap((t) => (QUERY_SYNONYMS[t] ? [t, ...QUERY_SYNONYMS[t]] : [t]));
   const meaningful = rawTokens.filter((t) => !SEARCH_STOPWORDS.has(t));
   const searchTerms = (
     meaningful.length > 0
