@@ -1252,9 +1252,6 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           }
         }
 
-        // Compute diff before validate() backfills defaults onto untouched layers.
-        const diff = computeConfigDiff(beforeCfg, nextCfg);
-
         const validate = resolveValidator(ctx);
         const validation = validate(nextCfg);
         if (!validation.valid) {
@@ -1267,6 +1264,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             },
           };
         }
+
+        // Normalize a copy of beforeCfg through validate() too so default-backfilled fields
+        // on untouched layers cancel out while still reflecting post-validation values in nextCfg.
+        const beforeBaseline = JSON.parse(JSON.stringify(beforeCfg));
+        validate(beforeBaseline);
+        const diff = computeConfigDiff(beforeBaseline, nextCfg);
 
         const currentVersion = extractVersionNumber(fullRes);
 

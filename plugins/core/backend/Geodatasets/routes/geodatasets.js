@@ -2597,6 +2597,10 @@ defineRoute(router, {
       },
       formatResult(res, args) {
         if (res.status >= 400 || res.body?.status !== "success") return res;
+        const storedName = String(args.name || "").replace(
+          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+          ""
+        );
         const featuresSubmitted = Array.isArray(args.geojson?.features)
           ? args.geojson.features.length
           : args.geojson?.type === "Feature"
@@ -2608,11 +2612,11 @@ defineRoute(router, {
             status: "success",
             message:
               res.body.message ||
-              `Appended ${featuresSubmitted} feature(s) to geodataset '${args.name}'.`,
+              `Appended ${featuresSubmitted} feature(s) to geodataset '${storedName}'.`,
             body: {
               ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
-              name: args.name,
-              url: `geodatasets:${args.name}`,
+              name: storedName,
+              url: `geodatasets:${storedName}`,
               action: "append",
               featuresSubmitted,
             },
@@ -2733,6 +2737,10 @@ defineRoute(router, {
       },
       formatResult(res, args) {
         if (res.status >= 400 || res.body?.status !== "success") return res;
+        const storedName = String(args.name || "").replace(
+          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+          ""
+        );
         const featuresSubmitted = Array.isArray(args.geojson?.features)
           ? args.geojson.features.length
           : args.geojson?.type === "Feature"
@@ -2744,11 +2752,11 @@ defineRoute(router, {
             status: "success",
             message:
               res.body.message ||
-              `Created/replaced geodataset '${args.name}' with ${featuresSubmitted} feature(s).`,
+              `Created/replaced geodataset '${storedName}' with ${featuresSubmitted} feature(s).`,
             body: {
               ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
-              name: args.name,
-              url: `geodatasets:${args.name}`,
+              name: storedName,
+              url: `geodatasets:${storedName}`,
               action: "recreate",
               featuresSubmitted,
             },

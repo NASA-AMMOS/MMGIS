@@ -786,6 +786,10 @@ defineRoute(router, {
       },
       formatResult(res, args) {
         if (res.status >= 400 || res.body?.status !== "success") return res;
+        const storedName = String(args.name || "").replace(
+          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+          ""
+        );
         const columns =
           Array.isArray(args.columns) && args.columns.length > 0
             ? args.columns
@@ -798,11 +802,11 @@ defineRoute(router, {
             status: "success",
             message:
               res.body.message ||
-              `Dataset '${args.name}' updated (${mode}: ${rowsSubmitted} row(s)).`,
+              `Dataset '${storedName}' updated (${mode}: ${rowsSubmitted} row(s)).`,
             body: {
               ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
-              name: args.name,
-              url: `datasets:${args.name}`,
+              name: storedName,
+              url: `datasets:${storedName}`,
               mode,
               rowsSubmitted,
               columns,
