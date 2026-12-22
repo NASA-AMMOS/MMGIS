@@ -431,7 +431,7 @@ defineRoute(router, {
     mcp: {
       name: "get_mission_config",
       description:
-        "Fetch the complete JSON configuration for an MMGIS mission (latest version by default, or a specific version number >= 0). Note: mission configs can be large (100+ KB); prefer get_mission_summary, list_layers, and get_layer when exploring.",
+        "Fetch the JSON configuration for an MMGIS mission (latest version by default, or a specific version number >= 0). Pass `fields` (e.g. ['msv', 'layers.name', 'layers.description', 'tools.name']) to return only selected dot-path fields (Elasticsearch _source style, automatically traversing layers/sublayers) and avoid pulling 100+ KB configs. Also consider get_mission_summary, list_layers, and get_layer when exploring.",
       capability: "mission.view",
       mutating: false,
       missionArg: "mission",
@@ -447,6 +447,13 @@ defineRoute(router, {
           .boolean()
           .optional()
           .describe("When true, include full metadata wrapper (version, updated, config)"),
+        fields: z
+          .array(z.string().min(1))
+          .max(50)
+          .optional()
+          .describe(
+            "Optional list of dot-path fields to include (like Elasticsearch _source), e.g. ['msv', 'layers.name', 'layers.description', 'tools.name']. Traverses arrays and nested sublayers automatically."
+          ),
       }),
       toRequest: (args, ctx) => {
         if (
@@ -474,6 +481,31 @@ defineRoute(router, {
             ...(args.version !== undefined ? { version: args.version } : {}),
             ...(args.full ? { full: "true" } : {}),
           },
+        };
+      },
+      formatResult(res, args) {
+        if (
+          res.status >= 400 ||
+          !res.body ||
+          res.body.status === "failure" ||
+          !Array.isArray(args.fields) ||
+          args.fields.length === 0
+        ) {
+          return res;
+        }
+        const { projectConfigFields } = require("../mcp/helpers");
+        if (args.full && res.body.config && typeof res.body.config === "object") {
+          return {
+            ...res,
+            body: {
+              ...res.body,
+              config: projectConfigFields(res.body.config, args.fields),
+            },
+          };
+        }
+        return {
+          ...res,
+          body: projectConfigFields(res.body, args.fields),
         };
       },
     },

@@ -25,22 +25,131 @@ function getConfigValidator() {
   return require("../validate");
 }
 
-function flattenLayers(layers, parentPath = "", out = []) {
+function getByDotPath(obj, dotPath) {
+  if (!obj || typeof obj !== "object" || typeof dotPath !== "string") return undefined;
+  const parts = dotPath.split(".").filter(Boolean);
+  if (parts.length === 0) return undefined;
+  let cur = obj;
+  for (const part of parts) {
+    if (FORBIDDEN_MERGE_KEYS.has(part)) return undefined;
+    if (cur == null || typeof cur !== "object" || !Object.prototype.hasOwnProperty.call(cur, part)) {
+      return undefined;
+    }
+    cur = cur[part];
+  }
+  return cur;
+}
+
+function isFieldMissing(obj, dotPath) {
+  const val = getByDotPath(obj, dotPath);
+  if (val === undefined || val === null) return true;
+  if (typeof val === "string" && val.trim() === "") return true;
+  return false;
+}
+
+function buildFieldTrie(fields) {
+  const root = Object.create(null);
+  if (!Array.isArray(fields)) return root;
+  for (const raw of fields) {
+    if (typeof raw !== "string") continue;
+    const parts = raw
+      .split(".")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) continue;
+    if (parts.some((p) => FORBIDDEN_MERGE_KEYS.has(p))) continue;
+    let node = root;
+    for (let i = 0; i < parts.length; i++) {
+      const key = parts[i];
+      if (node[key] === true) break;
+      if (i === parts.length - 1) {
+        node[key] = true;
+      } else {
+        if (!node[key] || typeof node[key] !== "object") {
+          node[key] = Object.create(null);
+        }
+        node = node[key];
+      }
+    }
+  }
+  return root;
+}
+
+function applyFieldTrie(val, trie, isLayerNode = false) {
+  if (trie === true) return val;
+  if (val === null || typeof val !== "object") return val;
+  if (Array.isArray(val)) {
+    return val.map((item) => applyFieldTrie(item, trie, isLayerNode));
+  }
+  const out = {};
+  for (const key of Object.keys(trie)) {
+    if (Object.prototype.hasOwnProperty.call(val, key)) {
+      const childIsLayer = key === "layers" || key === "sublayers";
+      out[key] = applyFieldTrie(val[key], trie[key], childIsLayer);
+    }
+  }
+  if (
+    isLayerNode &&
+    !Object.prototype.hasOwnProperty.call(trie, "sublayers") &&
+    Array.isArray(val.sublayers) &&
+    val.sublayers.length > 0
+  ) {
+    out.sublayers = val.sublayers.map((sub) => applyFieldTrie(sub, trie, true));
+  }
+  return out;
+}
+
+function projectConfigFields(obj, fields) {
+  if (!obj || typeof obj !== "object" || !Array.isArray(fields) || fields.length === 0) {
+    return obj;
+  }
+  const trie = buildFieldTrie(fields);
+  if (Object.keys(trie).length === 0) return {};
+  return applyFieldTrie(obj, trie, false);
+}
+
+function flattenLayers(layers, parentPath = "", out = [], opts = null) {
   if (!Array.isArray(layers)) return out;
+  const extraFields =
+    opts && Array.isArray(opts.extraFields)
+      ? opts.extraFields.filter(
+          (f) =>
+            typeof f === "string" &&
+            f.trim().length > 0 &&
+            !f.split(".").some((p) => FORBIDDEN_MERGE_KEYS.has(p))
+        )
+      : null;
+  const missingField = opts && typeof opts.missingField === "string" ? opts.missingField.trim() : null;
   for (const layer of layers) {
     if (!layer || typeof layer !== "object") continue;
     const sublayers = Array.isArray(layer.sublayers) ? layer.sublayers : [];
-    out.push({
-      name: layer.name || null,
-      uuid: layer.uuid || null,
-      type: layer.type || null,
-      path: parentPath || null,
-      visibility: Boolean(layer.visibility),
-      sublayerCount: sublayers.length,
-    });
+    const includeThis = !missingField || isFieldMissing(layer, missingField);
+    if (includeThis) {
+      const entry = {
+        name: layer.name || null,
+        uuid: layer.uuid || null,
+        type: layer.type || null,
+        path: parentPath || null,
+        visibility: Boolean(layer.visibility),
+        sublayerCount: sublayers.length,
+      };
+      if (extraFields && extraFields.length > 0) {
+        const projected = {};
+        for (const f of extraFields) {
+          const val = getByDotPath(layer, f);
+          if (val !== undefined) {
+            projected[f] = val;
+          } else {
+            projected[f] = null;
+          }
+        }
+        entry.fields = projected;
+      }
+      out.push(entry);
+    }
     if (sublayers.length > 0) {
       const nextPath = parentPath ? `${parentPath}.${layer.name || ""}` : String(layer.name || "");
-      flattenLayers(sublayers, nextPath, out);
+      flattenLayers(sublayers, nextPath, out, opts);
     }
   }
   return out;
@@ -244,6 +353,9 @@ function createConfigRuntimeHelpers(invokeRouter) {
 module.exports = {
   PLUGINS_ROOT,
   discoverInstalledLayerTypes,
+  getByDotPath,
+  isFieldMissing,
+  projectConfigFields,
   flattenLayers,
   findLayerByUuid,
   extractVersionNumber,
