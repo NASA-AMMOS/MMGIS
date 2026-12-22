@@ -539,7 +539,7 @@ defineRoute(router, {
     mcp: {
       name: "get_raster_minmax",
       description:
-        "Compute basic min/max statistics for bands of a mission raster dataset via gdalinfo (requires Python/GDAL). Prefer inspect_raster_stats for percentiles (e.g. p2/p98), histograms, nodata fraction, and valid-data footprint.",
+        "Compute basic min/max statistics for bands of a mission raster via GDAL (requires Python/GDAL).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       inputSchema: (z) => ({

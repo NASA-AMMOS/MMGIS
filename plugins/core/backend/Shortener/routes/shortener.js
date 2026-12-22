@@ -118,7 +118,7 @@ defineRoute(router, {
     mcp: {
       name: "shorten_url",
       description:
-        "Create a shortened MMGIS deeplink token from a '?mission=...' query string (or a full MMGIS http(s) URL for this instance, whose origin/path is automatically stripped to '?...'; URL-encoded length <= 2048). Returns the bare short code in body.url, ready-to-open body.shortUrl, and normalized body.storedQuery.",
+        "Shorten an MMGIS deeplink '?mission=...' query (or full URL; origin is stripped). Example: '?mission=Earth&on=Basemap$1,Quakes$1&mapLon=-122&mapLat=37&mapZoom=10'. Note: 'on=' turns OFF all unlisted layers, so include the basemap. Returns body.url (code), body.shortUrl, and body.storedQuery.",
       mutating: true,
       inputSchema: (z) => ({
         url: z
