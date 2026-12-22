@@ -14,7 +14,24 @@ const UrlShortener = us.UrlShortener;
 
 const MAX_ENCODED_URL_LEN = 2048;
 
-function normalizeShortenUrl(raw) {
+function isSafeShortenUrl(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  // Allow relative MMGIS query/path links (reject protocol-relative '//' and backslashes)
+  if (trimmed.startsWith("?")) return true;
+  if (trimmed.startsWith("/")) {
+    return !trimmed.startsWith("//") && !trimmed.includes("\\");
+  }
+  // Allow only http:// or https:// absolute URLs (blocks javascript:, data:, vbscript:, etc.)
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch (_err) {
+    return false;
+  }
+}
+
+function normalizeMcpShortenUrl(raw) {
   if (typeof raw !== "string") {
     return { ok: false, message: "URL not defined in body." };
   }
@@ -23,12 +40,12 @@ function normalizeShortenUrl(raw) {
     return { ok: false, message: "URL not defined in body." };
   }
   // MMGIS expands shortened links via `window.location.href.split('?s=')[0] + storedUrl`,
-  // so the stored value must be a '?...' query string (not an absolute origin or leading path).
+  // so MCP-shortened deeplinks store a '?...' query string (not an absolute origin or leading path).
   if (trimmed.startsWith("?")) {
     if (trimmed.length < 2) {
       return { ok: false, message: "Invalid URL: query string cannot be empty." };
     }
-    return { ok: true, url: trimmed };
+    return { ok: true, url: trimmed, inferredBase: null };
   }
   if (trimmed.startsWith("/")) {
     if (trimmed.startsWith("//") || trimmed.includes("\\")) {
@@ -45,7 +62,7 @@ function normalizeShortenUrl(raw) {
           "Invalid URL: MMGIS shortened links require a '?...' query string (e.g. '?mission=MyMission&...').",
       };
     }
-    return { ok: true, url: trimmed.slice(qIdx) };
+    return { ok: true, url: trimmed.slice(qIdx), inferredBase: null };
   }
   // Allow only http:// or https:// absolute URLs (blocks javascript:, data:, vbscript:, etc.)
   try {
@@ -77,7 +94,8 @@ function normalizeShortenUrl(raw) {
           "Invalid URL: MMGIS shortened links require a '?...' query string (e.g. '?mission=MyMission&...').",
       };
     }
-    return { ok: true, url: queryAndHash };
+    const inferredBase = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+    return { ok: true, url: queryAndHash, inferredBase };
   } catch (_err) {
     return {
       ok: false,
@@ -111,19 +129,21 @@ defineRoute(router, {
             "MMGIS '?mission=...' query string (or full http(s) URL for this MMGIS instance; origin/path is stripped before storing so expansion does not double the host)."
           ),
       }),
-      toRequest: (args) => ({ body: { url: args.url } }),
+      toRequest: (args) => ({ body: { url: args.url, _mcpNormalize: true } }),
       formatResult: (res, args) => {
         const payload = res && res.body;
         if (!payload || payload.status !== "success" || !payload.body || !payload.body.url) {
           return res;
         }
         const code = payload.body.url;
-        const norm = normalizeShortenUrl(args.url);
+        const norm = normalizeMcpShortenUrl(args.url);
         const storedQuery = norm.ok ? norm.url : undefined;
         const ext = (process.env.EXTERNAL_URL || "").trim().replace(/\/+$/, "");
         const rootPath = (process.env.ROOT_PATH || "").trim().replace(/\/+$/, "");
         const shortUrl = ext
           ? `${ext}${rootPath && !ext.endsWith(rootPath) ? rootPath : ""}/?s=${code}`
+          : norm.ok && norm.inferredBase
+          ? `${norm.inferredBase}/?s=${code}`
           : `${rootPath}/?s=${code}`;
         return {
           ...res,
@@ -149,17 +169,39 @@ defineRoute(router, {
       return;
     }
 
-    const normalized = normalizeShortenUrl(req.body.url);
-    if (!normalized.ok) {
-      res.status(400).send({
-        status: "failure",
-        message: normalized.message,
-        body: {},
-      });
-      return;
+    let urlToStore;
+    if (req.body && req.body._mcpNormalize === true) {
+      const normalized = normalizeMcpShortenUrl(req.body.url);
+      if (!normalized.ok) {
+        res.status(400).send({
+          status: "failure",
+          message: normalized.message,
+          body: {},
+        });
+        return;
+      }
+      urlToStore = normalized.url;
+    } else {
+      if (typeof req.body.url !== "string" || !req.body.url.trim()) {
+        res.status(400).send({
+          status: "failure",
+          message: "URL not defined in body.",
+          body: {},
+        });
+        return;
+      }
+      if (!isSafeShortenUrl(req.body.url)) {
+        res.status(400).send({
+          status: "failure",
+          message: "Invalid URL: must be a relative MMGIS path/query or an http(s) URL.",
+          body: {},
+        });
+        return;
+      }
+      urlToStore = req.body.url;
     }
 
-    const encodedUrl = encodeURIComponent(normalized.url);
+    const encodedUrl = encodeURIComponent(urlToStore);
     if (encodedUrl.length > MAX_ENCODED_URL_LEN) {
       res.status(400).send({
         status: "failure",
