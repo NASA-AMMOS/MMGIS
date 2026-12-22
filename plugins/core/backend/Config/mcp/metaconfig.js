@@ -111,7 +111,24 @@ function collapseIndexedOptions(options) {
     const sequentialFromZero = sorted.every((e, i) => e.idx === i);
     const baseType = sorted[0].opt.type;
     const sameType = sorted.every((e) => e.opt.type === baseType);
-    if (!sequentialFromZero || !sameType) continue;
+    const hasPerSlotConstraints = sorted.some(
+      (e) =>
+        e.opt.min !== undefined ||
+        e.opt.max !== undefined ||
+        e.opt.required ||
+        e.opt.default !== undefined
+    );
+    const distinctDescs = new Set(
+      sorted.map((e) => e.opt.description).filter(Boolean)
+    );
+    if (
+      !sequentialFromZero ||
+      !sameType ||
+      hasPerSlotConstraints ||
+      distinctDescs.size > 1
+    ) {
+      continue;
+    }
 
     const first = sorted[0].opt;
     const subname = sorted.map((e) => e.opt._subname).find(Boolean);
