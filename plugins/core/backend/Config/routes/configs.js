@@ -632,9 +632,11 @@ function add(req, res, next, cb) {
 
   let configTemplate = JSON.parse(JSON.stringify(config_template));
 
-  // If a config is provided, deep merge it with the template
+  // If a config is provided, deep merge it with the template (replacing arrays so fields like msv.view/tools/layers aren't duplicated)
   if (req.body.config) {
-    configTemplate = deepmerge(configTemplate, req.body.config);
+    configTemplate = deepmerge(configTemplate, req.body.config, {
+      arrayMerge: (_dest, src) => src,
+    });
   }
 
   configTemplate.msv.mission = req.body.mission;

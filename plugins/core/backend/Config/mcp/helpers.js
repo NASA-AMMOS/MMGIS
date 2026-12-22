@@ -298,9 +298,20 @@ function computeConfigDiff(fromCfg, toCfg) {
     .filter((l) => !toById.has(l.uuid || `${l.path}.${l.name}`))
     .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
   const modifiedLayers = [];
+  const movedLayers = [];
   for (const l of toLayers) {
     const key = l.uuid || `${l.path}.${l.name}`;
     if (!fromById.has(key)) continue;
+    const fromMeta = fromById.get(key);
+    if (fromMeta && fromMeta.path !== l.path) {
+      movedLayers.push({
+        name: l.name,
+        uuid: l.uuid,
+        type: l.type,
+        fromPath: fromMeta.path,
+        toPath: l.path,
+      });
+    }
     const fromFull = findLayerByUuid(safeFrom.layers || [], l.uuid)?.layer;
     const toFull = findLayerByUuid(safeTo.layers || [], l.uuid)?.layer;
     const { sublayers: _fromSub, ...fromOwn } = fromFull || {};
@@ -331,6 +342,7 @@ function computeConfigDiff(fromCfg, toCfg) {
     toLayerCount: toLayers.length,
     addedLayers,
     removedLayers,
+    movedLayers,
     modifiedLayers,
     topLevelKeysChanged,
   };
