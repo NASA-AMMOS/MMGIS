@@ -133,7 +133,13 @@ let BottomBar = {
                 const copySVG = e.body.querySelectorAll(
                     'svg.leaflet-zoom-animated'
                 )
+                // Each svg is rasterized alone, so each needs the fill patterns
+                const defs = e.body.querySelector(
+                    'svg.leaflet-zoom-animated > defs'
+                )
                 copySVG.forEach((copyEle, i) => {
+                    if (defs && !copyEle.contains(defs))
+                        copyEle.appendChild(defs.cloneNode(true))
                     const attribute = originalSVG
                         .item(i)
                         .getAttribute('style')
