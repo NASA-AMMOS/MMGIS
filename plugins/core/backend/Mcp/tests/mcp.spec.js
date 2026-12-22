@@ -2535,4 +2535,127 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       else process.env.EXTERNAL_URL = prevExternalUrl;
     }
   });
+
+  test("get_mission_config fields projection and list_layers fields/missingField/limit @unit", async () => {
+    const fake = makeFakeConfigRouter();
+    // Seed Alpha with mixed descriptions (one present, one blank, one missing)
+    fake.state.configs.Alpha.layers = [
+      {
+        name: "Imagery",
+        uuid: "hdr-1",
+        type: "header",
+        visibility: true,
+        sublayers: [
+          {
+            name: "HiRISE",
+            uuid: "lyr-1",
+            type: "tile",
+            url: "Missions/Alpha/Layers/HiRISE/{z}/{x}/{y}.png",
+            description: "High-res Mars imagery",
+            visibility: true,
+          },
+          {
+            name: "CTX",
+            uuid: "lyr-2",
+            type: "tile",
+            url: "Missions/Alpha/Layers/CTX/{z}/{x}/{y}.png",
+            description: "   ",
+            visibility: false,
+          },
+        ],
+      },
+      {
+        name: "Rovers",
+        uuid: "lyr-3",
+        type: "vector",
+        url: "Missions/Alpha/Layers/rovers.geojson",
+        visibility: true,
+      },
+    ];
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "true",
+      }),
+      configRouter: fake.router,
+      validateConfig: () => ({ valid: true, errors: [] }),
+    });
+    try {
+      // 1. get_mission_config with fields (_source-style projection)
+      const projRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "get_mission_config",
+          arguments: {
+            mission: "Alpha",
+            fields: ["msv", "layers.name", "layers.description"],
+          },
+        },
+      });
+      const proj = JSON.parse(projRes.body.result.content[0].text);
+      expect(proj.msv).toBeDefined();
+      expect(proj.tools).toBeUndefined();
+      expect(proj.look).toBeUndefined();
+      expect(proj.layers).toEqual([
+        {
+          name: "Imagery",
+          sublayers: [
+            { name: "HiRISE", description: "High-res Mars imagery" },
+            { name: "CTX", description: "   " },
+          ],
+        },
+        { name: "Rovers" },
+      ]);
+
+      // 2. get_mission_config with full: true + fields keeps wrapper metadata
+      const projFullRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "get_mission_config",
+          arguments: {
+            mission: "Alpha",
+            full: true,
+            fields: ["layers.name"],
+          },
+        },
+      });
+      const projFull = JSON.parse(projFullRes.body.result.content[0].text);
+      expect(projFull.version).toBe(3);
+      expect(projFull.config.msv).toBeUndefined();
+      expect(projFull.config.layers[0].sublayers[0]).toEqual({ name: "HiRISE" });
+
+      // 3. list_layers with fields + missingField + limit
+      const missingRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "list_layers",
+          arguments: {
+            mission: "Alpha",
+            missingField: "description",
+            fields: ["description", "url"],
+            limit: 2,
+          },
+        },
+      });
+      const missing = JSON.parse(missingRes.body.result.content[0].text);
+      // Imagery (no desc), CTX (whitespace desc), Rovers (no desc) -> 3 matching, capped to 2
+      expect(missing.totalMatching).toBe(3);
+      expect(missing.truncated).toBe(true);
+      expect(missing.count).toBe(2);
+      expect(missing.layers.map((l) => l.name)).toEqual(["Imagery", "CTX"]);
+      expect(missing.layers[1].fields).toEqual({
+        description: "   ",
+        url: "Missions/Alpha/Layers/CTX/{z}/{x}/{y}.png",
+      });
+    } finally {
+      await srv.close();
+    }
+  });
 });

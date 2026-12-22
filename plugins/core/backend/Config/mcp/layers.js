@@ -84,7 +84,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "list_layers",
       description:
-        "List layers in an MMGIS mission as a compact flat array of { name, uuid, type, path, visibility, sublayerCount }. Optionally filter by layer type, substring query on name/uuid, or header path prefix.",
+        "List layers in an MMGIS mission as a compact flat array of { name, uuid, type, path, visibility, sublayerCount }. Optionally filter by layer type, substring query on name/uuid, header path prefix, or missingField (e.g. 'description'), include extra dot-path fields via `fields` (e.g. ['description', 'url']), and cap results with `limit`.",
       capability: "mission.view",
       mutating: false,
       missionArg: "mission",
@@ -109,6 +109,27 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           .string()
           .optional()
           .describe("Optional dot-separated header path prefix (e.g. 'Imagery' or 'Imagery.Basemaps')"),
+        fields: z
+          .array(z.string().min(1))
+          .max(30)
+          .optional()
+          .describe(
+            "Optional list of extra layer property dot-paths to include on each item under `fields` (e.g. ['description', 'url', 'style.color'])."
+          ),
+        missingField: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Optional dot-path field name; when set, return only layers where that field is missing, null, or blank (e.g. 'description')."
+          ),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .max(500)
+          .optional()
+          .describe("Optional maximum number of matching layers to return."),
       },
       async execute(args, ctx) {
         const fullRes = await fetchFullMissionConfig(args.mission, ctx);
@@ -116,7 +137,10 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           return normalizeReadFailure(fullRes, args.mission);
         }
         const cfgObj = extractConfigObject(fullRes) || {};
-        let layers = flattenLayers(cfgObj.layers || []);
+        let layers = flattenLayers(cfgObj.layers || [], "", [], {
+          extraFields: args.fields,
+          missingField: args.missingField,
+        });
         if (args.type) layers = layers.filter((l) => l.type === args.type);
         if (args.query) {
           const q = args.query.toLowerCase();
@@ -132,6 +156,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             (l) => l.path === p || (l.path && l.path.startsWith(`${p}.`))
           );
         }
+        const totalMatching = layers.length;
+        const truncated =
+          typeof args.limit === "number" && totalMatching > args.limit;
+        if (truncated) {
+          layers = layers.slice(0, args.limit);
+        }
         return {
           status: 200,
           body: {
@@ -139,6 +169,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             mission: args.mission,
             version: extractVersionNumber(fullRes),
             count: layers.length,
+            ...(truncated ? { totalMatching, truncated: true } : {}),
             layers,
           },
         };
