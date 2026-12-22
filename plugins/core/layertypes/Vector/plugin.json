@@ -354,7 +354,7 @@
               {
                 "field": "style.animation",
                 "name": "Animation",
-                "description": "Animation effect for vector features. All animations are synchronized across the map for visual consistency. Options include opacity effects, CSS filters, and subtle transforms.",
+                "description": "Animation effect for vector features. All animations are synchronized across the map for visual consistency. Options include opacity effects, CSS filters, and subtle transforms. Each feature is animated separately, so this can make the map slow to pan and zoom if the layer has many features.",
                 "type": "dropdown",
                 "width": 3,
                 "options": [

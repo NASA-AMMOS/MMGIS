@@ -735,10 +735,7 @@ class OffscreenMapManager {
                         const temp = document.createElement('div')
                         temp.appendChild(copyEle)
                         parentElement.appendChild(temp)
-                        temp.setAttribute(
-                            'style',
-                            `position: absolute; left: 0; top: 0; ${attribute}`
-                        )
+                        temp.setAttribute('style', attribute)
                         copyEle.removeAttribute('style')
                     })
 

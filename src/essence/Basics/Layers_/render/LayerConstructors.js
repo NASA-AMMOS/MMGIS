@@ -14,7 +14,6 @@ import {
     getLayerDynamicStyleResolver,
 } from './layerDynamicStyle'
 import { ensureFieldStats } from './dynamicStyleRuntime'
-import { AnimatedMarker, getAnimationGroup } from './groupedAnimation'
 
 let L = window.L
 
@@ -227,10 +226,21 @@ export const constructVectorLayer = (
                 layerObj.style.className =
                     layerObj.style.className + noPointerEventsClass
 
-            layerObj.style.animationGroup = getAnimationGroup(
-                layerObj.name,
-                layerObj.style.animation
-            )
+            // Add animation class if animation is enabled
+            var animationClass = ''
+            if (
+                layerObj.style.animation &&
+                layerObj.style.animation !== 'none'
+            ) {
+                animationClass = ' mmgis-vector-' + layerObj.style.animation
+            }
+            if (
+                animationClass !== '' &&
+                layerObj.style.className.indexOf(animationClass) === -1
+            ) {
+                layerObj.style.className =
+                    layerObj.style.className + animationClass
+            }
 
             layerObj.style.metadata = geojson.metadata || {}
 
@@ -478,17 +488,22 @@ export const constructVectorLayer = (
                     markerOptions.rotationOrigin = `${markerIcon.options.iconAnchor[0]}px ${markerIcon.options.iconAnchor[1]}px`
                 layer = L.marker(latlong, markerOptions)
             } else if (layer == null && svg != null) {
-                const MarkerClass = featureStyle.animationGroup
-                    ? AnimatedMarker
-                    : L.Marker
-                layer = new MarkerClass(latlong, {
-                    animationGroup: featureStyle.animationGroup,
+                // Determine animation class
+                let animationClass = ''
+                if (
+                    featureStyle.animation &&
+                    featureStyle.animation !== 'none'
+                ) {
+                    animationClass = ' mmgis-vector-' + featureStyle.animation
+                }
+
+                layer = L.marker(latlong, {
                     icon: L.divIcon({
                         className: `leafletMarkerShape leafletMarkerShape_${F_.getSafeName(
                             layerObj.name
                         )} ${F_.getSafeName(
                             layerObj.name
-                        )} leafletDivIcon`,
+                        )} leafletDivIcon${animationClass}`,
                         iconSize: [
                             (radius + pixelBuffer) * 2,
                             (radius + pixelBuffer) * 2,
