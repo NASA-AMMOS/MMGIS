@@ -193,9 +193,11 @@ function restyleGlobe(layerObj) {
     const globe = L_().Globe_?.litho
     if (globe == null || typeof globe.hasLayer !== 'function') return
     if (!globe.hasLayer(layerObj.name)) return
-    globe.whenVisible(`restyle:${layerObj.name}`, () =>
-        rebuildOnGlobe(globe, layerObj)
-    )
+    // A layer updated while the rebuild waits gets a new data entry.
+    globe.whenVisible(`restyle:${layerObj.name}`, () => {
+        const current = L_().layers.data[layerObj.name]
+        if (current != null) rebuildOnGlobe(globe, current)
+    })
 }
 
 function rebuildOnGlobe(globe, layerObj) {
