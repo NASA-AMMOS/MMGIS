@@ -129,7 +129,13 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
           method: "POST",
           path: "/upsert",
           baseUrl: "/api/configure",
-          body: { mission: args.mission, config: args.config },
+          body: {
+            mission: args.mission,
+            config: args.config,
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
+              : {}),
+          },
           sourceReq: ctx.req,
         });
         return attachStructuredVersion(res, args.mission, ctx);
@@ -234,7 +240,13 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
           method: "POST",
           path: "/upsert",
           baseUrl: "/api/configure",
-          body: { mission: args.mission, version: args.version },
+          body: {
+            mission: args.mission,
+            version: args.version,
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
+              : {}),
+          },
           sourceReq: ctx.req,
         });
         const enriched = await attachStructuredVersion(res, args.mission, ctx, {
