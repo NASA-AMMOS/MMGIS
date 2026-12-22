@@ -193,6 +193,7 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
               targetLayerCount: diff.toLayerCount,
               addedLayers: diff.addedLayers,
               removedLayers: diff.removedLayers,
+              movedLayers: diff.movedLayers,
               modifiedLayers: diff.modifiedLayers,
               topLevelKeysChanged: diff.topLevelKeysChanged,
             },
