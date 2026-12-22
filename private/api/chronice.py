@@ -34,37 +34,46 @@ _LUNAR_HOUR_SEC = _LUNAR_SYNODIC_SEC / 24.0
 _LUNAR_MIN_SEC = _LUNAR_HOUR_SEC / 60.0
 _LUNAR_SEC_SEC = _LUNAR_MIN_SEC / 60.0
 
+def _find_subdir_ci(base_dir, name):
+    """Resolve a subdirectory case-insensitively (preferring exact match)."""
+    exact = os.path.join(base_dir, name)
+    if os.path.isdir(exact):
+        return exact
+    target_low = name.lower()
+    try:
+        for entry in sorted(os.listdir(base_dir)):
+            full = os.path.join(base_dir, entry)
+            if entry.lower() == target_low and os.path.isdir(full):
+                return full
+    except OSError:
+        pass
+    return None
+
+
 def _load_kernels(body, target):
     package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\','/')
-    PATH_TO_KERNELS = '../../spice/kernels/'
+    kernels_root = os.path.join(package_dir, '../../spice/kernels')
+    exts = ('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')
+
+    dirs_to_scan = [kernels_root]
+    body_dir = _find_subdir_ci(kernels_root, body)
+    if body_dir:
+        dirs_to_scan.append(body_dir)
+        target_dir = _find_subdir_ci(body_dir, target)
+        if target_dir:
+            dirs_to_scan.append(target_dir)
 
     kernels_to_load = []
-    try:
-        path = PATH_TO_KERNELS
-        for x in os.listdir(os.path.join(package_dir, path)):
-            if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
-                kernels_to_load.append(path + x)
-    except:
-        pass
-
-    try:
-        path = PATH_TO_KERNELS + body + '/'
-        for x in os.listdir(os.path.join(package_dir, path)):
-            if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
-                kernels_to_load.append(path + x)
-    except:
-        pass
-
-    try:
-        path = PATH_TO_KERNELS + body + '/' + target + '/'
-        for x in os.listdir(os.path.join(package_dir, path)):
-            if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
-                kernels_to_load.append(path + x)
-    except:
-        pass
+    for d in dirs_to_scan:
+        try:
+            for x in sorted(os.listdir(d)):
+                if x.endswith(exts):
+                    kernels_to_load.append(os.path.join(d, x))
+        except OSError:
+            pass
 
     for k in kernels_to_load:
-        spiceypy.furnsh(os.path.join(package_dir, k))
+        spiceypy.furnsh(k)
 
 
 def _lunar_utc_to_lsmt(utc_time, lon_deg):
