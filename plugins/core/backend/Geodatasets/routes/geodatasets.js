@@ -2060,8 +2060,9 @@ defineRoute(router, {
         if (!hasFields && !dropGeom && !hasLimit) return res;
 
         const allFeatures = res.body.body;
-        const totalMatching = allFeatures.length;
-        const truncated = hasLimit && totalMatching > args.limit;
+        const fetchedCount = allFeatures.length;
+        const hitSqlCap = fetchedCount >= 5000;
+        const truncated = hasLimit && fetchedCount > args.limit;
         let features = truncated ? allFeatures.slice(0, args.limit) : allFeatures;
 
         if (hasFields || dropGeom) {
@@ -2077,12 +2078,18 @@ defineRoute(router, {
           });
         }
 
+        const countMeta = truncated
+          ? hitSqlCap
+            ? { matchedAtLeast: fetchedCount, truncated: true }
+            : { totalMatching: fetchedCount, truncated: true }
+          : {};
+
         return {
           ...res,
           body: {
             ...res.body,
             count: features.length,
-            ...(truncated ? { totalMatching, truncated: true } : {}),
+            ...countMeta,
             body: features,
           },
         };
