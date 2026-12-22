@@ -811,17 +811,42 @@ defineRoute(router, {
     mcp: {
       name: "spice_chronice",
       description:
-        "Convert planetary mission timestamps across SPICE time formats (e.g. UTC, SCLK, LMST) using Chronos.",
+        "Convert between UTC and local solar time (Mars LMST / Lunar LSMT) using MMGIS SPICE kernels. Pass from='utc' to convert UTC -> LMST/LSMT, or from='lmst' to convert LMST/LSMT -> UTC. Example for Jezero Crater (Perseverance): { body: 'MARS', target: 'MARS2020', from: 'utc', time: '2026-12-22T02:27:32' }.",
       mutating: false,
       inputSchema: (z) => ({
-        body: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Planetary body (e.g. 'MARS')"),
-        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Target time format or spacecraft/mission identifier"),
-        from: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Source time format (e.g. 'UTC', 'SCLK', 'LMST')"),
-        time: z.string().min(1).describe("Input timestamp string"),
-        lng: z.number().optional().describe("Optional longitude for local solar time calculations"),
+        body: z
+          .enum(["MARS", "MOON"])
+          .describe("Planetary body: 'MARS' or 'MOON'."),
+        target: z
+          .enum(["MARS2020", "MSL", "MOON"])
+          .describe(
+            "Mission/spacecraft identifier (NOT a time format): 'MARS2020' (Perseverance / Jezero Crater) or 'MSL' (Curiosity / Gale Crater) when body='MARS'; 'MOON' when body='MOON'."
+          ),
+        from: z
+          .enum(["utc", "lmst"])
+          .describe(
+            "Input time format (lowercase): 'utc' to convert UTC -> LMST/LSMT, or 'lmst' to convert LMST/LSMT -> UTC."
+          ),
+        time: z
+          .string()
+          .min(1)
+          .describe(
+            "Input timestamp string (ISO UTC like '2026-12-22T02:27:32' when from='utc', or LMST/LSMT like 'SOL-04070M09:30:00' / 'LDAY-00314L09:56:45' when from='lmst')."
+          ),
+        lng: z
+          .number()
+          .optional()
+          .describe(
+            "Observer east longitude in degrees (required when body='MOON'; unused for MARS)."
+          ),
       }),
       toRequest(args) {
-        const body = { body: args.body, target: args.target, from: args.from, time: args.time };
+        const body = {
+          body: String(args.body).toUpperCase(),
+          target: String(args.target).toUpperCase(),
+          from: String(args.from).toLowerCase(),
+          time: args.time,
+        };
         if (args.lng != null) body.lng = args.lng;
         return { body };
       },
