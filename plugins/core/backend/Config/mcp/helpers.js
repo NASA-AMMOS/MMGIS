@@ -522,6 +522,7 @@ function createConfigRuntimeHelpers(invokeRouter) {
               toVersion: currentVersion,
               addedLayers: computed.addedLayers,
               removedLayers: computed.removedLayers,
+              movedLayers: computed.movedLayers,
               modifiedLayers: computed.modifiedLayers,
               topLevelKeysChanged: computed.topLevelKeysChanged,
             };

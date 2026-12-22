@@ -419,7 +419,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             type: z.string().min(1).describe("Layer type"),
           })
           .passthrough()
-          .describe("Layer object (name, type; non-header layers also require url/demtileurl/query.endpoint)"),
+          .describe("Layer object (name, type; non-header layers require url/demtileurl/query.endpoint; tile/data also require minZoom, maxNativeZoom, maxZoom)"),
         placement: z
           .object({
             path: z.string().optional().describe("Dot-separated header path (omit for root)"),
