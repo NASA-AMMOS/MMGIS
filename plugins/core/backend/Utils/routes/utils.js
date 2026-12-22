@@ -183,7 +183,15 @@ function queryTilesetTimesDir(req, res) {
               return;
             }
           } else {
-            res.send({ status: "failure", message: error });
+            logger("warn", "Failed to read tileset time directory.", "server", null, error);
+            const code = error && error.code;
+            res.send({
+              status: "failure",
+              message:
+                code === "ENOENT"
+                  ? "Tileset directory not found."
+                  : "Failed to read tileset directory.",
+            });
             return;
           }
         }
@@ -449,7 +457,10 @@ defineRoute(router, {
       function (error, stdout, stderr) {
         if (error) {
           logger("warn", error);
-          res.status(400).send();
+          res.status(400).json({
+            error: true,
+            message: "Failed to compute elevation profile for the requested raster.",
+          });
         } else {
           res.send(stdout.replace(/None/g, null));
         }
@@ -520,7 +531,10 @@ defineRoute(router, {
       function (error, stdout, stderr) {
         if (error) {
           logger("warn", error);
-          res.status(400).send();
+          res.status(400).json({
+            error: true,
+            message: "Failed to sample raster bands for the requested raster.",
+          });
         } else {
           res.send(stdout);
         }
@@ -579,7 +593,10 @@ defineRoute(router, {
       function (error, stdout, stderr) {
         if (error) {
           logger("warn", error);
-          res.status(400).send();
+          res.status(400).json({
+            error: true,
+            message: "Failed to compute min/max statistics for the requested raster.",
+          });
         } else {
           res.send(stdout);
         }
@@ -646,15 +663,28 @@ defineRoute(router, {
     },
   },
   handler(req, res) {
+    const rawTarget = String(req.body.target || "");
+    const rawObsRefFrame = String(req.body.obsRefFrame || "IAU_MARS");
+    const rawObsBody = String(req.body.obsBody || "MARS");
+    if (
+      !SAFE_SPICE_NAME_RE.test(rawTarget) ||
+      !SAFE_SPICE_NAME_RE.test(rawObsRefFrame) ||
+      !SAFE_SPICE_NAME_RE.test(rawObsBody)
+    ) {
+      return res.status(400).json({
+        error: true,
+        message: "Invalid SPICE target, obsRefFrame, or obsBody parameter.",
+      });
+    }
     const lng = encodeURIComponent(req.body.lng);
     const lat = encodeURIComponent(req.body.lat);
     const height = encodeURIComponent(req.body.height);
-    const target = encodeURIComponent(req.body.target);
+    const target = encodeURIComponent(rawTarget);
     const time = encodeURIComponent(req.body.time)
       .replace(/%20/g, " ")
       .replace(/%3A/g, ":");
-    const obsRefFrame = encodeURIComponent(req.body.obsRefFrame) || "IAU_MARS";
-    const obsBody = encodeURIComponent(req.body.obsBody) || "MARS";
+    const obsRefFrame = encodeURIComponent(rawObsRefFrame);
+    const obsBody = encodeURIComponent(rawObsBody);
     const includeSunEarth =
       encodeURIComponent(req.body.includeSunEarth) || "False";
 
@@ -681,7 +711,13 @@ defineRoute(router, {
         customRange,
       ],
       function (error, stdout, stderr) {
-        if (error) logger("error", "ll2aerll failure:", "server", null, error);
+        if (error) {
+          logger("error", "ll2aerll failure:", "server", null, error);
+          return res.status(500).json({
+            error: true,
+            message: "SPICE ll2aerll calculation failed.",
+          });
+        }
         res.send(stdout);
       }
     );
@@ -840,9 +876,22 @@ defineRoute(router, {
     },
   },
   handler(req, res) {
-    const body = encodeURIComponent(req.body.body);
-    const target = encodeURIComponent(req.body.target);
-    const fromFormat = encodeURIComponent(req.body.from);
+    const rawBody = String(req.body.body || "");
+    const rawTarget = String(req.body.target || "");
+    const rawFrom = String(req.body.from || "");
+    if (
+      !SAFE_SPICE_NAME_RE.test(rawBody) ||
+      !SAFE_SPICE_NAME_RE.test(rawTarget) ||
+      !SAFE_SPICE_NAME_RE.test(rawFrom)
+    ) {
+      return res.status(400).json({
+        error: true,
+        message: "Invalid SPICE body, target, or from parameter.",
+      });
+    }
+    const body = encodeURIComponent(rawBody);
+    const target = encodeURIComponent(rawTarget);
+    const fromFormat = encodeURIComponent(rawFrom);
     const time = encodeURIComponent(req.body.time)
       .replace(/%20/g, " ")
       .replace(/%3A/g, ":");
@@ -856,7 +905,13 @@ defineRoute(router, {
       "python",
       args,
       function (error, stdout, stderr) {
-        if (error) logger("error", "chronice failure:", "server", null, error);
+        if (error) {
+          logger("error", "chronice failure:", "server", null, error);
+          return res.status(500).json({
+            error: true,
+            message: "SPICE chronice time conversion failed.",
+          });
+        }
         res.send(stdout);
       }
     );
@@ -901,7 +956,13 @@ defineRoute(router, {
       "python",
       ["private/api/proj42wkt.py", proj4],
       function (error, stdout, stderr) {
-        if (error) logger("error", "proj42wkt failure:", "server", null, error);
+        if (error) {
+          logger("error", "proj42wkt failure:", "server", null, error);
+          return res.status(500).json({
+            error: true,
+            message: "PROJ.4 to WKT conversion failed.",
+          });
+        }
         res.send(stdout);
       }
     );

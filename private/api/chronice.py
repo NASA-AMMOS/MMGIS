@@ -52,24 +52,31 @@ def _find_subdir_ci(base_dir, name):
 
 def _load_kernels(body, target):
     package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\','/')
-    kernels_root = os.path.join(package_dir, '../../spice/kernels')
+    kernels_root = os.path.realpath(os.path.join(package_dir, '../../spice/kernels'))
     exts = ('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')
+
+    def _safe_kernel_dir(cand_path):
+        cand = os.path.realpath(cand_path)
+        if cand != kernels_root and not cand.startswith(kernels_root + os.sep):
+            raise ValueError("Invalid SPICE kernel directory path")
+        return cand
 
     dirs_to_scan = [kernels_root]
     body_dir = _find_subdir_ci(kernels_root, body)
     if body_dir:
-        dirs_to_scan.append(body_dir)
-        target_dir = _find_subdir_ci(body_dir, target)
+        safe_body = _safe_kernel_dir(body_dir)
+        dirs_to_scan.append(safe_body)
+        target_dir = _find_subdir_ci(safe_body, target)
         if target_dir:
-            dirs_to_scan.append(target_dir)
+            dirs_to_scan.append(_safe_kernel_dir(target_dir))
 
     kernels_to_load = []
     for d in dirs_to_scan:
         try:
-            for x in sorted(os.listdir(d)):
+            for x in sorted(os.listdir(_safe_kernel_dir(d))):
                 if x.endswith(exts):
                     kernels_to_load.append(os.path.join(d, x))
-        except OSError:
+        except (OSError, ValueError):
             pass
 
     for k in kernels_to_load:
@@ -236,5 +243,6 @@ lon_deg = float(unquote(sys.argv[5])) if len(sys.argv) > 5 else None
 
 try:
     print(chronice(body, target, fromFormat, time, lon_deg))
-except:
-    print(json.dumps({"error": True, "message": 'Error: ' + str(sys.exc_info()[0])}))
+except Exception as exc:
+    sys.stderr.write(f"chronice error: {exc}\n")
+    print(json.dumps({"error": True, "message": "SPICE time conversion failed."}))
