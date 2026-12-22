@@ -11,8 +11,52 @@ const {
   normalizeReadFailure,
   deepMergePreview,
   validateLayerValues,
+  computeConfigDiff,
   createConfigRuntimeHelpers,
 } = require("./helpers");
+
+function findHeaderContainer(layers, dotPath) {
+  if (!dotPath || dotPath === "") return layers;
+  const parts = String(dotPath).split(".").filter(Boolean);
+  let current = layers;
+  for (const part of parts) {
+    if (!Array.isArray(current)) return null;
+    const match = current.find((l) => l && l.name === part && l.type === "header");
+    if (!match) return null;
+    if (!Array.isArray(match.sublayers)) match.sublayers = [];
+    current = match.sublayers;
+  }
+  return current;
+}
+
+function detachLayerByUuid(layers, uuid) {
+  if (!Array.isArray(layers)) return null;
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    if (l && l.uuid === uuid) {
+      layers.splice(i, 1);
+      return l;
+    }
+    if (l && Array.isArray(l.sublayers)) {
+      const removed = detachLayerByUuid(l.sublayers, uuid);
+      if (removed) return removed;
+    }
+  }
+  return null;
+}
+
+function insertIntoContainer(container, layer, index) {
+  if (
+    typeof index === "number" &&
+    Number.isInteger(index) &&
+    index >= 0 &&
+    index <= container.length
+  ) {
+    container.splice(index, 0, layer);
+  } else {
+    container.push(layer);
+  }
+}
 
 module.exports = function buildLayerTools(z, { invokeRouter }) {
   const installedLayerTypes = discoverInstalledLayerTypes();
@@ -777,6 +821,405 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           sourceReq: ctx.req,
         });
         return attachStructuredVersion(res, args.mission, ctx);
+      },
+    },
+    {
+      name: "move_layer",
+      description:
+        "Move or reorder an existing layer (including a header and its sublayers) to a new placement.path and/or placement.index in a single version save. Supports expectedVersion and dryRun.",
+      capability: "mission.layer.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        layerUUID: z.string().min(1).describe("UUID of the layer to move"),
+        placement: z
+          .object({
+            path: z
+              .string()
+              .describe("Destination header dot-path ('' for root, or 'Header' / 'Parent.Child')"),
+            index: z
+              .number()
+              .int()
+              .nonnegative()
+              .optional()
+              .describe("0-based insertion index within destination container (omit to append)"),
+          })
+          .describe("Destination placement"),
+        expectedVersion: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional optimistic concurrency guard on current mission version"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, validate destination placement and preview move without saving"),
+        forceClientUpdate: z.boolean().optional(),
+      },
+      async execute(args, ctx) {
+        const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
+        if (conflict) return conflict;
+
+        const denied = await assertMissionCapability(
+          ctx,
+          "mission.layer.edit",
+          args.mission
+        );
+        if (denied) return denied;
+
+        const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
+        const cfgObj = extractConfigObject(fullRes) || {};
+        const found = findLayerByUuid(cfgObj.layers || [], args.layerUUID);
+        if (!found) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: `Layer '${args.layerUUID}' not found in mission '${args.mission}'.`,
+            },
+          };
+        }
+
+        const clonedLayers = JSON.parse(JSON.stringify(cfgObj.layers || []));
+        const destBeforeDetach = findHeaderContainer(clonedLayers, args.placement.path);
+        if (!destBeforeDetach) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: `Destination placement.path '${args.placement.path}' does not match any header in mission '${args.mission}'.`,
+            },
+          };
+        }
+        // Prevent moving a header into itself or its own descendant
+        const detached = detachLayerByUuid(clonedLayers, args.layerUUID);
+        const destAfterDetach = findHeaderContainer(clonedLayers, args.placement.path);
+        if (!destAfterDetach) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: `Cannot move layer '${found.layer.name}' into itself or one of its own sublayers ('${args.placement.path}').`,
+            },
+          };
+        }
+
+        if (args.dryRun) {
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              action: "move_layer",
+              mission: args.mission,
+              currentVersion: extractVersionNumber(fullRes),
+              uuid: args.layerUUID,
+              name: detached.name,
+              fromPath: found.path,
+              toPlacement: args.placement,
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/updateLayer",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            layerUUID: args.layerUUID,
+            layer: {},
+            placement: args.placement,
+            ...(args.forceClientUpdate !== undefined
+              ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+          },
+          sourceReq: ctx.req,
+        });
+        return attachStructuredVersion(res, args.mission, ctx, { uuid: args.layerUUID });
+      },
+    },
+    {
+      name: "batch_layer_edits",
+      description:
+        "Apply multiple layer operations (add, update, move, remove) to a mission in a single atomic version save. Validates the resulting mission config before saving. Supports expectedVersion and dryRun.",
+      capability: "mission.config.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        operations: z
+          .array(
+            z.object({
+              op: z
+                .enum(["add", "update", "move", "remove"])
+                .describe("Operation type"),
+              layerUUID: z
+                .string()
+                .min(1)
+                .optional()
+                .describe("Target layer UUID (required for update, move, remove)"),
+              layer: z
+                .record(z.string(), z.any())
+                .optional()
+                .describe("Layer definition (required for add) or partial patch (required for update)"),
+              placement: z
+                .object({
+                  path: z
+                    .string()
+                    .optional()
+                    .describe("Header dot-path ('' for root)"),
+                  index: z.number().int().nonnegative().optional(),
+                })
+                .optional()
+                .describe("Placement for add, move, or optional relocation during update"),
+              arrayStrategy: z
+                .enum(["replace", "concat"])
+                .optional()
+                .describe("Array merge strategy for 'update' (default: 'replace')"),
+            })
+          )
+          .min(1)
+          .max(50)
+          .describe("Ordered list of 1–50 layer operations to apply atomically"),
+        expectedVersion: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Optional optimistic concurrency guard on current mission version"),
+        dryRun: z
+          .boolean()
+          .optional()
+          .describe("When true, apply operations in memory, validate, and return diff + warnings without saving"),
+        forceClientUpdate: z.boolean().optional(),
+      },
+      async execute(args, ctx) {
+        const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
+        if (conflict) return conflict;
+
+        const denied = await assertMissionCapability(
+          ctx,
+          "mission.config.edit",
+          args.mission
+        );
+        if (denied) return denied;
+
+        const fullRes = await fetchFullMissionConfig(args.mission, ctx);
+        if (isMissionReadFailure(fullRes)) {
+          return normalizeReadFailure(fullRes, args.mission);
+        }
+        const beforeCfg = extractConfigObject(fullRes) || {};
+        const nextCfg = JSON.parse(JSON.stringify(beforeCfg));
+        if (!Array.isArray(nextCfg.layers)) nextCfg.layers = [];
+
+        const warnings = [];
+        const summary = [];
+
+        for (let i = 0; i < args.operations.length; i++) {
+          const item = args.operations[i];
+          if (item.op === "add") {
+            if (!item.layer || typeof item.layer !== "object") {
+              return {
+                status: 400,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (add): 'layer' object is required.`,
+                },
+              };
+            }
+            const toAdd = JSON.parse(JSON.stringify(item.layer));
+            populateUUIDs({ layers: [toAdd] });
+            const destPath = (item.placement && item.placement.path) || "";
+            const container = findHeaderContainer(nextCfg.layers, destPath);
+            if (!container) {
+              return {
+                status: 400,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (add): placement.path '${destPath}' not found.`,
+                },
+              };
+            }
+            insertIntoContainer(
+              container,
+              toAdd,
+              item.placement ? item.placement.index : undefined
+            );
+            for (const w of validateLayerValues(toAdd)) {
+              warnings.push(`operations[${i}] (${toAdd.name || toAdd.uuid}): ${w}`);
+            }
+            summary.push({ op: "add", uuid: toAdd.uuid, name: toAdd.name, path: destPath });
+          } else if (item.op === "update") {
+            if (!item.layerUUID || !item.layer || typeof item.layer !== "object") {
+              return {
+                status: 400,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (update): 'layerUUID' and 'layer' patch are required.`,
+                },
+              };
+            }
+            const found = findLayerByUuid(nextCfg.layers, item.layerUUID);
+            if (!found) {
+              return {
+                status: 404,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (update): Layer '${item.layerUUID}' not found.`,
+                },
+              };
+            }
+            const merged = deepMergePreview(found.layer, item.layer, {
+              arrayStrategy: item.arrayStrategy || "replace",
+            });
+            Object.keys(found.layer).forEach((k) => delete found.layer[k]);
+            Object.assign(found.layer, merged);
+            if (item.placement) {
+              const detached = detachLayerByUuid(nextCfg.layers, item.layerUUID);
+              const destPath = item.placement.path || "";
+              const container = findHeaderContainer(nextCfg.layers, destPath);
+              if (!container) {
+                return {
+                  status: 400,
+                  body: {
+                    status: "failure",
+                    message: `operations[${i}] (update): destination placement.path '${destPath}' not found or inside moved header.`,
+                  },
+                };
+              }
+              insertIntoContainer(container, detached, item.placement.index);
+            }
+            for (const w of validateLayerValues(found.layer)) {
+              warnings.push(`operations[${i}] (${found.layer.name || item.layerUUID}): ${w}`);
+            }
+            summary.push({ op: "update", uuid: item.layerUUID, name: found.layer.name });
+          } else if (item.op === "move") {
+            if (!item.layerUUID || !item.placement) {
+              return {
+                status: 400,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (move): 'layerUUID' and 'placement' are required.`,
+                },
+              };
+            }
+            const detached = detachLayerByUuid(nextCfg.layers, item.layerUUID);
+            if (!detached) {
+              return {
+                status: 404,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (move): Layer '${item.layerUUID}' not found.`,
+                },
+              };
+            }
+            const destPath = item.placement.path || "";
+            const container = findHeaderContainer(nextCfg.layers, destPath);
+            if (!container) {
+              return {
+                status: 400,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (move): destination placement.path '${destPath}' not found or inside moved header.`,
+                },
+              };
+            }
+            insertIntoContainer(container, detached, item.placement.index);
+            summary.push({ op: "move", uuid: item.layerUUID, name: detached.name, path: destPath });
+          } else if (item.op === "remove") {
+            if (!item.layerUUID) {
+              return {
+                status: 400,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (remove): 'layerUUID' is required.`,
+                },
+              };
+            }
+            const detached = detachLayerByUuid(nextCfg.layers, item.layerUUID);
+            if (!detached) {
+              return {
+                status: 404,
+                body: {
+                  status: "failure",
+                  message: `operations[${i}] (remove): Layer '${item.layerUUID}' not found.`,
+                },
+              };
+            }
+            summary.push({ op: "remove", uuid: item.layerUUID, name: detached.name });
+          }
+        }
+
+        const validate = resolveValidator(ctx);
+        const validation = validate(nextCfg);
+        if (!validation.valid) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: "Batched layer edits failed mission config validation; no changes were saved.",
+              errors: validation.errors,
+            },
+          };
+        }
+
+        const diff = computeConfigDiff(beforeCfg, nextCfg);
+        const currentVersion = extractVersionNumber(fullRes);
+
+        if (args.dryRun) {
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              action: "batch_layer_edits",
+              mission: args.mission,
+              currentVersion,
+              appliedCount: summary.length,
+              operations: summary,
+              diff,
+              ...(warnings.length > 0 ? { warnings } : {}),
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/upsert",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            config: nextCfg,
+            ...(args.forceClientUpdate !== undefined
+              ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+          },
+          sourceReq: ctx.req,
+        });
+        return attachStructuredVersion(res, args.mission, ctx, {
+          appliedCount: summary.length,
+          operations: summary,
+          diff,
+          ...(warnings.length > 0 ? { warnings } : {}),
+        });
       },
     },
     {
