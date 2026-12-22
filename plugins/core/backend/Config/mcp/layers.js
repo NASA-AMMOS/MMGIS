@@ -159,44 +159,13 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        type: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Optional filter by layer type (e.g. 'vector', 'tile', 'header')"),
-        query: z
-          .string()
-          .optional()
-          .describe("Optional case-insensitive substring filter on layer name or UUID"),
-        path: z
-          .string()
-          .optional()
-          .describe("Optional dot-separated header path prefix (e.g. 'Imagery' or 'Imagery.Basemaps')"),
-        fields: z
-          .array(z.string().min(1))
-          .max(30)
-          .optional()
-          .describe(
-            "Optional list of extra layer property dot-paths to include on each item under `fields` (e.g. ['description', 'url', 'style.color'])."
-          ),
-        missingField: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            "Optional dot-path field name; when set, return only layers where that field is missing, null, or blank (e.g. 'description')."
-          ),
-        includeHeaders: z
-          .boolean()
-          .optional()
-          .describe("Set to false to exclude 'header' folder groups (default true)."),
-        limit: z
-          .number()
-          .int()
-          .positive()
-          .max(500)
-          .optional()
-          .describe("Optional maximum number of matching layers to return."),
+        type: z.string().min(1).optional().describe("Layer type filter"),
+        query: z.string().optional().describe("Substring filter on name/UUID"),
+        path: z.string().optional().describe("Header path prefix (e.g. 'Imagery')"),
+        fields: z.array(z.string().min(1)).max(30).optional().describe("Extra dot-path fields to include"),
+        missingField: z.string().min(1).optional().describe("Filter to layers missing this dot-path field"),
+        includeHeaders: z.boolean().optional().describe("Exclude 'header' groups when false (default true)"),
+        limit: z.number().int().positive().max(500).optional().describe("Max layers to return"),
       },
       async execute(args, ctx) {
         const fullRes = await fetchFullMissionConfig(args.mission, ctx);
@@ -258,49 +227,14 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         openWorldHint: false,
       },
       inputSchema: {
-        missions: z
-          .array(z.string().min(1))
-          .max(50)
-          .optional()
-          .describe("Optional subset of mission names to search (still intersected with accessible missions)."),
-        type: z
-          .string()
-          .min(1)
-          .optional()
-          .describe("Optional filter by layer type (e.g. 'vector', 'tile', 'header')"),
-        query: z
-          .string()
-          .optional()
-          .describe("Optional case-insensitive substring filter on layer name or UUID"),
-        path: z
-          .string()
-          .optional()
-          .describe("Optional dot-separated header path prefix (e.g. 'Imagery' or 'Imagery.Basemaps')"),
-        fields: z
-          .array(z.string().min(1))
-          .max(30)
-          .optional()
-          .describe(
-            "Optional list of extra layer property dot-paths to include on each item under `fields` (e.g. ['description', 'url'])."
-          ),
-        missingField: z
-          .string()
-          .min(1)
-          .optional()
-          .describe(
-            "Optional dot-path field name; when set, return only layers where that field is missing, null, or blank (e.g. 'description')."
-          ),
-        includeHeaders: z
-          .boolean()
-          .optional()
-          .describe("Set to false to exclude 'header' folder groups (default true)."),
-        limit: z
-          .number()
-          .int()
-          .positive()
-          .max(500)
-          .optional()
-          .describe("Maximum number of matching layers to return across all missions (default 50)."),
+        missions: z.array(z.string().min(1)).max(50).optional().describe("Subset of mission names"),
+        type: z.string().min(1).optional().describe("Layer type filter"),
+        query: z.string().optional().describe("Substring filter on name/UUID"),
+        path: z.string().optional().describe("Header path prefix"),
+        fields: z.array(z.string().min(1)).max(30).optional().describe("Extra dot-path fields to include"),
+        missingField: z.string().min(1).optional().describe("Filter to layers missing this dot-path field"),
+        includeHeaders: z.boolean().optional().describe("Exclude 'header' groups when false (default true)"),
+        limit: z.number().int().positive().max(500).optional().describe("Max matches across missions (default 50)"),
       },
       async execute(args, ctx) {
         const router = resolveRouter(ctx);
@@ -401,7 +335,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "get_layer",
       description:
-        "Fetch the JSON definition of a single layer by its UUID in an MMGIS mission, along with its dot-separated header path and current mission config version. Pass `fields` to project specific properties or `includeSublayers: false` to omit nested sublayers on header groups.",
+        "Fetch a layer by UUID with its header path and mission version. Pass `fields` or `includeSublayers: false` for compact output.",
       capability: "mission.view",
       mutating: false,
       missionArg: "mission",
@@ -413,17 +347,10 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        layerUUID: z.string().min(1).optional().describe("Layer UUID (from list_layers)"),
+        layerUUID: z.string().min(1).optional().describe("Layer UUID"),
         uuid: z.string().min(1).optional().describe("Alias for layerUUID"),
-        fields: z
-          .array(z.string().min(1))
-          .max(50)
-          .optional()
-          .describe("Optional dot-path fields to project from the layer object (e.g. ['name', 'type', 'description', 'url'])."),
-        includeSublayers: z
-          .boolean()
-          .optional()
-          .describe("Set to false to omit nested `sublayers` from the returned layer object (default true)."),
+        fields: z.array(z.string().min(1)).max(50).optional().describe("Dot-path fields to project"),
+        includeSublayers: z.boolean().optional().describe("Omit sublayers when false (default true)"),
       },
       async execute(args, ctx) {
         const targetUuid = args.layerUUID || args.uuid;
@@ -488,36 +415,19 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         mission: z.string().min(1).describe("Mission name"),
         layer: z
           .object({
-            name: z.string().min(1).describe("Display name of the layer"),
-            type: z.string().min(1).describe(`MMGIS layer type (installed: ${layerTypesDoc})`),
+            name: z.string().min(1).describe("Layer display name"),
+            type: z.string().min(1).describe("Layer type"),
           })
           .passthrough()
-          .describe("Layer definition object (name and type required; additional type-specific fields like url, visibility, initialOpacity, style are preserved)"),
+          .describe("Layer object (name, type; non-header layers also require url/demtileurl/query.endpoint)"),
         placement: z
           .object({
-            path: z
-              .string()
-              .optional()
-              .describe("Dot-separated header names (e.g. 'Imagery.Basemaps'); omit for root level"),
-            index: z
-              .number()
-              .int()
-              .nonnegative()
-              .optional()
-              .describe("0-based insertion index within the target parent"),
+            path: z.string().optional().describe("Dot-separated header path (omit for root)"),
+            index: z.number().int().nonnegative().optional().describe("0-based insertion index"),
           })
-          .optional()
-          .describe("Optional placement path and index in layer tree"),
-        expectedVersion: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional optimistic concurrency guard on current mission version (read from get_mission_summary or list_layers)"),
-        dryRun: z
-          .boolean()
-          .optional()
-          .describe("When true, check expectedVersion, resolve placement.path, validate config/UUIDs, and return currentVersion without persisting"),
+          .optional(),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Validate without saving"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
@@ -672,33 +582,17 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        layerUUID: z.string().min(1).describe("Target layer UUID (the 'uuid' field from list_layers or add_layer's newlyAddedUUIDs)"),
-        layer: z.record(z.string(), z.any()).describe("Partial or full layer fields to update"),
-        arrayStrategy: z
-          .enum(["replace", "concat"])
-          .optional()
-          .describe(
-            "How to merge array fields (e.g. variables.dynamicStyle.rules, tags): 'replace' (default) overwrites arrays with the provided value; 'concat' appends to existing arrays."
-          ),
+        layerUUID: z.string().min(1).describe("Target layer UUID"),
+        layer: z.record(z.string(), z.any()).describe("Layer fields to update"),
+        arrayStrategy: z.enum(["replace", "concat"]).optional().describe("Array merge: 'replace' (default) or 'concat'"),
         placement: z
           .object({
-            path: z
-              .string()
-              .optional()
-              .describe("Optional new dot-separated header path to move the layer to"),
+            path: z.string().optional().describe("New header dot-path"),
             index: z.number().int().nonnegative().optional(),
           })
           .optional(),
-        expectedVersion: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional optimistic concurrency guard on current mission version"),
-        dryRun: z
-          .boolean()
-          .optional()
-          .describe("When true, show the current layer and proposed patch without saving"),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Validate and preview without saving"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
@@ -890,7 +784,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "remove_layer",
       description:
-        "Remove a layer by UUID from an MMGIS mission. Warning: removing a 'header' layer also removes all of its nested sublayers; use get_layer or dryRun=true first to inspect what will be removed.",
+        "Remove a layer by UUID (removing a header also removes its sublayers; use dryRun=true to preview).",
       capability: "mission.layer.edit",
       mutating: true,
       missionArg: "mission",
@@ -903,16 +797,8 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
         layerUUID: z.string().min(1).describe("Target layer UUID"),
-        expectedVersion: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional optimistic concurrency guard on current mission version"),
-        dryRun: z
-          .boolean()
-          .optional()
-          .describe("When true, show the layer (and any sublayers) that would be removed without deleting"),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Preview without deleting"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
@@ -981,7 +867,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "move_layer",
       description:
-        "Move or reorder an existing layer (including a header and its sublayers) to a new placement.path and/or placement.index in a single version save. Supports expectedVersion and dryRun.",
+        "Move or reorder a layer (or header+sublayers) to placement.path/index in one save. Supports expectedVersion and dryRun.",
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -993,30 +879,13 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        layerUUID: z.string().min(1).describe("UUID of the layer to move"),
-        placement: z
-          .object({
-            path: z
-              .string()
-              .describe("Destination header dot-path ('' for root, or 'Header' / 'Parent.Child')"),
-            index: z
-              .number()
-              .int()
-              .nonnegative()
-              .optional()
-              .describe("0-based insertion index within destination container (omit to append)"),
-          })
-          .describe("Destination placement"),
-        expectedVersion: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional optimistic concurrency guard on current mission version"),
-        dryRun: z
-          .boolean()
-          .optional()
-          .describe("When true, validate destination placement and preview move without saving"),
+        layerUUID: z.string().min(1).describe("Layer UUID"),
+        placement: z.object({
+          path: z.string().describe("Header dot-path ('' for root)"),
+          index: z.number().int().nonnegative().optional().describe("0-based index (omit to append)"),
+        }),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Preview without saving"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
@@ -1121,7 +990,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "batch_layer_edits",
       description:
-        "Apply multiple layer operations (add, update, move, remove) to a mission in a single atomic version save. Validates the resulting mission config before saving. Supports expectedVersion and dryRun.",
+        "Apply 1–50 layer ops (add/update/move/remove) in one atomic version save. Supports expectedVersion and dryRun.",
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -1136,47 +1005,22 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         operations: z
           .array(
             z.object({
-              op: z
-                .enum(["add", "update", "move", "remove"])
-                .describe("Operation type"),
-              layerUUID: z
-                .string()
-                .min(1)
-                .optional()
-                .describe("Target layer UUID (required for update, move, remove)"),
-              layer: z
-                .record(z.string(), z.any())
-                .optional()
-                .describe("Layer definition (required for add) or partial patch (required for update)"),
+              op: z.enum(["add", "update", "move", "remove"]),
+              layerUUID: z.string().min(1).optional().describe("Required for update/move/remove"),
+              layer: z.record(z.string(), z.any()).optional().describe("Layer object (add) or patch (update)"),
               placement: z
                 .object({
-                  path: z
-                    .string()
-                    .optional()
-                    .describe("Header dot-path ('' for root)"),
+                  path: z.string().optional().describe("Header path ('' for root)"),
                   index: z.number().int().nonnegative().optional(),
                 })
-                .optional()
-                .describe("Placement for add, move, or optional relocation during update"),
-              arrayStrategy: z
-                .enum(["replace", "concat"])
-                .optional()
-                .describe("Array merge strategy for 'update' (default: 'replace')"),
+                .optional(),
+              arrayStrategy: z.enum(["replace", "concat"]).optional().describe("Default 'replace'"),
             })
           )
           .min(1)
-          .max(50)
-          .describe("Ordered list of 1–50 layer operations to apply atomically"),
-        expectedVersion: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional optimistic concurrency guard on current mission version"),
-        dryRun: z
-          .boolean()
-          .optional()
-          .describe("When true, apply operations in memory, validate, and return diff + warnings without saving"),
+          .max(50),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Validate and return diff without saving"),
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {

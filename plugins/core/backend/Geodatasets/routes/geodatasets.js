@@ -752,18 +752,16 @@ defineRoute(router, {
     mcp: {
       name: "intersect_geodataset",
       description:
-        "Spatially query a PostGIS GeoDataset for features intersecting a GeoJSON geometry (with optional time-range and duplicate filtering).",
+        "Query GeoDataset features intersecting a GeoJSON geometry (optional time/dedup filters).",
       mutating: false,
       inputSchema: (z) => ({
-        layer: z.string().min(1).describe("GeoDataset name (without 'geodatasets:' prefix)."),
-        intersect: z
-          .union([z.string().min(1), z.record(z.string(), z.any())])
-          .describe("GeoJSON Geometry object (e.g. Polygon, Point, LineString) or JSON string to intersect against."),
-        noDuplicates: z.boolean().optional().describe("Deduplicate results by group_id or geometry."),
-        starttime: z.string().optional().describe("Optional ISO start timestamp filter."),
-        endtime: z.string().optional().describe("Optional ISO end timestamp filter."),
-        startProp: z.string().optional().describe("Optional start-time column name."),
-        endProp: z.string().optional().describe("Optional end-time column name."),
+        layer: z.string().min(1).describe("Bare GeoDataset name"),
+        intersect: z.union([z.string().min(1), z.record(z.string(), z.any())]).describe("GeoJSON Geometry or JSON string"),
+        noDuplicates: z.boolean().optional().describe("Deduplicate results"),
+        starttime: z.string().optional().describe("ISO start time"),
+        endtime: z.string().optional().describe("ISO end time"),
+        startProp: z.string().optional().describe("Start-time property"),
+        endProp: z.string().optional().describe("End-time property"),
       }),
       toRequest: (args) => ({
         body: {
@@ -961,17 +959,17 @@ defineRoute(router, {
     mcp: {
       name: "aggregate_geodataset",
       description:
-        "Compute property value frequency distributions across features in a PostGIS GeoDataset, optionally constrained by bounding box or time window. Returns value counts for categorical/string properties; numeric fields may return empty aggs (use inspect_geodataset for dataset-wide numeric min/max/avg stats).",
+        "Compute categorical property value counts in a GeoDataset (optional bbox/time window). Use inspect_geodataset for numeric min/max/avg stats.",
       mutating: false,
       inputSchema: (z) => ({
-        layer: z.string().min(1).describe("GeoDataset name (without 'geodatasets:' prefix)."),
-        minx: z.number().optional().describe("Optional bounding box minimum longitude."),
-        miny: z.number().optional().describe("Optional bounding box minimum latitude."),
-        maxx: z.number().optional().describe("Optional bounding box maximum longitude."),
-        maxy: z.number().optional().describe("Optional bounding box maximum latitude."),
-        starttime: z.string().optional().describe("Optional ISO start timestamp."),
-        endtime: z.string().optional().describe("Optional ISO end timestamp."),
-        limit: z.number().int().positive().max(10000).optional().describe("Optional feature limit."),
+        layer: z.string().min(1).describe("Bare GeoDataset name"),
+        minx: z.number().optional().describe("Bbox min lon"),
+        miny: z.number().optional().describe("Bbox min lat"),
+        maxx: z.number().optional().describe("Bbox max lon"),
+        maxy: z.number().optional().describe("Bbox max lat"),
+        starttime: z.string().optional().describe("ISO start time"),
+        endtime: z.string().optional().describe("ISO end time"),
+        limit: z.number().int().positive().max(10000).optional().describe("Feature limit"),
       }),
       toRequest: (args) => ({
         query: {
@@ -2389,13 +2387,10 @@ defineRoute(router, {
     mcp: {
       name: "validate_geodataset",
       description:
-        "Run read-only PostGIS geometry and coordinate-range diagnostics on a GeoDataset: checks ST_IsValid, null/empty geometries, bounding box ([minX, minY, maxX, maxY]), SRIDs, geometry types, and inverted [lat, lon] coordinate symptoms. Note: invalidSamples only lists ST_IsValid=false features; when outOfLatRangeCount or outOfLonRangeCount > 0, use inspect_geodataset (small datasets) or search_geodataset with out-of-range bbox bounds (e.g. minx:-180, maxx:180, miny:-180, maxy:-90 or miny:90, maxy:180) to locate the offending features.",
+        "Run PostGIS geometry & coordinate-range diagnostics (ST_IsValid, null/empty, bbox, SRIDs, types, inverted [lat,lon] warnings). Use search_geodataset with out-of-range bbox bounds to locate out-of-range features.",
       mutating: false,
       inputSchema: (z) => ({
-        name: z
-          .string()
-          .min(1)
-          .describe("GeoDataset name to validate (without 'geodatasets:' prefix)."),
+        name: z.string().min(1).describe("Bare GeoDataset name"),
       }),
       toRequest: (args) => ({
         path: `/validate/${encodeURIComponent(args.name)}`,
@@ -2554,30 +2549,16 @@ defineRoute(router, {
     mcp: {
       name: "append_geodataset",
       description:
-        "Append one or more GeoJSON features to an existing (or new) geodataset table. Pass a GeoJSON FeatureCollection (or single Feature) in 'geojson'. Reference the resulting geodataset in a Vector layer via url 'geodatasets:<name>'.",
+        "Append GeoJSON FeatureCollection (or single Feature) to a geodataset (url: 'geodatasets:<name>').",
       mutating: true,
       inputSchema: (z) => ({
         name: z.string().min(1).describe("Geodataset name"),
-        geojson: z
-          .record(z.string(), z.any())
-          .describe("GeoJSON FeatureCollection (or single GeoJSON Feature) to append"),
-        startProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding start timestamps"),
-        endProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding end timestamps"),
-        groupIdProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding group IDs"),
-        featureIdProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding stable feature IDs"),
-        filename: z.string().optional().describe("Optional source filename metadata"),
+        geojson: z.record(z.string(), z.any()).describe("GeoJSON FeatureCollection or Feature"),
+        startProp: z.string().optional().describe("Start timestamp property"),
+        endProp: z.string().optional().describe("End timestamp property"),
+        groupIdProp: z.string().optional().describe("Group ID property"),
+        featureIdProp: z.string().optional().describe("Feature ID property"),
+        filename: z.string().optional().describe("Source filename"),
       }),
       toRequest: (args) => {
         const validated = normalizeAndValidateMcpGeoJson(args.geojson);
@@ -2687,7 +2668,7 @@ defineRoute(router, {
     mcp: {
       name: "create_geodataset",
       description:
-        "Create a new geodataset or completely replace an existing one from a GeoJSON FeatureCollection (computes field_stats automatically). Reference it in a Vector layer via url 'geodatasets:<name>'.",
+        "Create or replace a geodataset from GeoJSON (computes field_stats; url: 'geodatasets:<name>'). Set createOnly=true to fail with 409 if it already exists.",
       mutating: true,
       annotations: {
         readOnlyHint: false,
@@ -2696,28 +2677,34 @@ defineRoute(router, {
         openWorldHint: false,
       },
       inputSchema: (z) => ({
-        name: z.string().min(1).describe("Geodataset name (alphanumeric/underscores)"),
-        geojson: z
-          .record(z.string(), z.any())
-          .describe("GeoJSON FeatureCollection (or single Feature) to ingest"),
-        startProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding start timestamps"),
-        endProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding end timestamps"),
-        groupIdProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding group IDs"),
-        featureIdProp: z
-          .string()
-          .optional()
-          .describe("Optional feature property name holding stable feature IDs"),
-        filename: z.string().optional().describe("Optional source filename metadata"),
+        name: z.string().min(1).describe("Geodataset name"),
+        geojson: z.record(z.string(), z.any()).describe("GeoJSON FeatureCollection or Feature"),
+        createOnly: z.boolean().optional().describe("Fail with 409 if geodataset already exists"),
+        startProp: z.string().optional().describe("Start timestamp property"),
+        endProp: z.string().optional().describe("End timestamp property"),
+        groupIdProp: z.string().optional().describe("Group ID property"),
+        featureIdProp: z.string().optional().describe("Feature ID property"),
+        filename: z.string().optional().describe("Source filename"),
       }),
+      beforeExecute: async (args) => {
+        if (!args.createOnly) return null;
+        const storedName = String(args.name || "").replace(
+          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+          ""
+        );
+        const existing = await Geodatasets.findOne({ where: { name: storedName } });
+        if (existing) {
+          return {
+            status: 409,
+            body: {
+              status: "failure",
+              code: "already_exists",
+              message: `Geodataset '${storedName}' already exists (createOnly=true). Omit createOnly to replace, or use append_geodataset.`,
+            },
+          };
+        }
+        return null;
+      },
       toRequest: (args) => {
         const validated = normalizeAndValidateMcpGeoJson(args.geojson);
         if (validated.errorResponse) return validated;
