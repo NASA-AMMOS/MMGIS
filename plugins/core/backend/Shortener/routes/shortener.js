@@ -118,7 +118,7 @@ defineRoute(router, {
     mcp: {
       name: "shorten_url",
       description:
-        "Shorten an MMGIS deeplink '?mission=...' query (or full URL; origin is stripped). Example: '?mission=Earth&on=Basemap$1,Quakes$1&mapLon=-122&mapLat=37&mapZoom=10'. Note: 'on=' turns OFF all unlisted layers, so include the basemap. Returns body.url (code), body.shortUrl, and body.storedQuery.",
+        "Shorten an MMGIS deeplink '?mission=...' query (or full URL; origin is stripped). Example: '?mission=Earth&on=Basemap$1,Quakes$1&mapLon=-122&mapLat=37&mapZoom=10&startTime=2024-01-01T00:00:00Z&endTime=2024-01-10T00:00:00Z'. Note: 'on=' turns OFF all unlisted layers, so include the basemap. Returns body.url (code), body.shortUrl, and body.storedQuery.",
       mutating: true,
       inputSchema: (z) => ({
         url: z
