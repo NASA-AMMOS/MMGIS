@@ -564,7 +564,32 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           },
           sourceReq: ctx.req,
         });
-        return attachStructuredVersion(res, args.mission, ctx);
+        const enriched = await attachStructuredVersion(res, args.mission, ctx);
+        if (
+          enriched.status < 400 &&
+          enriched.body &&
+          typeof enriched.body === "object" &&
+          enriched.body.status === "success" &&
+          Array.isArray(enriched.body.newlyAddedUUIDs)
+        ) {
+          const matched =
+            enriched.body.newlyAddedUUIDs.find(
+              (u) => u && u.name === args.layer.name && u.uuid
+            ) ||
+            (enriched.body.newlyAddedUUIDs.length === 1
+              ? enriched.body.newlyAddedUUIDs[0]
+              : null);
+          if (matched && matched.uuid) {
+            return {
+              ...enriched,
+              body: {
+                ...enriched.body,
+                addedLayerUUID: matched.uuid,
+              },
+            };
+          }
+        }
+        return enriched;
       },
     },
     {
@@ -1329,7 +1354,22 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           },
           sourceReq: ctx.req,
         });
-        return attachStructuredVersion(res, args.mission, ctx);
+        const enriched = await attachStructuredVersion(res, args.mission, ctx);
+        if (
+          enriched.status < 400 &&
+          enriched.body &&
+          typeof enriched.body === "object" &&
+          enriched.body.status === "success"
+        ) {
+          return {
+            ...enriched,
+            body: {
+              ...enriched.body,
+              view: [String(args.latitude), String(args.longitude), String(args.zoom)],
+            },
+          };
+        }
+        return enriched;
       },
     },
   ];
