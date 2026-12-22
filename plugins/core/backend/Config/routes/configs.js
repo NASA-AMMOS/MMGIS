@@ -2216,9 +2216,14 @@ if (fullAccess)
               }
 
               // Merge existing and new
+              const deepmergeOpts =
+                req.body.arrayStrategy === "replace"
+                  ? { arrayMerge: (_dest, src) => src }
+                  : undefined;
               let newLayer = deepmerge(
                 existingLayer,
-                JSON.parse(JSON.stringify(req.body.layer))
+                JSON.parse(JSON.stringify(req.body.layer)),
+                deepmergeOpts
               );
               let body = {
                 mission: req.body.mission,
