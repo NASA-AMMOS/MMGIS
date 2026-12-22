@@ -431,7 +431,7 @@ defineRoute(router, {
     mcp: {
       name: "get_mission_config",
       description:
-        "Fetch the JSON configuration for an MMGIS mission (latest version by default, or a specific version number >= 0). Pass `fields` (e.g. ['msv', 'layers.name', 'layers.description', 'tools.name']) to return only selected dot-path fields (Elasticsearch _source style, automatically traversing layers/sublayers) and avoid pulling 100+ KB configs. Also consider get_mission_summary, list_layers, and get_layer when exploring.",
+        "Fetch mission JSON config (latest or specific version >= 0). Pass `fields` (e.g. ['msv','layers.name']) for compact dot-path projection; prefer get_mission_summary/list_layers/get_layer when exploring.",
       capability: "mission.view",
       mutating: false,
       missionArg: "mission",
