@@ -42,20 +42,43 @@ defineRoute(router, {
     mcp: {
       name: "search_dataset",
       description:
-        "Search rows in a hosted MMGIS tabular dataset by exact column value match (no wildcards or list-all; returns up to 100 matching rows). Call list_datasets first to see each dataset's available columns.",
+        "Query rows in a hosted MMGIS tabular dataset. Pass `column` + `search` for exact-value matching, or omit both to sample up to `limit` rows (default 20 when browsing, 100 when filtering).",
       mutating: false,
       inputSchema: (z) => ({
-        dataset: z.string().min(1).describe("Dataset name (from list_datasets, without 'datasets:' prefix)"),
-        column: z.string().min(1).describe("Exact column name in the dataset table to filter on (e.g. 'key' for key-value datasets)"),
-        search: z.string().describe("Exact value to match in the specified column"),
+        dataset: z.string().min(1).describe("Dataset name (without 'datasets:' prefix)"),
+        column: z.string().min(1).optional().describe("Exact column name to filter on (omit with `search` to sample rows)"),
+        search: z.string().optional().describe("Exact value to match in `column`"),
+        limit: z.number().int().positive().max(100).optional().describe("Max rows to return (1–100)"),
       }),
-      toRequest: (args) => ({
-        body: {
-          queries: JSON.stringify([
-            { dataset: args.dataset, column: args.column, search: args.search },
-          ]),
-        },
-      }),
+      toRequest: (args) => {
+        const hasColumn = Boolean(args.column);
+        const hasSearch = args.search !== undefined;
+        if (hasColumn !== hasSearch) {
+          return {
+            errorResponse: {
+              status: 400,
+              body: {
+                status: "failure",
+                message:
+                  "Provide both 'column' and 'search' to filter rows, or omit both to sample rows.",
+              },
+            },
+          };
+        }
+        const query = {
+          dataset: args.dataset,
+          limit: args.limit || (hasColumn ? 100 : 20),
+        };
+        if (hasColumn) {
+          query.column = args.column;
+          query.search = args.search;
+        }
+        return {
+          body: {
+            queries: JSON.stringify([query]),
+          },
+        };
+      },
       async formatResult(res, args, { req, router: targetRouter, baseUrl, invokeRouter }) {
         if (res.status < 400 && Array.isArray(res.body?.body) && res.body.body.length === 0) {
           const listRes = await invokeRouter(targetRouter, {
@@ -126,19 +149,34 @@ function get(req, res, next) {
       .then((result) => {
         if (result) {
           const column = queries[i].column;
-          sequelize
-            .query(
-              "SELECT * FROM " +
-                Utils.forceAlphaNumUnder(result.dataValues.table) +
-                ' WHERE "' +
-                Utils.forceAlphaNumUnder(column) +
-                '"=:search ORDER BY id ASC LIMIT 100',
-              {
-                replacements: {
-                  search: queries[i].search,
-                },
-              }
-            )
+          const rowLimit = Math.min(
+            Math.max(parseInt(queries[i].limit, 10) || 100, 1),
+            100
+          );
+          const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
+          const queryPromise = column
+            ? sequelize.query(
+                "SELECT * FROM " +
+                  safeTable +
+                  ' WHERE "' +
+                  Utils.forceAlphaNumUnder(column) +
+                  '"=:search ORDER BY id ASC LIMIT :rowLimit',
+                {
+                  replacements: {
+                    search: queries[i].search,
+                    rowLimit,
+                  },
+                }
+              )
+            : sequelize.query(
+                "SELECT * FROM " +
+                  safeTable +
+                  " ORDER BY id ASC LIMIT :rowLimit",
+                {
+                  replacements: { rowLimit },
+                }
+              );
+          queryPromise
             .then(([r]) => {
               results.push({
                 ...queries[i],
@@ -261,6 +299,18 @@ defineRoute(router, {
                   const tbl = tableByName.get(entry.name);
                   if (tbl && colsByTable.has(tbl)) {
                     entry.columns = colsByTable.get(tbl);
+                  }
+                  if (tbl) {
+                    try {
+                      const [countRows] = await sequelize.query(
+                        `SELECT COUNT(*)::int AS num_rows FROM "${tbl}";`
+                      );
+                      if (countRows && countRows[0] && countRows[0].num_rows != null) {
+                        entry.num_rows = countRows[0].num_rows;
+                      }
+                    } catch (_countErr) {
+                      // Ignore count failure for individual missing/unreadable tables
+                    }
                   }
                 }
               } catch (colErr) {
@@ -731,6 +781,32 @@ defineRoute(router, {
             header,
             mode: args.mode || "full",
             csv: JSON.stringify(args.rows || []),
+          },
+        };
+      },
+      formatResult(res, args) {
+        if (res.status >= 400 || res.body?.status !== "success") return res;
+        const columns =
+          Array.isArray(args.columns) && args.columns.length > 0
+            ? args.columns
+            : Object.keys((args.rows && args.rows[0]) || {});
+        const rowsSubmitted = Array.isArray(args.rows) ? args.rows.length : 0;
+        const mode = args.mode || "full";
+        return {
+          status: res.status,
+          body: {
+            status: "success",
+            message:
+              res.body.message ||
+              `Dataset '${args.name}' updated (${mode}: ${rowsSubmitted} row(s)).`,
+            body: {
+              ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
+              name: args.name,
+              url: `datasets:${args.name}`,
+              mode,
+              rowsSubmitted,
+              columns,
+            },
           },
         };
       },

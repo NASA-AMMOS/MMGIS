@@ -3268,4 +3268,186 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await layerOnlySrv.close();
     }
   });
+
+  test("Wave 1 P1/P2 ergonomics: clean batch_layer_edits diff + movedLayers, includeHeaders + skippedMissions, write summaries, and dataset sampling", async () => {
+    const configRouter = express.Router();
+    const alphaCfg = {
+      msv: { mission: "Alpha", view: ["0", "0", "3"] },
+      time: { enabled: true, format: "%Y-%m-%dT%H:%M:%SZ" },
+      layers: [
+        { name: "Science", uuid: "u-sci", type: "header", sublayers: [
+          { name: "Quakes", uuid: "u-quakes", type: "vector", url: "geodatasets:quakes" },
+        ] },
+        { name: "Base", uuid: "u-base", type: "tile", url: "https://example.com/{z}/{x}/{y}.png" },
+      ],
+    };
+    const betaCfg = {
+      msv: { mission: "Beta", view: ["0", "0", "2"] },
+      layers: [{ name: "MarsBase", uuid: "u-mbase", type: "tile" }],
+    };
+    configRouter.get("/missions", (_req, res) =>
+      res.json({ status: "success", missions: ["Alpha", "Beta"] })
+    );
+    configRouter.get("/get", (req, res) => {
+      const cfg = req.query.mission === "Beta" ? betaCfg : alphaCfg;
+      res.json({ status: "success", mission: req.query.mission, version: 1, config: cfg });
+    });
+
+    const geodatasetsRouter = express.Router();
+    geodatasetsRouter.post("/recreate", (_req, res) =>
+      res.json({ status: "success", message: "", body: {} })
+    );
+    geodatasetsRouter.post("/append/:name", (_req, res) =>
+      res.json({ status: "success", message: "", body: {} })
+    );
+
+    const datasetsRouter = express.Router();
+    let lastDatasetQuery = null;
+    datasetsRouter.post("/recreate", (_req, res) =>
+      res.json({ status: "success", message: "", body: {} })
+    );
+    datasetsRouter.post("/get", (req, res) => {
+      lastDatasetQuery = JSON.parse(req.body.queries);
+      res.json({ status: "success", body: [{ ...lastDatasetQuery[0], results: [{ site: "A" }] }] });
+    });
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          "site.view,mission.view,mission.config.edit,mission.layer.edit,data.geodatasets.write,data.datasets.read,data.datasets.write",
+        MCP_ALLOWED_MISSIONS: "Alpha,Beta",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter,
+      routers: {
+        config: configRouter,
+        geodatasets: geodatasetsRouter,
+        datasets: datasetsRouter,
+      },
+      // Simulate real validate() backfilling defaults on untouched layers
+      validateConfig: (cfg) => {
+        for (const l of cfg.layers || []) {
+          if (l.uuid === "u-base") l.initialOpacity = 1;
+        }
+        return { valid: true, errors: [] };
+      },
+    });
+
+    try {
+      // 1. batch_layer_edits diff excludes validate() backfill on untouched u-base and tracks movedLayers
+      const batchDry = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "batch_layer_edits",
+          arguments: {
+            mission: "Alpha",
+            dryRun: true,
+            operations: [
+              { op: "move", layerUUID: "u-quakes", placement: { path: "", index: 0 } },
+            ],
+          },
+        },
+      });
+      const dryPayload = JSON.parse(batchDry.body.result.content[0].text);
+      expect(dryPayload.diff.modifiedLayers).toEqual([]);
+      expect(dryPayload.diff.movedLayers).toEqual([
+        { name: "Quakes", uuid: "u-quakes", type: "vector", fromPath: "Science", toPath: null },
+      ]);
+
+      // 2. list_layers / search_layers includeHeaders: false & searchedMissions/skippedMissions
+      const noHeaders = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_layers", arguments: { mission: "Alpha", includeHeaders: false } },
+      });
+      const noHeadersPayload = JSON.parse(noHeaders.body.result.content[0].text);
+      expect(noHeadersPayload.layers.map((l) => l.type)).not.toContain("header");
+
+      const truncSearch = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search_layers", arguments: { includeHeaders: false, limit: 1 } },
+      });
+      const truncPayload = JSON.parse(truncSearch.body.result.content[0].text);
+      expect(truncPayload.truncated).toBe(true);
+      expect(truncPayload.searchedMissions).toEqual(["Alpha"]);
+      expect(truncPayload.skippedMissions).toEqual(["Beta"]);
+
+      // 3. get_mission_summary includes time config
+      const summary = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "get_mission_summary", arguments: { mission: "Alpha" } },
+      });
+      expect(JSON.parse(summary.body.result.content[0].text).time).toEqual(alphaCfg.time);
+
+      // 4. create_geodataset, append_geodataset, recreate_dataset return non-empty summaries
+      const geoCreate = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "create_geodataset",
+          arguments: {
+            name: "sites",
+            geojson: {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [0, 0] },
+              properties: { a: 1 },
+            },
+          },
+        },
+      });
+      expect(JSON.parse(geoCreate.body.result.content[0].text).body).toMatchObject({
+        name: "sites",
+        url: "geodatasets:sites",
+        action: "recreate",
+        featuresSubmitted: 1,
+      });
+
+      const dsCreate = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: {
+          name: "recreate_dataset",
+          arguments: { name: "metrics", mode: "append", rows: [{ site: "A", slope: 4 }] },
+        },
+      });
+      expect(JSON.parse(dsCreate.body.result.content[0].text).body).toMatchObject({
+        name: "metrics",
+        url: "datasets:metrics",
+        mode: "append",
+        rowsSubmitted: 1,
+        columns: ["site", "slope"],
+      });
+
+      // 5. search_dataset allows browsing without column/search and rejects partial filter
+      const sampleRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: { name: "search_dataset", arguments: { dataset: "metrics", limit: 5 } },
+      });
+      expect(sampleRes.body.result.isError).not.toBe(true);
+      expect(lastDatasetQuery).toEqual([{ dataset: "metrics", limit: 5 }]);
+
+      const badFilter = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "search_dataset", arguments: { dataset: "metrics", column: "site" } },
+      });
+      expect(badFilter.body.result.isError).toBe(true);
+    } finally {
+      await srv.close();
+    }
+  });
 });
