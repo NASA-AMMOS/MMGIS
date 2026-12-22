@@ -764,7 +764,70 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               delete clonedFound.layer[key];
             }
             Object.assign(clonedFound.layer, JSON.parse(JSON.stringify(mergedAfter)));
+            if (args.layer && args.layer.uuid != null) {
+              clonedFound.layer.proposed_uuid = args.layer.uuid;
+            }
           }
+
+          if (args.placement && typeof args.placement.path === "string" && args.placement.path.trim()) {
+            const rawPath = args.placement.path;
+            const segments = rawPath.split(".").filter(Boolean);
+            let targetArray = Array.isArray(clonedConfig.layers) ? clonedConfig.layers : [];
+            for (const seg of segments) {
+              const header = targetArray.find((l) => l && l.name === seg);
+              if (!header) {
+                return {
+                  status: 400,
+                  body: {
+                    status: "failure",
+                    code: "placement_not_found",
+                    message: `Path specified in 'placement.path' not found in 'layers': ${rawPath}.`,
+                    currentVersion,
+                  },
+                };
+              }
+              if (header.sublayers == null && header.type === "header") {
+                header.sublayers = [];
+              }
+              if (!Array.isArray(header.sublayers)) {
+                return {
+                  status: 400,
+                  body: {
+                    status: "failure",
+                    code: "placement_not_found",
+                    message: `Target '${seg}' in 'placement.path' (${rawPath}) is not a header group with sublayers.`,
+                    currentVersion,
+                  },
+                };
+              }
+              targetArray = header.sublayers;
+            }
+          }
+
+          if (args.layer && args.layer.uuid != null) {
+            const { newlyAddedUUIDs } = populateUUIDs(clonedConfig);
+            const badUUIDs = newlyAddedUUIDs
+              .filter(
+                (i) =>
+                  i &&
+                  "replacesBadUUID" in i &&
+                  i.replacesBadUUID === args.layer.uuid
+              )
+              .map((i) => i.replacesBadUUID);
+            if (badUUIDs.length > 0) {
+              return {
+                status: 400,
+                body: {
+                  status: "failure",
+                  code: "bad_uuids",
+                  message: "There are duplicate or bad UUIDs.",
+                  badUUIDs,
+                  currentVersion,
+                },
+              };
+            }
+          }
+
           const validation = resolveValidator(ctx)(clonedConfig);
           if (!validation.valid) {
             return {

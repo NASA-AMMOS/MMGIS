@@ -3522,6 +3522,42 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(badUpdatePayload.errors.length).toBeGreaterThan(0);
       expect(badUpdatePayload.warnings.length).toBeGreaterThan(0);
 
+      // 1b. update_layer(dryRun: true) rejects missing placement header and malformed replacement UUID
+      const badPlace = await mcpPost(adminSrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 101,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Earth",
+            layerUUID: "11111111-1111-4111-8111-111111111111",
+            layer: { description: "valid" },
+            placement: { path: "NonexistentHeader" },
+            dryRun: true,
+          },
+        },
+      });
+      expect(badPlace.body.result.isError).toBe(true);
+      expect(JSON.parse(badPlace.body.result.content[0].text).code).toBe("placement_not_found");
+
+      const badUuid = await mcpPost(adminSrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 102,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Earth",
+            layerUUID: "11111111-1111-4111-8111-111111111111",
+            layer: { uuid: "not-a-valid-uuid" },
+            dryRun: true,
+          },
+        },
+      });
+      expect(badUuid.body.result.isError).toBe(true);
+      expect(JSON.parse(badUuid.body.result.content[0].text).code).toBe("bad_uuids");
+
       // 2. add_layer(dryRun: true) returns both errors and warnings on validation_failed
       const badAdd = await mcpPost(adminSrv.baseUrl, {
         jsonrpc: "2.0",
