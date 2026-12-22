@@ -24,7 +24,7 @@ Every MCP tool call is authorized by the **intersection** of three independent l
 
 1. **MMGIS principal & RBAC:** The caller's resolved MMGIS identity (`oidc`, `proxy`, `token`, `session`, etc.) and mission/site capabilities. Every tool dispatches through the underlying Express route handler, so MMGIS route-level `authorize(...)` checks remain authoritative.
 2. **Server-side MCP ceilings:** Environment variables cap what `/api/mcp` is allowed to do even for a SuperAdmin (`MCP_READ_ONLY`, `MCP_ALLOWED_CAPABILITIES`, `MCP_ALLOWED_MISSIONS`, `MCP_ALLOWED_AUTH_PROVIDERS`).
-3. **Optional external gateway (e.g. `agentgateway`):** Performs OAuth/OIDC login, token validation, and coarse per-role tool allowlisting before forwarding to `/api/mcp`.
+3. **Optional external gateway:** Performs OAuth/OIDC login, token validation, and coarse per-role tool allowlisting before forwarding to `/api/mcp`.
 
 Unauthorized tools are hidden from `tools/list` and fail closed if invoked directly.
 
@@ -58,7 +58,7 @@ When using the core `oidc` auth provider for per-request Bearer JWTs on `/api/mc
 
 ## Connecting Through an External Gateway (Recommended)
 
-For team deployments, place an OIDC-aware MCP gateway (such as `agentgateway`) in front of MMGIS so desktop clients never hold static admin tokens:
+For team deployments, place an OIDC-aware MCP gateway in front of MMGIS so desktop clients never hold static admin tokens:
 
 1. Point the gateway's MCP backend target at `http://<mmgis-host>:8888/api/mcp` with Bearer JWT pass-through.
 2. Set `MCP_ALLOWED_AUTH_PROVIDERS=["oidc"]` (or `["proxy"]`) on MMGIS so `/api/mcp` only accepts gateway-authenticated principals.
