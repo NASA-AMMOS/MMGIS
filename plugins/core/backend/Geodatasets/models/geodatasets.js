@@ -119,6 +119,177 @@ function makeNewGeodatasetTable(
     timestamps: false,
   };
 
+  const createNewEntry = () => {
+    sequelize
+      .query("SELECT MAX(id) FROM geodatasets")
+      .then(([results]) => {
+        const max = parseInt(results[0].max);
+        let newTable = "g" + ((isNaN(max) ? 0 : max) + 1) + "_geodatasets";
+
+        Geodatasets.create({
+          name: name,
+          table: newTable,
+          filename: filename,
+          num_features: num_features,
+          start_time_field: startProp,
+          end_time_field: endProp,
+          group_id_field: groupIdProp,
+          feature_id_field: featureIdProp,
+        })
+          .then((created) => {
+            let GeodatasetTable = sequelize.define(
+              newTable,
+              attributes,
+              options
+            );
+            sequelize
+              .sync()
+              .then(() => {
+                sequelize
+                  .query(
+                    `CREATE INDEX ${Utils.forceAlphaNumUnder(
+                      `${newTable}_geom_idx`
+                    )} on ${Utils.forceAlphaNumUnder(
+                      newTable
+                    )} USING gist (geom);`,
+                    {
+                      replacements: {},
+                    }
+                  )
+                  .then(() => {
+                    const timeIdx = Utils.forceAlphaNumUnder(
+                      `${newTable}_time_idx`
+                    );
+                    const safeTable = Utils.forceAlphaNumUnder(newTable);
+                    sequelize
+                      .query(
+                        `CREATE INDEX ${timeIdx} on ${safeTable} USING gist (start_time, end_time);`,
+                        {
+                          replacements: {},
+                        }
+                      )
+                      .catch((gistErr) => {
+                        logger(
+                          "warn",
+                          "GiST temporal index failed (btree_gist may not be installed); falling back to btree index.",
+                          "geodatasets",
+                          null,
+                          gistErr
+                        );
+                        return sequelize.query(
+                          `CREATE INDEX IF NOT EXISTS ${timeIdx} on ${safeTable} (start_time, end_time);`,
+                          {
+                            replacements: {},
+                          }
+                        );
+                      })
+                      .then(() => {
+                        success({
+                          name: name,
+                          table: newTable,
+                          tableObj: GeodatasetTable,
+                          existed: false,
+                        });
+                        return null;
+                      })
+                      .catch((err) => {
+                        logger(
+                          "error",
+                          "Failed to create temporal index for geodataset table.",
+                          "geodatasets",
+                          null,
+                          err
+                        );
+                        failure({
+                          status: "failure",
+                          message: "Failed to create temporal index",
+                        });
+                      });
+                    return null;
+                  })
+                  .catch((err) => {
+                    logger(
+                      "error",
+                      "Failed to create spatial index for geodataset table.",
+                      "geodatasets",
+                      null,
+                      err
+                    );
+                    failure({
+                      status: "failure",
+                      message: "Failed to create spatial index",
+                    });
+                  });
+              })
+              .catch((err) => {
+                logger(
+                  "error",
+                  "Failed to sync geodataset table.",
+                  "geodatasets",
+                  null,
+                  err
+                );
+                failure({
+                  status: "failure",
+                  message: "Failed to sync",
+                });
+              });
+
+            return null;
+          })
+          .catch((err) => {
+            const isUniqueNameErr =
+              err &&
+              (err.name === "SequelizeUniqueConstraintError" ||
+                err.parent?.code === "23505" ||
+                err.original?.code === "23505") &&
+              (action === "createOnly" ||
+                Boolean(err.fields && "name" in err.fields) ||
+                (Array.isArray(err.errors) &&
+                  err.errors.some((e) => e && e.path === "name")));
+            if (isUniqueNameErr) {
+              failure({
+                status: "failure",
+                code: "already_exists",
+                httpStatus: 409,
+                message: `Geodataset '${name}' already exists (createOnly=true). Omit createOnly to replace, or use append_geodataset.`,
+              });
+              return;
+            }
+            logger(
+              "error",
+              "Failed to create geodataset table.",
+              "geodatasets",
+              null,
+              err
+            );
+            failure({
+              status: "failure",
+              message: "Failed to create",
+            });
+          });
+        return null;
+      })
+      .catch((err) => {
+        logger(
+          "error",
+          "Failed to count existing geodatasets.",
+          "geodatasets",
+          null,
+          err
+        );
+        failure({
+          status: "failure",
+          message: "Failed to count existing geodatasets",
+        });
+      });
+  };
+
+  if (action === "createOnly") {
+    createNewEntry();
+    return;
+  }
+
   Geodatasets.findOne({ where: { name: name } })
     .then((result) => {
       if (result) {
@@ -287,150 +458,7 @@ function makeNewGeodatasetTable(
             });
           });
       } else {
-        sequelize
-          .query("SELECT MAX(id) FROM geodatasets")
-          .then(([results]) => {
-            const max = parseInt(results[0].max);
-            let newTable = "g" + ((isNaN(max) ? 0 : max) + 1) + "_geodatasets";
-
-            Geodatasets.create({
-              name: name,
-              table: newTable,
-              filename: filename,
-              num_features: num_features,
-              start_time_field: startProp,
-              end_time_field: endProp,
-              group_id_field: groupIdProp,
-              feature_id_field: featureIdProp,
-            })
-              .then((created) => {
-                let GeodatasetTable = sequelize.define(
-                  newTable,
-                  attributes,
-                  options
-                );
-                sequelize
-                  .sync()
-                  .then(() => {
-                    sequelize
-                      .query(
-                        `CREATE INDEX ${Utils.forceAlphaNumUnder(
-                          `${newTable}_geom_idx`
-                        )} on ${Utils.forceAlphaNumUnder(
-                          newTable
-                        )} USING gist (geom);`,
-                        {
-                          replacements: {},
-                        }
-                      )
-                      .then(() => {
-                        const timeIdx = Utils.forceAlphaNumUnder(
-                          `${newTable}_time_idx`
-                        );
-                        const safeTable = Utils.forceAlphaNumUnder(newTable);
-                        sequelize
-                          .query(
-                            `CREATE INDEX ${timeIdx} on ${safeTable} USING gist (start_time, end_time);`,
-                            {
-                              replacements: {},
-                            }
-                          )
-                          .catch((gistErr) => {
-                            logger(
-                              "warn",
-                              "GiST temporal index failed (btree_gist may not be installed); falling back to btree index.",
-                              "geodatasets",
-                              null,
-                              gistErr
-                            );
-                            return sequelize.query(
-                              `CREATE INDEX IF NOT EXISTS ${timeIdx} on ${safeTable} (start_time, end_time);`,
-                              {
-                                replacements: {},
-                              }
-                            );
-                          })
-                          .then(() => {
-                            success({
-                              name: name,
-                              table: newTable,
-                              tableObj: GeodatasetTable,
-                              existed: false,
-                            });
-                            return null;
-                          })
-                          .catch((err) => {
-                            logger(
-                              "error",
-                              "Failed to create temporal index for geodataset table.",
-                              "geodatasets",
-                              null,
-                              err
-                            );
-                            failure({
-                              status: "failure",
-                              message: "Failed to create temporal index",
-                            });
-                          });
-                      })
-                      .catch((err) => {
-                        logger(
-                          "error",
-                          "Failed to create spatial index for geodataset table.",
-                          "geodatasets",
-                          null,
-                          err
-                        );
-                        failure({
-                          status: "failure",
-                          message: "Failed to create spatial index",
-                        });
-                      });
-                  })
-                  .catch((err) => {
-                    logger(
-                      "error",
-                      "Failed to sync geodataset table.",
-                      "geodatasets",
-                      null,
-                      err
-                    );
-                    failure({
-                      status: "failure",
-                      message: "Failed to sync",
-                    });
-                  });
-
-                return null;
-              })
-              .catch((err) => {
-                logger(
-                  "error",
-                  "Failed to create geodataset table.",
-                  "geodatasets",
-                  null,
-                  err
-                );
-                failure({
-                  status: "failure",
-                  message: "Failed to create",
-                });
-              });
-            return null;
-          })
-          .catch((err) => {
-            logger(
-              "error",
-              "Failed to count existing geodatasets.",
-              "geodatasets",
-              null,
-              err
-            );
-            failure({
-              status: "failure",
-              message: "Failed to count existing geodatasets",
-            });
-          });
+        createNewEntry();
       }
 
       return null;

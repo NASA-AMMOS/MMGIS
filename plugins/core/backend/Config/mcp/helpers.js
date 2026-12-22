@@ -490,6 +490,51 @@ function createConfigRuntimeHelpers(invokeRouter) {
     });
   }
 
+  async function computeVersionConflictDiff(mission, expectedVersion, currentVersion, currentCfgOrNull, ctx) {
+    const canReadHistory =
+      !ctx.cfg ||
+      (Array.isArray(ctx.cfg.allowedCapabilities) &&
+        ctx.cfg.allowedCapabilities.includes("mission.config.edit"));
+    if (currentVersion === null || expectedVersion === null || !canReadHistory) {
+      return undefined;
+    }
+    try {
+      const [expectedRes, currentRes] = await Promise.all([
+        invokeRouter(resolveRouter(ctx), {
+          method: "GET",
+          path: "/get",
+          baseUrl: "/api/configure",
+          query: { mission, version: expectedVersion, full: "true" },
+          sourceReq: ctx.req,
+        }),
+        currentCfgOrNull
+          ? Promise.resolve(null)
+          : fetchFullMissionConfig(mission, ctx),
+      ]);
+      const currentCfg =
+        currentCfgOrNull ||
+        (currentRes && !isMissionReadFailure(currentRes)
+          ? extractConfigObject(currentRes)
+          : null);
+      if (!isMissionReadFailure(expectedRes) && currentCfg) {
+        const expectedCfg = extractConfigObject(expectedRes) || {};
+        const computed = computeConfigDiff(expectedCfg, currentCfg);
+        return {
+          fromVersion: expectedVersion,
+          toVersion: currentVersion,
+          addedLayers: computed.addedLayers,
+          removedLayers: computed.removedLayers,
+          movedLayers: computed.movedLayers,
+          modifiedLayers: computed.modifiedLayers,
+          topLevelKeysChanged: computed.topLevelKeysChanged,
+        };
+      }
+    } catch (_) {
+      // Best-effort diff; still return 409 conflict without it
+    }
+    return undefined;
+  }
+
   async function checkExpectedVersion(mission, expectedVersion, ctx) {
     if (expectedVersion === undefined) return null;
     const fullRes = await fetchFullMissionConfig(mission, ctx);
@@ -499,38 +544,13 @@ function createConfigRuntimeHelpers(invokeRouter) {
     }
     const currentVersion = extractVersionNumber(fullRes);
     if (currentVersion === null || currentVersion !== expectedVersion) {
-      let diff;
-      const canReadHistory =
-        !ctx.cfg ||
-        (Array.isArray(ctx.cfg.allowedCapabilities) &&
-          ctx.cfg.allowedCapabilities.includes("mission.config.edit"));
-      if (currentVersion !== null && canReadHistory) {
-        try {
-          const expectedRes = await invokeRouter(resolveRouter(ctx), {
-            method: "GET",
-            path: "/get",
-            baseUrl: "/api/configure",
-            query: { mission, version: expectedVersion, full: "true" },
-            sourceReq: ctx.req,
-          });
-          if (!isMissionReadFailure(expectedRes)) {
-            const expectedCfg = extractConfigObject(expectedRes) || {};
-            const currentCfg = extractConfigObject(fullRes) || {};
-            const computed = computeConfigDiff(expectedCfg, currentCfg);
-            diff = {
-              fromVersion: expectedVersion,
-              toVersion: currentVersion,
-              addedLayers: computed.addedLayers,
-              removedLayers: computed.removedLayers,
-              movedLayers: computed.movedLayers,
-              modifiedLayers: computed.modifiedLayers,
-              topLevelKeysChanged: computed.topLevelKeysChanged,
-            };
-          }
-        } catch (_) {
-          // Best-effort diff; still return 409 conflict without it
-        }
-      }
+      const diff = await computeVersionConflictDiff(
+        mission,
+        expectedVersion,
+        currentVersion,
+        extractConfigObject(fullRes) || {},
+        ctx
+      );
       return {
         status: 409,
         body: {
@@ -550,6 +570,23 @@ function createConfigRuntimeHelpers(invokeRouter) {
   }
 
   async function attachStructuredVersion(res, mission, ctx, extraFields = {}) {
+    if (
+      res &&
+      res.status === 409 &&
+      res.body &&
+      typeof res.body === "object" &&
+      res.body.code === "version_conflict" &&
+      !res.body.diff
+    ) {
+      const diff = await computeVersionConflictDiff(
+        mission,
+        res.body.expectedVersion ?? null,
+        res.body.currentVersion ?? null,
+        null,
+        ctx
+      );
+      return diff ? { ...res, body: { ...res.body, diff } } : res;
+    }
     if (!res || res.status >= 400 || !res.body || res.body.status === "failure") {
       return res;
     }

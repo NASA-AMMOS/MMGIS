@@ -850,6 +850,14 @@ async function missionFolderNameError(req, mission, configJSON) {
  *    config?: {}
  * }
  */
+const configUpsertLockKeys = (mission) => {
+  const digest = crypto
+    .createHash("sha1")
+    .update("config_upsert:" + String(mission || ""))
+    .digest();
+  return [digest.readInt32BE(0), digest.readInt32BE(4)];
+};
+
 function upsert(req, res, next, cb, info) {
   let hasVersion = false;
   req.body = req.body || {};
@@ -862,48 +870,97 @@ function upsert(req, res, next, cb, info) {
   info.mission = req.body.mission;
 
   if (req.body.version != null) hasVersion = true;
-  let versionConfig = null;
 
   const forceClientUpdate = req.body?.forceClientUpdate || false;
 
-  Config.max("version", {
-    where: {
-      mission: req.body.mission,
-    },
-  })
-    .then((maxVersion) => {
-      const currentVersion = maxVersion == null || isNaN(maxVersion) ? -1 : maxVersion;
+  const hasExpectedVersion =
+    req.body.expectedVersion !== undefined &&
+    req.body.expectedVersion !== null;
+  const expectedVersion = hasExpectedVersion
+    ? Number(req.body.expectedVersion)
+    : null;
+  if (
+    hasExpectedVersion &&
+    (!Number.isInteger(expectedVersion) || expectedVersion < 0)
+  ) {
+    const failure = {
+      status: "failure",
+      message: "expectedVersion must be a non-negative integer.",
+      httpStatus: 400,
+    };
+    if (cb) cb(failure);
+    else {
+      const { httpStatus, ...payload } = failure;
+      res.status(httpStatus).send(payload);
+    }
+    return null;
+  }
 
-      if (hasVersion) {
-        return Config.findOne({
-          where: { mission: req.body.mission, version: req.body.version },
-        }).then((match) => {
-          if (match) versionConfig = match.config;
-          return currentVersion;
-        });
+  const sendFailure = (failure) => {
+    if (cb) cb(failure);
+    else if (failure && failure.httpStatus) {
+      const { httpStatus, ...payload } = failure;
+      res.status(httpStatus).send(payload);
+    } else {
+      res.send(failure);
+    }
+  };
+
+  sequelize
+    .transaction(async (t) => {
+      const lockKeys = configUpsertLockKeys(req.body.mission);
+      await sequelize.query("SELECT pg_advisory_xact_lock($1, $2)", {
+        bind: lockKeys,
+        transaction: t,
+      });
+
+      const maxVersion = await Config.max("version", {
+        where: {
+          mission: req.body.mission,
+        },
+        transaction: t,
+      });
+      const currentVersion =
+        maxVersion == null || isNaN(maxVersion) ? -1 : maxVersion;
+
+      if (hasExpectedVersion && currentVersion !== expectedVersion) {
+        return {
+          __failure: {
+            status: "failure",
+            code: "version_conflict",
+            message: `Expected mission '${req.body.mission}' to be at version ${expectedVersion}, but current version is ${currentVersion}. Re-read the mission config before retrying.`,
+            expectedVersion,
+            currentVersion,
+            httpStatus: 409,
+          },
+        };
       }
-      return currentVersion;
-    })
-    .then((version) => {
+
+      let versionConfig = null;
+      if (hasVersion) {
+        const match = await Config.findOne({
+          where: { mission: req.body.mission, version: req.body.version },
+          transaction: t,
+        });
+        if (match) versionConfig = match.config;
+      }
+
       let configJSON;
-      if (versionConfig) configJSON = versionConfig;
-      else {
-        if (typeof req.body.config === "string") {
-          try {
-            configJSON = JSON.parse(req.body.config);
-          } catch (err) {
-            if (cb)
-              cb({
-                status: "failure",
-                message: "Stringified configuration object is not JSON.",
-              });
-            else
-              res.send({
-                status: "failure",
-                message: "Stringified configuration object is not JSON.",
-              });
-          }
-        } else configJSON = req.body.config;
+      if (versionConfig) {
+        configJSON = versionConfig;
+      } else if (typeof req.body.config === "string") {
+        try {
+          configJSON = JSON.parse(req.body.config);
+        } catch (err) {
+          return {
+            __failure: {
+              status: "failure",
+              message: "Stringified configuration object is not JSON.",
+            },
+          };
+        }
+      } else {
+        configJSON = req.body.config;
       }
 
       const { newlyAddedUUIDs, allNewUUIDs } = populateUUIDs(configJSON);
@@ -916,144 +973,132 @@ function upsert(req, res, next, cb, info) {
         .map((i) => i.replacesBadUUID);
 
       if (badUUIDs.length > 0) {
-        if (cb)
-          cb({
+        return {
+          __failure: {
             status: "failure",
             message: "There are duplicate or bad UUIDs.",
             badUUIDs,
-          });
-        else
-          res.send({
-            status: "failure",
-            message: "There are duplicate or bad UUIDs.",
-            badUUIDs,
-          });
-        return;
+          },
+        };
       }
 
       const validation = validate(configJSON);
 
       if (!validation.valid) {
-        if (cb)
-          cb({
+        return {
+          __failure: {
             status: "failure",
             message: "Configuration object is invalid.",
             ...validation,
-          });
-        else
-          res.send({
-            status: "failure",
-            message: "Configuration object is invalid.",
-            ...validation,
-          });
-        return;
+          },
+        };
       }
 
-      missionFolderNameError(req, req.body.mission, configJSON)
-        .then((folderError) => {
-          if (folderError) {
-            const failure = { status: "failure", message: folderError };
-            if (cb) cb(failure);
-            else res.send(failure);
-            return null;
-          }
-          return Config.create({
-            mission: req.body.mission,
-            config: configJSON,
-            version: version + 1,
-          });
-        })
-        .then((created) => {
-          if (!created) return;
-          logger(
-            "info",
-            "Successfully updated mission: " +
-              created.mission +
-              " v" +
-              created.version,
-            req.originalUrl,
-            req
-          );
-          if (cb)
-            cb({
-              status: "success",
-              mission: created.mission,
-              version: created.version,
-              newlyAddedUUIDs: newlyAddedUUIDs,
-            });
-          else
-            res.send({
-              status: "success",
-              mission: created.mission,
-              version: created.version,
-              newlyAddedUUIDs: newlyAddedUUIDs,
-            });
+      const folderError = await missionFolderNameError(
+        req,
+        req.body.mission,
+        configJSON
+      );
+      if (folderError) {
+        return {
+          __failure: { status: "failure", message: folderError },
+        };
+      }
 
-          if (info && info.layerName) {
-            // Find the layer UUID instead of passing back the layer's display name
-            let isArray = true;
-            let infoLayerNames = info.layerName;
-            if (!Array.isArray(info.layerName)) {
-              infoLayerNames = [];
-              infoLayerNames.push(info.layerName);
-              isArray = false;
-            }
+      const created = await Config.create(
+        {
+          mission: req.body.mission,
+          config: configJSON,
+          version: currentVersion + 1,
+        },
+        { transaction: t }
+      );
 
-            for (let i in infoLayerNames) {
-              const found = allNewUUIDs.findIndex(
-                (x) => x.name == infoLayerNames[i]
-              );
-              if (found > -1) {
-                const result = allNewUUIDs[found];
-                infoLayerNames[i] = result.uuid;
-                allNewUUIDs.splice(found, 1);
-              }
-            }
+      return { created, newlyAddedUUIDs, allNewUUIDs };
+    })
+    .then((result) => {
+      if (!result) return null;
+      if (result.__failure) {
+        sendFailure(result.__failure);
+        return null;
+      }
 
-            if (!isArray) {
-              info.layerName = infoLayerNames[0];
-            }
-          }
-
-          openWebSocket(
-            {
-              mission: req.body.mission,
-              config: true,
-            },
-            {
-              status: "success",
-              mission: created.mission,
-              version: created.version,
-              newlyAddedUUIDs: newlyAddedUUIDs,
-            },
-            info,
-            forceClientUpdate
-          );
-          return null;
-        })
-        .catch((err) => {
-          logger(
-            "error",
-            "Failed to update mission.",
-            req.originalUrl,
-            req,
-            err
-          );
-          if (cb)
-            cb({ status: "failure", message: "Failed to update mission." });
-          else
-            res.send({
-              status: "failure",
-              message: "Failed to update mission.",
-            });
-          return null;
+      const { created, newlyAddedUUIDs, allNewUUIDs } = result;
+      logger(
+        "info",
+        "Successfully updated mission: " +
+          created.mission +
+          " v" +
+          created.version,
+        req.originalUrl,
+        req
+      );
+      if (cb)
+        cb({
+          status: "success",
+          mission: created.mission,
+          version: created.version,
+          newlyAddedUUIDs: newlyAddedUUIDs,
         });
+      else
+        res.send({
+          status: "success",
+          mission: created.mission,
+          version: created.version,
+          newlyAddedUUIDs: newlyAddedUUIDs,
+        });
+
+      if (info && info.layerName) {
+        // Find the layer UUID instead of passing back the layer's display name
+        let isArray = true;
+        let infoLayerNames = info.layerName;
+        if (!Array.isArray(info.layerName)) {
+          infoLayerNames = [];
+          infoLayerNames.push(info.layerName);
+          isArray = false;
+        }
+
+        for (let i in infoLayerNames) {
+          const found = allNewUUIDs.findIndex(
+            (x) => x.name == infoLayerNames[i]
+          );
+          if (found > -1) {
+            const foundResult = allNewUUIDs[found];
+            infoLayerNames[i] = foundResult.uuid;
+            allNewUUIDs.splice(found, 1);
+          }
+        }
+
+        if (!isArray) {
+          info.layerName = infoLayerNames[0];
+        }
+      }
+
+      openWebSocket(
+        {
+          mission: req.body.mission,
+          config: true,
+        },
+        {
+          status: "success",
+          mission: created.mission,
+          version: created.version,
+          newlyAddedUUIDs: newlyAddedUUIDs,
+        },
+        info,
+        forceClientUpdate
+      );
       return null;
     })
     .catch((err) => {
-      logger("error", "Failed to find mission.", req.originalUrl, req, err);
-      if (cb) cb({ status: "failure", message: "Failed to find mission." });
-      else res.send({ status: "failure", message: "Failed to find mission." });
+      logger(
+        "error",
+        "Failed to update mission.",
+        req.originalUrl,
+        req,
+        err
+      );
+      sendFailure({ status: "failure", message: "Failed to update mission." });
       return null;
     });
   return null;
@@ -1354,21 +1399,29 @@ if (fullAccess)
       res.send({ status: "failure", message: "Missing cloneMission." });
       return;
     }
+    const cloneMission = req.body.cloneMission;
+    if (
+      cloneMission !== cloneMission.trim() ||
+      !/^[A-Za-z_][A-Za-z0-9_ -]*$/.test(cloneMission)
+    ) {
+      res.send({ status: "failure", message: "Invalid cloneMission name." });
+      return;
+    }
     get(req, res, next, function (r) {
       if (r.status == "success") {
-        r.config.msv.mission = req.body.cloneMission;
+        r.config.msv.mission = cloneMission;
         // Set missionFolderName to match the new mission name
-        r.config.msv.missionFolderName = req.body.cloneMission;
+        r.config.msv.missionFolderName = cloneMission;
         req.body.config =
           req.body.hasPaths == "true"
             ? relativizePaths(r.config, req.body.existingMission)
             : r.config;
-        req.body.mission = req.body.cloneMission;
+        req.body.mission = cloneMission;
         execFile(
           "python",
           [
             "private/api/create_mission.py",
-            encodeURIComponent(req.body.cloneMission),
+            encodeURIComponent(cloneMission),
           ],
           function (error, stdout, stderr) {
             stdout = JSON.parse(stdout);
@@ -1641,10 +1694,8 @@ if (fullAccess)
                     res.send(payload);
                   };
 
-                  const srcDir = "./Missions/" + missionName;
-                  const destDir = "./Missions/" + newName;
-                  if (followFolder && fs.existsSync(srcDir)) {
-                    fs.rename(srcDir, destDir, (err) => {
+                  if (followFolder && fs.existsSync(resolvedSrc)) {
+                    fs.rename(resolvedSrc, resolvedDest, (err) => {
                       if (err) {
                         respond(
                           "Successfully renamed mission to " +
@@ -2016,6 +2067,7 @@ function addLayer(req, res, next, cb, forceConfig, caller = "addLayer") {
                   mission: req.body.mission,
                   config: config,
                   forceClientUpdate: req.body.forceClientUpdate,
+                  expectedVersion: req.body.expectedVersion,
                 },
               },
               null,
@@ -2039,6 +2091,11 @@ function addLayer(req, res, next, cb, forceConfig, caller = "addLayer") {
                       newlyAddedUUIDs: response.newlyAddedUUIDs,
                     });
                   }
+                } else if (cb) {
+                  cb(response);
+                } else if (response && response.httpStatus) {
+                  const { httpStatus, ...payload } = response;
+                  res.status(httpStatus).send(payload);
                 } else {
                   res.send(response);
                 }
@@ -2222,6 +2279,7 @@ if (fullAccess)
                   index: placementIndex,
                 },
                 forceClientUpdate: req.body.forceClientUpdate,
+                expectedVersion: req.body.expectedVersion,
               };
 
               addLayer(
@@ -2236,6 +2294,9 @@ if (fullAccess)
                       status: "success",
                       message: `Updated layer '${req.body.layerUUID}' in the ${resp.mission} mission. Configuration versioned ${resp.version}.`,
                     });
+                  } else if (resp && resp.httpStatus) {
+                    const { httpStatus, ...payload } = resp;
+                    res.status(httpStatus).send(payload);
                   } else {
                     resp.message = `Update layer failed with: ${resp.message}`;
                     res.send(resp);
@@ -2331,6 +2392,7 @@ function removeLayer(req, res, next, cb) {
                   mission: req.body.mission,
                   config: config,
                   forceClientUpdate: req.body.forceClientUpdate,
+                  expectedVersion: req.body.expectedVersion,
                 },
               },
               res,
@@ -2345,6 +2407,9 @@ function removeLayer(req, res, next, cb) {
                     removedUUIDs: removedUUIDs,
                     unableToRemoveUUIDs: unableToRemoveUUIDs,
                   });
+                } else if (resp && resp.httpStatus) {
+                  const { httpStatus, ...payload } = resp;
+                  res.status(httpStatus).send(payload);
                 } else {
                   res.send({
                     status: "failure",
@@ -2463,6 +2528,7 @@ if (fullAccess)
                     body: {
                       mission: req.body.mission,
                       config: config,
+                      expectedVersion: req.body.expectedVersion,
                     },
                   },
                   res,
@@ -2473,6 +2539,9 @@ if (fullAccess)
                         status: "success",
                         message: `Successfully updated initial view of the '${req.body.mission}' mission.`,
                       });
+                    } else if (resp && resp.httpStatus) {
+                      const { httpStatus, ...payload } = resp;
+                      res.status(httpStatus).send(payload);
                     } else {
                       res.send({
                         status: "failure",
@@ -2707,3 +2776,4 @@ module.exports.checkMissionPermission = checkMissionPermission;
 module.exports.checkMissionFileViewingPermission =
   checkMissionFileViewingPermission;
 module.exports.clearViewableFoldersCache = clearViewableFoldersCache;
+module.exports.upsert = upsert;
