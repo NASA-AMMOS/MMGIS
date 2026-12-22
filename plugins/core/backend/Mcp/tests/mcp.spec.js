@@ -3739,4 +3739,332 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("Config upsert atomically enforces expectedVersion under pg_advisory_xact_lock", async () => {
+    const { sequelize } = require("../../../../../API/connection");
+    const Config = require("../../Config/models/config");
+    const configRouter = require("../../Config/routes/configs");
+    const { invokeRouter } = require("../invokeRouter");
+
+    const origTransaction = sequelize.transaction;
+    const origQuery = sequelize.query;
+    const origMax = Config.max;
+    const origCreate = Config.create;
+
+    const queries = [];
+    const createdRows = [];
+    let currentDbVersion = 3;
+
+    const fakeTx = { id: "fake-tx" };
+    sequelize.transaction = async (fn) => fn(fakeTx);
+    sequelize.query = async (sql, opts) => {
+      queries.push({ sql, opts });
+      return [[], {}];
+    };
+    Config.max = async (col, opts) => {
+      expect(col).toBe("version");
+      expect(opts.transaction).toBe(fakeTx);
+      return currentDbVersion;
+    };
+    Config.create = async (row, opts) => {
+      expect(opts.transaction).toBe(fakeTx);
+      createdRows.push(row);
+      return row;
+    };
+
+    const minimalValidConfig = {
+      msv: {
+        mission: "Mars",
+        missionFolderName: "Mars",
+        site: "",
+        masterdb: false,
+        view: ["0", "0", "0"],
+        radius: { major: "3396190", minor: "3396190" },
+        mapscale: "",
+      },
+      projection: {
+        custom: false,
+        epsg: "",
+        proj: "",
+        globeproj: "webmercator",
+        xmlpath: "",
+        bounds: ["", "", "", ""],
+        origin: ["", ""],
+        reszoomlevel: "",
+        resunitsperpixel: "",
+      },
+      look: { pagename: "MMGIS", minimalist: false },
+      panels: ["viewer", "map", "globe"],
+      tools: [],
+      layers: [],
+    };
+
+    const adminReq = {
+      user: "admin",
+      session: { user: "admin", permission: "111", uid: 1 },
+      principal: SUPERADMIN_PRINCIPAL,
+      headers: {},
+    };
+
+    const invokeUpsert = (body) =>
+      new Promise((resolve) => {
+        let statusCode = 200;
+        const fakeRes = {
+          status(code) {
+            statusCode = code;
+            return fakeRes;
+          },
+          send(payload) {
+            resolve({ status: statusCode, body: payload });
+          },
+        };
+        configRouter.upsert(
+          { ...adminReq, body, originalUrl: "/api/configure/upsert" },
+          fakeRes,
+          () => {}
+        );
+      });
+
+    try {
+      // 1. Stale expectedVersion inside lock -> 409 version_conflict, no Config.create
+      const conflictRes = await invokeUpsert({
+        mission: "Mars",
+        config: minimalValidConfig,
+        expectedVersion: 2,
+      });
+
+      expect(conflictRes.status).toBe(409);
+      expect(conflictRes.body.code).toBe("version_conflict");
+      expect(conflictRes.body.expectedVersion).toBe(2);
+      expect(conflictRes.body.currentVersion).toBe(3);
+      expect(createdRows.length).toBe(0);
+      expect(
+        queries.some(
+          (q) =>
+            String(q.sql).includes("pg_advisory_xact_lock") &&
+            Array.isArray(q.opts?.bind) &&
+            q.opts.bind.length === 2 &&
+            q.opts.transaction === fakeTx
+        )
+      ).toBe(true);
+
+      // 2. Matching expectedVersion inside lock -> creates version 4 inside tx
+      const okRes = await invokeUpsert({
+        mission: "Mars",
+        config: minimalValidConfig,
+        expectedVersion: 3,
+      });
+
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.status).toBe("success");
+      expect(okRes.body.version).toBe(4);
+      expect(createdRows.length).toBe(1);
+      expect(createdRows[0].version).toBe(4);
+    } finally {
+      sequelize.transaction = origTransaction;
+      sequelize.query = origQuery;
+      Config.max = origMax;
+      Config.create = origCreate;
+    }
+  });
+
+  test("MCP write tools forward expectedVersion and attach diff on mid-flight 409", async () => {
+    const configRouter = express.Router();
+    let getCount = 0;
+    const upsertBodies = [];
+
+    const v2Config = {
+      msv: { mission: "Mars", view: ["0", "0", "0"] },
+      layers: [{ name: "Base", type: "tile", uuid: "u-base" }],
+    };
+    const v3Config = {
+      msv: { mission: "Mars", view: ["0", "0", "0"] },
+      layers: [
+        { name: "Base", type: "tile", uuid: "u-base" },
+        { name: "ConcurrentLayer", type: "vector", uuid: "u-race" },
+      ],
+    };
+
+    configRouter.get("/get", (req, res) => {
+      if (String(req.query.version) === "2") {
+        return res.json({ status: "success", version: 2, config: v2Config });
+      }
+      getCount += 1;
+      // First GET (preflight) sees v2; after concurrent write, GET sees v3
+      if (getCount === 1) {
+        return res.json({ status: "success", version: 2, config: v2Config });
+      }
+      return res.json({ status: "success", version: 3, config: v3Config });
+    });
+
+    configRouter.post("/upsert", (req, res) => {
+      upsertBodies.push(req.body);
+      return res.status(409).json({
+        status: "failure",
+        code: "version_conflict",
+        message: "Expected mission 'Mars' to be at version 2, but current version is 3.",
+        expectedVersion: 2,
+        currentVersion: 3,
+      });
+    });
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          "mission.view,mission.config.edit,mission.layer.edit",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter,
+      routers: { config: configRouter },
+      validateConfig: () => ({ valid: true, errors: [] }),
+    });
+
+    try {
+      const res = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "upsert_mission_config",
+          arguments: {
+            mission: "Mars",
+            config: v2Config,
+            expectedVersion: 2,
+          },
+        },
+      });
+
+      expect(upsertBodies.length).toBe(1);
+      expect(upsertBodies[0].expectedVersion).toBe(2);
+      expect(res.body.result.isError).toBe(true);
+      const payload = JSON.parse(res.body.result.content[0].text);
+      expect(payload.code).toBe("version_conflict");
+      expect(payload.expectedVersion).toBe(2);
+      expect(payload.currentVersion).toBe(3);
+      expect(payload.diff).toBeTruthy();
+      expect(payload.diff.addedLayers.map((l) => l.name)).toContain(
+        "ConcurrentLayer"
+      );
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("Geodatasets makeNewGeodatasetTable createOnly is atomic via unique constraint", async () => {
+    const { sequelize } = require("../../../../../API/connection");
+    const gdModel = require("../../Geodatasets/models/geodatasets");
+    const { Geodatasets, makeNewGeodatasetTable } = gdModel;
+
+    const origFindOne = Geodatasets.findOne;
+    const origUpdate = Geodatasets.update;
+    const origCreate = Geodatasets.create;
+    const origQuery = sequelize.query;
+
+    let findOneCalled = false;
+    let updateCalled = false;
+
+    Geodatasets.findOne = async () => {
+      findOneCalled = true;
+      return { dataValues: { table: "g1_geodatasets" } };
+    };
+    Geodatasets.update = async () => {
+      updateCalled = true;
+      return [1];
+    };
+    sequelize.query = async () => [[{ max: "4" }], {}];
+    Geodatasets.create = async () => {
+      const err = new Error("duplicate key value violates unique constraint");
+      err.name = "SequelizeUniqueConstraintError";
+      err.fields = { name: "race_ds" };
+      err.parent = { code: "23505" };
+      throw err;
+    };
+
+    try {
+      const result = await new Promise((resolve) => {
+        makeNewGeodatasetTable(
+          "race_ds",
+          null,
+          1,
+          null,
+          null,
+          null,
+          null,
+          "createOnly",
+          (ok) => resolve({ ok }),
+          (fail) => resolve({ fail })
+        );
+      });
+
+      expect(findOneCalled).toBe(false);
+      expect(updateCalled).toBe(false);
+      expect(result.fail).toBeTruthy();
+      expect(result.fail.status).toBe("failure");
+      expect(result.fail.code).toBe("already_exists");
+      expect(result.fail.httpStatus).toBe(409);
+    } finally {
+      Geodatasets.findOne = origFindOne;
+      Geodatasets.update = origUpdate;
+      Geodatasets.create = origCreate;
+      sequelize.query = origQuery;
+    }
+
+    // Also verify create_geodataset MCP tool forwards action='createOnly' & createOnly=true
+    const gdRouter = express.Router();
+    const recreateBodies = [];
+    gdRouter.post("/recreate", (req, res) => {
+      recreateBodies.push(req.body);
+      return res.status(409).json({
+        status: "failure",
+        code: "already_exists",
+        message: "Geodataset 'race_ds' already exists (createOnly=true).",
+      });
+    });
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES: "data.geodatasets.write",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      routers: { geodatasets: gdRouter },
+    });
+
+    try {
+      const res = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "create_geodataset",
+          arguments: {
+            name: "race_ds",
+            createOnly: true,
+            geojson: {
+              type: "FeatureCollection",
+              features: [
+                {
+                  type: "Feature",
+                  properties: { label: "a" },
+                  geometry: { type: "Point", coordinates: [0, 0] },
+                },
+              ],
+            },
+          },
+        },
+      });
+
+      expect(recreateBodies.length).toBe(1);
+      expect(recreateBodies[0].action).toBe("createOnly");
+      expect(recreateBodies[0].createOnly).toBe(true);
+      expect(res.body.result.isError).toBe(true);
+      const payload = JSON.parse(res.body.result.content[0].text);
+      expect(payload.code).toBe("already_exists");
+    } finally {
+      await srv.close();
+    }
+  });
 });

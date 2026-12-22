@@ -2698,25 +2698,6 @@ defineRoute(router, {
         featureIdProp: z.string().optional().describe("Feature ID property"),
         filename: z.string().optional().describe("Source filename"),
       }),
-      beforeExecute: async (args) => {
-        if (!args.createOnly) return null;
-        const storedName = String(args.name || "").replace(
-          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
-          ""
-        );
-        const existing = await Geodatasets.findOne({ where: { name: storedName } });
-        if (existing) {
-          return {
-            status: 409,
-            body: {
-              status: "failure",
-              code: "already_exists",
-              message: `Geodataset '${storedName}' already exists (createOnly=true). Omit createOnly to replace, or use append_geodataset.`,
-            },
-          };
-        }
-        return null;
-      },
       toRequest: (args) => {
         const validated = normalizeAndValidateMcpGeoJson(args.geojson);
         if (validated.errorResponse) return validated;
@@ -2730,7 +2711,8 @@ defineRoute(router, {
             groupIdProp: args.groupIdProp || null,
             featureIdProp: args.featureIdProp || null,
             filename: args.filename || null,
-            action: "recreate",
+            action: args.createOnly ? "createOnly" : "recreate",
+            ...(args.createOnly ? { createOnly: true } : {}),
           },
         };
       },
@@ -2806,6 +2788,11 @@ function recreate(req, res, next) {
   if (groupIdProp == "") groupIdProp = null;
   if (featureIdProp == "") featureIdProp = null;
 
+  const effectiveAction =
+    req?.body?.createOnly === true || req?.body?.action === "createOnly"
+      ? "createOnly"
+      : req?.body?.action || null;
+
   makeNewGeodatasetTable(
     req.body.name,
     filename,
@@ -2814,7 +2801,7 @@ function recreate(req, res, next) {
     endProp,
     groupIdProp,
     featureIdProp,
-    req?.body?.action || null,
+    effectiveAction,
     function (result) {
       let checkEnding = result.table.split("_");
       if (checkEnding[checkEnding.length - 1] !== "geodatasets") {
@@ -2868,7 +2855,12 @@ function recreate(req, res, next) {
         });
     },
     function (result) {
-      res.send(result);
+      if (result && result.httpStatus) {
+        const { httpStatus, ...payload } = result;
+        res.status(httpStatus).send(payload);
+      } else {
+        res.send(result);
+      }
     }
   );
 }

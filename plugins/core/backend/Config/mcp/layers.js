@@ -561,6 +561,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
               : {}),
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
+              : {}),
           },
           sourceReq: ctx.req,
         });
@@ -800,6 +803,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
               : {}),
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
+              : {}),
           },
           sourceReq: ctx.req,
         });
@@ -882,6 +888,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             layerUUID: args.layerUUID,
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
               : {}),
           },
           sourceReq: ctx.req,
@@ -1005,6 +1014,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             config: nextCfg,
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
               : {}),
           },
           sourceReq: ctx.req,
@@ -1271,6 +1283,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             config: nextCfg,
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
+              : {}),
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
               : {}),
           },
           sourceReq: ctx.req,
