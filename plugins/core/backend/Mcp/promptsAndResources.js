@@ -53,6 +53,25 @@ Strip \`/Missions/<Mission>/\`, append \`/{z}/{x}/{y}<ext>\`, set \`tileformat: 
 }
 \`\`\`
 
+## Vector layer with tabular dataset link (\`datasetLinks\`)
+Reference tabular datasets by **bare name** (no \`datasets:\` prefix):
+\`\`\`json
+{
+  "mission": "MyMission",
+  "layer": {
+    "name": "Rover Telemetry Points",
+    "type": "vector",
+    "url": "geodatasets:rover_points",
+    "variables": {
+      "datasetLinks": [
+        { "dataset": "rover_telemetry", "column": "sol", "prop": "sol", "displayProp": "sol" }
+      ]
+    }
+  },
+  "expectedVersion": 1
+}
+\`\`\`
+
 ## STAC collection imagery layer
 \`\`\`json
 {

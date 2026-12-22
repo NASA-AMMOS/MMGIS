@@ -3803,4 +3803,118 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await roSrv.close();
     }
   });
+
+  test("Wave 4/P3 polish: addedLayerUUID, update_initial_view view echo, metaconfig exact-match ranking, layer-examples datasetLinks, and create_geodataset createOnly", async () => {
+    const express = require("express");
+    const policy = require("../../../../../API/permissions/policy");
+    const fakeConfigRouter = express.Router();
+    fakeConfigRouter.get("/get", (req, res) => {
+      res.json({
+        status: "success",
+        mission: "Mars",
+        version: 1,
+        config: { msv: { mission: "Mars", view: ["0", "0", "4"] }, layers: [] },
+      });
+    });
+    fakeConfigRouter.post("/addLayer", (req, res) => {
+      res.json({
+        status: "success",
+        newlyAddedUUIDs: [
+          { name: "Backfilled Header", uuid: "00000000-0000-4000-8000-000000000001" },
+          { name: req.body.layer.name, uuid: "00000000-0000-4000-8000-000000000002" },
+        ],
+      });
+    });
+    fakeConfigRouter.post("/updateInitialView", (req, res) => {
+      res.json({ status: "success", message: "Updated initial view." });
+    });
+
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: {
+        enabled: true,
+        readOnly: false,
+        allowedCapabilities: Object.keys(policy.CAPABILITIES),
+        allowedMissions: null,
+        allowedAuthProviders: null,
+        rateLimitMax: 200,
+        maxBodySize: "2mb",
+      },
+      configRouter: fakeConfigRouter,
+    });
+
+    try {
+      // 1. add_layer surfaces addedLayerUUID matching the requested layer name
+      const addRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "add_layer",
+          arguments: {
+            mission: "Mars",
+            layer: { name: "Rover Path", type: "vector", url: "geodatasets:rover" },
+          },
+        },
+      });
+      expect(addRes.body.result.isError).toBeFalsy();
+      const addPayload = JSON.parse(addRes.body.result.content[0].text);
+      expect(addPayload.addedLayerUUID).toBe("00000000-0000-4000-8000-000000000002");
+
+      // 2. update_initial_view echoes the persisted string view array
+      const viewRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "update_initial_view",
+          arguments: { mission: "Mars", latitude: 18.4, longitude: 77.45, zoom: 8 },
+        },
+      });
+      expect(viewRes.body.result.isError).toBeFalsy();
+      const viewPayload = JSON.parse(viewRes.body.result.content[0].text);
+      expect(viewPayload.view).toEqual(["18.4", "77.45", "8"]);
+
+      // 3. describe_config_options ranks exact/prefix field matches before description-only hits
+      const optRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "describe_config_options",
+          arguments: { query: "tag" },
+        },
+      });
+      expect(optRes.body.result.isError).toBeFalsy();
+      const optPayload = JSON.parse(optRes.body.result.content[0].text);
+      expect(optPayload.options.length).toBeGreaterThan(0);
+      expect(optPayload.options[0].field.toLowerCase()).toContain("tag");
+
+      // 4. mmgis://reference/layer-examples includes a datasetLinks example
+      const exRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "resources/read",
+        params: { uri: "mmgis://reference/layer-examples" },
+      });
+      const exText = exRes.body.result.contents[0].text;
+      expect(exText).toContain("datasetLinks");
+      expect(exText).toContain('"dataset": "rover_telemetry"');
+
+      // 5. create_geodataset schema advertises createOnly boolean flag
+      const toolsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/list",
+      });
+      const createGd = (toolsRes.body.result.tools || []).find(
+        (t) => t.name === "create_geodataset"
+      );
+      expect(createGd).toBeTruthy();
+      expect(createGd.inputSchema.properties.createOnly).toBeTruthy();
+      expect(createGd.inputSchema.properties.createOnly.type).toBe("boolean");
+    } finally {
+      await srv.close();
+    }
+  });
 });

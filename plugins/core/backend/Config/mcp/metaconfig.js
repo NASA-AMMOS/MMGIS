@@ -415,13 +415,26 @@ module.exports = function buildMetaconfigTools(z) {
 
         let options = matchedSections.flatMap((s) => s.options);
         if (q) {
-          options = options.filter(
-            (o) =>
-              (o.field && o.field.toLowerCase().includes(q)) ||
-              (o.name && o.name.toLowerCase().includes(q)) ||
-              (o.description && o.description.toLowerCase().includes(q)) ||
-              (o.section && o.section.toLowerCase().includes(q))
-          );
+          options = options
+            .filter(
+              (o) =>
+                (o.field && o.field.toLowerCase().includes(q)) ||
+                (o.name && o.name.toLowerCase().includes(q)) ||
+                (o.description && o.description.toLowerCase().includes(q)) ||
+                (o.section && o.section.toLowerCase().includes(q))
+            )
+            .sort((a, b) => {
+              const rank = (o) => {
+                const f = (o.field || "").toLowerCase();
+                const leaf = f.includes(".") ? f.slice(f.lastIndexOf(".") + 1) : f;
+                const n = (o.name || "").toLowerCase();
+                if (f === q || leaf === q || n === q) return 0;
+                if (leaf.startsWith(q) || f.startsWith(q) || n.startsWith(q)) return 1;
+                if (f.includes(q) || n.includes(q)) return 2;
+                return 3;
+              };
+              return rank(a) - rank(b);
+            });
         }
 
         const single = matchedSections.length === 1 ? matchedSections[0] : null;

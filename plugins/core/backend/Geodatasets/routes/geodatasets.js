@@ -2576,7 +2576,7 @@ defineRoute(router, {
           body: fc,
         };
       },
-      formatResult(res, args) {
+      async formatResult(res, args) {
         if (res.status >= 400 || res.body?.status !== "success") return res;
         const storedName = String(args.name || "").replace(
           /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
@@ -2587,19 +2587,31 @@ defineRoute(router, {
           : args.geojson?.type === "Feature"
           ? 1
           : 0;
+        let totalFeatures;
+        try {
+          const rec = await Geodatasets.findOne({ where: { name: storedName } });
+          if (rec && typeof rec.num_features === "number") {
+            totalFeatures = rec.num_features;
+          }
+        } catch {
+          // DB may be unavailable in unit tests
+        }
         return {
           status: res.status,
           body: {
             status: "success",
             message:
               res.body.message ||
-              `Appended ${featuresSubmitted} feature(s) to geodataset '${storedName}'.`,
+              `Appended ${featuresSubmitted} feature(s) to geodataset '${storedName}'${
+                totalFeatures !== undefined ? ` (total: ${totalFeatures})` : ""
+              }.`,
             body: {
               ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
               name: storedName,
               url: `geodatasets:${storedName}`,
               action: "append",
               featuresSubmitted,
+              ...(totalFeatures !== undefined ? { totalFeatures } : {}),
             },
           },
         };
