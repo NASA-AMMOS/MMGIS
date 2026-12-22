@@ -2840,4 +2840,240 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("shorten_url normalization, update_layer arrayStrategy, describe_config_options itemFields/collapse, dryRun warnings, and 409 diff @unit", async () => {
+    const {
+      deepMergePreview,
+      validateLayerValues,
+    } = require("../../Config/mcp/helpers");
+    const shortenerRouter = require("../../Shortener/routes/shortener");
+    const { UrlShortener } = require("../../Shortener/models/url_shortener");
+
+    // 1. shorten_url normalizes full http(s) URLs to '?...' and rejects mismatched origin / missing query
+    const origExt = process.env.EXTERNAL_URL;
+    const origCreate = UrlShortener.create;
+    const createdRows = [];
+    process.env.EXTERNAL_URL = "https://miplmmgis.jpl.nasa.gov/";
+    UrlShortener.create = async (row) => {
+      createdRows.push(row);
+      return row;
+    };
+
+    const fake = makeFakeConfigRouter();
+    // Seed a layer with existing dynamicStyle rules and a historical version for 409 diff
+    fake.state.configs.Alpha.layers.push({
+      name: "Quakes",
+      uuid: "u-quakes",
+      type: "vector",
+      url: "https://example.com/quakes.geojson",
+      variables: {
+        dynamicStyle: {
+          enabled: true,
+          rules: [
+            { propertyType: "properties", property: "mag", attribute: "fillColor", ramp: "viridis" },
+            { propertyType: "properties", property: "mag", attribute: "radius" },
+          ],
+        },
+      },
+    });
+    const v1Snapshot = JSON.parse(JSON.stringify(fake.state.configs.Alpha));
+    fake.state.versions.Alpha = 2;
+    fake.state.configs.Alpha.layers[0].description = "Updated by UI";
+    // Support historical version query in fake router
+    const origLayer = fake.router.stack.find((l) => l.route && l.route.path === "/get");
+    const origGetHandler = origLayer.route.stack[0].handle;
+    origLayer.route.stack[0].handle = (req, res, next) => {
+      if (String(req.query.version) === "1" && req.query.mission === "Alpha") {
+        return res.json({
+          status: "success",
+          version: 1,
+          config: v1Snapshot,
+        });
+      }
+      return origGetHandler(req, res, next);
+    };
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter: fake.router,
+      routers: { config: fake.router, shortener: shortenerRouter },
+    });
+
+    try {
+      // 1a. Full matching URL strips origin to '?mission=...' and returns shortUrl + storedQuery
+      const okShort = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "shorten_url",
+          arguments: { url: "https://miplmmgis.jpl.nasa.gov/?mission=Alpha&on=Quakes" },
+        },
+      });
+      expect(okShort.body.result.isError).toBe(false);
+      const okBody = JSON.parse(okShort.body.result.content[0].text).body;
+      expect(okBody.storedQuery).toBe("?mission=Alpha&on=Quakes");
+      expect(okBody.shortUrl).toBe(`https://miplmmgis.jpl.nasa.gov/?s=${okBody.url}`);
+      expect(decodeURIComponent(createdRows[0].full)).toBe("?mission=Alpha&on=Quakes");
+
+      // 1b. Mismatched origin rejected with 400
+      const badOrigin = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "shorten_url",
+          arguments: { url: "https://evil.example/?mission=Alpha" },
+        },
+      });
+      expect(badOrigin.body.result.isError).toBe(true);
+      expect(badOrigin.body.result.content[0].text).toMatch(/does not match this MMGIS instance/i);
+
+      // 1c. Missing query string rejected
+      const noQuery = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "shorten_url",
+          arguments: { url: "https://miplmmgis.jpl.nasa.gov/" },
+        },
+      });
+      expect(noQuery.body.result.isError).toBe(true);
+      expect(noQuery.body.result.content[0].text).toMatch(/query string/i);
+
+      // 2. update_layer arrayStrategy: default 'replace' vs explicit 'concat'
+      const newRules = [
+        { propertyType: "properties", property: "mag", attribute: "fillColor", ramp: "inferno" },
+      ];
+      const replaceRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Alpha",
+            layerUUID: "u-quakes",
+            layer: { variables: { dynamicStyle: { rules: newRules } } },
+            dryRun: true,
+          },
+        },
+      });
+      const replaceBody = JSON.parse(replaceRes.body.result.content[0].text);
+      expect(replaceBody.arrayStrategy).toBe("replace");
+      expect(replaceBody.after.variables.dynamicStyle.rules).toHaveLength(1);
+      expect(replaceBody.after.variables.dynamicStyle.rules[0].ramp).toBe("inferno");
+
+      const concatRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Alpha",
+            layerUUID: "u-quakes",
+            layer: { variables: { dynamicStyle: { rules: newRules } } },
+            arrayStrategy: "concat",
+            dryRun: true,
+          },
+        },
+      });
+      const concatBody = JSON.parse(concatRes.body.result.content[0].text);
+      expect(concatBody.after.variables.dynamicStyle.rules).toHaveLength(3);
+      expect(deepMergePreview({ a: [1, 2] }, { a: [3] }, { arrayStrategy: "replace" })).toEqual({ a: [3] });
+
+      // 3. describe_config_options preserves itemFields.options and collapses .0..11 arrays
+      const metaRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: {
+          name: "describe_config_options",
+          arguments: { section: "layertype:vector", compact: true },
+        },
+      });
+      const meta = JSON.parse(metaRes.body.result.content[0].text);
+      const rulesOpt = meta.options.find((o) => o.field === "variables.dynamicStyle.rules");
+      expect(rulesOpt).toBeTruthy();
+      const propTypeField = rulesOpt.itemFields.find((f) => f.field === "propertyType");
+      const rampField = rulesOpt.itemFields.find((f) => f.field === "ramp");
+      const domainSourceField = rulesOpt.itemFields.find((f) => f.field === "domain.source");
+      expect(propTypeField.options).toEqual(["properties", "stats"]);
+      expect(rampField.options).toContain("viridis");
+      expect(rampField.options).toContain("inferno");
+      expect(domainSourceField.options).toContain("literal");
+
+      const useKeyOpt = meta.options.find((o) => o.field === "variables.useKeyAsName");
+      expect(useKeyOpt).toBeTruthy();
+      expect(useKeyOpt.type).toBe("text[]");
+      expect(useKeyOpt.maxItems).toBe(12);
+      expect(meta.options.some((o) => o.field === "variables.useKeyAsName.0")).toBe(false);
+
+      // 4. dryRun surfaces metaconfig enum + dynamicStyle rule warnings
+      const warnRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Alpha",
+            layerUUID: "u-quakes",
+            layer: {
+              variables: {
+                dynamicStyle: {
+                  enabled: true,
+                  rules: [
+                    { propertyType: "property", ramp: "not-a-ramp", attribute: "fillColor" },
+                  ],
+                },
+              },
+            },
+            dryRun: true,
+          },
+        },
+      });
+      const warnBody = JSON.parse(warnRes.body.result.content[0].text);
+      expect(Array.isArray(warnBody.warnings)).toBe(true);
+      expect(warnBody.warnings.some((w) => w.includes("propertyType") && w.includes("properties"))).toBe(true);
+      expect(warnBody.warnings.some((w) => w.includes("ramp") && w.includes("not-a-ramp"))).toBe(true);
+      expect(warnBody.warnings.some((w) => w.includes("missing a non-empty 'property'"))).toBe(true);
+      expect(validateLayerValues({ type: "vector", variables: { dynamicStyle: { enabled: true, rules: [] } } })).toHaveLength(1);
+
+      // 5. 409 expectedVersion conflict includes layer-level diff
+      const conflictRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Alpha",
+            layerUUID: "u-quakes",
+            layer: { description: "Stale edit" },
+            expectedVersion: 1,
+          },
+        },
+      });
+      expect(conflictRes.body.result.isError).toBe(true);
+      const conflictBody = JSON.parse(conflictRes.body.result.content[0].text);
+      expect(conflictBody.code).toBe("version_conflict");
+      expect(conflictBody.diff).toBeTruthy();
+      expect(conflictBody.diff.fromVersion).toBe(1);
+      expect(conflictBody.diff.toVersion).toBe(2);
+      expect(conflictBody.diff.modifiedLayers.length).toBeGreaterThanOrEqual(1);
+      expect(conflictBody.diff.modifiedLayers[0].changedFields).toContain("description");
+    } finally {
+      if (origExt === undefined) delete process.env.EXTERNAL_URL;
+      else process.env.EXTERNAL_URL = origExt;
+      UrlShortener.create = origCreate;
+      await srv.close();
+    }
+  });
 });

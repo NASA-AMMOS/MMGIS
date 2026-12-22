@@ -28,9 +28,11 @@ function stripHtml(text) {
     .trim();
 }
 
-function normalizeMetaconfigComponent(comp, section, group) {
+function normalizeMetaconfigComponent(comp, section, group, rowMeta = {}) {
   if (!comp || typeof comp !== "object" || !comp.field) return null;
-  const desc = stripHtml(comp.description || "");
+  const ownDesc = stripHtml(comp.description || "");
+  const rowDesc = stripHtml(rowMeta.subdescription || "");
+  const desc = ownDesc || rowDesc;
   const defaultVal =
     comp.default !== undefined
       ? comp.default
@@ -41,12 +43,27 @@ function normalizeMetaconfigComponent(comp, section, group) {
     comp.type === "objectarray" && Array.isArray(comp.object) && comp.object.length > 0
       ? comp.object
           .filter((f) => f && typeof f === "object" && f.field)
-          .map((f) => ({
-            field: f.field,
-            ...(f.name ? { name: f.name } : {}),
-            ...(f.type ? { type: f.type } : {}),
-            ...(f.description ? { description: stripHtml(f.description) } : {}),
-          }))
+          .map((f) => {
+            const fDefault =
+              f.default !== undefined
+                ? f.default
+                : f.defaultChecked !== undefined
+                ? f.defaultChecked
+                : undefined;
+            return {
+              field: f.field,
+              ...(f.name ? { name: f.name } : {}),
+              ...(f.type ? { type: f.type } : {}),
+              ...(Array.isArray(f.options) && f.options.length > 0
+                ? { options: f.options }
+                : {}),
+              ...(f.min !== undefined ? { min: f.min } : {}),
+              ...(f.max !== undefined ? { max: f.max } : {}),
+              ...(f.required ? { required: true } : {}),
+              ...(fDefault !== undefined ? { default: fDefault } : {}),
+              ...(f.description ? { description: stripHtml(f.description) } : {}),
+            };
+          })
       : null;
   return {
     section,
@@ -63,7 +80,71 @@ function normalizeMetaconfigComponent(comp, section, group) {
     ...(comp.required ? { required: true } : {}),
     ...(defaultVal !== undefined ? { default: defaultVal } : {}),
     ...(desc ? { description: desc } : {}),
+    ...(rowMeta.subname ? { _subname: rowMeta.subname } : {}),
   };
+}
+
+function collapseIndexedOptions(options) {
+  // Collapse numbered array slots like `variables.useKeyAsName.0`..`.11` or `tags.0`..`.11`
+  // into a single concise array option (`variables.useKeyAsName`, `type: "text[]"`, `maxItems: 12`).
+  const indexedGroups = new Map();
+  for (let i = 0; i < options.length; i++) {
+    const opt = options[i];
+    const m = typeof opt.field === "string" && opt.field.match(/^(.+)\.(\d+)$/);
+    if (!m) continue;
+    const prefix = m[1];
+    const idx = Number(m[2]);
+    const key = `${opt.section || ""}::${prefix}`;
+    if (!indexedGroups.has(key)) {
+      indexedGroups.set(key, { prefix, entries: [] });
+    }
+    indexedGroups.get(key).entries.push({ idx, pos: i, opt });
+  }
+
+  const collapsedByFirstPos = new Map();
+  const skipPositions = new Set();
+
+  for (const group of indexedGroups.values()) {
+    const { prefix, entries } = group;
+    if (entries.length < 2) continue;
+    const sorted = entries.slice().sort((a, b) => a.idx - b.idx);
+    const sequentialFromZero = sorted.every((e, i) => e.idx === i);
+    const baseType = sorted[0].opt.type;
+    const sameType = sorted.every((e) => e.opt.type === baseType);
+    if (!sequentialFromZero || !sameType) continue;
+
+    const first = sorted[0].opt;
+    const subname = sorted.map((e) => e.opt._subname).find(Boolean);
+    const description = sorted.map((e) => e.opt.description).find(Boolean);
+    const enumOptions = sorted.map((e) => e.opt.options).find(Boolean);
+    const collapsed = {
+      section: first.section,
+      ...(first.group ? { group: first.group } : {}),
+      field: prefix,
+      ...(subname ? { name: subname } : first.name ? { name: first.name } : {}),
+      type: baseType ? `${baseType}[]` : "array",
+      maxItems: sorted.length,
+      ...(enumOptions ? { options: enumOptions } : {}),
+      ...(description ? { description } : {}),
+    };
+    const firstPos = Math.min(...entries.map((e) => e.pos));
+    collapsedByFirstPos.set(firstPos, collapsed);
+    for (const e of entries) {
+      if (e.pos !== firstPos) skipPositions.add(e.pos);
+    }
+  }
+
+  const result = [];
+  for (let i = 0; i < options.length; i++) {
+    if (skipPositions.has(i)) continue;
+    if (collapsedByFirstPos.has(i)) {
+      result.push(collapsedByFirstPos.get(i));
+    } else {
+      const { _subname, ...clean } = options[i];
+      result.push(clean);
+    }
+  }
+  return result;
 }
 
 function extractMetaconfigOptions(metaObj, section) {
@@ -74,9 +155,13 @@ function extractMetaconfigOptions(metaObj, section) {
     for (const row of rows) {
       if (!row || typeof row !== "object") continue;
       const group = [tabPrefix, row.name].filter(Boolean).join(" / ") || null;
+      const rowMeta = {
+        subname: row.subname || "",
+        subdescription: row.subdescription || row.description || "",
+      };
       const comps = Array.isArray(row.components) ? row.components : [];
       for (const comp of comps) {
-        const norm = normalizeMetaconfigComponent(comp, section, group);
+        const norm = normalizeMetaconfigComponent(comp, section, group, rowMeta);
         if (norm) out.push(norm);
       }
     }
@@ -87,7 +172,7 @@ function extractMetaconfigOptions(metaObj, section) {
       if (tab && typeof tab === "object") collectRows(tab.rows, tab.name || "");
     }
   }
-  return out;
+  return collapseIndexedOptions(out);
 }
 
 let cachedConfigOptionSections = null;
@@ -200,6 +285,13 @@ function toCompactOption(opt, singleSection) {
       ? opt.itemFields.map((f) => ({
           field: f.field,
           ...(f.type ? { type: f.type } : {}),
+          ...(Array.isArray(f.options) && f.options.length > 0
+            ? { options: f.options }
+            : {}),
+          ...(f.min !== undefined ? { min: f.min } : {}),
+          ...(f.max !== undefined ? { max: f.max } : {}),
+          ...(f.required ? { required: true } : {}),
+          ...(f.default !== undefined ? { default: f.default } : {}),
         }))
       : null;
   return {
@@ -207,6 +299,7 @@ function toCompactOption(opt, singleSection) {
     field: opt.field,
     ...(opt.name ? { name: opt.name } : {}),
     ...(opt.type ? { type: opt.type } : {}),
+    ...(opt.maxItems !== undefined ? { maxItems: opt.maxItems } : {}),
     ...(opt.group ? { group: opt.group } : {}),
     ...(opt.options ? { options: opt.options } : {}),
     ...(compactItemFields ? { itemFields: compactItemFields } : {}),
@@ -340,3 +433,5 @@ module.exports = function buildMetaconfigTools(z) {
     },
   ];
 };
+
+module.exports.loadConfigOptionSections = loadConfigOptionSections;

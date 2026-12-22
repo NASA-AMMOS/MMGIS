@@ -255,14 +255,15 @@ function canonicalJson(val) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(val[k])}`).join(",")}}`;
 }
 
-function deepMergePreview(base, patch) {
+function deepMergePreview(base, patch, options = {}) {
   if (!base || typeof base !== "object" || Array.isArray(base)) return patch;
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
+  const arrayStrategy = options.arrayStrategy || "concat";
   const out = { ...base };
   for (const [k, v] of Object.entries(patch)) {
     if (FORBIDDEN_MERGE_KEYS.has(k)) continue;
     if (Array.isArray(out[k]) && Array.isArray(v)) {
-      out[k] = out[k].concat(v);
+      out[k] = arrayStrategy === "replace" ? v.slice() : out[k].concat(v);
     } else if (
       v &&
       typeof v === "object" &&
@@ -271,12 +272,170 @@ function deepMergePreview(base, patch) {
       typeof out[k] === "object" &&
       !Array.isArray(out[k])
     ) {
-      out[k] = deepMergePreview(out[k], v);
+      out[k] = deepMergePreview(out[k], v, options);
     } else {
       out[k] = v;
     }
   }
   return out;
+}
+
+function computeConfigDiff(fromCfg, toCfg) {
+  const safeFrom = fromCfg && typeof fromCfg === "object" ? fromCfg : {};
+  const safeTo = toCfg && typeof toCfg === "object" ? toCfg : {};
+  const fromLayers = flattenLayers(safeFrom.layers || []);
+  const toLayers = flattenLayers(safeTo.layers || []);
+  const fromById = new Map(
+    fromLayers.map((l) => [l.uuid || `${l.path}.${l.name}`, l])
+  );
+  const toById = new Map(
+    toLayers.map((l) => [l.uuid || `${l.path}.${l.name}`, l])
+  );
+  const addedLayers = toLayers
+    .filter((l) => !fromById.has(l.uuid || `${l.path}.${l.name}`))
+    .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
+  const removedLayers = fromLayers
+    .filter((l) => !toById.has(l.uuid || `${l.path}.${l.name}`))
+    .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
+  const modifiedLayers = [];
+  for (const l of toLayers) {
+    const key = l.uuid || `${l.path}.${l.name}`;
+    if (!fromById.has(key)) continue;
+    const fromFull = findLayerByUuid(safeFrom.layers || [], l.uuid)?.layer;
+    const toFull = findLayerByUuid(safeTo.layers || [], l.uuid)?.layer;
+    const { sublayers: _fromSub, ...fromOwn } = fromFull || {};
+    const { sublayers: _toSub, ...toOwn } = toFull || {};
+    if (canonicalJson(fromOwn) === canonicalJson(toOwn)) continue;
+    const layerKeys = Array.from(
+      new Set([...Object.keys(fromOwn), ...Object.keys(toOwn)])
+    );
+    const changedFields = layerKeys.filter(
+      (k) => canonicalJson(fromOwn[k]) !== canonicalJson(toOwn[k])
+    );
+    modifiedLayers.push({
+      name: l.name,
+      uuid: l.uuid,
+      type: l.type,
+      path: l.path,
+      changedFields,
+    });
+  }
+  const allKeys = Array.from(
+    new Set([...Object.keys(safeFrom), ...Object.keys(safeTo)])
+  );
+  const topLevelKeysChanged = allKeys.filter(
+    (k) => canonicalJson(safeFrom[k]) !== canonicalJson(safeTo[k])
+  );
+  return {
+    fromLayerCount: fromLayers.length,
+    toLayerCount: toLayers.length,
+    addedLayers,
+    removedLayers,
+    modifiedLayers,
+    topLevelKeysChanged,
+  };
+}
+
+const STRICT_ENUM_COMPONENT_TYPES = new Set(["dropdown", "colorramp"]);
+
+function validateLayerValues(layer) {
+  const warnings = [];
+  if (!layer || typeof layer !== "object") return warnings;
+
+  // 1. Validate values against layertype metaconfig enums (dropdown / colorramp),
+  //    including nested itemFields inside objectarray components (e.g. dynamicStyle.rules).
+  if (typeof layer.type === "string" && layer.type.trim()) {
+    try {
+      const { loadConfigOptionSections } = require("./metaconfig");
+      const sections = loadConfigOptionSections();
+      const sec = sections.find(
+        (s) => s.section === `layertype:${layer.type.toLowerCase()}`
+      );
+      if (sec && Array.isArray(sec.options)) {
+        for (const opt of sec.options) {
+          if (
+            STRICT_ENUM_COMPONENT_TYPES.has(opt.type) &&
+            Array.isArray(opt.options) &&
+            opt.options.length > 0
+          ) {
+            const val = getByDotPath(layer, opt.field);
+            if (
+              val !== undefined &&
+              val !== null &&
+              val !== "" &&
+              !opt.options.includes(val)
+            ) {
+              warnings.push(
+                `Field '${opt.field}' has value ${JSON.stringify(val)}, which is not in allowed options: ${JSON.stringify(opt.options)}.`
+              );
+            }
+          }
+          if (
+            opt.type === "objectarray" &&
+            Array.isArray(opt.itemFields) &&
+            opt.itemFields.length > 0
+          ) {
+            const arr = getByDotPath(layer, opt.field);
+            if (Array.isArray(arr)) {
+              for (let i = 0; i < arr.length; i++) {
+                const item = arr[i];
+                if (!item || typeof item !== "object") continue;
+                for (const sub of opt.itemFields) {
+                  if (
+                    STRICT_ENUM_COMPONENT_TYPES.has(sub.type) &&
+                    Array.isArray(sub.options) &&
+                    sub.options.length > 0
+                  ) {
+                    const val = getByDotPath(item, sub.field);
+                    if (
+                      val !== undefined &&
+                      val !== null &&
+                      val !== "" &&
+                      !sub.options.includes(val)
+                    ) {
+                      warnings.push(
+                        `Field '${opt.field}[${i}].${sub.field}' has value ${JSON.stringify(val)}, which is not in allowed options: ${JSON.stringify(sub.options)}.`
+                      );
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Never block dryRun if metaconfig discovery fails
+    }
+  }
+
+  // 2. Validate variables.dynamicStyle rule completeness (matches runtime isUsableRule)
+  const ds = layer.variables?.dynamicStyle;
+  if (ds && typeof ds === "object" && ds.enabled === true) {
+    if (!Array.isArray(ds.rules) || ds.rules.length === 0) {
+      warnings.push(
+        "variables.dynamicStyle.enabled is true, but variables.dynamicStyle.rules is empty (no dynamic styling will apply)."
+      );
+    } else {
+      for (let i = 0; i < ds.rules.length; i++) {
+        const rule = ds.rules[i];
+        if (!rule || typeof rule !== "object") {
+          warnings.push(
+            `variables.dynamicStyle.rules[${i}] is not an object and will be silently ignored at render time.`
+          );
+          continue;
+        }
+        if (rule.enabled === false) continue;
+        if (typeof rule.property !== "string" || rule.property.trim() === "") {
+          warnings.push(
+            `variables.dynamicStyle.rules[${i}] is missing a non-empty 'property' and will be silently ignored at render time.`
+          );
+        }
+      }
+    }
+  }
+
+  return warnings;
 }
 
 function extractVersionFromWriteResponse(res) {
@@ -317,6 +476,33 @@ function createConfigRuntimeHelpers(invokeRouter) {
     }
     const currentVersion = extractVersionNumber(fullRes);
     if (currentVersion === null || currentVersion !== expectedVersion) {
+      let diff;
+      if (currentVersion !== null) {
+        try {
+          const expectedRes = await invokeRouter(resolveRouter(ctx), {
+            method: "GET",
+            path: "/get",
+            baseUrl: "/api/configure",
+            query: { mission, version: expectedVersion, full: "true" },
+            sourceReq: ctx.req,
+          });
+          if (!isMissionReadFailure(expectedRes)) {
+            const expectedCfg = extractConfigObject(expectedRes) || {};
+            const currentCfg = extractConfigObject(fullRes) || {};
+            const computed = computeConfigDiff(expectedCfg, currentCfg);
+            diff = {
+              fromVersion: expectedVersion,
+              toVersion: currentVersion,
+              addedLayers: computed.addedLayers,
+              removedLayers: computed.removedLayers,
+              modifiedLayers: computed.modifiedLayers,
+              topLevelKeysChanged: computed.topLevelKeysChanged,
+            };
+          }
+        } catch (_) {
+          // Best-effort diff; still return 409 conflict without it
+        }
+      }
       return {
         status: 409,
         body: {
@@ -328,6 +514,7 @@ function createConfigRuntimeHelpers(invokeRouter) {
               : `Expected mission '${mission}' to be at version ${expectedVersion}, but current version is ${currentVersion}. Re-read the mission config before retrying.`,
           expectedVersion,
           currentVersion,
+          ...(diff ? { diff } : {}),
         },
       };
     }
@@ -401,5 +588,7 @@ module.exports = {
   normalizeReadFailure,
   canonicalJson,
   deepMergePreview,
+  computeConfigDiff,
+  validateLayerValues,
   createConfigRuntimeHelpers,
 };

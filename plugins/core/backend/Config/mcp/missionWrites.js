@@ -1,12 +1,12 @@
 // Composite mission-level write MCP tools (`upsert_mission_config`, `rollback_mission_config`).
 const {
   flattenLayers,
-  findLayerByUuid,
   extractVersionNumber,
   extractConfigObject,
   isMissionReadFailure,
   normalizeReadFailure,
   canonicalJson,
+  computeConfigDiff,
   createConfigRuntimeHelpers,
 } = require("./helpers");
 
@@ -202,45 +202,7 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
           }
           const currentCfg = extractConfigObject(currentRes) || {};
           const targetCfg = extractConfigObject(targetRes) || {};
-          const curLayers = flattenLayers(currentCfg.layers || []);
-          const tgtLayers = flattenLayers(targetCfg.layers || []);
-          const curById = new Map(curLayers.map((l) => [l.uuid || `${l.path}.${l.name}`, l]));
-          const tgtById = new Map(tgtLayers.map((l) => [l.uuid || `${l.path}.${l.name}`, l]));
-          const addedLayers = tgtLayers
-            .filter((l) => !curById.has(l.uuid || `${l.path}.${l.name}`))
-            .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
-          const removedLayers = curLayers
-            .filter((l) => !tgtById.has(l.uuid || `${l.path}.${l.name}`))
-            .map((l) => ({ name: l.name, uuid: l.uuid, type: l.type, path: l.path }));
-          const modifiedLayers = [];
-          for (const l of tgtLayers) {
-            const key = l.uuid || `${l.path}.${l.name}`;
-            if (!curById.has(key)) continue;
-            const curFull = findLayerByUuid(currentCfg.layers || [], l.uuid)?.layer;
-            const tgtFull = findLayerByUuid(targetCfg.layers || [], l.uuid)?.layer;
-            const { sublayers: _curSub, ...curOwn } = curFull || {};
-            const { sublayers: _tgtSub, ...tgtOwn } = tgtFull || {};
-            if (canonicalJson(curOwn) === canonicalJson(tgtOwn)) continue;
-            const layerKeys = Array.from(
-              new Set([...Object.keys(curOwn), ...Object.keys(tgtOwn)])
-            );
-            const changedFields = layerKeys.filter(
-              (k) => canonicalJson(curOwn[k]) !== canonicalJson(tgtOwn[k])
-            );
-            modifiedLayers.push({
-              name: l.name,
-              uuid: l.uuid,
-              type: l.type,
-              path: l.path,
-              changedFields,
-            });
-          }
-          const allKeys = Array.from(
-            new Set([...Object.keys(currentCfg), ...Object.keys(targetCfg)])
-          );
-          const topLevelKeysChanged = allKeys.filter(
-            (k) => canonicalJson(currentCfg[k]) !== canonicalJson(targetCfg[k])
-          );
+          const diff = computeConfigDiff(currentCfg, targetCfg);
           return {
             status: 200,
             body: {
@@ -249,12 +211,12 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
               mission: args.mission,
               currentVersion: extractVersionNumber(currentRes),
               targetVersion: args.version,
-              currentLayerCount: curLayers.length,
-              targetLayerCount: tgtLayers.length,
-              addedLayers,
-              removedLayers,
-              modifiedLayers,
-              topLevelKeysChanged,
+              currentLayerCount: diff.fromLayerCount,
+              targetLayerCount: diff.toLayerCount,
+              addedLayers: diff.addedLayers,
+              removedLayers: diff.removedLayers,
+              modifiedLayers: diff.modifiedLayers,
+              topLevelKeysChanged: diff.topLevelKeysChanged,
             },
           };
         }

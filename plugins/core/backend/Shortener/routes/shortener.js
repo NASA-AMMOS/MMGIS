@@ -14,20 +14,75 @@ const UrlShortener = us.UrlShortener;
 
 const MAX_ENCODED_URL_LEN = 2048;
 
-function isSafeShortenUrl(raw) {
+function normalizeShortenUrl(raw) {
+  if (typeof raw !== "string") {
+    return { ok: false, message: "URL not defined in body." };
+  }
   const trimmed = raw.trim();
-  if (!trimmed) return false;
-  // Allow relative MMGIS query/path links (reject protocol-relative '//' and backslashes)
-  if (trimmed.startsWith("?")) return true;
+  if (!trimmed) {
+    return { ok: false, message: "URL not defined in body." };
+  }
+  // MMGIS expands shortened links via `window.location.href.split('?s=')[0] + storedUrl`,
+  // so the stored value must be a '?...' query string (not an absolute origin or leading path).
+  if (trimmed.startsWith("?")) {
+    if (trimmed.length < 2) {
+      return { ok: false, message: "Invalid URL: query string cannot be empty." };
+    }
+    return { ok: true, url: trimmed };
+  }
   if (trimmed.startsWith("/")) {
-    return !trimmed.startsWith("//") && !trimmed.includes("\\");
+    if (trimmed.startsWith("//") || trimmed.includes("\\")) {
+      return {
+        ok: false,
+        message: "Invalid URL: must be an MMGIS '?...' query string or http(s) URL.",
+      };
+    }
+    const qIdx = trimmed.indexOf("?");
+    if (qIdx === -1 || qIdx === trimmed.length - 1) {
+      return {
+        ok: false,
+        message:
+          "Invalid URL: MMGIS shortened links require a '?...' query string (e.g. '?mission=MyMission&...').",
+      };
+    }
+    return { ok: true, url: trimmed.slice(qIdx) };
   }
   // Allow only http:// or https:// absolute URLs (blocks javascript:, data:, vbscript:, etc.)
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return {
+        ok: false,
+        message: "Invalid URL: must be an MMGIS '?...' query string or http(s) URL.",
+      };
+    }
+    if (process.env.EXTERNAL_URL) {
+      try {
+        const expectedOrigin = new URL(process.env.EXTERNAL_URL).origin;
+        if (parsed.origin !== expectedOrigin) {
+          return {
+            ok: false,
+            message: `Invalid URL: origin '${parsed.origin}' does not match this MMGIS instance (${expectedOrigin}). Pass a '?mission=...' query string or a URL for ${expectedOrigin}.`,
+          };
+        }
+      } catch (_e) {
+        // Ignore malformed EXTERNAL_URL
+      }
+    }
+    const queryAndHash = `${parsed.search}${parsed.hash}`;
+    if (!queryAndHash.startsWith("?") || queryAndHash.length < 2) {
+      return {
+        ok: false,
+        message:
+          "Invalid URL: MMGIS shortened links require a '?...' query string (e.g. '?mission=MyMission&...').",
+      };
+    }
+    return { ok: true, url: queryAndHash };
   } catch (_err) {
-    return false;
+    return {
+      ok: false,
+      message: "Invalid URL: must be an MMGIS '?...' query string or http(s) URL.",
+    };
   }
 }
 
@@ -45,16 +100,43 @@ defineRoute(router, {
     mcp: {
       name: "shorten_url",
       description:
-        "Create a shortened MMGIS URL token from a full MMGIS http(s) URL or relative path/query string (e.g. '?mission=MyMission&...'; URL-encoded length <= 2048). Returns a bare short code in body.url (not a full URL); open it in MMGIS via '/?s=<code>'.",
+        "Create a shortened MMGIS deeplink token from a '?mission=...' query string (or a full MMGIS http(s) URL for this instance, whose origin/path is automatically stripped to '?...'; URL-encoded length <= 2048). Returns the bare short code in body.url, ready-to-open body.shortUrl, and normalized body.storedQuery.",
       mutating: true,
       inputSchema: (z) => ({
         url: z
           .string()
           .min(1)
           .max(2048)
-          .describe("Full MMGIS http(s) URL or relative path/query string to shorten (encoded length <= 2048)."),
+          .describe(
+            "MMGIS '?mission=...' query string (or full http(s) URL for this MMGIS instance; origin/path is stripped before storing so expansion does not double the host)."
+          ),
       }),
       toRequest: (args) => ({ body: { url: args.url } }),
+      formatResult: (res, args) => {
+        const payload = res && res.body;
+        if (!payload || payload.status !== "success" || !payload.body || !payload.body.url) {
+          return res;
+        }
+        const code = payload.body.url;
+        const norm = normalizeShortenUrl(args.url);
+        const storedQuery = norm.ok ? norm.url : undefined;
+        const ext = (process.env.EXTERNAL_URL || "").trim().replace(/\/+$/, "");
+        const rootPath = (process.env.ROOT_PATH || "").trim().replace(/\/+$/, "");
+        const shortUrl = ext
+          ? `${ext}${rootPath && !ext.endsWith(rootPath) ? rootPath : ""}/?s=${code}`
+          : `${rootPath}/?s=${code}`;
+        return {
+          ...res,
+          body: {
+            ...payload,
+            body: {
+              ...payload.body,
+              shortUrl,
+              ...(storedQuery ? { storedQuery } : {}),
+            },
+          },
+        };
+      },
     },
   },
   handler: function (req, res) {
@@ -67,25 +149,17 @@ defineRoute(router, {
       return;
     }
 
-    if (typeof req.body.url !== "string" || !req.body.url.trim()) {
+    const normalized = normalizeShortenUrl(req.body.url);
+    if (!normalized.ok) {
       res.status(400).send({
         status: "failure",
-        message: "URL not defined in body.",
+        message: normalized.message,
         body: {},
       });
       return;
     }
 
-    if (!isSafeShortenUrl(req.body.url)) {
-      res.status(400).send({
-        status: "failure",
-        message: "Invalid URL: must be a relative MMGIS path/query or an http(s) URL.",
-        body: {},
-      });
-      return;
-    }
-
-    const encodedUrl = encodeURIComponent(req.body.url);
+    const encodedUrl = encodeURIComponent(normalized.url);
     if (encodedUrl.length > MAX_ENCODED_URL_LEN) {
       res.status(400).send({
         status: "failure",
