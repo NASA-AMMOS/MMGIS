@@ -147,7 +147,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "list_layers",
       description:
-        "List layers in an MMGIS mission as a compact flat array of { name, uuid, type, path, visibility, sublayerCount }. Optionally filter by layer type, substring query on name/uuid, header path prefix, or missingField (e.g. 'description'), include extra dot-path fields via `fields` (e.g. ['description', 'url']), and cap results with `limit`.",
+        "List layers in a mission as a compact flat array with optional type/query/path/missingField/includeHeaders filters, `fields` projection, and `limit`.",
       capability: "mission.view",
       mutating: false,
       missionArg: "mission",
@@ -248,7 +248,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "search_layers",
       description:
-        "Search layers across all accessible MMGIS missions in a single call (respecting RBAC and MCP_ALLOWED_MISSIONS). Ideal for cross-mission audits like 'list 10 layers missing a description' without fanning out per-mission get_mission_config calls. Stops early once `limit` matches are found.",
+        "Search layers across accessible missions in one call with type/query/path/missingField/includeHeaders filters, `fields` projection, and `limit` (returns searchedMissions/skippedMissions if truncated).",
       capability: "mission.view",
       mutating: false,
       annotations: {
@@ -474,7 +474,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     },
     {
       name: "add_layer",
-      description: `Add a layer or header to an MMGIS mission. Types: ${layerTypesDoc}. Required: header (name,type); tile/vectortile/image (+url,minZoom,maxNativeZoom,maxZoom); data (+demtileurl,minZoom,maxNativeZoom,maxZoom); vector/velocity/3dtiles (+url); query (+query.endpoint); model (+url,position,rotation,scale); video (+url,boundingBox). URLs: 'geodatasets:<name>', 'stac-collection:<id>', 'http(s)://...', or mission-relative 'Layers/...'. Supports placement.path, expectedVersion, and dryRun.`,
+      description: `Add a layer or header (${layerTypesDoc}). Supports placement.path, expectedVersion, and dryRun. See mmgis://reference/url-conventions and layer-examples for required fields.`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -660,7 +660,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "update_layer",
       description:
-        "Update an existing layer by UUID in an MMGIS mission. Deep-merges provided object fields into the existing layer; array fields (e.g. variables.dynamicStyle.rules, tags) are replaced by default (arrayStrategy='replace') or appended when arrayStrategy='concat'. Supports optional placement to move the layer.",
+        "Update a layer by UUID. Deep-merges objects; arrays replace by default (arrayStrategy='replace'|'concat'). Supports placement, expectedVersion, and dryRun.",
       capability: "mission.layer.edit",
       mutating: true,
       missionArg: "mission",

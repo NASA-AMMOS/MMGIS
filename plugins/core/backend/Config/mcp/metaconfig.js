@@ -28,6 +28,39 @@ function stripHtml(text) {
     .trim();
 }
 
+function normalizeObjectArrayItems(items) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const mapped = items
+    .filter((f) => f && typeof f === "object" && f.field)
+    .map((f) => {
+      const fDefault =
+        f.default !== undefined
+          ? f.default
+          : f.defaultChecked !== undefined
+          ? f.defaultChecked
+          : undefined;
+      const nestedItemFields =
+        f.type === "objectarray" ? normalizeObjectArrayItems(f.object) : null;
+      return {
+        field: f.field,
+        ...(f.name ? { name: f.name } : {}),
+        ...(f.type ? { type: f.type } : {}),
+        ...(Array.isArray(f.options) && f.options.length > 0
+          ? { options: f.options }
+          : {}),
+        ...(nestedItemFields && nestedItemFields.length > 0
+          ? { itemFields: nestedItemFields }
+          : {}),
+        ...(f.min !== undefined ? { min: f.min } : {}),
+        ...(f.max !== undefined ? { max: f.max } : {}),
+        ...(f.required ? { required: true } : {}),
+        ...(fDefault !== undefined ? { default: fDefault } : {}),
+        ...(f.description ? { description: stripHtml(f.description) } : {}),
+      };
+    });
+  return mapped.length > 0 ? mapped : null;
+}
+
 function normalizeMetaconfigComponent(comp, section, group, rowMeta = {}) {
   if (!comp || typeof comp !== "object" || !comp.field) return null;
   const ownDesc = stripHtml(comp.description || "");
@@ -40,31 +73,7 @@ function normalizeMetaconfigComponent(comp, section, group, rowMeta = {}) {
       ? comp.defaultChecked
       : undefined;
   const itemFields =
-    comp.type === "objectarray" && Array.isArray(comp.object) && comp.object.length > 0
-      ? comp.object
-          .filter((f) => f && typeof f === "object" && f.field)
-          .map((f) => {
-            const fDefault =
-              f.default !== undefined
-                ? f.default
-                : f.defaultChecked !== undefined
-                ? f.defaultChecked
-                : undefined;
-            return {
-              field: f.field,
-              ...(f.name ? { name: f.name } : {}),
-              ...(f.type ? { type: f.type } : {}),
-              ...(Array.isArray(f.options) && f.options.length > 0
-                ? { options: f.options }
-                : {}),
-              ...(f.min !== undefined ? { min: f.min } : {}),
-              ...(f.max !== undefined ? { max: f.max } : {}),
-              ...(f.required ? { required: true } : {}),
-              ...(fDefault !== undefined ? { default: fDefault } : {}),
-              ...(f.description ? { description: stripHtml(f.description) } : {}),
-            };
-          })
-      : null;
+    comp.type === "objectarray" ? normalizeObjectArrayItems(comp.object) : null;
   return {
     section,
     ...(group ? { group } : {}),
@@ -296,21 +305,27 @@ function loadConfigOptionSections() {
   return sections;
 }
 
+function toCompactItemFields(itemFields) {
+  if (!Array.isArray(itemFields) || itemFields.length === 0) return null;
+  return itemFields.map((f) => {
+    const nested = toCompactItemFields(f.itemFields);
+    return {
+      field: f.field,
+      ...(f.type ? { type: f.type } : {}),
+      ...(Array.isArray(f.options) && f.options.length > 0
+        ? { options: f.options }
+        : {}),
+      ...(nested ? { itemFields: nested } : {}),
+      ...(f.min !== undefined ? { min: f.min } : {}),
+      ...(f.max !== undefined ? { max: f.max } : {}),
+      ...(f.required ? { required: true } : {}),
+      ...(f.default !== undefined ? { default: f.default } : {}),
+    };
+  });
+}
+
 function toCompactOption(opt, singleSection) {
-  const compactItemFields =
-    Array.isArray(opt.itemFields) && opt.itemFields.length > 0
-      ? opt.itemFields.map((f) => ({
-          field: f.field,
-          ...(f.type ? { type: f.type } : {}),
-          ...(Array.isArray(f.options) && f.options.length > 0
-            ? { options: f.options }
-            : {}),
-          ...(f.min !== undefined ? { min: f.min } : {}),
-          ...(f.max !== undefined ? { max: f.max } : {}),
-          ...(f.required ? { required: true } : {}),
-          ...(f.default !== undefined ? { default: f.default } : {}),
-        }))
-      : null;
+  const compactItemFields = toCompactItemFields(opt.itemFields);
   return {
     ...(!singleSection && opt.section ? { section: opt.section } : {}),
     field: opt.field,
@@ -332,7 +347,7 @@ module.exports = function buildMetaconfigTools(z) {
     {
       name: "describe_config_options",
       description:
-        "Inspect MMGIS configuration metaconfig options (field names, types, allowed enum options, min/max bounds, defaults, and descriptions) dynamically discovered from mission tab metaconfigs (home, ui, coordinates, time) and installed tool, layerattachment, component, and layertype plugins. Call with no arguments or section='list' to see all available sections, pass section='layertype:<typeId>' (e.g. 'layertype:vector') for per-layertype options, or pass query to search. Section browses without 'query' default to compact=true (concise field summaries without verbose descriptions); 'query' searches default to compact=false (full descriptions). Pass compact=false for full section details. Note: metaconfig reflects Configure UI fields (e.g. vector sourceType + bare url), whereas raw layer JSON stores them combined in 'url' (e.g. 'geodatasets:<name>', 'stac-collection:<id>').",
+        "Inspect MMGIS metaconfig schemas (fields, types, enums, bounds, defaults) for mission tabs (home, ui, coordinates, time) and installed plugins (tool:, attachment:, component:, layertype:). Call with no args for sections, or pass section/query.",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit"],
       mutating: false,
@@ -348,22 +363,16 @@ module.exports = function buildMetaconfigTools(z) {
           .string()
           .min(1)
           .optional()
-          .describe(
-            "Section to inspect: 'list' (default when query omitted), mission tabs ('home', 'ui', 'coordinates', 'time'), 'tool:<Name>', 'attachment:<Name>', 'component:<Name>', 'layertypes', or 'layertype:<typeId>' (e.g. 'layertype:vector')"
-          ),
+          .describe("Section: 'list', 'home'|'ui'|'coordinates'|'time', 'tool:<Name>', 'attachment:<Name>', 'component:<Name>', 'layertypes', or 'layertype:<typeId>'"),
         query: z
           .string()
           .min(1)
           .optional()
-          .describe(
-            "Optional case-insensitive substring filter across field path, name, and description (searches all sections when section is omitted)"
-          ),
+          .describe("Case-insensitive substring filter across field, name, and description"),
         compact: z
           .boolean()
           .optional()
-          .describe(
-            "When true, return concise field summaries (field, name, type, group, required, default, bounds, enum options) without verbose descriptions. Defaults to true when browsing a section without 'query', and false when 'query' is provided."
-          ),
+          .describe("Omit verbose descriptions (default: true for section browse, false for query)"),
       },
       async execute(args) {
         const allSections = loadConfigOptionSections();
