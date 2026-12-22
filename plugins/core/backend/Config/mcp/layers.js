@@ -45,6 +45,22 @@ function detachLayerByUuid(layers, uuid) {
   return null;
 }
 
+function detachLayerObject(layers, target) {
+  if (!Array.isArray(layers)) return null;
+  for (let i = 0; i < layers.length; i++) {
+    const l = layers[i];
+    if (l === target) {
+      layers.splice(i, 1);
+      return l;
+    }
+    if (l && Array.isArray(l.sublayers)) {
+      const removed = detachLayerObject(l.sublayers, target);
+      if (removed) return removed;
+    }
+  }
+  return null;
+}
+
 function insertIntoContainer(container, layer, index) {
   if (
     typeof index === "number" &&
@@ -1129,7 +1145,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             Object.assign(found.layer, merged);
             const effectiveUuid = found.layer.uuid || item.layerUUID;
             if (item.placement) {
-              const detached = detachLayerByUuid(nextCfg.layers, effectiveUuid);
+              const detached = detachLayerObject(nextCfg.layers, found.layer);
               if (!detached) {
                 return {
                   status: 404,
