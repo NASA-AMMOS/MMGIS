@@ -1650,12 +1650,30 @@ var Files = {
                                         parseInt(id)
                                     )
                                     if (f != -1) DrawTool.filesOn.splice(f, 1)
+                                    // Re-list, as the other file actions do: the
+                                    // deleted file is still in DrawTool.files, so
+                                    // a later re-render (a filter toggle, a search)
+                                    // would otherwise bring it back.
+                                    DrawTool.getFiles(function () {
+                                        DrawTool.populateFiles()
+                                    })
                                 }
-                            })(layerId, body.id)
+                            })(layerId, body.id),
+                            function () {
+                                // The row went before the answer; put it back.
+                                DrawTool.getFiles(function () {
+                                    DrawTool.populateFiles()
+                                })
+                            }
                         )
                         $(
                             `.drawToolDrawFilesListElem[file_id="${body.id}"]`
                         ).remove()
+                        // Folder counts are only recomputed by populateFiles and
+                        // the filters, so without this a folder kept the deleted
+                        // file in its count (and stayed listed when emptied)
+                        // until a filter was toggled.
+                        Files.recalculateFolderCounts()
                         Modal.remove()
                     })
                 },
