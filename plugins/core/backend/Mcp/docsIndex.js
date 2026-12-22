@@ -680,12 +680,12 @@ function countWordOccurrences(haystack, needle, maxCount = 20) {
   return { whole, partial };
 }
 
-const QUERY_SYNONYMS = {
+const QUERY_SYNONYMS = Object.assign(Object.create(null), {
   deeplink: ["deep", "linking"],
   deeplinks: ["deep", "linking"],
   "deep-link": ["deep", "linking"],
   "deep-links": ["deep", "linking"],
-};
+});
 
 function tokenizeSearchQuery(rawQuery) {
   const cleaned = String(rawQuery || "")
@@ -697,18 +697,25 @@ function tokenizeSearchQuery(rawQuery) {
   const rawTokens = phrase
     .split(/\s+/)
     .map((t) => t.replaceAll(/^["'`(,.;!?]+|["'`(),.;!?]+$/g, ""))
-    .filter((t) => t.length >= 2)
-    .flatMap((t) => (QUERY_SYNONYMS[t] ? [t, ...QUERY_SYNONYMS[t]] : [t]));
+    .filter((t) => t.length >= 2);
   const meaningful = rawTokens.filter((t) => !SEARCH_STOPWORDS.has(t));
-  const searchTerms = (
+  const baseTerms =
     meaningful.length > 0
       ? [...new Set(meaningful)]
       : rawTokens.length > 0
         ? [...new Set(rawTokens)]
         : phrase
           ? [phrase]
-          : []
-  ).slice(0, 16);
+          : [];
+  const expanded = [...baseTerms];
+  for (const t of baseTerms) {
+    if (Object.hasOwn(QUERY_SYNONYMS, t)) {
+      for (const syn of QUERY_SYNONYMS[t]) {
+        if (!expanded.includes(syn)) expanded.push(syn);
+      }
+    }
+  }
+  const searchTerms = expanded.slice(0, 16);
   return { phrase, searchTerms };
 }
 
