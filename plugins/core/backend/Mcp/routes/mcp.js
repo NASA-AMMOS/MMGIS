@@ -133,7 +133,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   "",
   "Data sources & URL conventions:",
   "- GeoDatasets (hosted PostGIS vector tables): wire in vector layer JSON as url: \"geodatasets:<name>\" (from list_geodatasets). Pass the bare <name> (without 'geodatasets:') to *_geodataset tools. Note: inspect_geodataset and validate_geodataset take 'name'; search_geodataset, intersect_geodataset, and aggregate_geodataset take 'layer'.",
-  "- Datasets (hosted tabular CSV/key-value tables): wire as \"datasets:<name>\" in layer attachments/links; call list_datasets to inspect each dataset's column names, then query exact column matches via search_dataset using the bare <name>.",
+  "- Datasets (hosted tabular CSV/key-value tables): wire onto vector layers via variables.datasetLinks[].dataset using the bare <name> (there is NO 'datasets:' URL prefix); call list_datasets to inspect columns and row counts, then query or sample rows via search_dataset.",
   "- STAC collections (external STAC server, optional): wire imagery/mosaic layers as url: \"stac-collection:<id>\" (from list_stac_collections); use search_stac_items and get_stac_item to inspect individual STAC items.",
   "- Flat mission files (GeoTIFFs, DEMs, tile pyramids, static GeoJSON): in layer configs, relative paths resolve against the mission folder (e.g. \"Layers/dem.tif\"); in raster/tile inspection tools, always pass paths starting with \"/Missions/<Mission>/...\" (there is no MCP directory-listing tool for /Missions/).",
   "",
@@ -389,21 +389,13 @@ function createMcpRouter(options = {}) {
           }
         );
 
-        if (
-          mcpPolicy.canListTool(
-            req.principal,
-            { capability: "site.view", mutating: false },
-            cfg
-          )
-        ) {
-          registerMcpResourcesAndPrompts(server, z, ResourceTemplate);
-        }
-
         // Register only the tools the caller is allowed to see under both
         // MMGIS policy and the MCP ceiling, so tools/list is scoped per caller.
+        const registeredToolNames = new Set();
         for (const tool of allTools) {
           if (typeof tool.isEnabled === "function" && !tool.isEnabled()) continue;
           if (!mcpPolicy.canListTool(req.principal, tool, cfg)) continue;
+          registeredToolNames.add(tool.name);
           server.registerTool(
             tool.name,
             {
@@ -419,6 +411,21 @@ function createMcpRouter(options = {}) {
                 routers: options.routers,
                 validateConfig: options.validateConfig,
               })
+          );
+        }
+
+        if (
+          mcpPolicy.canListTool(
+            req.principal,
+            { capability: "site.view", mutating: false },
+            cfg
+          )
+        ) {
+          registerMcpResourcesAndPrompts(
+            server,
+            z,
+            ResourceTemplate,
+            registeredToolNames
           );
         }
 

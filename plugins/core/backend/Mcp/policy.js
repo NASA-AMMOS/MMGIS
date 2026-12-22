@@ -255,8 +255,16 @@ function principalHasAnyCapability(principal, caps) {
   return caps.some((c) => held.has(c));
 }
 
+function isReadOnlyPrincipal(principal) {
+  if (!principal || principal.kind === "invalid_token") return true;
+  const held = policy.capabilitiesOf(principal);
+  if (!Array.isArray(held) || held.length === 0) return true;
+  return held.every((c) => policy.READ_CAPABILITIES.includes(c));
+}
+
 function canListTool(principal, tool, cfg = config()) {
   if (!isToolAllowedByCeiling(tool, cfg)) return false;
+  if (tool.mutating && isReadOnlyPrincipal(principal)) return false;
   const caps = [tool.capability].concat(tool.orCapabilities || []);
   return principalHasAnyCapability(principal, caps);
 }

@@ -6,7 +6,7 @@ const URL_CONVENTIONS_MD = `# MMGIS Data Sources & URL Conventions
 | Source | Layer JSON \`url\` format | MCP tool identifier | Notes |
 |---|---|---|---|
 | **GeoDataset** (PostGIS vector) | \`geodatasets:<name>\` | Bare \`<name>\` | \`inspect_geodataset\` / \`validate_geodataset\` take \`name\`; \`search_geodataset\` / \`intersect_geodataset\` / \`aggregate_geodataset\` take \`layer\`. |
-| **Dataset** (tabular CSV) | \`datasets:<name>\` (in layer links/attachments) | Bare \`<name>\` | Call \`list_datasets\` to see each dataset's \`columns\`; \`search_dataset\` does exact column matches. |
+| **Dataset** (tabular CSV) | Bare \`<name>\` in \`variables.datasetLinks[].dataset\` (no \`datasets:\` prefix) | Bare \`<name>\` | Call \`list_datasets\` for columns & \`num_rows\`; \`search_dataset\` filters exact column matches or samples rows when \`column\`/\`search\` are omitted. |
 | **STAC collection** | \`stac-collection:<id>\` | Bare \`<id>\` | Use \`list_stac_collections\`, \`search_stac_items\`, \`get_stac_item\`, and \`query_tileset_times\`. |
 | **Local mission files** | Mission-relative (e.g. \`Layers/data.geojson\`, \`Layers/tiles/{z}/{x}/{y}.png\`) | \`/Missions/<Mission>/...\` | Raster/tile inspection tools always require paths starting with \`/Missions/<Mission>/...\`. |
 | **Shortened URLs** | N/A | Bare code | \`shorten_url\` returns a bare code in \`body.url\`; open it in MMGIS as \`/?s=<code>\`. |
@@ -71,7 +71,13 @@ Strip \`/Missions/<Mission>/\`, append \`/{z}/{x}/{y}<ext>\`, set \`tileformat: 
 \`\`\`
 `;
 
-function registerMcpResourcesAndPrompts(server, z, ResourceTemplate) {
+function registerMcpResourcesAndPrompts(
+  server,
+  z,
+  ResourceTemplate = null,
+  registeredToolNames = null
+) {
+  const hasTool = (name) => !registeredToolNames || registeredToolNames.has(name);
   server.registerResource(
     "mmgis-url-conventions",
     "mmgis://reference/url-conventions",
@@ -92,25 +98,27 @@ function registerMcpResourcesAndPrompts(server, z, ResourceTemplate) {
     })
   );
 
-  server.registerResource(
-    "mmgis-layer-examples",
-    "mmgis://reference/layer-examples",
-    {
-      title: "MMGIS Worked Layer JSON Examples",
-      description:
-        "Worked add_layer payloads for vector (geodatasets:), local TMS tile pyramids, and STAC collection layers with dryRun and expectedVersion.",
-      mimeType: "text/markdown",
-    },
-    async (uri) => ({
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: "text/markdown",
-          text: LAYER_EXAMPLES_MD,
-        },
-      ],
-    })
-  );
+  if (hasTool("add_layer")) {
+    server.registerResource(
+      "mmgis-layer-examples",
+      "mmgis://reference/layer-examples",
+      {
+        title: "MMGIS Worked Layer JSON Examples",
+        description:
+          "Worked add_layer payloads for vector (geodatasets:), local TMS tile pyramids, and STAC collection layers with dryRun and expectedVersion.",
+        mimeType: "text/markdown",
+      },
+      async (uri) => ({
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "text/markdown",
+            text: LAYER_EXAMPLES_MD,
+          },
+        ],
+      })
+    );
+  }
 
   // Expose all Markdown docs & plugin READMEs via a single MCP ResourceTemplate
   // (mmgis://docs/{+slug}) so resources/list stays compact while any doc URI
@@ -152,8 +160,9 @@ function registerMcpResourcesAndPrompts(server, z, ResourceTemplate) {
     );
   }
 
-  server.registerPrompt(
-    "add_layer_workflow",
+  if (hasTool("add_layer") && hasTool("get_mission_summary")) {
+    server.registerPrompt(
+      "add_layer_workflow",
     {
       title: "Add a Layer to an MMGIS Mission",
       description:
@@ -190,7 +199,9 @@ function registerMcpResourcesAndPrompts(server, z, ResourceTemplate) {
       ],
     })
   );
+  }
 
+  if (hasTool("validate_geodataset")) {
   server.registerPrompt(
     "spatial_qa_geodataset",
     {
@@ -222,7 +233,9 @@ function registerMcpResourcesAndPrompts(server, z, ResourceTemplate) {
       ],
     })
   );
+  }
 
+  if (hasTool("inspect_tile_pyramid") || hasTool("inspect_raster_metadata")) {
   server.registerPrompt(
     "inspect_raster_or_tiles",
     {
@@ -254,6 +267,7 @@ function registerMcpResourcesAndPrompts(server, z, ResourceTemplate) {
       ],
     })
   );
+  }
 }
 
 module.exports = { registerMcpResourcesAndPrompts };

@@ -1793,8 +1793,9 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
 
     const cfg = mcpPolicy.config({
       MCP_ENABLED: "true",
-      MCP_READ_ONLY: "true",
-      MCP_ALLOWED_CAPABILITIES: "site.view,mission.view,data.stac.read",
+      MCP_READ_ONLY: "false",
+      MCP_ALLOWED_CAPABILITIES:
+        "site.view,mission.view,mission.config.edit,data.geodatasets.read,data.stac.read",
     });
 
     const srv = await startMcpTestServer({
@@ -2913,6 +2914,7 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       principal: SUPERADMIN_PRINCIPAL,
       configRouter: fake.router,
       routers: { config: fake.router, shortener: shortenerRouter },
+      validateConfig: () => ({ valid: true, errors: [] }),
     });
 
     try {
@@ -3599,13 +3601,14 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
           arguments: { name: "metrics", mode: "append", rows: [{ site: "A", slope: 4 }] },
         },
       });
-      expect(JSON.parse(dsCreate.body.result.content[0].text).body).toMatchObject({
+      const dsBody = JSON.parse(dsCreate.body.result.content[0].text).body;
+      expect(dsBody).toMatchObject({
         name: "metrics",
-        url: "datasets:metrics",
         mode: "append",
         rowsSubmitted: 1,
         columns: ["site", "slope"],
       });
+      expect(dsBody.url).toBeUndefined();
 
       // 5. search_dataset allows browsing without column/search and rejects partial filter
       const sampleRes = await mcpPost(srv.baseUrl, {
@@ -3626,6 +3629,142 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       expect(badFilter.body.result.isError).toBe(true);
     } finally {
       await srv.close();
+    }
+  });
+
+  test("Wave 2 regressions: update_layer dryRun validates full config, validation_failed includes warnings, and read-only tokens hide mutating tools & write prompts @unit", async () => {
+    const policy = require("../../../../../API/permissions/policy");
+    const mockMissionCfg = {
+      msv: { mission: "Earth", view: [0, 0, 2] },
+      layers: [
+        {
+          name: "Points",
+          uuid: "11111111-1111-4111-8111-111111111111",
+          type: "vector",
+          url: "geodatasets:points",
+          visibility: true,
+        },
+      ],
+    };
+    const fakeConfigRouter = express.Router();
+    fakeConfigRouter.get("/get", (_req, res) =>
+      res.json({ status: "success", mission: "Earth", version: 1, config: mockMissionCfg })
+    );
+    const validateConfig = (cfg) => {
+      const errors = [];
+      for (const l of cfg.layers || []) {
+        if (l.type === "vector" && (!l.url || !String(l.url).trim())) {
+          errors.push(`Layer '${l.name}' has missing URL`);
+        }
+      }
+      return { valid: errors.length === 0, errors };
+    };
+
+    const adminSrv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: {
+        enabled: true,
+        readOnly: false,
+        allowedCapabilities: Object.keys(policy.CAPABILITIES),
+        allowedMissions: null,
+        allowedAuthProviders: null,
+        rateLimitMax: 200,
+        maxBodySize: "2mb",
+      },
+      configRouter: fakeConfigRouter,
+      validateConfig,
+    });
+
+    try {
+      // 1. update_layer(dryRun: true) rejects empty url with errors + warnings together
+      const badUpdate = await mcpPost(adminSrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "update_layer",
+          arguments: {
+            mission: "Earth",
+            layerUUID: "11111111-1111-4111-8111-111111111111",
+            layer: {
+              url: "",
+              variables: { dynamicStyle: { enabled: true, rules: [{ colorRamp: "not_a_ramp" }] } },
+            },
+            dryRun: true,
+          },
+        },
+      });
+      expect(badUpdate.body.result.isError).toBe(true);
+      const badUpdatePayload = JSON.parse(badUpdate.body.result.content[0].text);
+      expect(badUpdatePayload.code).toBe("validation_failed");
+      expect(badUpdatePayload.errors.length).toBeGreaterThan(0);
+      expect(badUpdatePayload.warnings.length).toBeGreaterThan(0);
+
+      // 2. add_layer(dryRun: true) returns both errors and warnings on validation_failed
+      const badAdd = await mcpPost(adminSrv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "add_layer",
+          arguments: {
+            mission: "Earth",
+            layer: {
+              name: "Broken",
+              type: "vector",
+              variables: { dynamicStyle: { enabled: true, rules: [{ colorRamp: "not_a_ramp" }] } },
+            },
+            dryRun: true,
+          },
+        },
+      });
+      expect(badAdd.body.result.isError).toBe(true);
+      const badAddPayload = JSON.parse(badAdd.body.result.content[0].text);
+      expect(badAddPayload.code).toBe("validation_failed");
+      expect(badAddPayload.errors.length).toBeGreaterThan(0);
+      expect(badAddPayload.warnings.length).toBeGreaterThan(0);
+    } finally {
+      await adminSrv.close();
+    }
+
+    // 3. Read-only token hides mutating shorten_url, add_layer_workflow prompt, and layer-examples resource
+    const roSrv = await startMcpTestServer({
+      principal: {
+        ...SUPERADMIN_PRINCIPAL,
+        kind: "token",
+        authSource: "token",
+        username: "reader",
+        token: { scopes: [...policy.READ_CAPABILITIES], missions: null, mcpOnly: true },
+      },
+      cfg: {
+        enabled: true,
+        readOnly: false,
+        allowedCapabilities: Object.keys(policy.CAPABILITIES),
+        allowedMissions: null,
+        allowedAuthProviders: null,
+        rateLimitMax: 200,
+        maxBodySize: "2mb",
+      },
+      configRouter: fakeConfigRouter,
+      validateConfig,
+    });
+
+    try {
+      const toolsRes = await mcpPost(roSrv.baseUrl, { jsonrpc: "2.0", id: 3, method: "tools/list" });
+      const toolNames = (toolsRes.body.result.tools || []).map((t) => t.name);
+      expect(toolNames).not.toContain("shorten_url");
+      expect(toolNames).not.toContain("add_layer");
+
+      const promptsRes = await mcpPost(roSrv.baseUrl, { jsonrpc: "2.0", id: 4, method: "prompts/list" });
+      const promptNames = (promptsRes.body.result.prompts || []).map((p) => p.name);
+      expect(promptNames).not.toContain("add_layer_workflow");
+
+      const resourcesRes = await mcpPost(roSrv.baseUrl, { jsonrpc: "2.0", id: 5, method: "resources/list" });
+      const resourceUris = (resourcesRes.body.result.resources || []).map((r) => r.uri);
+      expect(resourceUris).toContain("mmgis://reference/url-conventions");
+      expect(resourceUris).not.toContain("mmgis://reference/layer-examples");
+    } finally {
+      await roSrv.close();
     }
   });
 });

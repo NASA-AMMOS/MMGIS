@@ -605,6 +605,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             };
           }
 
+          const warnings = validateLayerValues(clonedLayer);
           const validation = resolveValidator(ctx)(clonedConfig);
           if (!validation.valid) {
             return {
@@ -614,12 +615,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
                 code: "validation_failed",
                 message: "Configuration object is invalid.",
                 errors: validation.errors || [],
+                ...(warnings.length > 0 ? { warnings } : {}),
                 currentVersion,
               },
             };
           }
 
-          const warnings = validateLayerValues(clonedLayer);
           return {
             status: 200,
             body: {
@@ -754,6 +755,35 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             arrayStrategy,
           });
           const warnings = validateLayerValues(mergedAfter);
+          const currentVersion = extractVersionNumber(fullRes);
+
+          const clonedConfig = JSON.parse(JSON.stringify(cfgObj));
+          const clonedFound = findLayerByUuid(clonedConfig.layers || [], args.layerUUID);
+          if (clonedFound && clonedFound.layer) {
+            for (const key of Object.keys(clonedFound.layer)) {
+              delete clonedFound.layer[key];
+            }
+            Object.assign(clonedFound.layer, JSON.parse(JSON.stringify(mergedAfter)));
+          }
+          const validation = resolveValidator(ctx)(clonedConfig);
+          if (!validation.valid) {
+            return {
+              status: 400,
+              body: {
+                status: "failure",
+                code: "validation_failed",
+                message: "Updated layer failed mission config validation; no changes were saved.",
+                errors: validation.errors || [],
+                ...(warnings.length > 0 ? { warnings } : {}),
+                currentVersion,
+                uuid: args.layerUUID,
+                layerUUID: args.layerUUID,
+                before: found.layer,
+                after: mergedAfter,
+              },
+            };
+          }
+
           return {
             status: 200,
             body: {
@@ -761,7 +791,8 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               dryRun: true,
               action: "update_layer",
               mission: args.mission,
-              currentVersion: extractVersionNumber(fullRes),
+              currentVersion,
+              valid: true,
               uuid: args.layerUUID,
               layerUUID: args.layerUUID,
               arrayStrategy,
@@ -1259,8 +1290,10 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             status: 400,
             body: {
               status: "failure",
+              code: "validation_failed",
               message: "Batched layer edits failed mission config validation; no changes were saved.",
               errors: validation.errors,
+              ...(warnings.length > 0 ? { warnings } : {}),
             },
           };
         }
