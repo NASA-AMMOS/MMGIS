@@ -1114,8 +1114,18 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             });
             Object.keys(found.layer).forEach((k) => delete found.layer[k]);
             Object.assign(found.layer, merged);
+            const effectiveUuid = found.layer.uuid || item.layerUUID;
             if (item.placement) {
-              const detached = detachLayerByUuid(nextCfg.layers, item.layerUUID);
+              const detached = detachLayerByUuid(nextCfg.layers, effectiveUuid);
+              if (!detached) {
+                return {
+                  status: 404,
+                  body: {
+                    status: "failure",
+                    message: `operations[${i}] (update): Layer '${effectiveUuid}' could not be detached for move.`,
+                  },
+                };
+              }
               const destPath = item.placement.path || "";
               const container = findHeaderContainer(nextCfg.layers, destPath);
               if (!container) {
@@ -1130,9 +1140,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               insertIntoContainer(container, detached, item.placement.index);
             }
             for (const w of validateLayerValues(found.layer)) {
-              warnings.push(`operations[${i}] (${found.layer.name || item.layerUUID}): ${w}`);
+              warnings.push(`operations[${i}] (${found.layer.name || effectiveUuid}): ${w}`);
             }
-            summary.push({ op: "update", uuid: item.layerUUID, name: found.layer.name });
+            summary.push({ op: "update", uuid: effectiveUuid, name: found.layer.name });
           } else if (item.op === "move") {
             if (!item.layerUUID || !item.placement) {
               return {
