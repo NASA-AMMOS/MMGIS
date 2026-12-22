@@ -1991,7 +1991,7 @@ defineRoute(router, {
     mcp: {
       name: "search_geodataset",
       description:
-        "Search features in a PostGIS GeoDataset by property key/value/operator, geometry type, or bounding box.",
+        "Search features in a PostGIS GeoDataset by property key/value/operator, geometry type, or bounding box. Use `limit`, `fields`, and `includeGeometry: false` to keep responses compact on large vector layers.",
       mutating: false,
       inputSchema: (z) => ({
         layer: z.string().min(1).describe("GeoDataset name (without 'geodatasets:' prefix)."),
@@ -2011,6 +2011,22 @@ defineRoute(router, {
         maxx: z.number().optional().describe("Optional bounding box maximum longitude."),
         maxy: z.number().optional().describe("Optional bounding box maximum latitude (e.g. -90 or 180 to hunt inverted [lat, lon] points)."),
         last: z.boolean().optional().describe("If true, return the most recently added feature."),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .max(500)
+          .optional()
+          .describe("Optional maximum number of features to return."),
+        fields: z
+          .array(z.string().min(1))
+          .max(50)
+          .optional()
+          .describe("Optional list of property dot-paths to include on each feature's `properties` (omits unrequested properties)."),
+        includeGeometry: z
+          .boolean()
+          .optional()
+          .describe("Set to false to omit GeoJSON `geometry` from returned features (default true)."),
       }),
       toRequest: (args) => ({
         body: {
@@ -2029,6 +2045,48 @@ defineRoute(router, {
           ...(args.last !== undefined ? { last: args.last } : {}),
         },
       }),
+      formatResult(res, args) {
+        if (
+          res.status >= 400 ||
+          !res.body ||
+          res.body.status === "failure" ||
+          !Array.isArray(res.body.body)
+        ) {
+          return res;
+        }
+        const hasFields = Array.isArray(args.fields) && args.fields.length > 0;
+        const dropGeom = args.includeGeometry === false;
+        const hasLimit = typeof args.limit === "number";
+        if (!hasFields && !dropGeom && !hasLimit) return res;
+
+        const allFeatures = res.body.body;
+        const totalMatching = allFeatures.length;
+        const truncated = hasLimit && totalMatching > args.limit;
+        let features = truncated ? allFeatures.slice(0, args.limit) : allFeatures;
+
+        if (hasFields || dropGeom) {
+          const { projectConfigFields } = require("../../Config/mcp/helpers");
+          features = features.map((f) => {
+            if (!f || typeof f !== "object") return f;
+            const next = { ...f };
+            if (dropGeom) delete next.geometry;
+            if (hasFields && next.properties && typeof next.properties === "object") {
+              next.properties = projectConfigFields(next.properties, args.fields);
+            }
+            return next;
+          });
+        }
+
+        return {
+          ...res,
+          body: {
+            ...res.body,
+            count: features.length,
+            ...(truncated ? { totalMatching, truncated: true } : {}),
+            body: features,
+          },
+        };
+      },
     },
   },
   handler: function (req, res, next) {

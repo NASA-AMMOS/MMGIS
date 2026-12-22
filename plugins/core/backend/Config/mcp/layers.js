@@ -2,6 +2,7 @@
 const populateUUIDs = require("../uuids");
 const {
   discoverInstalledLayerTypes,
+  projectConfigFields,
   flattenLayers,
   findLayerByUuid,
   extractVersionNumber,
@@ -176,9 +177,148 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       },
     },
     {
+      name: "search_layers",
+      description:
+        "Search layers across all accessible MMGIS missions in a single call (respecting RBAC and MCP_ALLOWED_MISSIONS). Ideal for cross-mission audits like 'list 10 layers missing a description' without fanning out per-mission get_mission_config calls. Stops early once `limit` matches are found.",
+      capability: "site.view",
+      orCapabilities: ["mission.view"],
+      mutating: false,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        missions: z
+          .array(z.string().min(1))
+          .max(50)
+          .optional()
+          .describe("Optional subset of mission names to search (still intersected with accessible missions)."),
+        type: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(`Optional filter by MMGIS layer type (installed: ${layerTypesDoc})`),
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on layer name or UUID"),
+        path: z
+          .string()
+          .optional()
+          .describe("Optional dot-separated header path prefix (e.g. 'Imagery' or 'Imagery.Basemaps')"),
+        fields: z
+          .array(z.string().min(1))
+          .max(30)
+          .optional()
+          .describe(
+            "Optional list of extra layer property dot-paths to include on each item under `fields` (e.g. ['description', 'url'])."
+          ),
+        missingField: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Optional dot-path field name; when set, return only layers where that field is missing, null, or blank (e.g. 'description')."
+          ),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .max(500)
+          .optional()
+          .describe("Maximum number of matching layers to return across all missions (default 50)."),
+      },
+      async execute(args, ctx) {
+        const router = resolveRouter(ctx);
+        const listRes = await invokeRouter(router, {
+          method: "GET",
+          path: "/missions",
+          baseUrl: "/api/configure",
+          query: {},
+          sourceReq: ctx.req,
+        });
+        if (isMissionReadFailure(listRes) || !Array.isArray(listRes.body?.missions)) {
+          return {
+            status: listRes?.status >= 400 ? listRes.status : 500,
+            body: {
+              status: "failure",
+              message: listRes?.body?.message || "Failed to list missions.",
+            },
+          };
+        }
+        let targetMissions = listRes.body.missions;
+        if (ctx.cfg && ctx.cfg.allowedMissions !== null) {
+          targetMissions = targetMissions.filter((m) =>
+            ctx.cfg.allowedMissions.includes(m)
+          );
+        }
+        if (Array.isArray(args.missions) && args.missions.length > 0) {
+          const requested = new Set(args.missions);
+          targetMissions = targetMissions.filter((m) => requested.has(m));
+        }
+
+        const cap = typeof args.limit === "number" ? args.limit : 50;
+        const results = [];
+        let truncated = false;
+        let missionsSearched = 0;
+
+        for (let i = 0; i < targetMissions.length; i++) {
+          const mission = targetMissions[i];
+          if (results.length >= cap) {
+            truncated = true;
+            break;
+          }
+          missionsSearched += 1;
+          const fullRes = await fetchFullMissionConfig(mission, ctx);
+          if (isMissionReadFailure(fullRes)) continue;
+          const cfgObj = extractConfigObject(fullRes) || {};
+          let layers = flattenLayers(cfgObj.layers || [], "", [], {
+            extraFields: args.fields,
+            missingField: args.missingField,
+          });
+          if (args.type) layers = layers.filter((l) => l.type === args.type);
+          if (args.query) {
+            const q = args.query.toLowerCase();
+            layers = layers.filter(
+              (l) =>
+                (l.name && l.name.toLowerCase().includes(q)) ||
+                (l.uuid && l.uuid.toLowerCase().includes(q))
+            );
+          }
+          if (args.path) {
+            const p = args.path;
+            layers = layers.filter(
+              (l) => l.path === p || (l.path && l.path.startsWith(`${p}.`))
+            );
+          }
+          for (const layer of layers) {
+            if (results.length >= cap) {
+              truncated = true;
+              break;
+            }
+            results.push({ mission, ...layer });
+          }
+        }
+
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            count: results.length,
+            missionsSearched,
+            missionsTotal: targetMissions.length,
+            ...(truncated ? { truncated: true } : {}),
+            layers: results,
+          },
+        };
+      },
+    },
+    {
       name: "get_layer",
       description:
-        "Fetch the full JSON definition of a single layer by its UUID in an MMGIS mission, along with its dot-separated header path and current mission config version.",
+        "Fetch the JSON definition of a single layer by its UUID in an MMGIS mission, along with its dot-separated header path and current mission config version. Pass `fields` to project specific properties or `includeSublayers: false` to omit nested sublayers on header groups.",
       capability: "mission.view",
       mutating: false,
       missionArg: "mission",
@@ -192,6 +332,15 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         mission: z.string().min(1).describe("Mission name"),
         layerUUID: z.string().min(1).optional().describe("Layer UUID (from list_layers)"),
         uuid: z.string().min(1).optional().describe("Alias for layerUUID"),
+        fields: z
+          .array(z.string().min(1))
+          .max(50)
+          .optional()
+          .describe("Optional dot-path fields to project from the layer object (e.g. ['name', 'type', 'description', 'url'])."),
+        includeSublayers: z
+          .boolean()
+          .optional()
+          .describe("Set to false to omit nested `sublayers` from the returned layer object (default true)."),
       },
       async execute(args, ctx) {
         const targetUuid = args.layerUUID || args.uuid;
@@ -216,6 +365,17 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             },
           };
         }
+        const sublayerCount = Array.isArray(found.layer.sublayers)
+          ? found.layer.sublayers.length
+          : 0;
+        let layerOut = found.layer;
+        if (args.includeSublayers === false && layerOut && typeof layerOut === "object") {
+          layerOut = { ...layerOut };
+          delete layerOut.sublayers;
+        }
+        if (Array.isArray(args.fields) && args.fields.length > 0) {
+          layerOut = projectConfigFields(layerOut, args.fields);
+        }
         return {
           status: 200,
           body: {
@@ -223,7 +383,8 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             mission: args.mission,
             version: extractVersionNumber(fullRes),
             path: found.path,
-            layer: found.layer,
+            ...(args.includeSublayers === false ? { sublayerCount } : {}),
+            layer: layerOut,
           },
         };
       },

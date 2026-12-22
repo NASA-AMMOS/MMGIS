@@ -2513,4 +2513,150 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("search_layers cross-mission, get_layer fields/includeSublayers, list_mission_versions limit, and search_geodataset limit/fields/includeGeometry @unit", async () => {
+    const fake = makeFakeConfigRouter();
+    fake.state.configs.Alpha.layers = [
+      {
+        name: "Imagery",
+        uuid: "hdr-1",
+        type: "header",
+        visibility: true,
+        description: "Top imagery group",
+        sublayers: [
+          { name: "HiRISE", uuid: "lyr-1", type: "tile", visibility: true, description: "Has desc" },
+          { name: "CTX", uuid: "lyr-2", type: "tile", visibility: false },
+        ],
+      },
+    ];
+    fake.state.configs.Beta.layers = [
+      { name: "BetaVector", uuid: "beta-1", type: "vector", visibility: true },
+      { name: "BetaTile", uuid: "beta-2", type: "tile", visibility: true },
+    ];
+
+    const fakeConfigWithVersions = express.Router();
+    fakeConfigWithVersions.get("/versions", (req, res) => {
+      res.json({
+        status: "success",
+        versions: [
+          { mission: req.query.mission, version: 0 },
+          { mission: req.query.mission, version: 1 },
+          { mission: req.query.mission, version: 2 },
+          { mission: req.query.mission, version: 3 },
+        ],
+      });
+    });
+    fakeConfigWithVersions.use(fake.router);
+
+    const fakeGeodatasets = express.Router();
+    fakeGeodatasets.post("/search", (_req, res) => {
+      res.json({
+        status: "success",
+        body: [
+          {
+            type: "Feature",
+            properties: { sol: 100, target: "Jezero", extra: "drop-me" },
+            geometry: { type: "Point", coordinates: [77.45, 18.38] },
+          },
+          {
+            type: "Feature",
+            properties: { sol: 101, target: "Delta", extra: "drop-me-2" },
+            geometry: { type: "Point", coordinates: [77.46, 18.39] },
+          },
+        ],
+      });
+    });
+
+    const srv = await startMcpTestServer({
+      principal: SUPERADMIN_PRINCIPAL,
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          '["site.view","mission.view","mission.config.edit","data.geodatasets.read"]',
+      }),
+      configRouter: fakeConfigWithVersions,
+      routers: { config: fakeConfigWithVersions, geodatasets: fakeGeodatasets },
+      validateConfig: () => ({ valid: true, errors: [] }),
+    });
+    try {
+      // 1. Cross-mission search_layers with missingField + limit
+      const crossRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "search_layers",
+          arguments: { missingField: "description", limit: 2 },
+        },
+      });
+      const cross = JSON.parse(crossRes.body.result.content[0].text);
+      expect(cross.count).toBe(2);
+      expect(cross.truncated).toBe(true);
+      expect(cross.missionsTotal).toBe(2);
+      expect(cross.layers.map((l) => `${l.mission}:${l.name}`)).toEqual([
+        "Alpha:CTX",
+        "Beta:BetaVector",
+      ]);
+
+      // 2. get_layer with includeSublayers: false + fields
+      const glRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "get_layer",
+          arguments: {
+            mission: "Alpha",
+            layerUUID: "hdr-1",
+            includeSublayers: false,
+            fields: ["name", "type"],
+          },
+        },
+      });
+      const gl = JSON.parse(glRes.body.result.content[0].text);
+      expect(gl.sublayerCount).toBe(2);
+      expect(gl.layer).toEqual({ name: "Imagery", type: "header" });
+
+      // 3. list_mission_versions with limit: 2 returns latest 2 versions
+      const verRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: {
+          name: "list_mission_versions",
+          arguments: { mission: "Alpha", limit: 2 },
+        },
+      });
+      const ver = JSON.parse(verRes.body.result.content[0].text);
+      expect(ver.totalVersions).toBe(4);
+      expect(ver.truncated).toBe(true);
+      expect(ver.versions.map((v) => v.version)).toEqual([2, 3]);
+
+      // 4. search_geodataset with limit + fields + includeGeometry: false
+      const gdRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "search_geodataset",
+          arguments: {
+            layer: "mars_waypoints",
+            limit: 1,
+            fields: ["sol", "target"],
+            includeGeometry: false,
+          },
+        },
+      });
+      const gd = JSON.parse(gdRes.body.result.content[0].text);
+      expect(gd.totalMatching).toBe(2);
+      expect(gd.truncated).toBe(true);
+      expect(gd.count).toBe(1);
+      expect(gd.body).toEqual([
+        { type: "Feature", properties: { sol: 100, target: "Jezero" } },
+      ]);
+    } finally {
+      await srv.close();
+    }
+  });
 });
