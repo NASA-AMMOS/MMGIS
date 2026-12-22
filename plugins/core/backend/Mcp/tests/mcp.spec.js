@@ -2910,4 +2910,295 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
       await srv.close();
     }
   });
+
+  test("Geodatasets/Datasets write tools, move_layer, batch_layer_edits, and broadcast_layer_update @unit", async () => {
+    const configRouter = express.Router();
+    let currentConfig = {
+      msv: { mission: "Alpha", view: ["0", "0", "4"], radius: { major: "6378137", minor: "6378137" } },
+      layers: [
+        {
+          name: "Science",
+          uuid: "u-hdr",
+          type: "header",
+          sublayers: [
+            { name: "Quakes", uuid: "u-quakes", type: "vector", visibility: true, description: "Old" },
+          ],
+        },
+        { name: "Basemap", uuid: "u-base", type: "tile", visibility: true },
+      ],
+      tools: [],
+    };
+    let currentVersion = 1;
+    let lastUpdateLayerBody = null;
+    let lastUpsertBody = null;
+
+    configRouter.get("/get", (_req, res) => {
+      res.json({ status: "success", version: currentVersion, config: currentConfig });
+    });
+    configRouter.post("/updateLayer", (req, res) => {
+      lastUpdateLayerBody = req.body;
+      currentVersion++;
+      res.json({
+        status: "success",
+        message: `Updated layer '${req.body.layerUUID}' in the ${req.body.mission} mission. Configuration versioned ${currentVersion}.`,
+      });
+    });
+    configRouter.post("/upsert", (req, res) => {
+      lastUpsertBody = req.body;
+      currentConfig = req.body.config;
+      currentVersion++;
+      res.json({
+        status: "success",
+        version: currentVersion,
+        message: `Saved mission ${req.body.mission} versioned ${currentVersion}.`,
+      });
+    });
+
+    const gdCalls = [];
+    const gdRouter = express.Router();
+    gdRouter.post("/recreate", (req, res) => {
+      gdCalls.push({ route: "recreate", body: req.body });
+      res.json({ status: "success", name: req.body.name, features: req.body.geojson.features.length });
+    });
+    gdRouter.post("/append/:name", (req, res) => {
+      gdCalls.push({ route: "append", name: req.params.name, query: req.query, body: req.body });
+      res.json({ status: "success", name: req.params.name });
+    });
+    gdRouter.post("/recompute_stats/:name", (req, res) => {
+      gdCalls.push({ route: "recompute_stats", name: req.params.name });
+      res.json({ status: "success", field_stats: { mag: { min: 1, max: 5 } } });
+    });
+    gdRouter.post("/convert_properties/:name", (req, res) => {
+      gdCalls.push({ route: "convert_properties", name: req.params.name });
+      res.json({ status: "success", properties_type: "jsonb" });
+    });
+    gdRouter.delete("/remove/:name", (req, res) => {
+      if (req.body && req.body._mcpConfirmName !== req.params.name) {
+        return res.status(400).json({ status: "failure", message: "confirmName mismatch" });
+      }
+      gdCalls.push({ route: "remove", name: req.params.name });
+      res.json({ status: "success", message: `Deleted ${req.params.name}` });
+    });
+
+    const dsCalls = [];
+    const dsRouter = express.Router();
+    dsRouter.post("/recreate", (req, res) => {
+      dsCalls.push(req.body);
+      res.json({ status: "success", body: {} });
+    });
+
+    const bcCalls = [];
+    const bcRouter = express.Router();
+    bcRouter.post("/layerUpdate", (req, res) => {
+      bcCalls.push(req.body);
+      res.json({ status: "success", broadcasted: true });
+    });
+
+    const srv = await startMcpTestServer({
+      cfg: mcpPolicy.config({
+        MCP_ENABLED: "true",
+        MCP_READ_ONLY: "false",
+        MCP_ALLOWED_CAPABILITIES:
+          "site.view,mission.view,mission.config.edit,mission.layer.edit,data.geodatasets.write,data.datasets.write",
+        MCP_ALLOWED_MISSIONS: "Alpha",
+      }),
+      principal: SUPERADMIN_PRINCIPAL,
+      configRouter,
+      routers: {
+        config: configRouter,
+        geodatasets: gdRouter,
+        datasets: dsRouter,
+        broadcast: bcRouter,
+      },
+      validateConfig: () => ({ valid: true, errors: [] }),
+    });
+
+    try {
+      // 1. Geodatasets write tools
+      const createGd = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "create_geodataset",
+          arguments: {
+            name: "landing_sites",
+            geojson: {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [0, 0] },
+              properties: { mag: 3.2 },
+            },
+          },
+        },
+      });
+      expect(createGd.body.result.isError).not.toBe(true);
+      expect(gdCalls[0].route).toBe("recreate");
+      expect(gdCalls[0].body.geojson.type).toBe("FeatureCollection");
+      expect(gdCalls[0].body.geojson.features).toHaveLength(1);
+
+      const appendGd = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "append_geodataset",
+          arguments: {
+            name: "landing_sites",
+            geojson: { type: "FeatureCollection", features: [] },
+            startProp: "t0",
+          },
+        },
+      });
+      expect(appendGd.body.result.isError).not.toBe(true);
+      expect(gdCalls[1]).toMatchObject({ route: "append", name: "landing_sites", query: { start_prop: "t0" } });
+
+      const statsGd = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "recompute_geodataset_stats", arguments: { name: "landing_sites" } },
+      });
+      expect(statsGd.body.result.isError).not.toBe(true);
+
+      const convGd = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "convert_geodataset_properties", arguments: { name: "landing_sites" } },
+      });
+      expect(convGd.body.result.isError).not.toBe(true);
+
+      const badDelGd = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "delete_geodataset", arguments: { name: "landing_sites", confirmName: "wrong" } },
+      });
+      expect(badDelGd.body.result.isError).toBe(true);
+
+      const okDelGd = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: { name: "delete_geodataset", arguments: { name: "landing_sites", confirmName: "landing_sites" } },
+      });
+      expect(okDelGd.body.result.isError).not.toBe(true);
+
+      // 2. Datasets recreate_dataset (infers columns from rows[0])
+      const dsRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: {
+          name: "recreate_dataset",
+          arguments: {
+            name: "chem_samples",
+            rows: [{ sol: 100, sio2: 45.2 }],
+            mode: "append",
+          },
+        },
+      });
+      expect(dsRes.body.result.isError).not.toBe(true);
+      expect(dsCalls[0]).toEqual({
+        name: "chem_samples",
+        header: ["sol", "sio2"],
+        mode: "append",
+        csv: JSON.stringify([{ sol: 100, sio2: 45.2 }]),
+      });
+
+      // 3. Broadcast broadcast_layer_update (enforces MCP_ALLOWED_MISSIONS)
+      const bcBlocked = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "broadcast_layer_update", arguments: { mission: "Secret", layerName: "Quakes" } },
+      });
+      expect(bcBlocked.body.result.isError).toBe(true);
+
+      const bcOk = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: { name: "broadcast_layer_update", arguments: { mission: "Alpha", layerName: ["Quakes"] } },
+      });
+      expect(bcOk.body.result.isError).not.toBe(true);
+      expect(bcCalls[0]).toEqual({ mission: "Alpha", layerName: ["Quakes"] });
+
+      // 4. move_layer (rejects self-nesting header, previews dryRun, executes /updateLayer)
+      const badMove = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 10,
+        method: "tools/call",
+        params: {
+          name: "move_layer",
+          arguments: { mission: "Alpha", layerUUID: "u-hdr", placement: { path: "Science" } },
+        },
+      });
+      expect(badMove.body.result.isError).toBe(true);
+
+      const moveRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: {
+          name: "move_layer",
+          arguments: { mission: "Alpha", layerUUID: "u-quakes", placement: { path: "", index: 0 } },
+        },
+      });
+      expect(moveRes.body.result.isError).not.toBe(true);
+      expect(lastUpdateLayerBody).toMatchObject({
+        mission: "Alpha",
+        layerUUID: "u-quakes",
+        layer: {},
+        placement: { path: "", index: 0 },
+      });
+
+      // 5. batch_layer_edits (dryRun + atomic /upsert)
+      const batchDry = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 12,
+        method: "tools/call",
+        params: {
+          name: "batch_layer_edits",
+          arguments: {
+            mission: "Alpha",
+            dryRun: true,
+            operations: [
+              { op: "update", layerUUID: "u-quakes", layer: { description: "Updated" } },
+              { op: "add", layer: { name: "Sites", type: "vector", visibility: true }, placement: { path: "Science" } },
+            ],
+          },
+        },
+      });
+      expect(batchDry.body.result.isError).not.toBe(true);
+      const batchDryBody = JSON.parse(batchDry.body.result.content[0].text);
+      expect(batchDryBody.dryRun).toBe(true);
+      expect(batchDryBody.appliedCount).toBe(2);
+      expect(batchDryBody.diff.addedLayers).toHaveLength(1);
+      expect(lastUpsertBody).toBeNull();
+
+      const batchSave = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 13,
+        method: "tools/call",
+        params: {
+          name: "batch_layer_edits",
+          arguments: {
+            mission: "Alpha",
+            operations: [
+              { op: "update", layerUUID: "u-quakes", layer: { description: "Updated" } },
+              { op: "add", layer: { name: "Sites", type: "vector", visibility: true }, placement: { path: "Science" } },
+              { op: "remove", layerUUID: "u-base" },
+            ],
+          },
+        },
+      });
+      expect(batchSave.body.result.isError).not.toBe(true);
+      expect(lastUpsertBody).toBeTruthy();
+      expect(lastUpsertBody.config.layers).toHaveLength(1);
+      expect(lastUpsertBody.config.layers[0].sublayers).toHaveLength(2);
+    } finally {
+      await srv.close();
+    }
+  });
 });

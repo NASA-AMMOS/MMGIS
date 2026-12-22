@@ -689,91 +689,150 @@ router.post("/upload", authorize("data.datasets.write"), function (req, res, nex
   }
 });
 
-router.post("/recreate", authorize("data.datasets.write"), function (req, res, next) {
-  // Disable timeout
-  req.setTimeout(0);
-
-  makeNewDatasetTable(
-    req.body.name || req.fields.name,
-    req.body.header || JSON.parse(req.fields.header),
-    function (result) {
-      let checkEnding = result.table.split("_");
-      if (checkEnding[checkEnding.length - 1] !== "datasets") {
-        logger("error", "Malformed table name.", req.originalUrl, req);
-        res.send({
-          status: "failed",
-          message: "Malformed table name",
-        });
-        return;
-      }
-
-      if (req.body.mode == "full") {
-        sequelize
-          .query(
-            "TRUNCATE TABLE " +
-              Utils.forceAlphaNumUnder(result.table) +
-              " RESTART IDENTITY",
-            {
-              replacements: {},
-            }
-          )
-          .then(() => {
-            populateDatasetTable(
-              result.tableObj,
-              JSON.parse(req.body.csv),
-              function (success) {
-                res.send({
-                  status: success == true ? "success" : "failure",
-                  message: "",
-                  body: {},
-                });
-              }
-            );
-
-            return null;
-          })
-          .catch((err) => {
-            logger("error", "Recreation error.", req.originalUrl, req, err);
-            res.send(result);
-          });
-      } else if (req.body.mode == "append") {
-        populateDatasetTable(
-          result.tableObj,
-          JSON.parse(req.body.csv),
-          function (success) {
-            res.send({
-              status: success == true ? "success" : "failure",
-              message: "",
-              body: {},
-            });
-          }
-        );
-      }
+defineRoute(router, {
+  method: "post",
+  path: "/recreate",
+  capability: "data.datasets.write",
+  surfaces: {
+    mcp: {
+      name: "recreate_dataset",
+      description:
+        "Create, replace (mode='full'), or append rows to (mode='append') a tabular MMGIS dataset from an array of JSON row objects. Columns default to the keys of the first row if omitted.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Dataset name (alphanumeric/underscores)"),
+        rows: z
+          .array(z.record(z.string(), z.any()))
+          .min(1)
+          .describe("Array of row objects to insert"),
+        columns: z
+          .array(z.string().min(1))
+          .optional()
+          .describe("Optional ordered list of column names (defaults to keys of rows[0])"),
+        mode: z
+          .enum(["full", "append"])
+          .optional()
+          .describe("'full' (default) truncates and replaces all rows; 'append' adds rows"),
+      }),
+      toRequest: (args) => {
+        const header =
+          Array.isArray(args.columns) && args.columns.length > 0
+            ? args.columns
+            : Object.keys((args.rows && args.rows[0]) || {});
+        return {
+          body: {
+            name: args.name,
+            header,
+            mode: args.mode || "full",
+            csv: JSON.stringify(args.rows || []),
+          },
+        };
+      },
     },
-    function (result) {
-      res.send(result);
+  },
+  handler: function (req, res, next) {
+    // Disable timeout
+    if (typeof req.setTimeout === "function") {
+      req.setTimeout(0);
     }
-  );
 
-  function populateDatasetTable(Table, csv, cb) {
-    Table.bulkCreate(csv, {
-      returning: true,
-    })
-      .then(function (response) {
-        cb(true);
-      })
-      .catch(function (err) {
-        logger(
-          "error",
-          "Datasets: Failed to populate a dataset table!",
-          req.originalUrl,
-          req,
-          err
-        );
-        cb(false);
-        return null;
+    const header = req.body.header || (req.fields && JSON.parse(req.fields.header));
+    if (!Array.isArray(header) || header.length === 0) {
+      res.status(400).send({
+        status: "failure",
+        message: "Dataset 'header' (columns) must be a non-empty array of column names.",
       });
-  }
+      return;
+    }
+
+    makeNewDatasetTable(
+      req.body.name || (req.fields && req.fields.name),
+      header,
+      function (result) {
+        let checkEnding = result.table.split("_");
+        if (checkEnding[checkEnding.length - 1] !== "datasets") {
+          logger("error", "Malformed table name.", req.originalUrl, req);
+          res.send({
+            status: "failed",
+            message: "Malformed table name",
+          });
+          return;
+        }
+
+        if (req.body.mode == "full") {
+          sequelize
+            .query(
+              "TRUNCATE TABLE " +
+                Utils.forceAlphaNumUnder(result.table) +
+                " RESTART IDENTITY",
+              {
+                replacements: {},
+              }
+            )
+            .then(() => {
+              populateDatasetTable(
+                result.tableObj,
+                JSON.parse(req.body.csv),
+                function (success) {
+                  res.send({
+                    status: success == true ? "success" : "failure",
+                    message: "",
+                    body: {},
+                  });
+                }
+              );
+
+              return null;
+            })
+            .catch((err) => {
+              logger("error", "Recreation error.", req.originalUrl, req, err);
+              res.send(result);
+            });
+        } else if (req.body.mode == "append") {
+          populateDatasetTable(
+            result.tableObj,
+            JSON.parse(req.body.csv),
+            function (success) {
+              res.send({
+                status: success == true ? "success" : "failure",
+                message: "",
+                body: {},
+              });
+            }
+          );
+        }
+      },
+      function (result) {
+        res.send(result);
+      }
+    );
+
+    function populateDatasetTable(Table, csv, cb) {
+      Table.bulkCreate(csv, {
+        returning: true,
+      })
+        .then(function (response) {
+          cb(true);
+        })
+        .catch(function (err) {
+          logger(
+            "error",
+            "Datasets: Failed to populate a dataset table!",
+            req.originalUrl,
+            req,
+            err
+          );
+          cb(false);
+          return null;
+        });
+    }
+  },
 });
 
 module.exports = router;

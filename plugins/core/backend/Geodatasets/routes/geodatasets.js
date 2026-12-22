@@ -1194,7 +1194,25 @@ async function countRows(table) {
 // Recomputes a geodataset's dataset-wide field statistics from the rows it
 // already holds — what a geodataset ingested before `field_stats` existed needs,
 // since an append only merges the features it appends.
-router.post("/recompute_stats/:name", authorize("data.geodatasets.write"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/recompute_stats/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "recompute_geodataset_stats",
+      description:
+        "Rescan all features in a geodataset to recompute stored numeric field_stats (min, max, avg, sum, stddev) and feature count. Useful after bulk appends or before configuring dynamicStyle rules with domain.source='fieldStats'.",
+      mutating: true,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name"),
+      }),
+      toRequest: (args) => ({
+        path: `/recompute_stats/${encodeURIComponent(args.name)}`,
+      }),
+    },
+  },
+  handler: function (req, res, next) {
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then(async (result) => {
       if (result == null) {
@@ -1256,6 +1274,7 @@ router.post("/recompute_stats/:name", authorize("data.geodatasets.write"), funct
       });
       return null;
     });
+  },
 });
 
 /**
@@ -1283,7 +1302,25 @@ async function propertiesTypes(tables) {
 // several times faster for the per-group statistics and every other read.
 // The table is rewritten under an exclusive lock, so this is an explicit
 // administrator action rather than something that happens on its own.
-router.post("/convert_properties/:name", authorize("data.geodatasets.write"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/convert_properties/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "convert_geodataset_properties",
+      description:
+        "Convert a geodataset's properties column from json to jsonb for faster queries and statistics (no-op if already jsonb; rewrites the table under an exclusive lock).",
+      mutating: true,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name"),
+      }),
+      toRequest: (args) => ({
+        path: `/convert_properties/${encodeURIComponent(args.name)}`,
+      }),
+    },
+  },
+  handler: function (req, res, next) {
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then(async (result) => {
       if (result == null) {
@@ -1338,6 +1375,7 @@ router.post("/convert_properties/:name", authorize("data.geodatasets.write"), fu
       });
       return null;
     });
+  },
 });
 
 // Bulk schema endpoint — returns field names, types and source layers for
@@ -2467,18 +2505,71 @@ defineRoute(router, {
   },
 });
 
-router.post("/append/:name", authorize("data.geodatasets.write"), function (req, res, next) {
-  req.body = {
-    name: req.params.name,
-    startProp: req.query.start_prop || null,
-    endProp: req.query.end_prop || null,
-    groupIdProp: req.query.group_id_prop || null,
-    featureIdProp: req.query.feature_id_prop || null,
-    filename: req.query.filename || null,
-    geojson: typeof req.body === "string" ? JSON.parse(req.body) : req.body,
-    action: "append",
-  };
-  recreate(req, res, next);
+defineRoute(router, {
+  method: "post",
+  path: "/append/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "append_geodataset",
+      description:
+        "Append one or more GeoJSON features to an existing (or new) geodataset table. Pass a GeoJSON FeatureCollection (or single Feature) in 'geojson'. Reference the resulting geodataset in a Vector layer via url 'geodatasets:<name>'.",
+      mutating: true,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name"),
+        geojson: z
+          .record(z.string(), z.any())
+          .describe("GeoJSON FeatureCollection (or single GeoJSON Feature) to append"),
+        startProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding start timestamps"),
+        endProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding end timestamps"),
+        groupIdProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding group IDs"),
+        featureIdProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding stable feature IDs"),
+        filename: z.string().optional().describe("Optional source filename metadata"),
+      }),
+      toRequest: (args) => {
+        const fc =
+          args.geojson && args.geojson.type === "Feature"
+            ? { type: "FeatureCollection", features: [args.geojson] }
+            : args.geojson;
+        const query = {};
+        if (args.startProp) query.start_prop = args.startProp;
+        if (args.endProp) query.end_prop = args.endProp;
+        if (args.groupIdProp) query.group_id_prop = args.groupIdProp;
+        if (args.featureIdProp) query.feature_id_prop = args.featureIdProp;
+        if (args.filename) query.filename = args.filename;
+        return {
+          path: `/append/${encodeURIComponent(args.name)}`,
+          query,
+          body: fc,
+        };
+      },
+    },
+  },
+  handler: function (req, res, next) {
+    req.body = {
+      name: req.params.name,
+      startProp: req.query.start_prop || null,
+      endProp: req.query.end_prop || null,
+      groupIdProp: req.query.group_id_prop || null,
+      featureIdProp: req.query.feature_id_prop || null,
+      filename: req.query.filename || null,
+      geojson: typeof req.body === "string" ? JSON.parse(req.body) : req.body,
+      action: "append",
+    };
+    recreate(req, res, next);
+  },
 });
 
 router.post("/append/:name/:start_end_prop", authorize("data.geodatasets.write"), function (req, res, next) {
@@ -2520,8 +2611,68 @@ router.post("/recreate/:name/:start_end_prop", authorize("data.geodatasets.write
   recreate(req, res, next);
 });
 
-router.post("/recreate", authorize("data.geodatasets.write"), function (req, res, next) {
-  recreate(req, res, next);
+defineRoute(router, {
+  method: "post",
+  path: "/recreate",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "create_geodataset",
+      description:
+        "Create a new geodataset or completely replace an existing one from a GeoJSON FeatureCollection (computes field_stats automatically). Reference it in a Vector layer via url 'geodatasets:<name>'.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name (alphanumeric/underscores)"),
+        geojson: z
+          .record(z.string(), z.any())
+          .describe("GeoJSON FeatureCollection (or single Feature) to ingest"),
+        startProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding start timestamps"),
+        endProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding end timestamps"),
+        groupIdProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding group IDs"),
+        featureIdProp: z
+          .string()
+          .optional()
+          .describe("Optional feature property name holding stable feature IDs"),
+        filename: z.string().optional().describe("Optional source filename metadata"),
+      }),
+      toRequest: (args) => {
+        const fc =
+          args.geojson && args.geojson.type === "Feature"
+            ? { type: "FeatureCollection", features: [args.geojson] }
+            : args.geojson;
+        return {
+          body: {
+            name: args.name,
+            geojson: fc,
+            startProp: args.startProp || null,
+            endProp: args.endProp || null,
+            groupIdProp: args.groupIdProp || null,
+            featureIdProp: args.featureIdProp || null,
+            filename: args.filename || null,
+            action: "recreate",
+          },
+        };
+      },
+    },
+  },
+  handler: function (req, res, next) {
+    recreate(req, res, next);
+  },
 });
 
 function recreate(req, res, next) {
@@ -2758,7 +2909,47 @@ function populateGeodatasetTable(
     });
 }
 
-router.delete("/remove/:name", authorize("data.geodatasets.write"), function (req, res, next) {
+defineRoute(router, {
+  method: "delete",
+  path: "/remove/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "delete_geodataset",
+      description:
+        "Permanently delete a geodataset and drop its PostGIS table. Destructive and irreversible: confirmName must exactly match name.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name to delete"),
+        confirmName: z
+          .string()
+          .min(1)
+          .describe("Must exactly match 'name' to confirm permanent deletion"),
+      }),
+      toRequest: (args) => ({
+        path: `/remove/${encodeURIComponent(args.name)}`,
+        body: { _mcpConfirmName: args.confirmName },
+      }),
+    },
+  },
+  handler: function (req, res, next) {
+    if (
+      req.body &&
+      req.body._mcpConfirmName !== undefined &&
+      req.body._mcpConfirmName !== req.params.name
+    ) {
+      res.status(400).send({
+        status: "failure",
+        message: `Confirmation failed: confirmName ('${req.body._mcpConfirmName}') must exactly match name ('${req.params.name}').`,
+      });
+      return;
+    }
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then((result) => {
       if (result) {
@@ -2819,7 +3010,7 @@ router.delete("/remove/:name", authorize("data.geodatasets.write"), function (re
           `Tried to delete nonexistent geodataset table: ${req.params.name}`,
           "geodatasets",
           null,
-          err
+          null
         );
         res.send({
           status: "failure",
@@ -2844,6 +3035,7 @@ router.delete("/remove/:name", authorize("data.geodatasets.write"), function (re
       });
       return null;
     });
+  },
 });
 
 module.exports = router;
