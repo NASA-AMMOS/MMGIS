@@ -662,6 +662,28 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
+        const isMoveOrUuidChange =
+          args.placement != null ||
+          (args.layer &&
+            args.layer.uuid != null &&
+            String(args.layer.uuid) !== String(args.layerUUID));
+        if (
+          isMoveOrUuidChange &&
+          ctx.cfg &&
+          Array.isArray(ctx.cfg.allowedCapabilities) &&
+          !ctx.cfg.allowedCapabilities.includes("mission.config.edit")
+        ) {
+          return {
+            status: 403,
+            body: {
+              status: "failure",
+              code: "mcp_ceiling_denied",
+              message:
+                "Moving a layer or changing its UUID requires 'mission.config.edit', which is not allowed by MCP_ALLOWED_CAPABILITIES.",
+            },
+          };
+        }
+
         const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
         if (conflict) return conflict;
 
@@ -827,7 +849,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       name: "move_layer",
       description:
         "Move or reorder an existing layer (including a header and its sublayers) to a new placement.path and/or placement.index in a single version save. Supports expectedVersion and dryRun.",
-      capability: "mission.layer.edit",
+      capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
       annotations: {
@@ -870,7 +892,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
 
         const denied = await assertMissionCapability(
           ctx,
-          "mission.layer.edit",
+          "mission.config.edit",
           args.mission
         );
         if (denied) return denied;
@@ -891,8 +913,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           };
         }
 
-        const clonedLayers = JSON.parse(JSON.stringify(cfgObj.layers || []));
-        const destBeforeDetach = findHeaderContainer(clonedLayers, args.placement.path);
+        const nextCfg = JSON.parse(JSON.stringify(cfgObj));
+        if (!Array.isArray(nextCfg.layers)) nextCfg.layers = [];
+        const destBeforeDetach = findHeaderContainer(nextCfg.layers, args.placement.path);
         if (!destBeforeDetach) {
           return {
             status: 400,
@@ -903,14 +926,28 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           };
         }
         // Prevent moving a header into itself or its own descendant
-        const detached = detachLayerByUuid(clonedLayers, args.layerUUID);
-        const destAfterDetach = findHeaderContainer(clonedLayers, args.placement.path);
+        const detached = detachLayerByUuid(nextCfg.layers, args.layerUUID);
+        const destAfterDetach = findHeaderContainer(nextCfg.layers, args.placement.path);
         if (!destAfterDetach) {
           return {
             status: 400,
             body: {
               status: "failure",
               message: `Cannot move layer '${found.layer.name}' into itself or one of its own sublayers ('${args.placement.path}').`,
+            },
+          };
+        }
+        insertIntoContainer(destAfterDetach, detached, args.placement.index);
+
+        const validator = resolveValidator(ctx);
+        const check = validator(nextCfg);
+        if (!check.valid) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: "Move would produce an invalid mission configuration.",
+              errors: check.errors || [],
             },
           };
         }
@@ -934,13 +971,11 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
 
         const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
-          path: "/updateLayer",
+          path: "/upsert",
           baseUrl: "/api/configure",
           body: {
             mission: args.mission,
-            layerUUID: args.layerUUID,
-            layer: {},
-            placement: args.placement,
+            config: nextCfg,
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
               : {}),
@@ -1092,8 +1127,18 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             });
             Object.keys(found.layer).forEach((k) => delete found.layer[k]);
             Object.assign(found.layer, merged);
+            const effectiveUuid = found.layer.uuid || item.layerUUID;
             if (item.placement) {
-              const detached = detachLayerByUuid(nextCfg.layers, item.layerUUID);
+              const detached = detachLayerByUuid(nextCfg.layers, effectiveUuid);
+              if (!detached) {
+                return {
+                  status: 404,
+                  body: {
+                    status: "failure",
+                    message: `operations[${i}] (update): Layer '${effectiveUuid}' could not be detached for move.`,
+                  },
+                };
+              }
               const destPath = item.placement.path || "";
               const container = findHeaderContainer(nextCfg.layers, destPath);
               if (!container) {
@@ -1108,9 +1153,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               insertIntoContainer(container, detached, item.placement.index);
             }
             for (const w of validateLayerValues(found.layer)) {
-              warnings.push(`operations[${i}] (${found.layer.name || item.layerUUID}): ${w}`);
+              warnings.push(`operations[${i}] (${found.layer.name || effectiveUuid}): ${w}`);
             }
-            summary.push({ op: "update", uuid: item.layerUUID, name: found.layer.name });
+            summary.push({ op: "update", uuid: effectiveUuid, name: found.layer.name });
           } else if (item.op === "move") {
             if (!item.layerUUID || !item.placement) {
               return {
