@@ -913,8 +913,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           };
         }
 
-        const clonedLayers = JSON.parse(JSON.stringify(cfgObj.layers || []));
-        const destBeforeDetach = findHeaderContainer(clonedLayers, args.placement.path);
+        const nextCfg = JSON.parse(JSON.stringify(cfgObj));
+        if (!Array.isArray(nextCfg.layers)) nextCfg.layers = [];
+        const destBeforeDetach = findHeaderContainer(nextCfg.layers, args.placement.path);
         if (!destBeforeDetach) {
           return {
             status: 400,
@@ -925,14 +926,28 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           };
         }
         // Prevent moving a header into itself or its own descendant
-        const detached = detachLayerByUuid(clonedLayers, args.layerUUID);
-        const destAfterDetach = findHeaderContainer(clonedLayers, args.placement.path);
+        const detached = detachLayerByUuid(nextCfg.layers, args.layerUUID);
+        const destAfterDetach = findHeaderContainer(nextCfg.layers, args.placement.path);
         if (!destAfterDetach) {
           return {
             status: 400,
             body: {
               status: "failure",
               message: `Cannot move layer '${found.layer.name}' into itself or one of its own sublayers ('${args.placement.path}').`,
+            },
+          };
+        }
+        insertIntoContainer(destAfterDetach, detached, args.placement.index);
+
+        const validator = resolveValidator(ctx);
+        const check = validator(nextCfg);
+        if (!check.valid) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: "Move would produce an invalid mission configuration.",
+              errors: check.errors || [],
             },
           };
         }
@@ -956,13 +971,11 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
 
         const res = await invokeRouter(resolveRouter(ctx), {
           method: "POST",
-          path: "/updateLayer",
+          path: "/upsert",
           baseUrl: "/api/configure",
           body: {
             mission: args.mission,
-            layerUUID: args.layerUUID,
-            layer: {},
-            placement: args.placement,
+            config: nextCfg,
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
               : {}),
