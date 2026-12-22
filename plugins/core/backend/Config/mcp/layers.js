@@ -662,6 +662,28 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         forceClientUpdate: z.boolean().optional(),
       },
       async execute(args, ctx) {
+        const isMoveOrUuidChange =
+          args.placement != null ||
+          (args.layer &&
+            args.layer.uuid != null &&
+            String(args.layer.uuid) !== String(args.layerUUID));
+        if (
+          isMoveOrUuidChange &&
+          ctx.cfg &&
+          Array.isArray(ctx.cfg.allowedCapabilities) &&
+          !ctx.cfg.allowedCapabilities.includes("mission.config.edit")
+        ) {
+          return {
+            status: 403,
+            body: {
+              status: "failure",
+              code: "mcp_ceiling_denied",
+              message:
+                "Moving a layer or changing its UUID requires 'mission.config.edit', which is not allowed by MCP_ALLOWED_CAPABILITIES.",
+            },
+          };
+        }
+
         const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
         if (conflict) return conflict;
 
@@ -827,7 +849,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       name: "move_layer",
       description:
         "Move or reorder an existing layer (including a header and its sublayers) to a new placement.path and/or placement.index in a single version save. Supports expectedVersion and dryRun.",
-      capability: "mission.layer.edit",
+      capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
       annotations: {
@@ -870,7 +892,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
 
         const denied = await assertMissionCapability(
           ctx,
-          "mission.layer.edit",
+          "mission.config.edit",
           args.mission
         );
         if (denied) return denied;
