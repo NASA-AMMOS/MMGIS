@@ -1271,14 +1271,42 @@ if (fullAccess)
       mcp: {
         name: "list_mission_versions",
         description:
-          "List saved configuration versions and timestamps for an MMGIS mission (mission admin only; requires mission.config.edit). Returns version numbers and timestamps only; use rollback_mission_config(dryRun: true) to diff a historical version against the current config.",
+          "List saved configuration versions and timestamps for an MMGIS mission (mission admin only; requires mission.config.edit). Pass `limit` to return only the most recent N versions. Use rollback_mission_config(dryRun: true) to diff a historical version against the current config.",
         capability: "mission.config.edit",
         mutating: false,
         missionArg: "mission",
         inputSchema: (z) => ({
           mission: z.string().min(1).describe("Mission name"),
+          limit: z
+            .number()
+            .int()
+            .positive()
+            .max(500)
+            .optional()
+            .describe("Optional maximum number of most-recent versions to return."),
         }),
         toRequest: (args) => ({ query: { mission: args.mission } }),
+        formatResult(res, args) {
+          if (
+            res.status >= 400 ||
+            !res.body ||
+            !Array.isArray(res.body.versions) ||
+            typeof args.limit !== "number"
+          ) {
+            return res;
+          }
+          const totalVersions = res.body.versions.length;
+          if (totalVersions <= args.limit) return res;
+          return {
+            ...res,
+            body: {
+              ...res.body,
+              totalVersions,
+              truncated: true,
+              versions: res.body.versions.slice(-args.limit),
+            },
+          };
+        },
       },
     },
     handler(req, res, next) {
