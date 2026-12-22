@@ -477,7 +477,11 @@ function createConfigRuntimeHelpers(invokeRouter) {
     const currentVersion = extractVersionNumber(fullRes);
     if (currentVersion === null || currentVersion !== expectedVersion) {
       let diff;
-      if (currentVersion !== null) {
+      const canReadHistory =
+        !ctx.cfg ||
+        (Array.isArray(ctx.cfg.allowedCapabilities) &&
+          ctx.cfg.allowedCapabilities.includes("mission.config.edit"));
+      if (currentVersion !== null && canReadHistory) {
         try {
           const expectedRes = await invokeRouter(resolveRouter(ctx), {
             method: "GET",
