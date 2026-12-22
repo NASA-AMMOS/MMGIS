@@ -180,8 +180,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       name: "search_layers",
       description:
         "Search layers across all accessible MMGIS missions in a single call (respecting RBAC and MCP_ALLOWED_MISSIONS). Ideal for cross-mission audits like 'list 10 layers missing a description' without fanning out per-mission get_mission_config calls. Stops early once `limit` matches are found.",
-      capability: "site.view",
-      orCapabilities: ["mission.view"],
+      capability: "mission.view",
       mutating: false,
       annotations: {
         readOnlyHint: true,
@@ -254,7 +253,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             ctx.cfg.allowedMissions.includes(m)
           );
         }
-        if (Array.isArray(args.missions) && args.missions.length > 0) {
+        if (Array.isArray(args.missions)) {
           const requested = new Set(args.missions);
           targetMissions = targetMissions.filter((m) => requested.has(m));
         }

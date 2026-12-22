@@ -2599,6 +2599,21 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
         "Beta:BetaVector",
       ]);
 
+      // 1b. Empty missions filter returns 0 layers instead of searching all missions
+      const emptyCrossRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: {
+          name: "search_layers",
+          arguments: { missions: [] },
+        },
+      });
+      const emptyCross = JSON.parse(emptyCrossRes.body.result.content[0].text);
+      expect(emptyCross.count).toBe(0);
+      expect(emptyCross.missionsSearched).toBe(0);
+      expect(emptyCross.layers).toEqual([]);
+
       // 2. get_layer with includeSublayers: false + fields
       const glRes = await mcpPost(srv.baseUrl, {
         jsonrpc: "2.0",
