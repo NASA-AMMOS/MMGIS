@@ -1154,21 +1154,29 @@ if (fullAccess)
       res.send({ status: "failure", message: "Missing cloneMission." });
       return;
     }
+    const cloneMission = req.body.cloneMission;
+    if (
+      cloneMission !== cloneMission.trim() ||
+      !/^[A-Za-z_][A-Za-z0-9_ -]*$/.test(cloneMission)
+    ) {
+      res.send({ status: "failure", message: "Invalid cloneMission name." });
+      return;
+    }
     get(req, res, next, function (r) {
       if (r.status == "success") {
-        r.config.msv.mission = req.body.cloneMission;
+        r.config.msv.mission = cloneMission;
         // Set missionFolderName to match the new mission name
-        r.config.msv.missionFolderName = req.body.cloneMission;
+        r.config.msv.missionFolderName = cloneMission;
         req.body.config =
           req.body.hasPaths == "true"
             ? relativizePaths(r.config, req.body.existingMission)
             : r.config;
-        req.body.mission = req.body.cloneMission;
+        req.body.mission = cloneMission;
         execFile(
           "python",
           [
             "private/api/create_mission.py",
-            encodeURIComponent(req.body.cloneMission),
+            encodeURIComponent(cloneMission),
           ],
           function (error, stdout, stderr) {
             stdout = JSON.parse(stdout);
@@ -1399,10 +1407,8 @@ if (fullAccess)
                     res.send(payload);
                   };
 
-                  const srcDir = "./Missions/" + missionName;
-                  const destDir = "./Missions/" + newName;
-                  if (followFolder && fs.existsSync(srcDir)) {
-                    fs.rename(srcDir, destDir, (err) => {
+                  if (followFolder && fs.existsSync(resolvedSrc)) {
+                    fs.rename(resolvedSrc, resolvedDest, (err) => {
                       if (err) {
                         respond(
                           "Successfully renamed mission to " +
