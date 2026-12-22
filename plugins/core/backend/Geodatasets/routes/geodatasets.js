@@ -2595,6 +2595,30 @@ defineRoute(router, {
           body: fc,
         };
       },
+      formatResult(res, args) {
+        if (res.status >= 400 || res.body?.status !== "success") return res;
+        const featuresSubmitted = Array.isArray(args.geojson?.features)
+          ? args.geojson.features.length
+          : args.geojson?.type === "Feature"
+          ? 1
+          : 0;
+        return {
+          status: res.status,
+          body: {
+            status: "success",
+            message:
+              res.body.message ||
+              `Appended ${featuresSubmitted} feature(s) to geodataset '${args.name}'.`,
+            body: {
+              ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
+              name: args.name,
+              url: `geodatasets:${args.name}`,
+              action: "append",
+              featuresSubmitted,
+            },
+          },
+        };
+      },
     },
   },
   handler: function (req, res, next) {
@@ -2704,6 +2728,30 @@ defineRoute(router, {
             featureIdProp: args.featureIdProp || null,
             filename: args.filename || null,
             action: "recreate",
+          },
+        };
+      },
+      formatResult(res, args) {
+        if (res.status >= 400 || res.body?.status !== "success") return res;
+        const featuresSubmitted = Array.isArray(args.geojson?.features)
+          ? args.geojson.features.length
+          : args.geojson?.type === "Feature"
+          ? 1
+          : 0;
+        return {
+          status: res.status,
+          body: {
+            status: "success",
+            message:
+              res.body.message ||
+              `Created/replaced geodataset '${args.name}' with ${featuresSubmitted} feature(s).`,
+            body: {
+              ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
+              name: args.name,
+              url: `geodatasets:${args.name}`,
+              action: "recreate",
+              featuresSubmitted,
+            },
           },
         };
       },

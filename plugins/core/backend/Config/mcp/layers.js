@@ -132,6 +132,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             mission: args.mission,
             version: extractVersionNumber(fullRes),
             msv: cfgObj.msv || null,
+            time: cfgObj.time || null,
             look: cfgObj.look
               ? { missionname: cfgObj.look.missionname, pagename: cfgObj.look.pagename }
               : null,
@@ -162,7 +163,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           .string()
           .min(1)
           .optional()
-          .describe(`Optional filter by MMGIS layer type (installed: ${layerTypesDoc})`),
+          .describe("Optional filter by layer type (e.g. 'vector', 'tile', 'header')"),
         query: z
           .string()
           .optional()
@@ -185,6 +186,10 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           .describe(
             "Optional dot-path field name; when set, return only layers where that field is missing, null, or blank (e.g. 'description')."
           ),
+        includeHeaders: z
+          .boolean()
+          .optional()
+          .describe("Set to false to exclude 'header' folder groups (default true)."),
         limit: z
           .number()
           .int()
@@ -203,6 +208,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           extraFields: args.fields,
           missingField: args.missingField,
         });
+        if (args.includeHeaders === false) {
+          layers = layers.filter((l) => l.type !== "header");
+        }
         if (args.type) layers = layers.filter((l) => l.type === args.type);
         if (args.query) {
           const q = args.query.toLowerCase();
@@ -259,7 +267,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           .string()
           .min(1)
           .optional()
-          .describe(`Optional filter by MMGIS layer type (installed: ${layerTypesDoc})`),
+          .describe("Optional filter by layer type (e.g. 'vector', 'tile', 'header')"),
         query: z
           .string()
           .optional()
@@ -282,6 +290,10 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           .describe(
             "Optional dot-path field name; when set, return only layers where that field is missing, null, or blank (e.g. 'description')."
           ),
+        includeHeaders: z
+          .boolean()
+          .optional()
+          .describe("Set to false to exclude 'header' folder groups (default true)."),
         limit: z
           .number()
           .int()
@@ -322,7 +334,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         const cap = typeof args.limit === "number" ? args.limit : 50;
         const results = [];
         let truncated = false;
-        let missionsSearched = 0;
+        const searchedMissions = [];
 
         for (let i = 0; i < targetMissions.length; i++) {
           const mission = targetMissions[i];
@@ -330,7 +342,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             truncated = true;
             break;
           }
-          missionsSearched += 1;
+          searchedMissions.push(mission);
           const fullRes = await fetchFullMissionConfig(mission, ctx);
           if (isMissionReadFailure(fullRes)) continue;
           const cfgObj = extractConfigObject(fullRes) || {};
@@ -338,6 +350,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             extraFields: args.fields,
             missingField: args.missingField,
           });
+          if (args.includeHeaders === false) {
+            layers = layers.filter((l) => l.type !== "header");
+          }
           if (args.type) layers = layers.filter((l) => l.type === args.type);
           if (args.query) {
             const q = args.query.toLowerCase();
@@ -362,14 +377,22 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           }
         }
 
+        const skippedMissions = targetMissions.slice(searchedMissions.length);
+
         return {
           status: 200,
           body: {
             status: "success",
             count: results.length,
-            missionsSearched,
+            missionsSearched: searchedMissions.length,
             missionsTotal: targetMissions.length,
-            ...(truncated ? { truncated: true } : {}),
+            ...(truncated
+              ? {
+                  truncated: true,
+                  searchedMissions,
+                  skippedMissions,
+                }
+              : {}),
             layers: results,
           },
         };
@@ -451,7 +474,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     },
     {
       name: "add_layer",
-      description: `Add a new layer (or header group) to an MMGIS mission. Installed layer.type values: ${layerTypesDoc}. Required fields by type: header (name, type); tile/vectortile/image (name, type, url, minZoom, maxNativeZoom, maxZoom); data (name, type, demtileurl, minZoom, maxNativeZoom, maxZoom); vector/velocity/3dtiles (name, type, url); query (name, type, query.endpoint); model (name, type, url, position, rotation, scale); video (name, type, url, boundingBox). URL conventions for layer.url: 'geodatasets:<name>' (PostGIS GeoDatasets), 'stac-collection:<id>' (STAC collections), 'http(s)://...', or mission-relative paths (e.g. 'Layers/data.geojson', or 'Layers/tiles/{z}/{x}/{y}.png' for local tile pyramids). Use placement.path as dot-separated header names (e.g. "Imagery.Basemaps") and optional placement.index to position the layer. Note: omitted fields may receive backend defaults (e.g. visibility: true, initialOpacity: 1) that differ from Configure UI metaconfig defaults; dryRun=true checks expectedVersion, resolves placement.path, runs full config/UUID validation, and returns currentVersion without persisting.`,
+      description: `Add a layer or header to an MMGIS mission. Types: ${layerTypesDoc}. Required: header (name,type); tile/vectortile/image (+url,minZoom,maxNativeZoom,maxZoom); data (+demtileurl,minZoom,maxNativeZoom,maxZoom); vector/velocity/3dtiles (+url); query (+query.endpoint); model (+url,position,rotation,scale); video (+url,boundingBox). URLs: 'geodatasets:<name>', 'stac-collection:<id>', 'http(s)://...', or mission-relative 'Layers/...'. Supports placement.path, expectedVersion, and dryRun.`,
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -1229,6 +1252,9 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           }
         }
 
+        // Compute diff before validate() backfills defaults onto untouched layers.
+        const diff = computeConfigDiff(beforeCfg, nextCfg);
+
         const validate = resolveValidator(ctx);
         const validation = validate(nextCfg);
         if (!validation.valid) {
@@ -1242,7 +1268,6 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           };
         }
 
-        const diff = computeConfigDiff(beforeCfg, nextCfg);
         const currentVersion = extractVersionNumber(fullRes);
 
         if (args.dryRun) {
