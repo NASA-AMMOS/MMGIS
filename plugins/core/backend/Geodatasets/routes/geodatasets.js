@@ -2505,6 +2505,47 @@ defineRoute(router, {
   },
 });
 
+function normalizeAndValidateMcpGeoJson(geojson) {
+  const fc =
+    geojson && geojson.type === "Feature"
+      ? { type: "FeatureCollection", features: [geojson] }
+      : geojson;
+  if (!fc || fc.type !== "FeatureCollection" || !Array.isArray(fc.features)) {
+    return {
+      errorResponse: {
+        status: 400,
+        body: {
+          status: "failure",
+          message:
+            "geojson must be a GeoJSON FeatureCollection with a 'features' array (or a single Feature).",
+        },
+      },
+    };
+  }
+  for (let i = 0; i < fc.features.length; i++) {
+    const f = fc.features[i];
+    if (
+      !f ||
+      typeof f !== "object" ||
+      !f.geometry ||
+      typeof f.geometry !== "object" ||
+      typeof f.geometry.type !== "string" ||
+      !f.geometry.type
+    ) {
+      return {
+        errorResponse: {
+          status: 400,
+          body: {
+            status: "failure",
+            message: `Feature at index ${i} is missing a valid geometry (non-null geometry with a string 'type' is required).`,
+          },
+        },
+      };
+    }
+  }
+  return { fc };
+}
+
 defineRoute(router, {
   method: "post",
   path: "/append/:name",
@@ -2539,10 +2580,9 @@ defineRoute(router, {
         filename: z.string().optional().describe("Optional source filename metadata"),
       }),
       toRequest: (args) => {
-        const fc =
-          args.geojson && args.geojson.type === "Feature"
-            ? { type: "FeatureCollection", features: [args.geojson] }
-            : args.geojson;
+        const validated = normalizeAndValidateMcpGeoJson(args.geojson);
+        if (validated.errorResponse) return validated;
+        const fc = validated.fc;
         const query = {};
         if (args.startProp) query.start_prop = args.startProp;
         if (args.endProp) query.end_prop = args.endProp;
@@ -2651,10 +2691,9 @@ defineRoute(router, {
         filename: z.string().optional().describe("Optional source filename metadata"),
       }),
       toRequest: (args) => {
-        const fc =
-          args.geojson && args.geojson.type === "Feature"
-            ? { type: "FeatureCollection", features: [args.geojson] }
-            : args.geojson;
+        const validated = normalizeAndValidateMcpGeoJson(args.geojson);
+        if (validated.errorResponse) return validated;
+        const fc = validated.fc;
         return {
           body: {
             name: args.name,
