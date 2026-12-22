@@ -148,12 +148,19 @@ def chronice(body, target, fromFormat, time, lon_deg=None):
 
     bodyLow = body.lower()
     targetLow = target.lower()
+    fromLow = fromFormat.lower()
+
+    if fromLow not in ('utc', 'lmst'):
+        return json.dumps({
+            "error": True,
+            "message": f"Unsupported from format '{fromFormat}'. Expected 'utc' or 'lmst'."
+        })
 
     # --- Lunar LSMT (uses et2lst) ---
     if bodyLow == 'moon':
         if lon_deg is None:
             return json.dumps({"error": True, "message": "Lunar LSMT requires observer longitude"})
-        if fromFormat == 'utc':
+        if fromLow == 'utc':
             result = _lunar_utc_to_lsmt(time, lon_deg)
         else:
             result = _lunar_lsmt_to_utc(time, lon_deg)
@@ -165,8 +172,13 @@ def chronice(body, target, fromFormat, time, lon_deg=None):
         targetId = -76900
     elif targetLow == 'mars2020':
         targetId = -168900
+    else:
+        return json.dumps({
+            "error": True,
+            "message": f"Unsupported target '{target}' for body '{body}'. Expected 'MARS2020' or 'MSL' (or body='MOON', target='MOON')."
+        })
 
-    if fromFormat == 'utc':
+    if fromLow == 'utc':
         et = spiceypy.utc2et(time)
         result = spiceypy.sce2s(targetId, et)
         result = sclk2lmst(result, targetLow)
