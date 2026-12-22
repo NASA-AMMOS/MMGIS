@@ -1275,10 +1275,16 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           },
           sourceReq: ctx.req,
         });
+        const batchNewlyAdded = Array.isArray(diff.addedLayers)
+          ? diff.addedLayers
+              .filter((l) => l && l.uuid)
+              .map((l) => ({ name: l.name, uuid: l.uuid }))
+          : [];
         return attachStructuredVersion(res, args.mission, ctx, {
           appliedCount: summary.length,
           operations: summary,
           diff,
+          ...(batchNewlyAdded.length > 0 ? { newlyAddedUUIDs: batchNewlyAdded } : {}),
           ...(warnings.length > 0 ? { warnings } : {}),
         });
       },

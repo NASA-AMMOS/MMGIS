@@ -347,7 +347,7 @@ module.exports = function buildMetaconfigTools(z) {
     {
       name: "describe_config_options",
       description:
-        "Inspect MMGIS metaconfig schemas (fields, types, enums, bounds, defaults) for mission tabs (home, ui, coordinates, time) and installed plugins (tool:, attachment:, component:, layertype:). Call with no args for sections, or pass section/query.",
+        "Inspect MMGIS metaconfig schemas (fields, types, enums, bounds, defaults) for mission tabs (home, ui, coordinates, time) and installed plugins (tool:, attachment:, component:, layertype:). Call with no args for sections, or combine section + query (e.g. section='layertype:vector', query='dynamicStyle') for focused full details without dumping an entire section.",
       capability: "site.view",
       orCapabilities: ["mission.view", "mission.config.edit"],
       mutating: false,
