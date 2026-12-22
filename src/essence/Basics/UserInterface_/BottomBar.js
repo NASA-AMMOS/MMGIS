@@ -142,7 +142,10 @@ let BottomBar = {
                     const temp = document.createElement('div')
                     temp.appendChild(copyEle)
                     parentElement.appendChild(temp)
-                    temp.setAttribute('style', attribute)
+                    temp.setAttribute(
+                        'style',
+                        `position: absolute; left: 0; top: 0; ${attribute}`
+                    )
                     copyEle.removeAttribute('style')
                 })
 
