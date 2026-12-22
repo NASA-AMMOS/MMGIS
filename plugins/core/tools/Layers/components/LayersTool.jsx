@@ -28,11 +28,6 @@ import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
 import LayerTypeRegistry from '@basics/Layers_/registry/LayerTypeRegistry'
 import Filtering from '@basics/Layers_/Filtering/Filtering'
-import {
-    isShowingAllVersions,
-    offersVersionToggle,
-    setShowAllVersions,
-} from '@basics/Layers_/capture/versions'
 import TimeUI from '@basics/TimeControl_/TimeUI'
 import Help from '@basics/UserInterface_/components/Help/Help'
 import Modal from '@basics/UserInterface_/components/Modal/Modal'
@@ -1427,18 +1422,6 @@ function CoreSettings({ layer, api }) {
                     defaultValue={1}
                     onChange={(value) => api.setOpacity(value)}
                 />
-                {offersVersionToggle(layer) && (
-                    <Checkbox
-                        checked={isShowingAllVersions(layer.name)}
-                        onCheckedChange={async (on) => {
-                            setShowAllVersions(layer.name, on === true)
-                            await api.reload()
-                        }}
-                        showCheck
-                    >
-                        Show all versions
-                    </Checkbox>
-                )}
                 {DisplayComponent && (
                     <PluginSectionBoundary key="display-extension">
                         <DisplayComponent

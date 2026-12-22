@@ -9,7 +9,6 @@ import LayerTypeRegistry from '../registry/LayerTypeRegistry'
 import LayerInterface from '../interface/LayerInterface'
 import { acceptsDynamicResult, sourceCtx } from './dynamicExtent'
 import { getStatsFields } from '../render/layerDynamicStyle'
-import { newestOnly } from './versions'
 
 function isKmlUrl(url) {
     try {
@@ -518,7 +517,8 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                                 ''
                             ),
                             zoom: zoom,
-                            noDuplicates: newestOnly(layerData),
+                            noDuplicates:
+                                layerData?.variables?.noDuplicates === true,
                             _source:
                                 layerData?.variables
                                     ?.getFeaturePropertiesOnClick === true
@@ -888,7 +888,7 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                 }
                 const statsFields = getStatsFields(layerData)
                 if (statsFields.length > 0) body.stats = statsFields.join(',')
-                body.noDuplicates = newestOnly(layerData)
+                body.noDuplicates = layerData?.variables?.noDuplicates === true
                 body._source =
                     layerData?.variables?.getFeaturePropertiesOnClick === true
                         ? ['group_id', 'feature_id']
