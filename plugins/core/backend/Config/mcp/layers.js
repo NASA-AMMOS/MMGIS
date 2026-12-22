@@ -10,6 +10,7 @@ const {
   isMissionReadFailure,
   normalizeReadFailure,
   deepMergePreview,
+  validateLayerValues,
   createConfigRuntimeHelpers,
 } = require("./helpers");
 
@@ -535,6 +536,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             };
           }
 
+          const warnings = validateLayerValues(clonedLayer);
           return {
             status: 200,
             body: {
@@ -544,6 +546,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               mission: args.mission,
               currentVersion,
               valid: true,
+              ...(warnings.length > 0 ? { warnings } : {}),
               layer: args.layer,
               placement: {
                 path: rawPath || null,
@@ -573,7 +576,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "update_layer",
       description:
-        "Update an existing layer by UUID in an MMGIS mission. Note: MMGIS deep-merges provided fields into the existing layer (arrays may be merged/concatenated by the underlying handler; call get_layer first if replacing nested arrays). Supports optional placement to move the layer.",
+        "Update an existing layer by UUID in an MMGIS mission. Deep-merges provided object fields into the existing layer; array fields (e.g. variables.dynamicStyle.rules, tags) are replaced by default (arrayStrategy='replace') or appended when arrayStrategy='concat'. Supports optional placement to move the layer.",
       capability: "mission.layer.edit",
       mutating: true,
       missionArg: "mission",
@@ -587,6 +590,12 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         mission: z.string().min(1).describe("Mission name"),
         layerUUID: z.string().min(1).describe("Target layer UUID (the 'uuid' field from list_layers or add_layer's newlyAddedUUIDs)"),
         layer: z.record(z.string(), z.any()).describe("Partial or full layer fields to update"),
+        arrayStrategy: z
+          .enum(["replace", "concat"])
+          .optional()
+          .describe(
+            "How to merge array fields (e.g. variables.dynamicStyle.rules, tags): 'replace' (default) overwrites arrays with the provided value; 'concat' appends to existing arrays."
+          ),
         placement: z
           .object({
             path: z
@@ -612,6 +621,8 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
         const conflict = await checkExpectedVersion(args.mission, args.expectedVersion, ctx);
         if (conflict) return conflict;
 
+        const arrayStrategy = args.arrayStrategy || "replace";
+
         if (args.dryRun) {
           const denied = await assertMissionCapability(
             ctx,
@@ -634,6 +645,10 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               },
             };
           }
+          const mergedAfter = deepMergePreview(found.layer, args.layer, {
+            arrayStrategy,
+          });
+          const warnings = validateLayerValues(mergedAfter);
           return {
             status: 200,
             body: {
@@ -644,9 +659,11 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
               currentVersion: extractVersionNumber(fullRes),
               uuid: args.layerUUID,
               layerUUID: args.layerUUID,
+              arrayStrategy,
+              ...(warnings.length > 0 ? { warnings } : {}),
               before: found.layer,
               patch: args.layer,
-              after: deepMergePreview(found.layer, args.layer),
+              after: mergedAfter,
               placement: args.placement || null,
             },
           };
@@ -660,6 +677,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             mission: args.mission,
             layerUUID: args.layerUUID,
             layer: args.layer,
+            arrayStrategy,
             ...(args.placement ? { placement: args.placement } : {}),
             ...(args.forceClientUpdate !== undefined
               ? { forceClientUpdate: args.forceClientUpdate }
