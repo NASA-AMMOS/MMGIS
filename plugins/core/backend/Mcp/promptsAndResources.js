@@ -53,8 +53,8 @@ Strip \`/Missions/<Mission>/\`, append \`/{z}/{x}/{y}<ext>\`, set \`tileformat: 
 }
 \`\`\`
 
-## Vector layer with tabular dataset link (\`datasetLinks\`)
-Reference tabular datasets by **bare name** (no \`datasets:\` prefix):
+## Vector layer with \`time\`, \`dynamicStyle\` & \`datasetLinks\`
+Reference tabular datasets by **bare name** (no \`datasets:\` prefix). For \`dynamicStyle\`, supported continuous ramps include \`viridis\`, \`plasma\`, \`inferno\`, \`magma\`, \`turbo\`, \`coolwarm\`:
 \`\`\`json
 {
   "mission": "MyMission",
@@ -62,7 +62,14 @@ Reference tabular datasets by **bare name** (no \`datasets:\` prefix):
     "name": "Rover Telemetry Points",
     "type": "vector",
     "url": "geodatasets:rover_points",
+    "time": { "enabled": true, "type": "requery", "endProp": "event_time", "format": "%Y-%m-%dT%H:%M:%SZ" },
     "variables": {
+      "dynamicStyle": {
+        "enabled": true,
+        "rules": [
+          { "property": "mag", "styleProp": "fillColor", "scale": "continuous", "colorRamp": "viridis" }
+        ]
+      },
       "datasetLinks": [
         { "dataset": "rover_telemetry", "column": "sol", "prop": "sol", "displayProp": "sol" }
       ]
