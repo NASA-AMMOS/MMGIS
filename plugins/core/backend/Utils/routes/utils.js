@@ -468,21 +468,15 @@ defineRoute(router, {
     mcp: {
       name: "get_raster_bands",
       description:
-        "Sample raster band values at a single point (x, y) in lon/lat ('ll') or pixel/projected ('xy') coordinates from a mission raster dataset (requires Python/GDAL). Prefer sample_raster_points for batch [lng, lat] sampling.",
+        "Sample raster band values at one (x, y) point ('ll' or 'xy') under '/Missions/...' (GDAL). Prefer sample_raster_points for batches.",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
-        path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
-        x: z.number().describe("X coordinate or longitude"),
-        y: z.number().describe("Y coordinate or latitude"),
-        xyorll: z
-          .enum(["xy", "ll"])
-          .optional()
-          .describe("Coordinate mode: 'll' for lon/lat or 'xy' for pixel/projected coords (default 'll')"),
-        bands: z
-          .string()
-          .optional()
-          .describe("Optional comma-separated band list (default '[[1,1]]')"),
+        path: z.string().min(1).describe("Raster path under '/Missions/'"),
+        x: z.number().describe("X or lon"),
+        y: z.number().describe("Y or lat"),
+        xyorll: z.enum(["xy", "ll"]).optional().describe("'ll' (default) or 'xy'"),
+        bands: z.string().optional().describe("Band list (default '[[1,1]]')"),
       }),
       beforeExecute: (args) => rejectNullBytePath(args.path),
       toRequest: (args) => ({
@@ -604,18 +598,18 @@ defineRoute(router, {
     mcp: {
       name: "spice_ll2aerll",
       description:
-        "Compute planetary SPICE azimuth, elevation, and range from an observer (lng, lat, height) to a target body at a single timestamp.",
+        "Compute SPICE azimuth, elevation, and range from observer (lng, lat, height) to target at one timestamp.",
       mutating: false,
       inputSchema: (z) => ({
-        lng: z.number().describe("Observer longitude (degrees)"),
-        lat: z.number().describe("Observer latitude (degrees)"),
-        height: z.number().describe("Observer height/elevation (meters)"),
-        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("SPICE target body name (e.g. 'SUN', 'EARTH')"),
-        time: z.string().min(1).describe("Timestamp string (e.g. ISO UTC)"),
-        obsRefFrame: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer reference frame (default 'IAU_MARS')"),
-        obsBody: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Observer planetary body (default 'MARS')"),
-        includeSunEarth: z.boolean().optional().describe("Include Sun/Earth vectors (default false)"),
-        isCustom: z.boolean().optional().describe("Use custom azimuth/elevation/range mode (default false)"),
+        lng: z.number().describe("Lon (deg)"),
+        lat: z.number().describe("Lat (deg)"),
+        height: z.number().describe("Elevation (m)"),
+        target: z.string().min(1).regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).describe("Target body (e.g. 'SUN')"),
+        time: z.string().min(1).describe("ISO UTC"),
+        obsRefFrame: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Default 'IAU_MARS'"),
+        obsBody: z.string().regex(SAFE_SPICE_NAME_RE, SAFE_SPICE_MSG).optional().describe("Default 'MARS'"),
+        includeSunEarth: z.boolean().optional(),
+        isCustom: z.boolean().optional(),
         customAz: z.number().optional(),
         customEl: z.number().optional(),
         customRange: z.number().optional(),
@@ -811,34 +805,14 @@ defineRoute(router, {
     mcp: {
       name: "spice_chronice",
       description:
-        "Convert between UTC and local solar time (Mars LMST / Lunar LSMT) using MMGIS SPICE kernels. Pass from='utc' to convert UTC -> LMST/LSMT, or from='lmst' to convert LMST/LSMT -> UTC. Example for Jezero Crater (Perseverance): { body: 'MARS', target: 'MARS2020', from: 'utc', time: '2026-12-22T02:27:32' }.",
+        "Convert UTC <-> Mars LMST / Lunar LSMT via SPICE (e.g. { body:'MARS', target:'MARS2020', from:'utc', time:'2026-12-22T02:27:32' }).",
       mutating: false,
       inputSchema: (z) => ({
-        body: z
-          .enum(["MARS", "MOON"])
-          .describe("Planetary body: 'MARS' or 'MOON'."),
-        target: z
-          .enum(["MARS2020", "MSL", "MOON"])
-          .describe(
-            "Mission/spacecraft identifier (NOT a time format): 'MARS2020' (Perseverance / Jezero Crater) or 'MSL' (Curiosity / Gale Crater) when body='MARS'; 'MOON' when body='MOON'."
-          ),
-        from: z
-          .enum(["utc", "lmst"])
-          .describe(
-            "Input time format (lowercase): 'utc' to convert UTC -> LMST/LSMT, or 'lmst' to convert LMST/LSMT -> UTC."
-          ),
-        time: z
-          .string()
-          .min(1)
-          .describe(
-            "Input timestamp string (ISO UTC like '2026-12-22T02:27:32' when from='utc', or LMST/LSMT like 'SOL-04070M09:30:00' / 'LDAY-00314L09:56:45' when from='lmst')."
-          ),
-        lng: z
-          .number()
-          .optional()
-          .describe(
-            "Observer east longitude in degrees (required when body='MOON'; unused for MARS)."
-          ),
+        body: z.enum(["MARS", "MOON"]),
+        target: z.enum(["MARS2020", "MSL", "MOON"]).describe("MARS2020/MSL for MARS; MOON for MOON"),
+        from: z.enum(["utc", "lmst"]).describe("'utc' -> LMST/LSMT, or 'lmst' -> UTC"),
+        time: z.string().min(1).describe("ISO UTC or LMST/LSMT timestamp"),
+        lng: z.number().optional().describe("Observer east lon deg (MOON only)"),
       }),
       toRequest(args) {
         const body = {
@@ -944,22 +918,12 @@ defineRoute(router, {
     mcp: {
       name: "transform_coordinates",
       description:
-        "Transform an array of [x, y] (or [x, y, z]) coordinates between two CRS definitions (e.g. 'EPSG:4326' and a custom planetary PROJ.4 string; runs in pure JS without GDAL). Use [lon, lat] order for geographic CRSs such as 'EPSG:4326'.",
+        "Transform [x, y] or [x, y, z] coordinates between CRS definitions (pure JS; use [lon, lat] for EPSG:4326).",
       mutating: false,
       inputSchema: (z) => ({
-        fromProj: z
-          .string()
-          .min(1)
-          .describe("Source CRS (e.g. 'EPSG:4326', 'EPSG:3857', or a PROJ.4 string)."),
-        toProj: z
-          .string()
-          .min(1)
-          .describe("Destination CRS (e.g. 'EPSG:4326', 'EPSG:3857', or a PROJ.4 string)."),
-        points: z
-          .array(z.array(z.number()).min(2).max(3))
-          .min(1)
-          .max(500)
-          .describe("Array of [x, y] or [x, y, z] coordinate tuples (max 500)."),
+        fromProj: z.string().min(1).describe("Source CRS (EPSG or PROJ.4)"),
+        toProj: z.string().min(1).describe("Destination CRS (EPSG or PROJ.4)"),
+        points: z.array(z.array(z.number()).min(2).max(3)).min(1).max(500).describe("[x,y] or [x,y,z] tuples (max 500)"),
       }),
       toRequest: (args) => ({
         body: {
@@ -1022,14 +986,11 @@ defineRoute(router, {
     mcp: {
       name: "inspect_raster_metadata",
       description:
-        "Inspect full GDAL raster metadata (dimensions, CRS/PROJ.4/WKT, native & WGS84 bounding boxes, pixel size, nodata, overviews, tiled status, and band info) for a raster under '/Missions/...' (requires Python/GDAL on the server; there is no MCP directory-listing tool for /Missions/).",
+        "Inspect GDAL raster metadata (dims, CRS/WKT, bbox, nodata, bands) for a file under '/Missions/...' (requires Python/GDAL).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
-        path: z
-          .string()
-          .min(1)
-          .describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')."),
+        path: z.string().min(1).describe("Raster path starting with '/Missions/'"),
       }),
       beforeExecute: (args) => rejectNullBytePath(args.path),
       toRequest: (args) => ({ body: { path: args.path } }),
@@ -1060,25 +1021,13 @@ defineRoute(router, {
     mcp: {
       name: "sample_raster_points",
       description:
-        "Sample single-pixel raster values (e.g. elevation or temperature) at up to 200 [lng, lat] points from a GeoTIFF/DEM under '/Missions/...'.",
+        "Sample single-pixel raster values at up to 200 [lng, lat] points from a GeoTIFF/DEM under '/Missions/...'.",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
-        path: z
-          .string()
-          .min(1)
-          .describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')."),
-        points: z
-          .array(z.tuple([z.number(), z.number()]))
-          .min(1)
-          .max(200)
-          .describe("Array of [lng, lat] tuples in degrees (max 200)."),
-        band: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe("1-based raster band number to sample (defaults to 1)."),
+        path: z.string().min(1).describe("Raster path starting with '/Missions/'"),
+        points: z.array(z.tuple([z.number(), z.number()])).min(1).max(200).describe("[lng, lat] tuples (max 200)"),
+        band: z.number().int().positive().optional().describe("1-based band (default 1)"),
       }),
       beforeExecute: (args) => rejectNullBytePath(args.path),
       toRequest: (args) => ({
@@ -1137,14 +1086,11 @@ defineRoute(router, {
     mcp: {
       name: "inspect_tile_pyramid",
       description:
-        "Inspect a local '{z}/{x}/{y}' tile directory under '/Missions/...' (bounded & non-recursive) to detect zoomLevels, minZoom, maxNativeZoom, tile file extensions, and TMS/metadata hints. To wire the result into add_layer (type='tile'), strip '/Missions/<Mission>/' and append '/{z}/{x}/{y}<ext>' (e.g. 'Layers/tiles/{z}/{x}/{y}.png'), set tileformat='tms' when tmsHint is true, and set maxZoom >= maxNativeZoom.",
+        "Inspect local '{z}/{x}/{y}' tile dir under '/Missions/...' for minZoom, maxNativeZoom, ext, and tmsHint. For add_layer(type='tile'), strip '/Missions/<Mission>/' + append '/{z}/{x}/{y}<ext>'.",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
-        path: z
-          .string()
-          .min(1)
-          .describe("Tile pyramid directory path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/tiles')."),
+        path: z.string().min(1).describe("Tile dir under '/Missions/'"),
       }),
       beforeExecute: (args) => rejectNullBytePath(args.path),
       toRequest: (args) => ({ body: { path: args.path } }),
@@ -1429,15 +1375,15 @@ defineRoute(router, {
     mcp: {
       name: "spice_sun_angles",
       description:
-        "Compute solar elevation, incidence, phase, emission, subsolar point, and Sun distance at a body surface point and UTC timestamp using SPICE (SuperAdmin & Data Admin only).",
+        "Compute solar elevation, incidence, phase, emission, subsolar point, and Sun distance via SPICE.",
       mutating: false,
       inputSchema: (z) => ({
-        body: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Target body name (e.g. 'MARS', 'MOON')."),
-        refFrame: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Body-fixed reference frame (e.g. 'IAU_MARS')."),
-        lat: z.number().min(-90).max(90).describe("Latitude in degrees (-90..90)."),
-        lng: z.number().min(-360).max(360).describe("Longitude in degrees (-360..360)."),
-        utc: z.string().min(4).max(64).describe("UTC timestamp string (e.g. '2023-11-10T00:21:31Z')."),
-        abcorr: z.enum(["NONE", "LT", "LT+S"]).optional().describe("Aberration correction (default 'LT+S')."),
+        body: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Target body (e.g. 'MARS')"),
+        refFrame: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Ref frame (e.g. 'IAU_MARS')"),
+        lat: z.number().min(-90).max(90).describe("Lat (deg)"),
+        lng: z.number().min(-360).max(360).describe("Lon (deg)"),
+        utc: z.string().min(4).max(64).describe("ISO UTC"),
+        abcorr: z.enum(["NONE", "LT", "LT+S"]).optional().describe("Default 'LT+S'"),
       }),
       toRequest: (args) => ({ body: args }),
     },
@@ -1477,18 +1423,18 @@ defineRoute(router, {
     mcp: {
       name: "spice_visibility_windows",
       description:
-        "Compute UTC time windows when a target (e.g. SUN, EARTH, MRO) is above minElevationDeg from a surface point (max 31-day span, SuperAdmin & Data Admin only).",
+        "Compute UTC windows when target is above minElevationDeg from (lat, lng) (max 31 days; SuperAdmin/Data Admin).",
       mutating: false,
       inputSchema: (z) => ({
-        body: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Observer body name (e.g. 'MARS', 'MOON')."),
-        refFrame: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Body-fixed reference frame (e.g. 'IAU_MARS')."),
-        target: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Target body/spacecraft name (e.g. 'SUN', 'EARTH', 'MRO')."),
-        lat: z.number().min(-90).max(90).describe("Observer latitude in degrees."),
-        lng: z.number().min(-360).max(360).describe("Observer longitude in degrees."),
-        startUtc: z.string().min(4).max(64).describe("Window start UTC string."),
-        endUtc: z.string().min(4).max(64).describe("Window end UTC string (at most 31 days after startUtc)."),
-        minElevationDeg: z.number().min(-90).max(90).optional().describe("Elevation threshold in degrees (default 0)."),
-        stepSeconds: z.number().min(60).max(86400).optional().describe("Search step in seconds (>= 60, default 600)."),
+        body: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Observer body (e.g. 'MARS')"),
+        refFrame: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Ref frame (e.g. 'IAU_MARS')"),
+        target: z.string().regex(SAFE_SPICE_IDENT_RE).describe("Target body/craft"),
+        lat: z.number().min(-90).max(90).describe("Lat (deg)"),
+        lng: z.number().min(-360).max(360).describe("Lon (deg)"),
+        startUtc: z.string().min(4).max(64).describe("Start UTC"),
+        endUtc: z.string().min(4).max(64).describe("End UTC (<=31d)"),
+        minElevationDeg: z.number().min(-90).max(90).optional().describe("Min el deg (default 0)"),
+        stepSeconds: z.number().min(60).max(86400).optional().describe("Step s (>=60, default 600)"),
       }),
       toRequest: (args) => ({ body: args }),
     },
@@ -1541,13 +1487,13 @@ defineRoute(router, {
     mcp: {
       name: "inspect_raster_stats",
       description:
-        "Compute bounded raster percentiles (e.g. p2/p98 stretch bounds), histogram, nodata fraction, and valid-data footprint (native + WGS84) for a raster under '/Missions/...' (SuperAdmin & Data Admin only; requires Python/GDAL on the server).",
+        "Compute raster percentiles (p2/p98), histogram, nodata fraction, and valid-data footprint under '/Missions/...' (GDAL).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
-        path: z.string().min(1).describe("Raster path starting with '/Missions/' (non-VRT)."),
-        band: z.number().int().positive().optional().describe("1-based band number (default 1)."),
-        bins: z.number().int().min(2).max(256).optional().describe("Histogram bin count (2..256, default 20)."),
+        path: z.string().min(1).describe("Raster path under '/Missions/' (non-VRT)"),
+        band: z.number().int().positive().optional().describe("1-based band (default 1)"),
+        bins: z.number().int().min(2).max(256).optional().describe("Histogram bins (default 20)"),
         percentiles: z
           .array(z.number().min(0).max(100))
           .min(1)
@@ -1598,11 +1544,11 @@ defineRoute(router, {
     mcp: {
       name: "sample_slope_aspect",
       description:
-        "Compute 3x3 Horn DEM slope (deg) and aspect (deg clockwise from North) at up to 200 [lng, lat] points, flagging vertical-unit/CRS anomalies (SuperAdmin & Data Admin only; requires Python/GDAL on the server).",
+        "Compute 3x3 Horn DEM slope (deg) and aspect at up to 200 [lng, lat] points under '/Missions/...' (GDAL).",
       mutating: false,
       missionArg: (args) => extractMissionFromPath(args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
-        path: z.string().min(1).describe("DEM raster path starting with '/Missions/' (non-VRT)."),
+        path: z.string().min(1).describe("DEM path under '/Missions/' (non-VRT)"),
         points: z
           .array(z.tuple([z.number(), z.number()]))
           .min(1)
