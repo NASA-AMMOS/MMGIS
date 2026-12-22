@@ -1050,28 +1050,17 @@ function upsert(req, res, next, cb, info) {
 
       if (info && info.layerName) {
         // Find the layer UUID instead of passing back the layer's display name
-        let isArray = true;
-        let infoLayerNames = info.layerName;
-        if (!Array.isArray(info.layerName)) {
-          infoLayerNames = [];
-          infoLayerNames.push(info.layerName);
-          isArray = false;
-        }
-
-        for (let i in infoLayerNames) {
-          const found = allNewUUIDs.findIndex(
-            (x) => x.name == infoLayerNames[i]
-          );
+        const isArray = Array.isArray(info.layerName);
+        const rawLayerNames = isArray ? info.layerName : [info.layerName];
+        const resolvedLayerNames = rawLayerNames.map((layerName) => {
+          const found = allNewUUIDs.findIndex((x) => x.name === layerName);
           if (found > -1) {
-            const foundResult = allNewUUIDs[found];
-            infoLayerNames[i] = foundResult.uuid;
-            allNewUUIDs.splice(found, 1);
+            const [foundResult] = allNewUUIDs.splice(found, 1);
+            return foundResult.uuid;
           }
-        }
-
-        if (!isArray) {
-          info.layerName = infoLayerNames[0];
-        }
+          return layerName;
+        });
+        info.layerName = isArray ? resolvedLayerNames : resolvedLayerNames[0];
       }
 
       openWebSocket(
