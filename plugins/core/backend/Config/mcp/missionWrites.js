@@ -24,7 +24,7 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
     {
       name: "upsert_mission_config",
       description:
-        "Validate and save a new version of the full configuration JSON for an existing MMGIS mission. Supports expectedVersion for optimistic concurrency control and dryRun to preview validation/diff without saving. To revert to a historical version, use rollback_mission_config instead.",
+        "Validate and save a new full mission config version. Supports expectedVersion and dryRun. Use rollback_mission_config to revert.",
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -36,19 +36,9 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        config: z
-          .record(z.string(), z.any())
-          .describe("Full MMGIS mission config JSON object"),
-        expectedVersion: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional optimistic concurrency guard: fail with 409 if the mission's latest version differs"),
-        dryRun: z
-          .boolean()
-          .optional()
-          .describe("When true, validate and return a change summary without persisting"),
+        config: z.record(z.string(), z.any()).describe("Full mission config JSON"),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Validate without saving"),
       },
       async execute(args, ctx) {
         const msvMission =
@@ -148,7 +138,7 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
     {
       name: "rollback_mission_config",
       description:
-        "Roll back an MMGIS mission's configuration to a previously saved version number (use list_mission_versions first). Appends a new version and preserves history. Supports dryRun: true to return currentVersion and a layer-level diff (addedLayers, removedLayers, modifiedLayers with changedFields, topLevelKeysChanged) against the target version without modifying the mission.",
+        "Roll back mission config to a prior version (appends new version, preserves history). Supports expectedVersion and dryRun (returns layer diff).",
       capability: "mission.config.edit",
       mutating: true,
       missionArg: "mission",
@@ -160,21 +150,9 @@ module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy })
       },
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
-        version: z
-          .number()
-          .int()
-          .nonnegative()
-          .describe("Historical version number to restore (>= 0)"),
-        expectedVersion: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional optimistic concurrency guard on current latest version"),
-        dryRun: z
-          .boolean()
-          .optional()
-          .describe("When true, preview the rollback target without modifying the mission"),
+        version: z.number().int().nonnegative().describe("Target version (>= 0)"),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Preview diff without saving"),
       },
       async execute(args, ctx) {
         const conflict = await checkExpectedVersion(

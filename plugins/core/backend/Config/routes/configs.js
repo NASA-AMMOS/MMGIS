@@ -437,23 +437,9 @@ defineRoute(router, {
       missionArg: "mission",
       inputSchema: (z) => ({
         mission: z.string().min(1).describe("Mission name"),
-        version: z
-          .number()
-          .int()
-          .nonnegative()
-          .optional()
-          .describe("Optional historical config version number >= 0 (mission admin only; requires mission.config.edit)"),
-        full: z
-          .boolean()
-          .optional()
-          .describe("When true, include full metadata wrapper (version, updated, config)"),
-        fields: z
-          .array(z.string().min(1))
-          .max(50)
-          .optional()
-          .describe(
-            "Optional list of dot-path fields to include (like Elasticsearch _source), e.g. ['msv', 'layers.name', 'layers.description', 'tools.name']. Traverses arrays and nested sublayers automatically."
-          ),
+        version: z.number().int().nonnegative().optional().describe("Historical version >= 0 (admin only)"),
+        full: z.boolean().optional().describe("Include version/updated wrapper"),
+        fields: z.array(z.string().min(1)).max(50).optional().describe("Dot-path fields to project (e.g. ['msv','layers.name'])"),
       }),
       toRequest: (args, ctx) => {
         if (
