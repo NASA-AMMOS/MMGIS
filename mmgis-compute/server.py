@@ -17,7 +17,9 @@ import json
 import multiprocessing
 import os
 import queue
+import select
 import signal
+import socket
 import sys
 import threading
 import time
@@ -95,6 +97,10 @@ def _worker_main(root_dir, req_q, res_q):
             res_q.put(("error", (str(exc), tb)))
 
 
+class ClientDisconnectedError(Exception):
+    """Raised when the HTTP client closes its socket while queued or running."""
+
+
 class _WorkerSlot:
     """One persistent child process with task-count recycling and kill-on-cancel."""
 
@@ -148,14 +154,23 @@ class _WorkerSlot:
         self._req_q = None
         self._res_q = None
 
-    def run(self, entry, payload, timeout_s=180.0):
+    def run(self, entry, payload, timeout_s=180.0, is_disconnected=None):
         self.ensure_alive()
         self._req_q.put((entry, payload, False))
-        try:
-            kind, data = self._res_q.get(timeout=timeout_s)
-        except queue.Empty:
-            self.restart()
-            raise TimeoutError(f"Compute job timed out after {timeout_s:.1f}s")
+        deadline = time.monotonic() + timeout_s
+        while True:
+            if is_disconnected is not None and is_disconnected():
+                self.restart()
+                raise ClientDisconnectedError("Client disconnected")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self.restart()
+                raise TimeoutError(f"Compute job timed out after {timeout_s:.1f}s")
+            try:
+                kind, data = self._res_q.get(timeout=min(0.15, remaining))
+                break
+            except queue.Empty:
+                continue
         self._tasks_done += 1
         if self._max_tasks > 0 and self._tasks_done >= self._max_tasks:
             self.restart()
@@ -164,18 +179,21 @@ class _WorkerSlot:
             raise RuntimeError(msg)
         return data
 
-    def stream(self, entry, payload, on_chunk, timeout_s=300.0):
+    def stream(self, entry, payload, on_chunk, timeout_s=300.0, is_disconnected=None):
         self.ensure_alive()
         self._req_q.put((entry, payload, True))
         deadline = time.monotonic() + timeout_s
         try:
             while True:
-                remaining = max(0.1, deadline - time.monotonic())
-                try:
-                    kind, data = self._res_q.get(timeout=remaining)
-                except queue.Empty:
-                    self.restart()
+                if is_disconnected is not None and is_disconnected():
+                    raise ClientDisconnectedError("Client disconnected")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     raise TimeoutError(f"Streaming compute job timed out after {timeout_s:.1f}s")
+                try:
+                    kind, data = self._res_q.get(timeout=min(0.15, remaining))
+                except queue.Empty:
+                    continue
                 if kind == "chunk":
                     on_chunk(data)
                 elif kind == "end":
@@ -220,14 +238,23 @@ class ComputePool:
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return op_key + ":" + hashlib.sha256(canonical).hexdigest()
 
-    def _acquire_slot(self):
+    def _acquire_slot(self, is_disconnected=None):
         with self._lock:
             if self._queued >= self.max_queue and self._slots.empty():
                 return None
             self._queued += 1
-        slot = self._slots.get()
+        while True:
+            if is_disconnected is not None and is_disconnected():
+                with self._lock:
+                    self._queued = max(0, self._queued - 1)
+                raise ClientDisconnectedError("Client disconnected while queued")
+            try:
+                slot = self._slots.get(timeout=0.1)
+                break
+            except queue.Empty:
+                continue
         with self._lock:
-            self._queued -= 1
+            self._queued = max(0, self._queued - 1)
             self._active += 1
         return slot
 
@@ -236,7 +263,7 @@ class ComputePool:
             self._active = max(0, self._active - 1)
         self._slots.put(slot)
 
-    def execute(self, op_key, payload, timeout_s=180.0, use_cache=True):
+    def execute(self, op_key, payload, timeout_s=180.0, use_cache=True, is_disconnected=None):
         entry = self.operations.get(op_key)
         if entry is None:
             raise KeyError(f"Unknown compute operation: {op_key}")
@@ -255,22 +282,49 @@ class ComputePool:
                 existing = self._inflight.get(key)
                 if existing is not None:
                     self._coalesced += 1
+                    existing["waiters"] += 1
                     inflight_entry = existing
                 else:
-                    inflight_entry = {"event": threading.Event(), "body": None, "error": None}
+                    inflight_entry = {"event": threading.Event(), "body": None, "error": None, "waiters": 0}
                     self._inflight[key] = inflight_entry
                     self._cache_misses += 1
                     is_leader = True
 
         if inflight_entry is not None and not is_leader:
-            inflight_entry["event"].wait(timeout=timeout_s)
-            if inflight_entry["error"] is not None:
-                raise inflight_entry["error"]
-            if inflight_entry["body"] is None:
-                raise TimeoutError("Coalesced compute request timed out")
-            return inflight_entry["body"], "COALESCED"
+            try:
+                deadline = time.monotonic() + timeout_s
+                while not inflight_entry["event"].wait(timeout=0.15):
+                    if is_disconnected is not None and is_disconnected():
+                        raise ClientDisconnectedError("Client disconnected while waiting on coalesced job")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Coalesced compute request timed out")
+                if inflight_entry["error"] is not None:
+                    raise inflight_entry["error"]
+                if inflight_entry["body"] is None:
+                    raise TimeoutError("Coalesced compute request timed out")
+                return inflight_entry["body"], "COALESCED"
+            finally:
+                with self._lock:
+                    inflight_entry["waiters"] = max(0, inflight_entry["waiters"] - 1)
 
-        slot = self._acquire_slot()
+        def leader_should_cancel():
+            if is_disconnected is None or not is_disconnected():
+                return False
+            if inflight_entry is not None:
+                with self._lock:
+                    if inflight_entry["waiters"] > 0:
+                        return False
+            return True
+
+        try:
+            slot = self._acquire_slot(is_disconnected=leader_should_cancel)
+        except Exception as exc:
+            if is_leader:
+                with self._lock:
+                    inflight_entry["error"] = exc
+                    inflight_entry["event"].set()
+                    self._inflight.pop(key, None)
+            raise
         if slot is None:
             err = OverflowError("Compute queue is full")
             if is_leader:
@@ -281,7 +335,7 @@ class ComputePool:
             raise err
 
         try:
-            body = slot.run(entry, payload, timeout_s=timeout_s)
+            body = slot.run(entry, payload, timeout_s=timeout_s, is_disconnected=leader_should_cancel)
             is_error_payload = False
             if len(body) < 4096 and b'"error"' in body:
                 try:
@@ -309,17 +363,17 @@ class ComputePool:
         finally:
             self._release_slot(slot)
 
-    def execute_stream(self, op_key, payload, on_chunk, timeout_s=300.0, on_ready=None):
+    def execute_stream(self, op_key, payload, on_chunk, timeout_s=300.0, on_ready=None, is_disconnected=None):
         entry = self.operations.get(op_key)
         if entry is None:
             raise KeyError(f"Unknown compute operation: {op_key}")
-        slot = self._acquire_slot()
+        slot = self._acquire_slot(is_disconnected=is_disconnected)
         if slot is None:
             raise OverflowError("Compute queue is full")
         try:
             if on_ready is not None:
                 on_ready()
-            slot.stream(entry, payload, on_chunk, timeout_s=timeout_s)
+            slot.stream(entry, payload, on_chunk, timeout_s=timeout_s, is_disconnected=is_disconnected)
         finally:
             self._release_slot(slot)
 
@@ -389,6 +443,21 @@ def make_handler(pool):
             except ValueError:
                 timeout_s = 180.0
 
+            def _is_disconnected():
+                try:
+                    sock = self.connection
+                    if sock is None or sock.fileno() < 0:
+                        return True
+                    r, _, _ = select.select([sock], [], [], 0)
+                    if not r:
+                        return False
+                    data = sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+                    return len(data) == 0
+                except BlockingIOError:
+                    return False
+                except OSError:
+                    return True
+
             if path.startswith("/run/"):
                 op_key = unquote(path[len("/run/"):])
                 try:
@@ -398,13 +467,21 @@ def make_handler(pool):
                     return
                 no_cache = self.headers.get("X-Compute-No-Cache") == "1"
                 try:
-                    body, cache_status = pool.execute(op_key, payload, timeout_s=timeout_s, use_cache=not no_cache)
+                    body, cache_status = pool.execute(
+                        op_key,
+                        payload,
+                        timeout_s=timeout_s,
+                        use_cache=not no_cache,
+                        is_disconnected=_is_disconnected,
+                    )
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(body)))
                     self.send_header("X-Compute-Cache", cache_status)
                     self.end_headers()
                     self.wfile.write(body)
+                except ClientDisconnectedError:
+                    return
                 except KeyError as exc:
                     self._send_json(404, {"error": True, "message": str(exc)})
                 except OverflowError as exc:
@@ -451,7 +528,10 @@ def make_handler(pool):
                         send_chunk,
                         timeout_s=timeout_s,
                         on_ready=start_stream,
+                        is_disconnected=_is_disconnected,
                     )
+                except ClientDisconnectedError:
+                    return
                 except KeyError as exc:
                     if not headers_sent:
                         self._send_json(404, {"error": True, "message": str(exc)})

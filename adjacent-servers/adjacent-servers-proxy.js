@@ -349,7 +349,8 @@ const createSwaggerInterceptor = (path, target) => {
     if (
       res.get("Content-Type") &&
       (res.get("Content-Type").includes("json") ||
-        res.get("Content-Type").includes("html"))
+        res.get("Content-Type").includes("html") ||
+        res.get("Content-Type").includes("xml"))
     ) {
       newResponse = newResponse || responseBuffer.toString("utf8");
       newResponse = newResponse.replaceAll(

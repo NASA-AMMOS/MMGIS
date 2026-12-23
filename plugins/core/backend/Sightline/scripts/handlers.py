@@ -124,29 +124,77 @@ def handle_sightmap_batch(payload):
         times.append(dt.strftime("%Y-%m-%d %H:%M:%S") + " UTC")
         dt += step_td
 
-    # compute_sightmap_batch writes NDJSON lines to stdout; capture & yield line-by-line
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        sm.compute_sightmap_batch(
-            dem_path,
-            obs_lat,
-            obs_lng,
-            obs_height,
-            target,
-            times,
-            obs_ref_frame,
-            obs_body,
-            planet_radius,
-            max_output_dim,
-            is_custom,
-            custom_az,
-            custom_el,
-            viewport_bounds=viewport_bounds,
-            shadow_reach=shadow_reach,
-        )
-    for line in buf.getvalue().splitlines():
-        if line:
-            yield line + "\n"
+    # compute_sightmap_batch writes NDJSON lines to stdout as each frame finishes.
+    # Stream lines incrementally via a background thread + Queue so the first frame
+    # arrives immediately instead of buffering the entire sweep.
+    import queue
+    import threading
+
+    line_q = queue.Queue()
+    stop_evt = threading.Event()
+    err_box = [None]
+
+    class _StreamingStdout:
+        def __init__(self):
+            self._buf = ""
+
+        def write(self, s):
+            if stop_evt.is_set():
+                raise BrokenPipeError("Client disconnected")
+            if not s:
+                return 0
+            self._buf += s
+            while "\n" in self._buf:
+                line, self._buf = self._buf.split("\n", 1)
+                if line:
+                    line_q.put(line + "\n")
+            return len(s)
+
+        def flush(self):
+            pass
+
+    def _run_batch():
+        stream = _StreamingStdout()
+        try:
+            with contextlib.redirect_stdout(stream):
+                sm.compute_sightmap_batch(
+                    dem_path,
+                    obs_lat,
+                    obs_lng,
+                    obs_height,
+                    target,
+                    times,
+                    obs_ref_frame,
+                    obs_body,
+                    planet_radius,
+                    max_output_dim,
+                    is_custom,
+                    custom_az,
+                    custom_el,
+                    viewport_bounds=viewport_bounds,
+                    shadow_reach=shadow_reach,
+                )
+            if stream._buf:
+                line_q.put(stream._buf + "\n")
+        except BrokenPipeError:
+            pass
+        except Exception as exc:
+            err_box[0] = exc
+        finally:
+            line_q.put(None)
+
+    t = threading.Thread(target=_run_batch, daemon=True)
+    t.start()
+    try:
+        while True:
+            item = line_q.get()
+            if item is None:
+                break
+            yield item
+        if err_box[0] is not None:
+            raise err_box[0]
+    finally:
+        stop_evt.set()
 
 
 def handle_visibility(payload):

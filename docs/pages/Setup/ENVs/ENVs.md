@@ -137,6 +137,13 @@ Number of persistent worker processes spawned by `mmgis-compute` | integer | def
 
 Seconds to cache identical non-streaming `mmgis-compute` results (with in-flight request coalescing); set `0` to disable | integer | default `30`
 
+#### `MMGIS_BIND_HOST=`
+
+Host bind address used by `docker-compose.sample.yml` for port `8888`. Set to `127.0.0.1` when fronting MMGIS with the optional `--profile nginx` reverse proxy so direct external access to `:8888` is blocked | string | default `0.0.0.0`
+
+#### `NGINX_AUTH_SECRET=`
+
+Optional shared secret required in the `X-MMGIS-Internal-Auth` header on `/_internal/nginx-auth` subrequests (returns `404` if set and missing/mismatched) | string | default unset
 #### `DB_POOL_TIMEOUT=`
 
 How many milliseconds until a DB connection times out | integer | default `30000` (30 sec)

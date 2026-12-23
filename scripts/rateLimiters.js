@@ -110,7 +110,7 @@ const computeLimiter = rateLimit({
 
 const nginxAuthLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 10000,
+  max: 30000,
   message: { status: 'failure', message: 'Rate limit exceeded.' },
 });
 

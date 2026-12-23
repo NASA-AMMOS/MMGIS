@@ -166,6 +166,20 @@ test.describe("mmgis-compute server & computeClient", () => {
         }
       }
 
+      // Aborting a queued/running /run request frees the queue & worker promptly
+      const ac1 = new AbortController();
+      const ac2 = new AbortController();
+      const ac3 = new AbortController();
+      const slowCalls = [
+        computeClient.call("core-echo:slow_echo", { v: "d1" }, { baseUrl, signal: ac1.signal }).catch(() => "aborted"),
+        computeClient.call("core-echo:slow_echo", { v: "d2" }, { baseUrl, signal: ac2.signal }).catch(() => "aborted"),
+        computeClient.call("core-echo:slow_echo", { v: "d3" }, { baseUrl, signal: ac3.signal }).catch(() => "aborted"),
+      ];
+      setTimeout(() => { ac1.abort(); ac2.abort(); ac3.abort(); }, 40);
+      await Promise.all(slowCalls);
+      const afterAbort = await computeClient.call("core-echo:slow_echo", { v: "alive" }, { baseUrl });
+      expect(JSON.parse(afterAbort.body.toString("utf8")).echo).toBe("alive");
+
       // Unknown operation returns 404 which triggers fallback check
       let caught = null;
       try {
