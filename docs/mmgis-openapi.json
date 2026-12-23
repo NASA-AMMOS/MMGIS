@@ -2,10 +2,78 @@
   "openapi": "3.0.0",
   "info": {
     "title": "MMGIS",
-    "version": "5.0.0",
+    "version": "5.5.15-20261220",
     "description": "A web-based mapping and localization solution for science operation on planetary missions."
   },
-  "tags": [],
+  "tags": [
+    {
+      "name": "Access",
+      "description": "RBAC roles, groups, role bindings, and effective permission inspection"
+    },
+    {
+      "name": "Auth",
+      "description": "Authentication provider login, signup, and password reset endpoints"
+    },
+    {
+      "name": "Connections",
+      "description": "Per-user external service connection OAuth/credential flows"
+    },
+    {
+      "name": "Sightline",
+      "description": "Terrain line-of-sight, visibility, and horizon profile analysis"
+    },
+    {
+      "name": "API Tokens"
+    },
+    {
+      "name": "Accounts"
+    },
+    {
+      "name": "Broadcast"
+    },
+    {
+      "name": "Configure"
+    },
+    {
+      "name": "Datasets"
+    },
+    {
+      "name": "Drawing"
+    },
+    {
+      "name": "Drawing Files"
+    },
+    {
+      "name": "GeoDatasets"
+    },
+    {
+      "name": "Geodatasets"
+    },
+    {
+      "name": "MCP"
+    },
+    {
+      "name": "STAC"
+    },
+    {
+      "name": "URL Shortener"
+    },
+    {
+      "name": "Users"
+    },
+    {
+      "name": "Utilities"
+    },
+    {
+      "name": "Utils"
+    },
+    {
+      "name": "Webhooks"
+    },
+    {
+      "name": "Webpages"
+    }
+  ],
   "servers": [
     {
       "url": "/"
@@ -3250,7 +3318,7 @@
                           "geometry": {
                             "type": "Point",
                             "coordinates": [
-                              102.0,
+                              102,
                               0.5
                             ]
                           },
@@ -3562,7 +3630,7 @@
                           "geometry": {
                             "type": "Point",
                             "coordinates": [
-                              102.0,
+                              102,
                               0.5
                             ]
                           },
@@ -3779,7 +3847,7 @@
                           "geometry": {
                             "type": "Point",
                             "coordinates": [
-                              102.0,
+                              102,
                               0.5
                             ]
                           },
@@ -3900,7 +3968,7 @@
                             "geometry": {
                               "type": "Point",
                               "coordinates": [
-                                102.0,
+                                102,
                                 0.5
                               ]
                             },
@@ -5062,6 +5130,12 @@
                     "example": [
                       "Mars2020"
                     ]
+                  },
+                  "mcp_only": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "When true, restricts the token exclusively to /api/mcp (external requests to any other route fail closed with HTTP 401) and requires 'period' to be between 1 hour (3600000 ms) and 30 days (2592000000 ms); 'never' is disallowed.",
+                    "example": false
                   }
                 }
               }
@@ -6428,7 +6502,7 @@
                     "summary": "Success",
                     "value": [
                       [
-                        1.0,
+                        1,
                         -3709.4365234375
                       ]
                     ]
@@ -6489,8 +6563,8 @@
                     "value": [
                       [
                         1,
-                        -4229.0,
-                        21229.0
+                        -4229,
+                        21229
                       ]
                     ]
                   }
@@ -7626,7 +7700,7 @@
                   },
                   "zScale": {
                     "type": "number",
-                    "default": 1.0
+                    "default": 1
                   }
                 }
               }
@@ -7644,6 +7718,1383 @@
             "description": "Forbidden (requires SuperAdmin or Data Admin)"
           }
         }
+      }
+    },
+    "/api/access/me": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Return the caller's resolved identity, roles, and effective capabilities",
+        "responses": {
+          "200": {
+            "description": "Caller access summary"
+          }
+        }
+      }
+    },
+    "/api/access/roles": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List built-in RBAC role definitions and their capabilities",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List manual and provider-mapped RBAC groups",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/create": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Create a manual or provider-mapped group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string",
+                    "description": "Group source (e.g. manual, ldap, oidc, proxy)"
+                  },
+                  "external_name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/update": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Update an existing RBAC group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Group update payload",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/delete": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Delete an RBAC group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Group deletion payload",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/members/add": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Add a user to an access group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "group_id",
+                  "user_id"
+                ],
+                "properties": {
+                  "group_id": {
+                    "type": "integer"
+                  },
+                  "user_id": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/groups/members/remove": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Remove a user from an access group",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "group_id",
+                  "user_id"
+                ],
+                "properties": {
+                  "group_id": {
+                    "type": "integer"
+                  },
+                  "user_id": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/bindings": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List RBAC role bindings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/bindings/add": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Create a role binding for a user, group, or audience",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "subject_type",
+                  "subject_id",
+                  "role",
+                  "scope_type"
+                ],
+                "properties": {
+                  "subject_type": {
+                    "type": "string",
+                    "description": "Subject kind (e.g. user, group, audience)"
+                  },
+                  "subject_id": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "Role name (superadmin, data_admin, mission_admin, layer_editor, viewer)"
+                  },
+                  "scope_type": {
+                    "type": "string",
+                    "description": "Scope kind (global, mission, layer)"
+                  },
+                  "mission": {
+                    "type": "string"
+                  },
+                  "layer_uuid": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/bindings/remove": {
+      "post": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Remove a role binding",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Role binding removal payload",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/effective": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Inspect effective permissions and binding provenance for a user",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Local MMGIS user ID"
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "External auth provider name (ldap, oidc, proxy)"
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "External username"
+          },
+          {
+            "name": "groups",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated external group names"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/access/missions": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "List missions registered for RBAC role bindings",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/auth/local/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Authenticate with local username/password credentials",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Login credentials",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login result JSON \u2014 returns { status: \"success\", ... } on valid credentials or { status: \"failure\", message } when credentials are rejected."
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/auth/local/signup": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Register a local MMGIS account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Signup payload",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/auth/local/resetPassword": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Reset a local account password",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password",
+                  "resetToken"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "resetToken": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "List configured external service connections and the caller's connection status",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections/{id}/connect": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Initiate OAuth/connection flow for an external service connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to provider"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections/{id}/callback": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Handle OAuth callback for an external service connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Authorization code returned by the external OAuth provider (omitted when the user declines and `error` is returned instead)."
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "CSRF/session state token issued on /authorize"
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "description": "OAuth error code returned when the user declines authorization or the provider rejects the request.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error_description",
+            "in": "query",
+            "required": false,
+            "description": "Optional human-readable error description from the OAuth provider.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect back to MMGIS"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/connections/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Disconnect and remove stored credentials for a service connection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/sightline/sightmap": {
+      "post": {
+        "tags": [
+          "Sightline"
+        ],
+        "summary": "Compute a terrain line-of-sight viewshed / sightmap from an observer location",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Sightmap request parameters",
+                "required": [
+                  "dem",
+                  "lat",
+                  "lng",
+                  "target"
+                ],
+                "properties": {
+                  "dem": {
+                    "type": "string",
+                    "description": "Mission-relative DEM path under /Missions/..."
+                  },
+                  "lat": {
+                    "type": "number",
+                    "description": "Observer latitude (degrees)"
+                  },
+                  "lng": {
+                    "type": "number",
+                    "description": "Observer longitude (degrees)"
+                  },
+                  "target": {
+                    "type": "string",
+                    "description": "Target body or spacecraft name (e.g. EARTH, SUN)"
+                  },
+                  "time": {
+                    "type": "string",
+                    "description": "ISO-8601 timestamp (required for single-frame mode)"
+                  },
+                  "startTime": {
+                    "type": "string",
+                    "description": "Batch mode start ISO-8601 timestamp"
+                  },
+                  "endTime": {
+                    "type": "string",
+                    "description": "Batch mode end ISO-8601 timestamp"
+                  },
+                  "stepSeconds": {
+                    "type": "number",
+                    "description": "Batch mode step interval in seconds"
+                  },
+                  "height": {
+                    "type": "number",
+                    "description": "Observer height above DEM (meters, default 0)"
+                  },
+                  "obsRefFrame": {
+                    "type": "string",
+                    "description": "Observer reference frame (default IAU_MOON)"
+                  },
+                  "obsBody": {
+                    "type": "string",
+                    "description": "Observer body (default MOON)"
+                  },
+                  "planetRadius": {
+                    "type": "number",
+                    "description": "Optional planet radius (meters)"
+                  },
+                  "maxOutputDim": {
+                    "type": "integer",
+                    "description": "Maximum output grid dimension (default 400)"
+                  }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "time"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "startTime",
+                      "endTime",
+                      "stepSeconds"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/sightline/visibility": {
+      "post": {
+        "tags": [
+          "Sightline"
+        ],
+        "summary": "Evaluate point-to-point terrain visibility between observer and targets",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Visibility timeline request parameters",
+                "required": [
+                  "dem",
+                  "lat",
+                  "lng",
+                  "target",
+                  "startTime",
+                  "endTime",
+                  "stepSeconds"
+                ],
+                "properties": {
+                  "dem": {
+                    "type": "string",
+                    "description": "Mission-relative DEM path under /Missions/..."
+                  },
+                  "lat": {
+                    "type": "number",
+                    "description": "Observer latitude (degrees)"
+                  },
+                  "lng": {
+                    "type": "number",
+                    "description": "Observer longitude (degrees)"
+                  },
+                  "target": {
+                    "type": "string",
+                    "description": "Target body or spacecraft name"
+                  },
+                  "startTime": {
+                    "type": "string",
+                    "description": "ISO-8601 start timestamp"
+                  },
+                  "endTime": {
+                    "type": "string",
+                    "description": "ISO-8601 end timestamp"
+                  },
+                  "stepSeconds": {
+                    "type": "number",
+                    "description": "Time step interval in seconds"
+                  },
+                  "height": {
+                    "type": "number",
+                    "description": "Observer height above DEM (meters, default 0)"
+                  },
+                  "obsRefFrame": {
+                    "type": "string",
+                    "description": "Observer reference frame (default IAU_MOON)"
+                  },
+                  "obsBody": {
+                    "type": "string",
+                    "description": "Observer body (default MOON)"
+                  },
+                  "planetRadius": {
+                    "type": "number",
+                    "description": "Optional planet radius (meters)"
+                  },
+                  "maxRadius": {
+                    "type": "number",
+                    "description": "Max raycast radius in meters (default 500000)"
+                  },
+                  "minSkipRadius": {
+                    "type": "number",
+                    "description": "Minimum skip radius in meters (default 0)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/sightline/horizonprofile": {
+      "post": {
+        "tags": [
+          "Sightline"
+        ],
+        "summary": "Compute a 360-degree terrain horizon elevation profile from an observer location",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Horizon profile request parameters",
+                "required": [
+                  "path",
+                  "lat",
+                  "lng"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "Mission-relative DEM path under /Missions/..."
+                  },
+                  "lat": {
+                    "type": "number",
+                    "description": "Observer latitude (degrees)"
+                  },
+                  "lng": {
+                    "type": "number",
+                    "description": "Observer longitude (degrees)"
+                  },
+                  "observerHeight": {
+                    "type": "number",
+                    "description": "Observer height above DEM (meters, default 0)"
+                  },
+                  "numAzimuths": {
+                    "type": "integer",
+                    "description": "Number of azimuth samples around 360 deg (default 360, max 3600)"
+                  },
+                  "maxRadius": {
+                    "type": "number",
+                    "description": "Max raycast radius in meters (default 5000, max 500000)"
+                  },
+                  "minSkipRadius": {
+                    "type": "number",
+                    "description": "Minimum skip radius in meters (default 0)"
+                  },
+                  "planetRadius": {
+                    "type": "number",
+                    "description": "Optional planet radius (meters)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/accounts/allowRelink": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Allow an external auth identity to relink to an existing account (SuperAdmin)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "provider"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "description": "MMGIS user account ID"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "External auth provider name (e.g. oidc, ldap)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/accounts/cancelRelink": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Cancel a pending external auth identity relink request (SuperAdmin)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "provider"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "description": "MMGIS user account ID"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "description": "External auth provider name (e.g. oidc, ldap)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/accounts/recheckLinked": {
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Recheck linked external auth identities against configured providers (SuperAdmin)",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only GET webhook test receiver",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test_webhook_post": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only POST webhook test receiver",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test_webhook_del/{id}": {
+      "delete": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only DELETE webhook test receiver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/testwebhooks/test_webhook_patch/{id}": {
+      "patch": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Development-only PATCH webhook test receiver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/auth": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "List enabled authentication providers and site access mode",
+        "responses": {
+          "200": {
+            "description": "Enabled auth provider metadata"
+          }
+        }
+      }
+    },
+    "/api/auth/local/has": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Check whether an initial local administrator account exists",
+        "responses": {
+          "200": {
+            "description": "Initialization status"
+          }
+        }
+      }
+    },
+    "/api/auth/local/first_signup": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Create the initial local SuperAdmin account on a fresh installation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password",
+                  "setup_code"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "setup_code": {
+                    "type": "string",
+                    "description": "One-time bootstrap setup code logged at startup (or configured via FIRST_SIGNUP_CODE) required on fresh installs."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Initial admin account created"
+          }
+        }
+      }
+    },
+    "/api/auth/ldap/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with LDAP credentials",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "LDAP authentication succeeded"
+          },
+          "401": {
+            "description": "Invalid credentials"
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/login": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Initiate OIDC authorization code login redirect",
+        "responses": {
+          "302": {
+            "description": "Redirect to OIDC identity provider"
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/callback": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Complete OIDC authorization code callback",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to MMGIS after establishing session"
+          }
+        }
+      }
+    },
+    "/api/connections/setup": {
+      "get": {
+        "tags": [
+          "Connections"
+        ],
+        "summary": "Inspect configured service connection plugins and readiness",
+        "responses": {
+          "200": {
+            "description": "Service connection setup metadata"
+          }
+        }
+      }
+    },
+    "/api/mcp": {
+      "post": {
+        "tags": [
+          "MCP"
+        ],
+        "summary": "Native MMGIS Model Context Protocol (MCP) Streamable HTTP JSON-RPC endpoint",
+        "description": "Opt-in via MCP_ENABLED=true. Enforces standard MMGIS authentication, RBAC capabilities, and MCP policy ceilings.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "jsonrpc",
+                  "method"
+                ],
+                "properties": {
+                  "jsonrpc": {
+                    "type": "string",
+                    "example": "2.0"
+                  },
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "example": "tools/list"
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "MCP JSON-RPC response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "default": "application/json, text/event-stream"
+            },
+            "description": "Streamable HTTP MCP transport requires both application/json and text/event-stream."
+          }
+        ]
       }
     }
   }

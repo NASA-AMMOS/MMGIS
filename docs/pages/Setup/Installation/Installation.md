@@ -36,21 +36,23 @@ Alternatively you can use a prebuilt image from [github here.](https://github.co
 - Open `.env` and update the following:
 
   ```
+  DB_HOST=<host>
   DB_NAME=<name>
   DB_USER=<user>
   DB_PASS=<password>
   ```
 
-  From the install example:
+  From the Docker Compose install example:
 
   ```
-  DB_NAME=db
+  DB_HOST=db
+  DB_NAME=mmgis
   DB_USER=postgres
   DB_PASS=<POSTGRES_PASSWORD (see below)>
   ```
 
-- Set all the ENV variables in `.env`. More information about the ENVs can be found [here.](https://nasa-ammos.github.io/MMGIS/setup/envs)
-  - If using the postgis/postgres image from within the docker-compose.yml, set the ENV `DB_NAME` to the name of the service (in this case `db`)
+- Set all the ENV variables in `.env`. More information about the ENVs can be found [here.](/MMGIS/setup/envs)
+  - If using the postgis/postgres image from within the `docker-compose.yml`, set the ENV `DB_HOST` to the name of the service (in this case `db`).
 
 #### docker-compose.yml
 
@@ -79,8 +81,7 @@ Run: `docker-compose up -d`
 1. Now sign in with you Administrator credentials
 
 1. Click `NEW MISSION`  
-   Enter a new mission name and click `MAKE MISSION`  
-   Optional: (Use the mission name `"Test"` (case-sensitive) to make the sample mission)
+   Enter a new mission name and click `MAKE MISSION`, or create a sample mission from one of the built-in **Reference Mission blueprints** under `blueprints/Missions/` (such as Earth or Lunar South Pole) from the Configure page.
 
 Navigate to `http://localhost:8888`.
 
@@ -123,7 +124,7 @@ See the [configuration documentation](https://nasa-ammos.github.io/MMGIS/configu
       ```
       micromamba activate mmgis
       ```
-   1. If any tool, component, or backend plugin declares Python dependencies in its `config.json`, install them now (see the [Setup steps](#setup) below for the exact commands). This is only needed for plugin-declared deps — the core `python-environment.yml` packages are already installed by the `env create` step above.
+   1. If any tool, component, or backend plugin declares Python dependencies in its `plugin.json`, install them now (see the [Setup steps](#setup) below for the exact commands). This is only needed for plugin-declared deps — the core `python-environment.yml` packages are already installed by the `env create` step above.
    #### Legacy (without micromamba):
    - GDAL [3.4+](https://gdal.org/download.html) with Python bindings (Windows users may find [these](https://github.com/cgohlke/geospatial-wheels/releases) helpful)
    - Python [>=3.10 and <3.13](https://www.python.org/downloads/)
@@ -192,10 +193,9 @@ See the [configuration documentation](https://nasa-ammos.github.io/MMGIS/configu
 1. Now sign in with you Administrator credentials
 
 1. Click `NEW MISSION`  
-   Enter a new mission name and click `MAKE MISSION`  
-   (Use the mission name `"Test"` (case-sensitive) to make the sample mission)
+   Enter a new mission name and click `MAKE MISSION`, or create a sample mission from one of the built-in **Reference Mission blueprints** under `blueprints/Missions/` (such as Earth or Lunar South Pole) from the Configure page.
 
-Go to `http://localhost:8888` to see the `Test` mission
+Go to `http://localhost:8888` to see your mission.
 
 _Note:_ The development environment (`npm start`) and only the development environment uses two port numbers `8888` and `8889` (by default) — the latter for the main site and the former for the ancillary pages (such as `/configure` and `/docs`)
 
@@ -215,5 +215,5 @@ _Note:_ The development environment (`npm start`) and only the development envir
 
 ### Test
 
-1. Run `npm run test`  
-   _Note:_ Jest has just been added in v2.0.0 and test suites are still very limited
+1. Run `npm test` (Playwright E2E & unit test suites across API, auth, security, plugins, map, tools, Configure, and accessibility).
+   - For fast unit-only tests without starting a browser/database: `npm run test:unit` and `npm run test:plugins:unit`.

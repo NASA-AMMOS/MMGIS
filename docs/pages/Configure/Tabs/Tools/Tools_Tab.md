@@ -8,8 +8,8 @@ grand_parent: Configure
 
 # Tools Tab
 
-This tab allows you to toggle and customize tools:
+The **Tools** tab lets mission administrators enable, disable, and configure sidebar tools for a mission:
 
-- Each tool has a checkbox to toggle it on and off, a description and way to change icons.
-  - Icons are currently from Material Design Icons and can be found [here](https://materialdesignicons.com/).
-- Some tools have a json text editor underneath them. This signifies that this tool needs more information to work and makes the tool itself configurable. Clicking on the tool's description will bring up an example json with an explanation. For more information, visit the Tool's documentation page.
+- Each discovered core or external tool plugin (`plugins/<container>/tools/`) has an enable toggle, an **MDI Icon Name** text field (using [Pictogrammers Material Design Icons](https://pictogrammers.com/library/mdi/)), and a plugin description.
+- Tools that declare configuration schemas in their `plugin.json` render schema-driven forms directly in Configure.
+- For tool-specific behavior and variables, see the [Tools](/MMGIS/tools/) documentation.

@@ -49,7 +49,7 @@ Compared request by request against the previous release on the same upgraded da
 On every kind of site:
 
 - Mission admins no longer see the Users & Access page; see section 3.
-- Any logged-in local account can create long-term tokens through the API (`POST /api/longtermtoken/generate`). A token is read-only unless the account has an editing role or asks for a capability it already holds, such as `draw.use`. Only admins who can open Configure get the API Tokens page; there's no token UI for other users. Proxy users can't create tokens.
+- Any logged-in local account can create long-term tokens through the API (`POST /api/longtermtoken/generate`). A token is read-only unless the account has an editing role or asks for a capability it already holds, such as `draw.use`. Admins who can open Configure get the **API Tokens** page; when `AUTH_TOKENS=all` (the default), signed-in non-admin users can also create and revoke their own tokens from the main-site account menu (with a 90-day maximum lifetime). Proxy users can't create tokens.
 - Long-term tokens can't open the `/configure` page; they are for API calls.
 
 ### Upgrading an `AUTH=csso` site with env changes only

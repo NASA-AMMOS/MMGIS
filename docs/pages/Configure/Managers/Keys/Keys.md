@@ -1,19 +1,39 @@
 ---
 layout: page
-title: Keys
+title: API Tokens (Keys)
 permalink: /configure/managers/keys
 parent: Managers
 grand_parent: Configure
 ---
 
-# Keys
+# API Tokens (Keys)
 
-### General Usage
+API Tokens (long-term tokens) authenticate scripts, CI pipelines, and external clients against MMGIS REST and MCP endpoints using the `Authorization: Bearer <token>` header.
 
-Make any (currently limited to only those listed below) configuration API call with the header "Authorization:Bearer <token>" included.
+## Creating and Scoping Tokens
 
-### Uploading CSVs
+- **Configure → API Tokens:** Admins who can open `/configure` can generate, list, and revoke tokens with optional capability scopes, mission restrictions, and expiration times.
+- **Main-Site Account Menu:** When `AUTH_TOKENS=all` (the default), any signed-in non-admin account with a `userId` (`local`, `ldap`, or `oidc`; `proxy` accounts are excluded) can create and revoke up to 1 active token of their own from the main-site account menu (capped at a 90-day maximum lifetime).
+- **Least Privilege:** Tokens are shown **once** at creation and stored hashed. A token never exceeds the capabilities or mission grants currently held by its creator; demoting, deleting, or resetting the creator's password narrows or revokes its tokens immediately.
+- **Restrictions:** Long-term tokens cannot open the `/configure` UI (they are for API calls only), and `proxy` users cannot create long-term tokens.
 
+## General Usage
+
+Send the token in the `Authorization` header on API requests:
+
+```bash
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8888/api/configure/missions"
 ```
-curl -i -X POST -H "Authorization:Bearer <token>" -F "name={dataset_name}" -F "upsert=true" -F "header=["File","Target","ShotNumber","Distance(m)","LaserPower","SpectrumTotal","SiO2","TiO2","Al2O3","FeOT","MgO","CaO","Na2O","K2O","Total","SiO2_RMSEP","TiO2_RMSEP","Al2O3_RMSEP","FeOT_RMSEP","MgO_RMSEP","CaO_RMSEP","Na2O_RMSEP","K2O_RMSEP"]" -F "data=@{path/to.csv};type=text/csv" http://localhost:8888/api/datasets/upload
+
+### Example: Uploading a CSV Dataset
+
+```bash
+curl -i -X POST \
+  -H "Authorization: Bearer <token>" \
+  -F "name={dataset_name}" \
+  -F "upsert=true" \
+  -F 'header=["File","Target","ShotNumber","Distance(m)"]' \
+  -F "data=@{path/to.csv};type=text/csv" \
+  http://localhost:8888/api/datasets/upload
 ```

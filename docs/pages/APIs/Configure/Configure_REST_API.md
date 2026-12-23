@@ -16,6 +16,7 @@ Enables programmatic control over configuration endpoints.
 - [API Tokens](#api-tokens)
 - [Endpoints](#endpoints)
   - [GET /missions](#get-missions)
+  - [GET /user-permissions](#get-user-permissions)
   - [GET /export](#get-export)
   - [GET /versions](#get-versions)
   - [GET /get](#get-get)
@@ -25,6 +26,13 @@ Enables programmatic control over configuration endpoints.
   - [POST /updateLayer](#post-updatelayer)
   - [POST /removeLayer](#post-removelayer)
   - [POST /updateInitialView](#post-updateinitialview)
+  - [POST /add](#post-add)
+  - [POST /clone](#post-clone)
+  - [POST /rename](#post-rename)
+  - [POST /destroy](#post-destroy)
+  - [GET /getGeneralOptions](#get-getgeneraloptions)
+  - [POST /updateGeneralOptions](#post-updategeneraloptions)
+  - [POST /reference-mission/save-to-base](#post-reference-missionsave-to-base)
 
 ---
 
@@ -44,7 +52,7 @@ To use the Configure API through HTTP requests, an API Token must be used for au
 
 ### GET /missions
 
-Gets a list of all configured missions. _Auth token not needed._
+Gets a list of configured missions the caller is permitted to view. _Requires authentication when `SITE_ACCESS=required` (or when `everyone` has no `viewer` grant)._
 
 #### Example
 
@@ -56,6 +64,16 @@ Gets a list of all configured missions. _Auth token not needed._
 
 ---
 
+### GET /user-permissions
+
+Returns the caller's Configure permissions (`role`, `superadmin`, `capabilities`, `missions_managing`, and `missions_layer_editing`) used by the Configure UI.
+
+#### Example
+
+`curl -X GET -H "Authorization:Bearer <token>" http://localhost:8889/api/configure/user-permissions`
+
+---
+
 ### GET /export
 
 Exports the latest configuration for each viewable mission.
@@ -64,7 +82,7 @@ Exports the latest configuration for each viewable mission.
 | :-------: | :-------: | :------: | :-----: | :---------- |
 | **mission** | _string_ | false | all viewable missions | Comma-separated mission names |
 
-Auth: Login required under `AUTH=local`; results are limited to missions the
+Auth: Enforces `SITE_ACCESS` and `mission.view`; results are limited to missions the
 requester may view.
 
 #### Example
@@ -99,7 +117,7 @@ Gets a list of available versions of a mission's configuration object.
 
 ### GET /get
 
-Gets a mission's configuration object. _Auth token not needed._
+Gets a mission's configuration object. _Requires `mission.view` (authentication required when `SITE_ACCESS=required` or when `everyone` has no `viewer` grant)._
 
 |  Parameter  |   Type    | Required | Default |              Description              |
 | :---------: | :-------: | :------: | :-----: | :-----------------------------------: |
@@ -213,6 +231,71 @@ Updates the initial latitude, longitude, zoom of the map when users first arrive
 
 ---
 
-### Discouraged
+### POST /add
 
-While `/add`, `/clone` and `/destroy` (for adding and removing missions) are also available configuration endpoints, it's recommended that these be done manually.
+Creates a new mission with an initial configuration (requires `mission.create`, SuperAdmin-only).
+
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **mission** | _string_ | true | New mission name (must not be a reserved name) |
+| **config** | _object_ | false | Optional initial configuration object |
+| **makedir** | _boolean_ | false | Whether to create `/Missions/<mission>` directory |
+
+---
+
+### POST /clone
+
+Clones an existing mission's configuration into a new mission (requires `mission.create` and `mission.view` on `existingMission`).
+
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **existingMission** | _string_ | true | Source mission name |
+| **cloneMission** | _string_ | true | Target mission name |
+| **hasPaths** | _boolean_ | false | When `"true"`, relativizes config asset URLs (`url`, `demtileurl`, `legend`) to `../<existingMission>/` (does not copy files) |
+
+---
+
+### POST /rename
+
+Renames an existing mission and updates its configuration history and folder (requires `mission.manage`, SuperAdmin-only).
+
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **mission** | _string_ | true | Existing mission name |
+| **newName** | _string_ | true | New mission name |
+
+---
+
+### POST /destroy
+
+Removes a mission and its configuration versions from the database and renames `./Missions/<mission>` to `<mission>_deleted_` (or `<mission>_<timestamp>_deleted_` if a target already exists) (requires `mission.manage`, SuperAdmin-only). Use with caution.
+
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **mission** | _string_ | true | Mission name to remove |
+
+---
+
+### GET /getGeneralOptions
+
+Retrieves site-wide general options (`landingPage.*` and `stac.*` COG mosaicking limits).
+
+---
+
+### POST /updateGeneralOptions
+
+Updates site-wide general options stored in `generaloptions` (requires `options.manage`, SuperAdmin-only).
+
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **options** | _object_ | true | General options JSON object (`landingPage`, `stac`, etc.) |
+
+---
+
+### POST /reference-mission/save-to-base
+
+Saves a Reference Mission's current configuration back to its base blueprint template under `blueprints/Missions/` (requires `mission.config.edit` on the mission; only available when `NODE_ENV=development`).
+
+| Parameter | Type | Required | Description |
+| :-------: | :--: | :------: | :---------- |
+| **mission** | _string_ | true | Reference Mission name to save back to its blueprint |

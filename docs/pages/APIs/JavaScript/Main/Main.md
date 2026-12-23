@@ -74,7 +74,7 @@ For a more "temporary" layer, use Leaflet directly through `L.{leafletLayer}.add
 
 - `layerObj` - the full mmgis layer object configuration (`GET http://localhost:8889/api/configure/get?mission={mission}` to get sample layer objects from the existing configuration). At minimum `layerObj.name` and `layerObj.type` are required.
   - `layerObj.name` - A unique name/uuid for the layer
-  - `layerObj.type` - One of the support MMGIS layer types: `data, header, model, query, tile, or vector`
+  - `layerObj.type` - One of the supported MMGIS core layer types: `3dtiles`, `data`, `header`, `image`, `model`, `query`, `tile`, `vector`, `vectortile`, `velocity`, or `video` (plus any installed external layertype plugins)
 - `placement` - _optionaL_ - Where in the list/tree to add this layer relative to other layers.
   - `placement.path` - A path to a header in 'layers' to place the new layer. A simple path ('sublayers' are added). Defaults to no group. Use a dot-notated string for nestings.
   - `placement.index` - Index in 'layers' (or path) to place the new layer. Out of range placement indices are best fit.
