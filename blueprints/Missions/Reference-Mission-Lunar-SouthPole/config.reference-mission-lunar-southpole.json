@@ -253,6 +253,21 @@
             "name": "LOLA DEM (8000 m/px)",
             "path": "Data/DEMs/LRO_LOLA_DEM_4000m.tif",
             "resolution": 8000
+          },
+          {
+            "name": "LOLA Haworth DEM (400 m/px)",
+            "path": "Data/DEMs/LRO_LOLA_Haworth_DEM_400m.tif",
+            "resolution": 400
+          },
+          {
+            "name": "LOLA Haworth DEM (10 m/px)",
+            "path": "Data/DEMs/LRO_LOLA_Haworth_DEM_10m.tif",
+            "resolution": 10
+          },
+          {
+            "name": "NAC Haworth DEM (1 m/px)",
+            "path": "Data/DEMs/LRO_NAC_Haworth_DEM_1m.tif",
+            "resolution": 1
           }
         ],
         "sources": [

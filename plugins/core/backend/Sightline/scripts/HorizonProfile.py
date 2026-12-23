@@ -45,7 +45,12 @@
 # distance_m is the distance from the observer to the horizon point (meters).
 #
 # Usage: python HorizonProfile.py <raster_path> <lat> <lng> <observer_height>
-#        <num_azimuths> <max_radius_m>
+#        <num_azimuths> <max_radius_m> <min_skip_radius_m> <planet_radius>
+#        <merge_paths_json>
+#
+# merge_paths_json is an optional JSON array of further DEMs to merge with
+# raster_path (see merged_terrain.py).  The output then also has "warnings",
+# whose DEM indices count raster_path as 0.
 # ============================================================================
 
 import sys
@@ -280,6 +285,23 @@ def _isNoData(value, noData):
     return abs(value) >= abs(noData / decPlaces) and abs(value) <= abs(noData * decPlaces)
 
 
+def computeMergedHorizonProfile(paths, lat, lng, observer_height, num_azimuths,
+                                max_radius_m, min_skip_radius_m, planet_radius):
+    from merged_terrain import MergedTerrain
+
+    terrain = MergedTerrain(paths, lat, lng, max_radius_m)
+    azimuths = [i * (360.0 / num_azimuths) for i in range(num_azimuths)]
+    elevations, distances = terrain.horizon(
+        azimuths, observer_height, min_skip_radius_m, planet_radius)
+    return {
+        "horizonProfile": [
+            [round(az, 2), round(float(el), 2), round(float(dist), 1)]
+            for az, el, dist in zip(azimuths, elevations, distances)
+        ],
+        "warnings": terrain.height_warnings(),
+    }
+
+
 if __name__ == '__main__':
     raster_path = unquote(sys.argv[1])
     lat = float(sys.argv[2])
@@ -289,6 +311,17 @@ if __name__ == '__main__':
     max_radius_m = float(sys.argv[6]) if len(sys.argv) > 6 else 5000.0
     min_skip_radius_m = float(sys.argv[7]) if len(sys.argv) > 7 else 0
     planet_radius = float(sys.argv[8]) if len(sys.argv) > 8 else 0
+
+    merge_paths = json.loads(sys.argv[9]) if len(sys.argv) > 9 else []
+
+    if merge_paths:
+        try:
+            print(json.dumps(computeMergedHorizonProfile(
+                [raster_path] + merge_paths, lat, lng, observer_height,
+                num_azimuths, max_radius_m, min_skip_radius_m, planet_radius)))
+        except RuntimeError as e:
+            print(json.dumps({"error": True, "message": str(e)}))
+        sys.exit(0)
 
     ds = gdal.Open(raster_path, GA_ReadOnly)
     if ds is None:

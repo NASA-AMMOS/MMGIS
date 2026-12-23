@@ -29,6 +29,9 @@ Each sightline item's header contains:
   - Height in meters above the surface to use when calculating line-of-sight shading. This value applies to all points on the visible terrain. Gradually increasing this value shows the sightline map n-meters above the surface.
 - _DEM_
   - A dropdown to choose which terrain dataset this sightline item analyzes (see the **DEMs** config below). It is always shown — even with a single configured DEM. The selected DEM is threaded through both the sightmap and horizon-profile computations. When the DEM's config sets a `resolution`, the tool displays that **native (dataset) resolution** in meters-per-pixel (`Native: … m/px`) directly beneath the dropdown.
+- _Merge with_
+  - Shown when more than one DEM is configured. Combines the item's DEM with one other DEM, or with **All DEMs**, for the horizon profile and visibility timeline. Wherever DEMs overlap, the finest one with data is used. For example, a 1 m DEM covering a small site can be merged with a 10 m and a 100 m DEM so that distant ridges still form the horizon. Defaults to **None**. The sightline map itself uses only the DEM selected above.
+  - The DEMs may differ in projection, extent, resolution and nodata value, but should share a vertical reference. A warning appears if two of them differ in height by much more than their resolution explains.
 - _Resolution_
   - A relative scale (1×, 0.5×, 0.25× default, 0.125×) applied to the viewport's longest pixel dimension to size the output grid (minimum 50px). Lower scales are faster and coarser. Below the selector the tool shows the **effective working ground resolution** in meters-per-pixel (≈ viewport ground extent ÷ output grid dimension), which updates as you pan and zoom so you can see the real detail the current setting produces. When a DEM's native `resolution` is configured, the output grid — and therefore the effective resolution — is never allowed to go finer than that native resolution (no oversampling beyond the data).
 - _Shadow Reach_
@@ -168,12 +171,17 @@ For each azimuth (default 360 directions at 1° intervals):
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `path` | string | — | Path to DEM raster (under `/Missions/`) |
+| `mergeDems` | string[] | — | Further DEMs (at most 8, under `/Missions/`) to merge with `path` |
 | `lat`, `lng` | number | — | Observer latitude/longitude |
 | `observerHeight` | number | 0 | Observer height above terrain (meters) |
 | `numAzimuths` | number | 360 | Number of azimuth directions (capped at 3600) |
 | `maxRadius` | number | 5000 | Maximum ray march distance in meters (capped at 500km) |
 | `minSkipRadius` | number | 0 | Skip terrain within this distance (meters) |
 | `planetRadius` | number | 0 | Planet radius in meters (curvature correction; 0 = flat) |
+
+**Merged DEMs:**
+
+When `mergeDems` is given, all the DEMs are resampled onto square grids centered on the observer. The first grid uses the finest DEM's cell size, and each following grid doubles the cell size and radius until `maxRadius` is reached. In each grid the finest DEM with data wins, and its edges are blended into the next coarser DEM over two of that DEM's cells (at most 10% of the finer DEM's width). The rays then follow true azimuths and surface distances through these grids. The response also has `warnings`, listing DEM pairs whose median heights differ by more than 10 m plus 2% of the coarser cell size; heights are never shifted. DEM indices in `warnings` count `path` as 0.
 
 **Performance:**
 

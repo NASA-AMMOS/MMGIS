@@ -25,7 +25,7 @@ import SightlineTool_Graphs from './SightlineTool_Graphs'
 import SightlineTool_Export from './SightlineTool_Export'
 import SightlineTool_Indicators from './SightlineTool_Indicators'
 
-import useSightlineStore, { MULTI_SOURCE_COLORS, buildDemsList } from './store'
+import useSightlineStore, { MULTI_SOURCE_COLORS, buildDemsList, getElementDems } from './store'
 import SightlinePanel from './components/SightlinePanel'
 
 import './SightlineTool.css'
@@ -2161,10 +2161,7 @@ let SightlineTool = {
         const store = useSightlineStore.getState()
         const id = elmId != null ? elmId : store.activeElmId
         const el = store.elements[id]
-        const dems = buildDemsList(store.vars)
-        if (dems.length === 0) return null
-        const idx = el && el.demIndex != null ? el.demIndex : 0
-        return dems[idx] || dems[0]
+        return getElementDems(store.vars, el).dem
     },
 
     /** Return the absolute URL of an element's selected DEM. */
@@ -2173,6 +2170,23 @@ let SightlineTool = {
         let demUrl = dem ? dem.path : useSightlineStore.getState().vars?.dem
         if (demUrl && !F_.isUrlAbsolute(demUrl)) demUrl = L_.missionPath + demUrl
         return demUrl
+    },
+
+    /** Return the absolute URLs of the DEMs merged with an element's DEM. */
+    getElementMergeDemUrls(elmId) {
+        const store = useSightlineStore.getState()
+        return getElementDems(store.vars, store.elements[elmId]).mergeDems.map(
+            ({ path }) =>
+                F_.isUrlAbsolute(path) ? path : L_.missionPath + path
+        )
+    },
+
+    /** Identify the terrain an element uses, to tell when results are stale. */
+    getElementDemKey(elmId) {
+        return [
+            SightlineTool.getElementDemUrl(elmId),
+            ...SightlineTool.getElementMergeDemUrls(elmId),
+        ].join('|')
     },
 
     /** Return the native (dataset) resolution in meters-per-pixel of an
@@ -2208,12 +2222,14 @@ let SightlineTool = {
         const baseStart = results[0]?.time
         const baseEnd = results[results.length - 1]?.time
         const baseCount = results.length
+        const demKey = SightlineTool.getElementDemKey(elmId)
 
         // Reuse cached series when nothing that affects it has changed.
         const cached = ed.visResults
         if (cached && cached.samplingRate === rate &&
             cached.baseStart === baseStart && cached.baseCount === baseCount &&
-            cached.maxDist === maxDist && cached.minDist === minDist) {
+            cached.maxDist === maxDist && cached.minDist === minDist &&
+            cached.demKey === demKey) {
             if (onDone) onDone(true)
             return
         }
@@ -2290,6 +2306,8 @@ let SightlineTool = {
             endTime: baseEnd,
             stepSeconds: fineStepSeconds,
         }
+        const mergeDems = SightlineTool.getElementMergeDemUrls(elmId)
+        if (mergeDems.length > 0) params.mergeDems = mergeDems
 
         calls.api(
             'sightlinevisibility',
@@ -2321,6 +2339,7 @@ let SightlineTool = {
                     baseCount,
                     maxDist,
                     minDist,
+                    demKey,
                     samples,
                 })
                 // Replace the grid-derived centerVisible on the coarse frames
