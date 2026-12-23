@@ -14,9 +14,29 @@ server {
 
   client_max_body_size 100m;
 
-  # Respect upstream Cache-Control: private (e.g. SITE_ACCESS=required) so
-  # protected mission data is never stored in the shared tile cache.
+  # Internal RBAC subrequest — verifies site access, per-mission roles, and
+  # adjacent-server permissions before Nginx checks or populates the shared cache.
+  location = /_mmgis_auth {
+    internal;
+    proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend/_internal/nginx-auth;
+    proxy_http_version 1.1;
+    proxy_ssl_verify off;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Original-URI $request_uri;
+    proxy_set_header X-Original-Method $request_method;
+    proxy_set_header Connection "";
+  }
+
+  # Shared tile/static cache gated by /_mmgis_auth so both public and protected
+  # missions (and TiTiler tiles) get shared caching without bypassing MMGIS RBAC.
   location ~* ^/(Missions|build|configure/build|titiler|titilerpgstac)/ {
+    auth_request /_mmgis_auth;
+
     proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
     proxy_http_version 1.1;
     proxy_ssl_verify off;
@@ -27,7 +47,10 @@ server {
     proxy_set_header Connection "";
 
     proxy_cache mmgis_tiles;
+    proxy_cache_methods GET HEAD;
     proxy_cache_key "$scheme$host$request_uri";
+    proxy_ignore_headers Cache-Control Set-Cookie;
+    proxy_hide_header Set-Cookie;
     proxy_cache_valid 200 5m;
     proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
     proxy_cache_lock on;
