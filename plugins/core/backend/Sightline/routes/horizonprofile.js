@@ -6,6 +6,11 @@ const path = require("path");
 
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
+const {
+  runWithSlot,
+  computeEnv,
+  DEFAULT_TIMEOUT_MS,
+} = require("../../../../../API/computeQueue");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 
 const scriptsDir = path.join(__dirname, "..", "scripts");
@@ -35,28 +40,40 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
     return res.status(400).json({ error: true, message: "All numeric parameters must be finite numbers" });
   }
 
-  execFile(
-    "python",
-    [
-      path.join(scriptsDir, "HorizonProfile.py"),
-      pathResult.resolved,
-      String(lat),
-      String(lng),
-      String(observerHeight),
-      String(numAzimuths),
-      String(maxRadius),
-      String(minSkipRadius),
-      String(planetRadius),
-    ],
-    function (error, stdout, stderr) {
-      if (error) {
-        logger("error", "horizonprofile failure:", "server", null, error);
-        res.status(400).send();
-      } else {
-        res.send(stdout);
+  runWithSlot(req, res, (release) => {
+    const child = execFile(
+      "python",
+      [
+        path.join(scriptsDir, "HorizonProfile.py"),
+        pathResult.resolved,
+        String(lat),
+        String(lng),
+        String(observerHeight),
+        String(numAzimuths),
+        String(maxRadius),
+        String(minSkipRadius),
+        String(planetRadius),
+      ],
+      { timeout: DEFAULT_TIMEOUT_MS, env: computeEnv() },
+      function (error, stdout, stderr) {
+        release();
+        if (res.headersSent) return;
+        if (error) {
+          logger("error", "horizonprofile failure:", "server", null, error);
+          res.status(400).send();
+        } else {
+          res.send(stdout);
+        }
       }
-    }
-  );
+    );
+    res.on("close", () => {
+      if (!res.writableEnded && !child.killed) {
+        try {
+          child.kill();
+        } catch (_) {}
+      }
+    });
+  });
 });
 
 module.exports = router;

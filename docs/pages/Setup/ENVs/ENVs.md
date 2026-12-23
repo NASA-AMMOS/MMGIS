@@ -111,7 +111,15 @@ Relative path to cert. If using docker, make sure the cert is mounted. Everythin
 
 #### `DB_POOL_MAX=`
 
-Max number connections in the database's pool. CPUs \* 4 is a good number | integer | default `10`
+Max number connections in the database's pool (applies to both Sequelize and the PostgreSQL session store). CPUs \* 4 is a good number | integer | default `10`
+
+#### `MAX_COMPUTE_CONCURRENCY=`
+
+Maximum number of simultaneous Python/GDAL compute subprocesses (Sightline, elevation profiles, SPICE). Excess requests wait in a bounded FIFO queue | integer | default `max(2, CPUs - 1)`
+
+#### `MAX_COMPUTE_QUEUE=`
+
+Maximum number of queued Python/GDAL compute requests waiting for a slot before returning HTTP `503` with `Retry-After: 5` | integer | default `max(16, MAX_COMPUTE_CONCURRENCY * 4)`
 
 #### `DB_POOL_TIMEOUT=`
 

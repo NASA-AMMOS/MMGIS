@@ -192,12 +192,17 @@ const cookieOptions = {
       (process.env.HTTPS === "true" || thirdPartyCookies)),
 };
 
+const sessionPoolMax =
+  process.env.DB_POOL_MAX != null
+    ? parseInt(process.env.DB_POOL_MAX, 10) || 10
+    : 10;
 const pool = new Pool({
   user: process.env.DB_USER,
   host: process.env.DB_HOST,
   database: process.env.DB_NAME,
   password: process.env.DB_PASS,
   port: process.env.DB_PORT || "5432",
+  max: sessionPoolMax,
   ssl:
     process.env.DB_SSL === "true"
       ? {
@@ -252,6 +257,65 @@ if (process.argv.includes("--with_examples"))
     express.static(path.join(rootDir, "/examples")),
   );
 
+const pgSessionStore = new (require("connect-pg-simple")(session))({
+  pool,
+});
+// Short-TTL read cache + touch throttle in front of connect-pg-simple so tile bursts
+// don't hit Postgres on every request; mutations (set/destroy) immediately evict.
+const SESSION_CACHE_TTL = 5 * 1000;
+const SESSION_TOUCH_INTERVAL = 60 * 1000;
+const SESSION_CACHE_MAX_ENTRIES = 10000;
+const sessionReadCache = new Map();
+const sessionLastTouch = new Map();
+const origGet = pgSessionStore.get.bind(pgSessionStore);
+const origSet = pgSessionStore.set.bind(pgSessionStore);
+const origDestroy = pgSessionStore.destroy.bind(pgSessionStore);
+const origTouch = pgSessionStore.touch
+  ? pgSessionStore.touch.bind(pgSessionStore)
+  : null;
+pgSessionStore.get = (sid, cb) => {
+  const hit = sessionReadCache.get(sid);
+  if (hit && Date.now() - hit.ts < SESSION_CACHE_TTL) {
+    // Return a shallow clone so per-request mutations don't corrupt the cached copy
+    return cb(null, hit.val ? JSON.parse(hit.val) : null);
+  }
+  return origGet(sid, (err, sess) => {
+    if (!err) {
+      if (sessionReadCache.size >= SESSION_CACHE_MAX_ENTRIES) {
+        sessionReadCache.clear();
+      }
+      sessionReadCache.set(sid, {
+        ts: Date.now(),
+        val: sess ? JSON.stringify(sess) : null,
+      });
+    }
+    cb(err, sess);
+  });
+};
+pgSessionStore.set = (sid, sess, cb) => {
+  sessionReadCache.delete(sid);
+  return origSet(sid, sess, cb);
+};
+pgSessionStore.destroy = (sid, cb) => {
+  sessionReadCache.delete(sid);
+  sessionLastTouch.delete(sid);
+  return origDestroy(sid, cb);
+};
+if (origTouch) {
+  pgSessionStore.touch = (sid, sess, cb) => {
+    const now = Date.now();
+    const last = sessionLastTouch.get(sid) || 0;
+    if (now - last < SESSION_TOUCH_INTERVAL) {
+      return cb && cb();
+    }
+    if (sessionLastTouch.size >= SESSION_CACHE_MAX_ENTRIES) {
+      sessionLastTouch.clear();
+    }
+    sessionLastTouch.set(sid, now);
+    return origTouch(sid, sess, cb);
+  };
+}
+
 const sessionMiddleware = session({
   secret: sessionSecret,
   name: "MMGISSession",
@@ -259,9 +323,7 @@ const sessionMiddleware = session({
   resave: false,
   cookie: cookieOptions,
   saveUninitialized: false,
-  store: new (require("connect-pg-simple")(session))({
-    pool,
-  }),
+  store: pgSessionStore,
 });
 app.use(sessionMiddleware);
 app.use(connections.carryGuestConnections);
@@ -790,26 +852,39 @@ setups.getBackendSetups(function (setups) {
     );
 
   // Authenticated static routes - must remain after session middleware
+  const staticCacheHeaders = (maxAgeSec) => ({
+    etag: true,
+    setHeaders: (res) => {
+      const visibility = siteAccess.guestsAllowed() ? "public" : "private";
+      res.setHeader("Cache-Control", `${visibility}, max-age=${maxAgeSec}`);
+    },
+  });
 
   app.use(
     `${ROOT_PATH}/build`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/build")),
+    express.static(path.join(rootDir, "/build"), staticCacheHeaders(3600)),
   );
   app.use(
     `${ROOT_PATH}/docs`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/docs")),
+    express.static(path.join(rootDir, "/docs"), staticCacheHeaders(3600)),
   );
   app.use(
     `${ROOT_PATH}/configure/build`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/configure/build")),
+    express.static(
+      path.join(rootDir, "/configure/build"),
+      staticCacheHeaders(3600),
+    ),
   );
   app.use(
     `${ROOT_PATH}/configure/public`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/configure/public")),
+    express.static(
+      path.join(rootDir, "/configure/public"),
+      staticCacheHeaders(3600),
+    ),
   );
 
   app.use(
@@ -817,7 +892,7 @@ setups.getBackendSetups(function (setups) {
     ensureUser({ forbid: true }),
     checkMissionFileViewingPermission(sendForbidden),
     middleware.missions(ROOT_PATH),
-    express.static(path.join(rootDir, "/Missions")),
+    express.static(path.join(rootDir, "/Missions"), staticCacheHeaders(300)),
   );
   app.get(s.ROOT_PATH + "/resetPassword", (req, res) => {
     const user = req.proxyAuthenticated ? req.user : req.user || "";

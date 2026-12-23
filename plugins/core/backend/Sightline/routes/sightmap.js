@@ -7,6 +7,7 @@ const zlib = require("zlib");
 
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
+const { runWithSlot, computeEnv } = require("../../../../../API/computeQueue");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 
 const rootDir = `${__dirname}/../../../../..`;
@@ -106,120 +107,147 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
     timeoutMs = Math.max(180000, Math.min(frameCount * 30000, 300000));
   }
 
-  const child = spawn("python", [path.join(scriptsDir, "sightmap.py")], {
-    cwd: rootDir,
-    timeout: timeoutMs,
-  });
-
-  let stderr = '';
-  child.stderr.on('data', (data) => {
-    if (stderr.length < 1024 * 1024) stderr += data;
-  });
-  child.on('error', (err) => {
-    logger("error", "sightmap spawn failure:", "server", null, err);
-    if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
-  });
-  child.stdin.on('error', (err) => {
-    logger("error", "sightmap stdin error:", "server", null, err);
-  });
-  child.stdin.write(payload);
-  child.stdin.end();
-
-  if (isBatch) {
-    // Batch: stream NDJSON lines with optional gzip
-    const acceptGzip = (req.headers['accept-encoding'] || '').includes('gzip');
-    res.setHeader('Content-Type', 'application/x-ndjson');
-    res.setHeader('Transfer-Encoding', 'chunked');
-    res.setHeader('Cache-Control', 'no-cache');
-
-    let gzStream = null;
-    if (acceptGzip) {
-      res.setHeader('Content-Encoding', 'gzip');
-      gzStream = zlib.createGzip();
-      gzStream.pipe(res);
-    }
-    const writer = gzStream || res;
-
-    let errored = false;
-    child.stdout.on('data', (chunk) => {
-      if (errored) return;
-      try { writer.write(chunk); } catch (_) { /* client disconnected */ }
+  runWithSlot(req, res, (release) => {
+    const child = spawn("python", [path.join(scriptsDir, "sightmap.py")], {
+      cwd: rootDir,
+      timeout: timeoutMs,
+      env: computeEnv(),
     });
-    child.on('close', (code) => {
-      if (code !== 0 && !res.headersSent) {
-        logger("error", "sightmap batch failure:", "server", null, stderr);
-        res.status(400).json({ error: true, message: "sightmap batch computation failed" });
-        return;
-      }
-      if (code !== 0 && res.headersSent) {
-        // Error mid-stream — try to write an error line
-        try { writer.write(JSON.stringify({ error: true, message: stderr.substring(0, 500) }) + "\n"); } catch (_) { }
-      }
-      try { if (gzStream) gzStream.end(); else res.end(); } catch (_) { }
-    });
-    res.on('close', () => { errored = true; child.kill(); });
-  } else {
-    // Single-frame: buffer stdout, send as JSON with gzip
-    const MAX_STDOUT = 256 * 1024 * 1024;
-    let stdout = '';
-    let stdoutOverflow = false;
-    child.stdout.on('data', (data) => {
-      if (stdoutOverflow) return;
-      if (stdout.length + data.length > MAX_STDOUT) {
-        stdoutOverflow = true;
-        child.kill();
-        logger("error", "sightmap output exceeded 256 MB limit — killed process", "server");
-        return;
-      }
-      try { stdout += data; } catch (_) {
-        stdoutOverflow = true;
-        child.kill();
-        logger("error", "sightmap output string allocation failed — killed process", "server");
-      }
-    });
-    child.on('close', (code) => {
-      if (stdoutOverflow) {
-        if (!res.headersSent) res.status(413).json({ error: true, message: "Sightmap output too large — reduce resolution or area" });
-        return;
-      }
-      if (code !== 0) {
-        logger("error", "sightmap failure:", "server", null, stderr || stdout);
+
+    const killChild = () => {
+      if (!child.killed) {
         try {
-          const parsed = JSON.parse(stdout);
-          if (parsed.error) {
-            if (!res.headersSent) return res.status(400).json(parsed);
-            return;
-          }
-        } catch (_) { }
-        if (!res.headersSent) return res.status(400).json({ error: true, message: "sightmap computation failed" });
-        return;
+          child.kill();
+        } catch (_) {}
       }
-      try {
-        const parsed = JSON.parse(stdout);
-        if (parsed.error) {
-          logger("error", "sightmap error:", "server", null, parsed.message);
-          if (!res.headersSent) return res.status(400).json(parsed);
+    };
+
+    let stderr = '';
+    child.stderr.on('data', (data) => {
+      if (stderr.length < 1024 * 1024) stderr += data;
+    });
+    child.on('error', (err) => {
+      release();
+      logger("error", "sightmap spawn failure:", "server", null, err);
+      if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+    });
+    child.stdin.on('error', (err) => {
+      logger("error", "sightmap stdin error:", "server", null, err);
+    });
+    child.stdin.write(payload);
+    child.stdin.end();
+
+    if (isBatch) {
+      // Batch: stream NDJSON lines with optional gzip
+      const acceptGzip = (req.headers['accept-encoding'] || '').includes('gzip');
+      res.setHeader('Content-Type', 'application/x-ndjson');
+      res.setHeader('Transfer-Encoding', 'chunked');
+      res.setHeader('Cache-Control', 'no-cache');
+
+      let gzStream = null;
+      if (acceptGzip) {
+        res.setHeader('Content-Encoding', 'gzip');
+        gzStream = zlib.createGzip();
+        gzStream.pipe(res);
+      }
+      const writer = gzStream || res;
+
+      let errored = false;
+      child.stdout.on('data', (chunk) => {
+        if (errored) return;
+        try { writer.write(chunk); } catch (_) { /* client disconnected */ }
+      });
+      child.on('close', (code) => {
+        release();
+        if (code !== 0 && !res.headersSent) {
+          logger("error", "sightmap batch failure:", "server", null, stderr);
+          res.status(400).json({ error: true, message: "sightmap batch computation failed" });
           return;
         }
-        // Gzip the JSON response if client supports it
+        if (code !== 0 && res.headersSent) {
+          // Error mid-stream — try to write an error line
+          try { writer.write(JSON.stringify({ error: true, message: stderr.substring(0, 500) }) + "\n"); } catch (_) { }
+        }
+        try { if (gzStream) gzStream.end(); else res.end(); } catch (_) { }
+      });
+      res.on('close', () => { errored = true; killChild(); });
+    } else {
+      // Single-frame: buffer stdout chunks, send as JSON with optional gzip (no JSON parse/stringify round-trip on large payloads)
+      const MAX_STDOUT = 256 * 1024 * 1024;
+      const chunks = [];
+      let totalBytes = 0;
+      let stdoutOverflow = false;
+      res.on('close', () => {
+        if (!res.writableEnded) killChild();
+      });
+      child.stdout.on('data', (data) => {
+        if (stdoutOverflow) return;
+        if (totalBytes + data.length > MAX_STDOUT) {
+          stdoutOverflow = true;
+          killChild();
+          logger("error", "sightmap output exceeded 256 MB limit — killed process", "server");
+          return;
+        }
+        chunks.push(data);
+        totalBytes += data.length;
+      });
+      child.on('close', (code) => {
+        release();
+        if (stdoutOverflow) {
+          if (!res.headersSent) res.status(413).json({ error: true, message: "Sightmap output too large — reduce resolution or area" });
+          return;
+        }
+        const outBuf = Buffer.concat(chunks, totalBytes);
+        if (code !== 0) {
+          const preview = outBuf.subarray(0, 4096).toString('utf8');
+          logger("error", "sightmap failure:", "server", null, stderr || preview);
+          try {
+            const parsed = JSON.parse(outBuf.toString('utf8'));
+            if (parsed.error) {
+              if (!res.headersSent) return res.status(400).json(parsed);
+              return;
+            }
+          } catch (_) { }
+          if (!res.headersSent) return res.status(400).json({ error: true, message: "sightmap computation failed" });
+          return;
+        }
+        if (outBuf.length < 65536) {
+          try {
+            const parsed = JSON.parse(outBuf.toString('utf8'));
+            if (parsed.error) {
+              logger("error", "sightmap error:", "server", null, parsed.message);
+              if (!res.headersSent) return res.status(400).json(parsed);
+              return;
+            }
+          } catch (e) {
+            logger("error", "sightmap parse error:", "server", null, outBuf.subarray(0, 500).toString('utf8'));
+            if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to parse sightmap result" });
+            return;
+          }
+        }
         const acceptGzip = (req.headers['accept-encoding'] || '').includes('gzip');
-        const body = JSON.stringify(parsed);
         if (acceptGzip) {
-          zlib.gzip(Buffer.from(body), (err, compressed) => {
-            if (err || res.headersSent) { if (!res.headersSent) res.json(parsed); return; }
+          zlib.gzip(outBuf, (err, compressed) => {
+            if (err || res.headersSent) {
+              if (!res.headersSent) {
+                res.setHeader('Content-Type', 'application/json');
+                res.send(outBuf);
+              }
+              return;
+            }
             res.setHeader('Content-Type', 'application/json');
             res.setHeader('Content-Encoding', 'gzip');
             res.send(compressed);
           });
         } else {
-          if (!res.headersSent) res.json(parsed);
+          if (!res.headersSent) {
+            res.setHeader('Content-Type', 'application/json');
+            res.send(outBuf);
+          }
         }
-      } catch (e) {
-        logger("error", "sightmap parse error:", "server", null, stdout.substring(0, 500));
-        if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to parse sightmap result" });
-      }
-    });
-  }
+      });
+    }
+  });
 });
 
 module.exports = router;

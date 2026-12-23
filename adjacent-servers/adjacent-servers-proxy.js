@@ -1,13 +1,53 @@
+const http = require("http");
 const {
   createProxyMiddleware,
   responseInterceptor,
 } = require("http-proxy-middleware");
+
+const proxyAgent = new http.Agent({ keepAlive: true, maxSockets: 128 });
 const bodyParser = require("body-parser");
 
 const logger = require("../API/logger");
 const createTitilerUrlValidator = require("./validateTitilerUrl");
 const createTitilerExpressionValidator = require("./validateTitilerExpression");
 const { routedPath, stripCredentials, forwardParsedBody } = require("./proxyPath");
+
+// Tile endpoints return binary raster/vector payloads (PNG/WebP/MVT/TIFF) that never
+// contain Swagger/JSON URLs to rewrite; stream them directly instead of buffering in Node.
+function isBinaryTilePath(reqPath) {
+  const clean = (reqPath || "").split("?")[0];
+  return /\/tiles\//.test(clean);
+}
+
+function createStreamingOrRewriteProxy(routePath, pathKey, target, extraOpts = {}, extraOn = {}) {
+  const baseOpts = {
+    target,
+    changeOrigin: true,
+    agent: proxyAgent,
+    pathRewrite: {
+      [`^${process.env.ROOT_PATH || ""}/${routePath}`]: "",
+    },
+    ...extraOpts,
+  };
+  const streamProxy = createProxyMiddleware({
+    ...baseOpts,
+    on: {
+      proxyReq: extraOn.proxyReq || stripCredentials,
+    },
+  });
+  const rewriteProxy = createProxyMiddleware({
+    ...baseOpts,
+    selfHandleResponse: true,
+    on: {
+      proxyReq: extraOn.proxyReq || stripCredentials,
+      proxyRes: createSwaggerInterceptor(pathKey, target),
+    },
+  });
+  return (req, res, next) =>
+    isBinaryTilePath(req.path)
+      ? streamProxy(req, res, next)
+      : rewriteProxy(req, res, next);
+}
 
 function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjacentServers) {
   ///////////////////////////
@@ -20,18 +60,7 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     app.use(
       `${process.env.ROOT_PATH || ""}/stac`,
       ensureUserForAdjacentServers("stac"),
-      createProxyMiddleware({
-        target: stacTarget,
-        changeOrigin: true,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/stac`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
-          proxyReq: stripCredentials,
-          proxyRes: createSwaggerInterceptor("stac", stacTarget),
-        },
-      })
+      createStreamingOrRewriteProxy("stac", "stac", stacTarget)
     );
   }
 
@@ -43,18 +72,7 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     app.use(
       `${process.env.ROOT_PATH || ""}/tipg`,
       ensureUserForAdjacentServers("tipg"),
-      createProxyMiddleware({
-        target: tipgTarget,
-        changeOrigin: true,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/tipg`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
-          proxyReq: stripCredentials,
-          proxyRes: createSwaggerInterceptor("tipg", tipgTarget),
-        },
-      })
+      createStreamingOrRewriteProxy("tipg", "tipg", tipgTarget)
     );
   }
 
@@ -92,21 +110,18 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
       bodyParser.urlencoded({ limit: "10mb", extended: true }),
       validateTitilerUrl, // URL validation middleware (SSRF prevention)
       validateTitilerExpression, // band-math token allowlist
-      createProxyMiddleware({
-        target: titilerTarget,
-        changeOrigin: true,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/titiler`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
+      createStreamingOrRewriteProxy(
+        "titiler",
+        "titiler",
+        titilerTarget,
+        {},
+        {
           proxyReq: (proxyReq, req) => {
             stripCredentials(proxyReq);
             forwardParsedBody(proxyReq, req);
           },
-          proxyRes: createSwaggerInterceptor("titiler", titilerTarget),
-        },
-      })
+        }
+      )
     );
   }
 
@@ -119,23 +134,12 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
       `${process.env.ROOT_PATH || ""}/titilerpgstac`,
       ensureUserForAdjacentServers("titiler-pgstac"),
       createTitilerExpressionValidator(),
-      createProxyMiddleware({
-        target: titilerpgstacTarget,
-        changeOrigin: true,
-        timeout: 30000,
-        proxyTimeout: 30000,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/titilerpgstac`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
-          proxyReq: stripCredentials,
-          proxyRes: createSwaggerInterceptor(
-            "titilerpgstac",
-            titilerpgstacTarget
-          ),
-        },
-      })
+      createStreamingOrRewriteProxy(
+        "titilerpgstac",
+        "titilerpgstac",
+        titilerpgstacTarget,
+        { timeout: 30000, proxyTimeout: 30000 }
+      )
     );
   }
 

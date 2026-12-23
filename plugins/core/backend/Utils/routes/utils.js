@@ -14,6 +14,11 @@ const Sequelize = require("sequelize");
 const { sequelizeSTAC } = require("../../../../../API/connection");
 const logger = require("../../../../../API/logger");
 const { apilimiter, computeLimiter } = require("../../../../../scripts/rateLimiters");
+const {
+  runWithSlot,
+  computeEnv,
+  DEFAULT_TIMEOUT_MS,
+} = require("../../../../../API/computeQueue");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const validateGdalDatasetPath = require("../../../../../API/validateGdalDatasetPath");
 const { parseTilesetTimeDir } = require("./timeTiles");
@@ -22,6 +27,28 @@ const rootDir = `${__dirname}/../../../../..`;
 
 const dirStore = {};
 const DIR_STORE_MAX_AGE = 3600000 / 2; // 1hours / 2
+
+function execPython(req, res, args, onDone) {
+  runWithSlot(req, res, (release) => {
+    const child = execFile(
+      "python",
+      args,
+      { timeout: DEFAULT_TIMEOUT_MS, env: computeEnv() },
+      function (error, stdout, stderr) {
+        release();
+        if (res.headersSent) return;
+        onDone(error, stdout, stderr);
+      }
+    );
+    res.on("close", () => {
+      if (!res.writableEnded && !child.killed) {
+        try {
+          child.kill();
+        } catch (_) {}
+      }
+    });
+  });
+}
 
 function getDirsInRange(prepath, starttime, endtime) {
   let dirs = dirStore[prepath];
@@ -260,8 +287,9 @@ router.post("/getprofile", authorize("site.view"), computeLimiter, function (req
   const steps = encodeURIComponent(req.body.steps);
   const axes = encodeURIComponent(req.body.axes);
 
-  execFile(
-    "python",
+  execPython(
+    req,
+    res,
     [
       "private/api/2ptsToProfile.py",
       rasterPath,
@@ -273,7 +301,7 @@ router.post("/getprofile", authorize("site.view"), computeLimiter, function (req
       axes,
       1,
     ],
-    function (error, stdout, stderr) {
+    function (error, stdout) {
       if (error) {
         logger("warn", error);
         res.status(400).send();
@@ -296,10 +324,11 @@ router.post("/getbands", authorize("site.view"), computeLimiter, function (req, 
   const xyorll = encodeURIComponent(req.body.xyorll);
   const bands = encodeURIComponent(req.body.bands);
 
-  execFile(
-    "python",
+  execPython(
+    req,
+    res,
     ["private/api/BandsToProfile.py", rasterPath, x, y, xyorll, bands],
-    function (error, stdout, stderr) {
+    function (error, stdout) {
       if (error) {
         logger("warn", error);
         res.status(400).send();
@@ -319,10 +348,11 @@ router.post("/getminmax", authorize("site.view"), computeLimiter, function (req,
   const rasterPath = encodeURIComponent(pathResult.resolved);
   const bands = encodeURIComponent(req.body.bands);
 
-  execFile(
-    "python",
+  execPython(
+    req,
+    res,
     ["private/api/gdalinfoMinMax.py", rasterPath, bands],
-    function (error, stdout, stderr) {
+    function (error, stdout) {
       if (error) {
         logger("warn", error);
         res.status(400).send();
@@ -352,8 +382,9 @@ router.post("/ll2aerll", authorize("site.view"), computeLimiter, function (req, 
   const customEl = encodeURIComponent(req.body.customEl);
   const customRange = encodeURIComponent(req.body.customRange);
 
-  execFile(
-    "python",
+  execPython(
+    req,
+    res,
     [
       "private/api/ll2aerll.py",
       lng,
@@ -369,7 +400,7 @@ router.post("/ll2aerll", authorize("site.view"), computeLimiter, function (req, 
       customEl,
       customRange,
     ],
-    function (error, stdout, stderr) {
+    function (error, stdout) {
       if (error) logger("error", "ll2aerll failure:", "server", null, error);
       res.send(stdout);
     }
@@ -413,28 +444,42 @@ router.post("/ll2aerll_bulk", authorize("site.view"), computeLimiter, function (
     customRange: req.body.customRange || 0,
   };
 
-  const child = spawn("python", ["private/api/ll2aerll.py", "--bulk"]);
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (data) => { stdout += data.toString(); });
-  child.stderr.on("data", (data) => { stderr += data.toString(); });
-  child.on("error", (err) => {
-    logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
-    if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+  runWithSlot(req, res, (release) => {
+    const child = spawn("python", ["private/api/ll2aerll.py", "--bulk"], {
+      timeout: DEFAULT_TIMEOUT_MS,
+      env: computeEnv(),
+    });
+    res.on("close", () => {
+      if (!res.writableEnded && !child.killed) {
+        try {
+          child.kill();
+        } catch (_) {}
+      }
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (data) => { stdout += data.toString(); });
+    child.stderr.on("data", (data) => { stderr += data.toString(); });
+    child.on("error", (err) => {
+      release();
+      logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
+      if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+    });
+    child.on("close", (code) => {
+      release();
+      if (code !== 0) {
+        logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
+        if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
+        return;
+      }
+      if (!res.headersSent) res.send(stdout);
+    });
+    child.stdin.on("error", (err) => {
+      logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
+    });
+    child.stdin.write(JSON.stringify(inputData));
+    child.stdin.end();
   });
-  child.on("close", (code) => {
-    if (code !== 0) {
-      logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
-      if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
-      return;
-    }
-    if (!res.headersSent) res.send(stdout);
-  });
-  child.stdin.on("error", (err) => {
-    logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
-  });
-  child.stdin.write(JSON.stringify(inputData));
-  child.stdin.end();
 });
 
 //utils chronos (spice time converter)
@@ -451,24 +496,21 @@ router.post("/chronice", authorize("site.view"), computeLimiter, function (req, 
     args.push(encodeURIComponent(String(req.body.lng)));
   }
 
-  execFile(
-    "python",
-    args,
-    function (error, stdout, stderr) {
-      if (error) logger("error", "chronice failure:", "server", null, error);
-      res.send(stdout);
-    }
-  );
+  execPython(req, res, args, function (error, stdout) {
+    if (error) logger("error", "chronice failure:", "server", null, error);
+    res.send(stdout);
+  });
 });
 
 //utils chronos (spice time converter)
 router.get("/proj42wkt", authorize("site.view"), computeLimiter, function (req, res) {
   const proj4 = encodeURIComponent(req.query.proj4);
 
-  execFile(
-    "python",
+  execPython(
+    req,
+    res,
     ["private/api/proj42wkt.py", proj4],
-    function (error, stdout, stderr) {
+    function (error, stdout) {
       if (error) logger("error", "proj42wkt failure:", "server", null, error);
       res.send(stdout);
     }

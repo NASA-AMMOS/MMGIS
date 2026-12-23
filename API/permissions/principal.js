@@ -227,7 +227,9 @@ function localAccountAllowed(p) {
 // to providers removed from AUTH_PROVIDERS counts as a local account only for a local session (it
 // got one with an MMGIS password, e.g. from a reset link); its tokens stay off until a provider is back
 const providerLinks = (userId) =>
-  models().AuthIdentity.findAll({ where: { user_id: userId }, attributes: ["provider"], raw: true });
+  cached(`providerLinks:${userId}`, () =>
+    models().AuthIdentity.findAll({ where: { user_id: userId }, attributes: ["provider"], raw: true })
+  );
 
 async function accountAllowed(p, localSession = false) {
   const links = await providerLinks(p.userId);

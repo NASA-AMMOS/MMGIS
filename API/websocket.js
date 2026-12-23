@@ -53,6 +53,11 @@ const websocket = {
     const wss = new WebSocket.Server({ noServer: true, maxPayload: 64 * 1024 });
     websocket.wss = wss;
     const { getRequestHost, isOriginAllowed } = require("./origin");
+    const principalModule = require("./permissions/principal");
+    let viewerGen = 0;
+    principalModule.onInvalidate(() => {
+      viewerGen++;
+    });
 
     // Sends each mission's updates only to clients that can view that mission
     wss.broadcast = function broadcast(data, isBinary) {
@@ -156,14 +161,33 @@ const websocket = {
               }
               store.get(request.sessionID, (err, s) => resolve(err || !s ? {} : s));
             });
-          // Resolved again on every broadcast, so removed access and deleted accounts apply at once
+          // Resolved again after a short TTL or on permission invalidation, so removed access and deleted accounts apply promptly
+          const VIEWER_CACHE_TTL = 5 * 1000;
+          let cachedViewer = null;
+          let cachedViewerTs = 0;
+          let cachedViewerGen = -1;
           const viewer = async () => {
+            const now = Date.now();
+            if (
+              cachedViewer &&
+              cachedViewerGen === viewerGen &&
+              now - cachedViewerTs < VIEWER_CACHE_TTL
+            ) {
+              return cachedViewer;
+            }
+            const gen = viewerGen;
             const session = await currentSession();
-            return require("./permissions/principal").resolvePrincipal({
+            const resolved = await principalModule.resolvePrincipal({
               headers: request.headers,
               session,
               identity: identity || savedProxyIdentity(session) || undefined,
             });
+            if (gen === viewerGen) {
+              cachedViewer = resolved;
+              cachedViewerTs = Date.now();
+              cachedViewerGen = gen;
+            }
+            return resolved;
           };
           const p = await viewer();
 
