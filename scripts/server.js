@@ -791,6 +791,25 @@ app.use(
 // Pug is used to render pages.
 app.set("view engine", "pug");
 
+// Skip global CORS and global 10mb body parsing on /api/mcp: the MCP router
+// enforces its own strict Origin check (without trusting X-Forwarded-Host) and
+// parses JSON after rate-limiting under MCP_MAX_BODY_SIZE.
+const mcpEndpointPath = `${ROOT_PATH}/api/mcp`;
+const isMcpEndpointRequest = (req) => {
+  const p = String(req.path || req.originalUrl || "").split("?")[0].replace(/\/+$/, "");
+  return p === mcpEndpointPath;
+};
+
+app.use((req, res, next) => {
+  if (isMcpEndpointRequest(req)) return next();
+  cors({
+    credentials: true,
+    origin: (origin, callback) => {
+      callback(null, isOriginAllowed(origin, getRequestHost(req)));
+    },
+  })(req, res, next);
+});
+
 // Ensure the identity handler runs on every request.
 app.use(identityHandler);
 app.use(principalMiddleware);
@@ -828,28 +847,30 @@ for (const route of [`${ROOT_PATH}/api/draw`, `${ROOT_PATH}/api/utils`]) {
     bodyParser.urlencoded({ limit: mediumBodyLimit, extended: true }),
   );
 }
-app.use(bodyParser.json({ limit: "10mb" })); // support json encoded bodies
-app.use(bodyParser.urlencoded({ limit: "10mb", extended: true })); // support encoded bodies
+const defaultJsonParser = bodyParser.json({ limit: "10mb" });
+const defaultUrlencodedParser = bodyParser.urlencoded({
+  limit: "10mb",
+  extended: true,
+});
+app.use((req, res, next) => {
+  if (isMcpEndpointRequest(req)) return next();
+  return defaultJsonParser(req, res, next);
+});
+app.use((req, res, next) => {
+  if (isMcpEndpointRequest(req)) return next();
+  return defaultUrlencodedParser(req, res, next);
+});
 
 // Express 5 no longer initializes req.body to {} — it is undefined when no
 // body-parser middleware has matched the Content-Type.  Many route handlers
 // (files, draw, datasets, etc.) access req.body.* without null-checking, so
 // we restore Express 4 behaviour here to avoid 500s on empty-body POSTs.
 app.use((req, res, next) => {
-  if (req.body === undefined) req.body = {};
+  if (!isMcpEndpointRequest(req) && req.body === undefined) req.body = {};
   next();
 });
 
 app.use(cookieParser());
-
-app.use((req, res, next) => {
-  cors({
-    credentials: true,
-    origin: (origin, callback) => {
-      callback(null, isOriginAllowed(origin, getRequestHost(req)));
-    },
-  })(req, res, next);
-});
 // app.set('Origin', false);
 // After CORS, so allowed cross-origin pages can read the refusal
 app.use(rejectLongUsername);

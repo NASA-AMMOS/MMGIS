@@ -1015,6 +1015,7 @@ them back from.
 | `priority` | `number` | Initialization order (lower = first, default 1000) |
 | `routes` | `object` | Informational: `{ prefix, auth }` documenting the API surface |
 | `envs` | `object` | Documents environment variables the plugin reads |
+| `python` | `object` | Optional `{ module, operations }` entrypoint discovered by `mmgis-compute` for warm Python execution (`API/computeClient.js`) |
 
 ### Interaction-Specific Fields
 

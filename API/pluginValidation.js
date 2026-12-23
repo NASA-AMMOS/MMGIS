@@ -677,6 +677,7 @@ const KNOWN_FIELDS = {
     "envs",
     "routes",
     "python",
+    "mcp",
   ]),
   interaction: new Set([
     ...COMMON_FIELDS,

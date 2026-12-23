@@ -1,0 +1,263 @@
+// Composite mission-level write MCP tools (`upsert_mission_config`, `rollback_mission_config`).
+const {
+  flattenLayers,
+  extractVersionNumber,
+  extractConfigObject,
+  isMissionReadFailure,
+  normalizeReadFailure,
+  canonicalJson,
+  computeConfigDiff,
+  createConfigRuntimeHelpers,
+} = require("./helpers");
+
+module.exports = function buildMissionWriteTools(z, { invokeRouter, mcpPolicy }) {
+  const {
+    resolveRouter,
+    resolveValidator,
+    fetchFullMissionConfig,
+    checkExpectedVersion,
+    attachStructuredVersion,
+    assertMissionCapability,
+  } = createConfigRuntimeHelpers(invokeRouter);
+
+  return [
+    {
+      name: "upsert_mission_config",
+      description:
+        "Validate and save a new full mission config version. Supports expectedVersion and dryRun. Use rollback_mission_config to revert.",
+      capability: "mission.config.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        config: z.record(z.string(), z.any()).describe("Full mission config JSON"),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Validate without saving"),
+      },
+      async execute(args, ctx) {
+        const msvMission =
+          typeof args.config?.msv?.mission === "string"
+            ? args.config.msv.mission.trim()
+            : "";
+        if (msvMission && msvMission !== args.mission) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              code: "mission_mismatch",
+              message: `config.msv.mission '${msvMission}' must match target mission '${args.mission}'.`,
+            },
+          };
+        }
+        const folderName =
+          typeof args.config?.msv?.missionFolderName === "string"
+            ? args.config.msv.missionFolderName.trim()
+            : "";
+        if (folderName && !mcpPolicy.isMissionAllowedByCeiling(folderName, ctx.cfg)) {
+          return {
+            status: 403,
+            body: {
+              status: "failure",
+              code: "mcp_mission_denied",
+              message: `config.msv.missionFolderName '${folderName}' is not permitted by MCP_ALLOWED_MISSIONS.`,
+            },
+          };
+        }
+
+        const validation = resolveValidator(ctx)(args.config);
+        if (!validation.valid) {
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: "Config validation failed before upsert.",
+              errors: validation.errors || [],
+            },
+          };
+        }
+
+        const conflict = await checkExpectedVersion(
+          args.mission,
+          args.expectedVersion,
+          ctx
+        );
+        if (conflict) return conflict;
+
+        if (args.dryRun) {
+          const denied = await assertMissionCapability(
+            ctx,
+            "mission.config.edit",
+            args.mission
+          );
+          if (denied) return denied;
+          const currentRes = await fetchFullMissionConfig(args.mission, ctx);
+          if (isMissionReadFailure(currentRes)) {
+            return normalizeReadFailure(currentRes, args.mission);
+          }
+          const currentCfg = extractConfigObject(currentRes) || {};
+          const beforeCount = flattenLayers(currentCfg.layers || []).length;
+          const afterCount = flattenLayers(args.config.layers || []).length;
+          const allKeys = Array.from(
+            new Set([...Object.keys(currentCfg), ...Object.keys(args.config)])
+          );
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              valid: true,
+              mission: args.mission,
+              currentVersion: extractVersionNumber(currentRes),
+              summary: {
+                layerCountBefore: beforeCount,
+                layerCountAfter: afterCount,
+                topLevelKeysChanged: allKeys.filter(
+                  (k) => canonicalJson(currentCfg[k]) !== canonicalJson(args.config[k])
+                ),
+              },
+            },
+          };
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/upsert",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            config: args.config,
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
+              : {}),
+          },
+          sourceReq: ctx.req,
+        });
+        return attachStructuredVersion(res, args.mission, ctx);
+      },
+    },
+    {
+      name: "rollback_mission_config",
+      description:
+        "Roll back mission config to a prior version (appends new version, preserves history). Supports expectedVersion and dryRun (returns layer diff).",
+      capability: "mission.config.edit",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name"),
+        version: z.number().int().nonnegative().describe("Target version (>= 0)"),
+        expectedVersion: z.number().int().nonnegative().optional().describe("Optimistic concurrency guard"),
+        dryRun: z.boolean().optional().describe("Preview diff without saving"),
+      },
+      async execute(args, ctx) {
+        const conflict = await checkExpectedVersion(
+          args.mission,
+          args.expectedVersion,
+          ctx
+        );
+        if (conflict) return conflict;
+
+        if (args.dryRun) {
+          const denied = await assertMissionCapability(ctx, "mission.config.edit", args.mission);
+          if (denied) return denied;
+          const [currentRes, targetRes] = await Promise.all([
+            fetchFullMissionConfig(args.mission, ctx),
+            invokeRouter(resolveRouter(ctx), {
+              method: "GET",
+              path: "/get",
+              baseUrl: "/api/configure",
+              query: { mission: args.mission, version: args.version, full: "true" },
+              sourceReq: ctx.req,
+            }),
+          ]);
+          if (isMissionReadFailure(targetRes)) {
+            return normalizeReadFailure(targetRes, args.mission);
+          }
+          const currentCfg = extractConfigObject(currentRes) || {};
+          const targetCfg = extractConfigObject(targetRes) || {};
+          const diff = computeConfigDiff(currentCfg, targetCfg);
+          return {
+            status: 200,
+            body: {
+              status: "success",
+              dryRun: true,
+              mission: args.mission,
+              currentVersion: extractVersionNumber(currentRes),
+              targetVersion: args.version,
+              currentLayerCount: diff.fromLayerCount,
+              targetLayerCount: diff.toLayerCount,
+              addedLayers: diff.addedLayers,
+              removedLayers: diff.removedLayers,
+              movedLayers: diff.movedLayers,
+              modifiedLayers: diff.modifiedLayers,
+              topLevelKeysChanged: diff.topLevelKeysChanged,
+            },
+          };
+        }
+
+        // Verify the historical target config doesn't point to a mission folder outside MCP_ALLOWED_MISSIONS
+        if (ctx && ctx.cfg && ctx.mcpPolicy && Array.isArray(ctx.cfg.allowedMissions)) {
+          const targetRes = await invokeRouter(resolveRouter(ctx), {
+            method: "GET",
+            path: "/get",
+            baseUrl: "/api/configure",
+            query: { mission: args.mission, version: args.version, full: "true" },
+            sourceReq: ctx.req,
+          });
+          if (!isMissionReadFailure(targetRes)) {
+            const targetCfg = extractConfigObject(targetRes) || {};
+            const targetFolder =
+              targetCfg?.msv?.missionFolderName || targetCfg?.msv?.mission;
+            if (
+              targetFolder &&
+              typeof targetFolder === "string" &&
+              !ctx.mcpPolicy.isMissionAllowedByCeiling(targetFolder, ctx.cfg)
+            ) {
+              return {
+                status: 403,
+                body: {
+                  status: "failure",
+                  code: "mission_not_allowed",
+                  message: `Rollback target references mission folder '${targetFolder}', which is outside MCP_ALLOWED_MISSIONS.`,
+                },
+              };
+            }
+          }
+        }
+
+        const res = await invokeRouter(resolveRouter(ctx), {
+          method: "POST",
+          path: "/upsert",
+          baseUrl: "/api/configure",
+          body: {
+            mission: args.mission,
+            version: args.version,
+            ...(args.expectedVersion !== undefined
+              ? { expectedVersion: args.expectedVersion }
+              : {}),
+          },
+          sourceReq: ctx.req,
+        });
+        const enriched = await attachStructuredVersion(res, args.mission, ctx, {
+          restoredVersion: args.version,
+        });
+        if (enriched && enriched.body && typeof enriched.body === "object") {
+          const { newlyAddedUUIDs: _drop, ...cleanBody } = enriched.body;
+          return { ...enriched, body: cleanBody };
+        }
+        return enriched;
+      },
+    },
+  ];
+};

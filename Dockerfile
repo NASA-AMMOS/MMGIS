@@ -174,8 +174,10 @@ COPY --from=builder /usr/src/app/configure/build ./configure/build
 COPY --from=builder /usr/src/app/configure/public ./configure/public
 # Copy configure package.json for version info (no deps needed)
 COPY --from=builder /usr/src/app/configure/package.json ./configure/package.json
-# Copy API documentation for Swagger UI
+# Copy API documentation for Swagger UI and Markdown docs for native Docs MCP
 COPY --from=builder /usr/src/app/docs/mmgis-openapi.json ./docs/mmgis-openapi.json
+COPY --from=builder /usr/src/app/docs/nav-groups.json ./docs/nav-groups.json
+COPY --from=builder /usr/src/app/docs/pages ./docs/pages
 
 # Copy runtime files (excluding source code that's now compiled)
 COPY --from=builder /usr/src/app/API ./API

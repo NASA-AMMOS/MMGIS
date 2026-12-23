@@ -31,6 +31,7 @@ const attributes = {
   name: { type: Sequelize.STRING(255), allowNull: true },
   scopes: { type: Sequelize.ARRAY(Sequelize.TEXT), allowNull: true },
   missions: { type: Sequelize.ARRAY(Sequelize.TEXT), allowNull: true },
+  mcp_only: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
   expires_at: { type: Sequelize.DATE, allowNull: true },
   revoked_at: { type: Sequelize.DATE, allowNull: true },
   last_used_at: { type: Sequelize.DATE, allowNull: true }
@@ -57,6 +58,24 @@ const up = async () => {
       logger(
         "error",
         `Failed to add long_term_tokens.created_by_user_id column. DB tables may be out of sync!`,
+        "long_term_tokens",
+        null,
+        err
+      );
+      return null;
+    });
+
+  await sequelize
+    .query(
+      `ALTER TABLE long_term_tokens ADD COLUMN IF NOT EXISTS mcp_only BOOLEAN NOT NULL DEFAULT FALSE;`
+    )
+    .then(() => {
+      return null;
+    })
+    .catch((err) => {
+      logger(
+        "error",
+        `Failed to add long_term_tokens.mcp_only column. DB tables may be out of sync!`,
         "long_term_tokens",
         null,
         err

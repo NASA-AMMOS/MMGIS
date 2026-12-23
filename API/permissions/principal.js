@@ -121,8 +121,21 @@ async function userPrincipal(userId) {
 }
 
 // identity: a normalized login-provider identity (see providers.js)
+function safeExternalUsername(provider, subject, username) {
+  const { reservedUsername, unsafeUsername } = require("./providers");
+  const candidate = username != null ? String(username).trim() : "";
+  if (candidate && !reservedUsername(candidate) && !unsafeUsername(candidate)) {
+    return candidate;
+  }
+  const cleanSub = String(subject || "unknown")
+    .replaceAll(/[\u0000-\u001f\u007f<>"`\\,\s]+/g, "_")
+    .slice(0, 64);
+  return `${String(provider || "ext").toLowerCase()}:${cleanSub || "unknown"}`;
+}
+
 async function externalPrincipal(identity) {
-  const { provider, subject, username, groups: groupNames } = identity;
+  const { provider, subject, groups: groupNames } = identity;
+  const username = safeExternalUsername(provider, subject, identity.username);
   return cached(`external:${provider}:${subject}:${username}:${groupNames.join(",")}`, async () => {
     const { AuthGroup } = models();
     const matched =
@@ -273,23 +286,144 @@ async function tokenPrincipal(authorization) {
       name: row.name,
       scopes: Array.isArray(row.scopes) ? row.scopes : null,
       missions: Array.isArray(row.missions) ? row.missions : null,
+      mcpOnly: Boolean(row.mcp_only),
     },
   };
 }
 
+// Resolves a verified per-request identity from an account-backed provider (e.g. OIDC JWT)
+// to its linked MMGIS User principal when an AuthIdentity row exists for (provider, subject),
+// replacing provider-sourced groups with the live groups in the token (keeping local/other
+// provider groups and user bindings); falls back to externalPrincipal if unlinked.
+async function linkedIdentityPrincipal(identity) {
+  const { provider, subject, groups: groupNames } = identity;
+  const cacheKey = `linked:${provider}:${subject}:${JSON.stringify(groupNames || [])}`;
+  return cached(cacheKey, async () => {
+    const { AuthIdentity, AuthGroup } = models();
+    const link =
+      typeof AuthIdentity.findOne === "function"
+        ? await AuthIdentity.findOne({
+            where: { provider, subject: String(subject) },
+            attributes: ["user_id"],
+            raw: true,
+          })
+        : null;
+    if (!link || link.user_id == null) return externalPrincipal(identity);
+    const user = await userPrincipal(link.user_id);
+    if (!user) return externalPrincipal(identity);
+    const existingGroupRows =
+      user.groupIds.length > 0
+        ? await AuthGroup.findAll({
+            where: { id: user.groupIds },
+            attributes: ["id", "source"],
+            raw: true,
+          })
+        : [];
+    // Keep non-provider groups (local or other enabled providers); replace this provider's
+    // groups with the live set from the verified token so removals take effect immediately
+    const keptGroupIds = existingGroupRows
+      .filter((g) => g.source !== provider)
+      .map((g) => g.id);
+    const matched =
+      Array.isArray(groupNames) && groupNames.length > 0
+        ? await AuthGroup.findAll({
+            where: { source: provider, external_name: groupNames },
+            attributes: ["id"],
+            raw: true,
+          })
+        : [];
+    const liveGroupIds = matched.map((g) => g.id);
+    const finalGroupIds = Array.from(new Set([...keptGroupIds, ...liveGroupIds]));
+    const subjects = [
+      ["user", user.userId],
+      ["audience", "authenticated"],
+      ["audience", "everyone"],
+      ...finalGroupIds.map((g) => ["group", g]),
+    ];
+    return {
+      ...user,
+      provider,
+      subject: String(subject),
+      groupIds: finalGroupIds,
+      bindings: await bindingsFor(subjects),
+    };
+  });
+}
+
+function normalizeRootPath(rootPath) {
+  const trimmed = String(rootPath || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (!trimmed || trimmed === "/") return "";
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
+function isMcpRequest(
+  req,
+  rootPath = process.env.NODE_ENV === "development"
+    ? ""
+    : process.env.ROOT_PATH || "",
+) {
+  if (
+    req &&
+    req.headers &&
+    String(req.headers.upgrade || "").trim().toLowerCase() === "websocket"
+  ) {
+    return false;
+  }
+  const raw = (req && (req.originalUrl || req.url || req.path)) || "";
+  const pathname = String(raw).split("?")[0].replace(/\/+$/, "") || "/";
+  const prefix = normalizeRootPath(rootPath);
+  const mcpPath = `${prefix}/api/mcp`;
+  return pathname === mcpPath;
+}
+
 async function resolvePrincipal(req) {
+  if (req.invalidJwtHeader) {
+    return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
+  }
   // An explicit bearer token takes precedence over the session, so its limits always apply
   const authorization = req.headers && req.headers.authorization;
   if (authorization && /^Bearer/i.test(String(authorization))) {
-    const p = await tokenPrincipal(authorization);
     const session = req.session || {};
-    // An invalid token, or one used inside another user's session, never falls
-    // back to the session or anonymous access
+    // A per-request provider (e.g. OIDC) may have already verified a Bearer JWT
+    if (req.identity && req.identity.fromBearer) {
+      const p = req.identity.resolveLinkedUser
+        ? await linkedIdentityPrincipal(req.identity)
+        : await externalPrincipal(req.identity);
+      if (session.uid != null && (p.userId == null || String(p.userId) !== String(session.uid)))
+        return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
+      return { ...p, authSource: String(req.identity.provider || "oidc").toLowerCase() };
+    }
+    // Reject simultaneous custom-header JWT + Authorization: Bearer LTT (fail closed)
+    if (req.identity && req.identity.resolveLinkedUser && !req.identity.fromBearer) {
+      return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
+    }
+    const p = await tokenPrincipal(authorization);
+    // An invalid token, an MCP-only token used outside /api/mcp, or one used
+    // inside another user's session, never falls back to the session or anonymous access
     if (!p || (session.uid != null && String(p.userId) !== String(session.uid)))
-      return { kind: "invalid_token", authenticated: false, bindings: [] };
-    return p;
+      return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
+    if (p.token && p.token.mcpOnly && !isMcpRequest(req)) {
+      return {
+        kind: "invalid_token",
+        authenticated: false,
+        bindings: [],
+        authSource: "invalid_token",
+        tokenStatus: 401,
+        tokenError: "Token is restricted to /api/mcp.",
+      };
+    }
+    return { ...p, authSource: "token" };
   }
   const session = req.session || {};
+  // A custom-header per-request JWT (e.g. OIDC_JWT_HEADER) also takes precedence over cookies
+  if (req.identity && req.identity.resolveLinkedUser) {
+    const p = await linkedIdentityPrincipal(req.identity);
+    if (session.uid != null && (p.userId == null || String(p.userId) !== String(session.uid)))
+      return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
+    return { ...p, authSource: String(req.identity.provider || "oidc").toLowerCase() };
+  }
   if (session.uid != null) {
     // Sessions started through a login provider follow that provider
     const linked =
@@ -309,6 +443,7 @@ async function resolvePrincipal(req) {
         const ext = await externalPrincipal(req.identity);
         return {
           ...ext,
+          authSource: "proxy+session",
           // The local account still owns what it creates (tokens), as with AUTH=csso
           userId: p.userId,
           localUserId: p.userId,
@@ -317,12 +452,16 @@ async function resolvePrincipal(req) {
           bindings: [...ext.bindings, ...p.bindings],
         };
       }
-      return p;
+      return { ...p, authSource: "session" };
     }
     req.staleSession = true;
   }
-  if (req.identity) return externalPrincipal(req.identity);
-  return anonymousPrincipal();
+  if (req.identity) {
+    const p = await externalPrincipal(req.identity);
+    return { ...p, authSource: String(req.identity.provider || "external").toLowerCase() };
+  }
+  const anon = await anonymousPrincipal();
+  return { ...anon, authSource: "anonymous" };
 }
 
 // Express middleware: attaches req.principal (never denies)
@@ -330,6 +469,16 @@ function principalMiddleware(req, res, next) {
   resolvePrincipal(req)
     .then((p) => {
       req.principal = p;
+      const reqPathname = String(req.originalUrl || req.url || req.path || "").split("?")[0];
+      const isPublicOAuthMetadata = reqPathname.startsWith("/.well-known/oauth-protected-resource");
+      if (
+        !isPublicOAuthMetadata &&
+        p.kind === "invalid_token" &&
+        p.tokenStatus === 401 &&
+        p.tokenError
+      ) {
+        return res.status(401).json({ status: "failure", message: p.tokenError });
+      }
       // The session's account was deleted or may no longer log in: sign it out
       if (req.staleSession && req.session) {
         req.session.uid = null;
@@ -341,6 +490,18 @@ function principalMiddleware(req, res, next) {
       }
       if (p.kind === "token") {
         req.isLongTermToken = true;
+        req.user = p.username;
+        req.groups = {};
+        req.identity = undefined;
+      } else if (p.kind === "invalid_token") {
+        req.groups = {};
+        req.identity = undefined;
+      } else if (
+        p.kind === "user" &&
+        p.provider &&
+        p.username &&
+        (p.userId != null || p.provider === "proxy")
+      ) {
         req.user = p.username;
       }
       next();
@@ -360,6 +521,7 @@ module.exports = {
   invalidate,
   onInvalidate,
   hashToken,
+  isMcpRequest,
   tokenExpired,
   unusableLegacyToken,
   scrubLegacyTokenColumn,

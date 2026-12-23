@@ -295,6 +295,7 @@ services:
       - MMGIS_UPSTREAM_SCHEME=${MMGIS_UPSTREAM_SCHEME:-http}
       - NGINX_SSL_CERT=${NGINX_SSL_CERT:-server.crt}
       - NGINX_SSL_KEY=${NGINX_SSL_KEY:-server.key}
+      - NGINX_AUTH_SECRET=${NGINX_AUTH_SECRET:-}
     volumes:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       # Uncomment both lines below to enable Nginx HTTPS termination with certs in ./ssl:

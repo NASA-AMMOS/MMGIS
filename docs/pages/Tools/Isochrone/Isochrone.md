@@ -1,11 +1,16 @@
 ---
-layout: page
 title: Isochrone
-permalink: /tools/isochrone
-parent: Tools
+slug: tools/isochrone
+sidebar:
+  badge:
+    text: External
+    variant: tip
+description: "The Isochrone tool shades regions of the map based on traverse time (or other \"costs\") from user-defined source points."
 ---
 
-# Isochrone
+Terrain traversability and cost-surface isochrone analysis tool for rover and field mission planning.
+
+> **External Plugin:** The Isochrone tool is not bundled in `plugins/core/tools/`. It is maintained in the official plugin repository ([NASA-AMMOS/MMGIS-Plugins](https://github.com/NASA-AMMOS/MMGIS-Plugins)) and can be installed with `npm run plugins -- install MMGIS-Plugins`.
 
 The Isochrone tool shades regions of the map based on traverse time (or other "costs") from user-defined source points. Analysis is done by one of several selectable models and based on user-defined constraints. Hover over the generated shape to view the least-cost path to any given point from the start point. Users may view multiple isochrones simultaneously, and change the size, resolution, color ramp, color steps, and opacity of each one.
 
@@ -65,7 +70,7 @@ _**Opacity**_ - Changes the opacity of the isochrone.
 
 _**Steps**_ - Picks the number of color steps in the isochrone, to reveal contours inside the shape. Set to 0 for a continuous ramp.
 
-_**Model**_ - Selects which model to use to generate the isochrone. See `/src/essence/Tools/Isochrone/models` to create custom models.
+_**Model**_ - Selects which model to use to generate the isochrone. Custom models live in the installed `Isochrone` plugin's `models/` directory (see [NASA-AMMOS/MMGIS-Plugins](https://github.com/NASA-AMMOS/MMGIS-Plugins)).
 
 ### Data Properties
 

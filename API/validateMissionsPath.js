@@ -1,6 +1,20 @@
+const fs = require("fs");
 const path = require("path");
 
 const rootDir = `${__dirname}/..`;
+
+function nearestExistingRealpath(targetPath) {
+  let current = targetPath;
+  while (true) {
+    try {
+      return fs.realpathSync(current);
+    } catch (_) {
+      const parent = path.dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
+  }
+}
 
 function decodePathOnce(rawPath) {
   try {
@@ -27,6 +41,9 @@ function fullyDecodePath(rawPath) {
 }
 
 function resolveInMissions(rawDecoded) {
+  if (rawDecoded.includes("\0")) {
+    return { error: "Invalid path: null bytes are not allowed." };
+  }
   // Normalise: accept both "Missions/…" and "/Missions/…"
   const decoded = rawDecoded.startsWith('/') ? rawDecoded : '/' + rawDecoded;
   if (!decoded.startsWith('/Missions')) {
@@ -38,6 +55,20 @@ function resolveInMissions(rawDecoded) {
   const normalizedAllowed = allowed.replace(/\\/g, '/');
   if (normalizedResolved !== normalizedAllowed && !normalizedResolved.startsWith(normalizedAllowed + '/')) {
     return { error: 'Invalid path: access denied.' };
+  }
+  // Guard against symlinks inside Missions/ pointing outside Missions/.
+  if (fs.existsSync(allowed)) {
+    const realAllowed = fs.realpathSync(allowed).replace(/\\/g, "/");
+    const realTarget = nearestExistingRealpath(resolved);
+    if (realTarget) {
+      const normalizedReal = realTarget.replace(/\\/g, "/");
+      if (
+        normalizedReal !== realAllowed &&
+        !normalizedReal.startsWith(realAllowed + "/")
+      ) {
+        return { error: "Invalid path: access denied." };
+      }
+    }
   }
   return { decoded, resolved };
 }

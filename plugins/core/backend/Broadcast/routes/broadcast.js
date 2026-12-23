@@ -8,7 +8,8 @@ const router = express.Router();
 
 const logger = require("../../../../../API/logger");
 const websocket = require("../../../../../API/websocket.js");
-const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { resolvers } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
 const {
   websocketsEnabled,
   validateLayerUpdateBody,
@@ -29,11 +30,37 @@ function validateBody(req, res, next) {
   next();
 }
 
-router.post(
-  "/layerUpdate",
-  authorize("mission.layer.edit", resolvers.mission("body.mission")),
-  validateBody,
-  function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/layerUpdate",
+  capability: "mission.layer.edit",
+  resolver: resolvers.mission("body.mission"),
+  middleware: [validateBody],
+  surfaces: {
+    mcp: {
+      name: "broadcast_layer_update",
+      description:
+        "Broadcast a WebSocket refreshLayer notification to connected MMGIS browser clients for a mission so they re-query one or more live layers (e.g. immediately after appending features to a geodataset). No-op if WebSockets are disabled.",
+      mutating: true,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        mission: z.string().min(1).describe("Mission name"),
+        layerName: z
+          .union([z.string().min(1), z.array(z.string().min(1)).min(1)])
+          .describe("Layer name (or array of layer names) to refresh on connected clients"),
+      }),
+      toRequest: (args) => ({
+        body: { mission: args.mission, layerName: args.layerName },
+      }),
+    },
+  },
+  handler: function (req, res, next) {
     const { mission, layerName } = req.body;
 
     if (!websocketsEnabled()) {
@@ -83,6 +110,6 @@ router.post(
       });
     }
   },
-);
+});
 
 module.exports = router;

@@ -38,6 +38,7 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Original-URI $request_uri;
     proxy_set_header X-Original-Method $request_method;
+    proxy_set_header X-MMGIS-Internal-Auth "${NGINX_AUTH_SECRET}";
     proxy_set_header Connection "";
   }
 
@@ -106,6 +107,22 @@ server {
     proxy_set_header Connection $connection_upgrade;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
+  }
+
+  # MCP Streamable HTTP / SSE endpoint (disable buffering for streaming responses)
+  location = /api/mcp {
+    proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
+    proxy_http_version 1.1;
+    proxy_ssl_verify off;
+    proxy_buffering off;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
   }
 
   location / {

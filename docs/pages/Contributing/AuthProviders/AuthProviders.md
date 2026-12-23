@@ -1,14 +1,14 @@
 ---
-layout: page
 title: Writing an Auth Provider
-permalink: /contributing/auth-providers
-parent: Contributing
-nav_order: 3
+slug: contributing/auth-providers
+sidebar:
+  order: 3
+description: "A login provider answers \"who is this?\"; MMGIS roles, groups and grants decide what that person may do, whichever provider answered."
 ---
 
-# Writing an Auth Provider
+Developer guide for building pluggable MMGIS login providers under `plugins/core/auth/` enabled via `AUTH_PROVIDERS`.
 
-##### Contents
+**Contents**
 
 - [In one sentence](#in-one-sentence)
 - [Quick start](#quick-start)
@@ -29,7 +29,7 @@ nav_order: 3
 
 A login provider answers "who is this?"; MMGIS roles, groups and grants decide what that person may do, whichever provider answered.
 
-`local` (MMGIS username/password accounts), `ldap` (a directory, see [LDAP Login](/MMGIS/setup/ldap)) and `proxy` (an authenticating reverse proxy such as Cloud Single Sign-On) ship with MMGIS. A new provider is a folder under `plugins/core/auth/` and is turned on by listing its id in [`AUTH_PROVIDERS`](/MMGIS/setup/envs). Nothing else in MMGIS needs to change: Configure > Users & Access, roles, mission and layer grants, groups and API tokens all work for its users.
+`local` (MMGIS username/password accounts), `oidc` (OpenID Connect / Bearer JWT SSO), `ldap` (a directory, see [LDAP Login](/MMGIS/auth-providers/ldap/)) and `proxy` (an authenticating reverse proxy such as Cloud Single Sign-On) ship with MMGIS. A new provider is a folder under `plugins/core/auth/` and is turned on by listing its id in [`AUTH_PROVIDERS`](/MMGIS/setup/envs). Nothing else in MMGIS needs to change: Configure > Users & Access, roles, mission and layer grants, groups and API tokens all work for its users.
 
 ## Quick start
 
@@ -136,7 +136,7 @@ An identity is:
 
 **Per-request providers** create no account. Their users don't appear in People and can't hold a grant of their own; they get access through groups (matched on every request) and the Everyone / Logged-in users audiences.
 
-**Groups.** A provider's groups only matter for groups an admin has created in Users & Access as **From a <PROVIDER> group** with a group name exactly equal to the reported group, including capitalization. Other reported groups are ignored; MMGIS never creates groups on its own. For session providers, membership changes at the provider apply at the next login; a new grant to a group applies at the next request.
+**Groups.** A provider's groups only matter for groups an admin has created in Users & Access as **From a `<PROVIDER>` group** with a group name exactly equal to the reported group, including capitalization. Other reported groups are ignored; MMGIS never creates groups on its own. For session providers, membership changes at the provider apply at the next login; a new grant to a group applies at the next request.
 
 ## The ctx object
 
@@ -159,7 +159,7 @@ There's no database handle or config object; read settings from `process.env`.
 
 A provider whose `plugin.json` sets `"login_form": true` and a `login_path` shares MMGIS's username/password form on the login page, Configure sign-in and the in-app modal; it doesn't serve a login page of its own. MMGIS refuses posts to that `login_path` from other sites (login CSRF); a provider's other routes, such as a SAML or OIDC `form_post` callback, aren't checked and must validate their own `state`.
 
-- **Layout.** With one form provider that isn't `local`, the form shows a "Sign in with <title>" banner. With several (for example `ldap` and `local`), it shows a switch; the first in `AUTH_PROVIDERS` is the default and the browser remembers the last choice. The password is only sent to the selected provider. With `AUTH_LOCAL_LOGIN=admins`, `local` is only offered at Configure sign-in.
+- **Layout.** With one form provider that isn't `local`, the form shows a "Sign in with `<title>`" banner. With several (for example `ldap` and `local`), it shows a switch; the first in `AUTH_PROVIDERS` is the default and the browser remembers the last choice. The password is only sent to the selected provider. With `AUTH_LOCAL_LOGIN=admins`, `local` is only offered at Configure sign-in.
 - **Wording.** `loginForm(env)` returns `title` (the tab and banner name, default `display_name`), `usernameLabel` (default `Username`), and `hint` (shown with the form). Read them from `<PROVIDERID>_*` ENVs so each site can name the provider its own way. `GET /api/auth` returns them as `loginForms`.
 - **Request.** The form sends `POST /api/auth/<id><login_path>` with a JSON body `{ "username", "password" }`.
 - **Response.** On success call `ctx.completeLogin` and answer `{ "status": "success", "username", "provider": "<id>", "groups": ctx.sessionGroups(req, username) }`; the page then reloads (login page, Configure) or the modal closes. On failure answer `{ "status": "failure", "message" }` with `400` (missing input), `401` (wrong credentials; counts towards the rate limit), `409` (`ctx.LinkError`) or `503` (the backend is unreachable). The message is shown as is, so name the provider in it.
@@ -322,7 +322,7 @@ Declare both with `ctx.authorize.public(...)`, set `"login_path": "/login"`, and
 - **Coexistence:** local accounts still log in with your provider enabled.
 - **Removal:** take the id out of `AUTH_PROVIDERS` and restart: its routes return 404 and its sessions and tokens stop working. Its accounts, groups and grants are kept.
 - **Websockets:** scripted websocket clients must send an `Origin` header, or MMGIS closes the connection (the reason is only in the server log).
-- **Unit tests:** see `tests/unit/permissions-providers.spec.js` for loading a provider from a temporary plugins folder, and `plugins/core/auth/Ldap/tests/ldap-provider-unit.spec.js` for testing against a fake backend. Tag unit tests `@unit` (`test.describe('...', { tag: '@unit' }, ...)`) so `npm run test:plugins:unit` and CI run them, and have tests that need a real backend skip themselves when its settings are missing. To run those in CI, set `"ci"` in `plugin.json` (see [Plugin CI](../Contributing.md#plugin-ci)), as the Ldap and Proxy providers do. Keep a provider's tests and fixtures in its own `tests/` folder (`plugins/core/auth/<Name>/tests/`), as the Ldap and Proxy providers do; `plugins/**/tests/*.spec.js` is picked up by Playwright.
+- **Unit tests:** see `tests/unit/permissions-providers.spec.js` for loading a provider from a temporary plugins folder, and `plugins/core/auth/Ldap/tests/ldap-provider-unit.spec.js` for testing against a fake backend. Tag unit tests `@unit` (`test.describe('...', { tag: '@unit' }, ...)`) so `npm run test:plugins:unit` and CI run them, and have tests that need a real backend skip themselves when its settings are missing. To run those in CI, set `"ci"` in `plugin.json` (see [Plugin CI](/MMGIS/contributing/#plugin-ci)), as the Ldap and Proxy providers do. Keep a provider's tests and fixtures in its own `tests/` folder (`plugins/core/auth/<Name>/tests/`), as the Ldap and Proxy providers do; `plugins/**/tests/*.spec.js` is picked up by Playwright.
 
 Redirect flows are easiest to test with a production build (`npm run build`, then `NODE_ENV=production npm start`). In development the map is served on a different port (PORT+1) from the API, so redirects back to `/` land on the API port.
 
