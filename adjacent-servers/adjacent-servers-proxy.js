@@ -4,19 +4,52 @@ const {
   responseInterceptor,
 } = require("http-proxy-middleware");
 
-const proxyAgent = new http.Agent({ keepAlive: true, maxSockets: 128 });
+const proxyAgent = new http.Agent({
+  keepAlive: true,
+  maxSockets: Infinity,
+  maxFreeSockets: 128,
+});
 const bodyParser = require("body-parser");
 
 const logger = require("../API/logger");
+const siteAccess = require("../API/permissions/siteAccess");
 const createTitilerUrlValidator = require("./validateTitilerUrl");
 const createTitilerExpressionValidator = require("./validateTitilerExpression");
-const { routedPath, stripCredentials, forwardParsedBody } = require("./proxyPath");
+const {
+  routedPath,
+  stripCredentials,
+  stripRequestCredentials,
+  forwardParsedBody,
+} = require("./proxyPath");
 
-// Tile endpoints return binary raster/vector payloads (PNG/WebP/MVT/TIFF) that never
+// Tile coordinate endpoints return binary raster/vector payloads (PNG/WebP/MVT/TIFF) that never
 // contain Swagger/JSON URLs to rewrite; stream them directly instead of buffering in Node.
+// Metadata paths under /tiles/ (e.g. tilejson.json) still go through the URL-rewriting proxy.
 function isBinaryTilePath(reqPath) {
   const clean = (reqPath || "").split("?")[0];
-  return /\/tiles\//.test(clean);
+  if (!clean.includes("/tiles/") || /\.(json|html|xml)$/i.test(clean)) {
+    return false;
+  }
+  const parts = clean.split("/").filter(Boolean);
+  if (parts.length < 4) return false;
+  const tilesIdx = parts.indexOf("tiles");
+  if (tilesIdx < 0 || tilesIdx > parts.length - 4) return false;
+  const z = parts[parts.length - 3];
+  const x = parts[parts.length - 2];
+  const y = parts[parts.length - 1];
+  return (
+    /^\d+$/.test(z) &&
+    /^\d+$/.test(x) &&
+    /^\d+(?:@\d+x)?(?:\.[a-z0-9]+)?$/i.test(y)
+  );
+}
+
+function enforcePrivateCacheIfProtected(proxyRes) {
+  if (siteAccess.guestsAllowed()) return;
+  const cc = proxyRes.headers["cache-control"];
+  if (cc && /\bpublic\b/i.test(cc)) {
+    proxyRes.headers["cache-control"] = cc.replace(/\bpublic\b/gi, "private");
+  }
 }
 
 function createStreamingOrRewriteProxy(routePath, pathKey, target, extraOpts = {}, extraOn = {}) {
@@ -33,6 +66,7 @@ function createStreamingOrRewriteProxy(routePath, pathKey, target, extraOpts = {
     ...baseOpts,
     on: {
       proxyReq: extraOn.proxyReq || stripCredentials,
+      proxyRes: enforcePrivateCacheIfProtected,
     },
   });
   const rewriteProxy = createProxyMiddleware({
@@ -43,10 +77,12 @@ function createStreamingOrRewriteProxy(routePath, pathKey, target, extraOpts = {
       proxyRes: createSwaggerInterceptor(pathKey, target),
     },
   });
-  return (req, res, next) =>
-    isBinaryTilePath(req.path)
+  return (req, res, next) => {
+    stripRequestCredentials(req);
+    return isBinaryTilePath(req.path)
       ? streamProxy(req, res, next)
       : rewriteProxy(req, res, next);
+  };
 }
 
 function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjacentServers) {
@@ -259,6 +295,16 @@ function setupCustomAdjacentServer(app, isDocker, ensureAdmin, ensureUserForAdja
 
 const createSwaggerInterceptor = (path, target) => {
   return responseInterceptor(async (responseBuffer, proxyRes, req, res) => {
+    enforcePrivateCacheIfProtected(proxyRes);
+    if (!siteAccess.guestsAllowed()) {
+      const cc = res.getHeader("cache-control");
+      if (cc && /\bpublic\b/i.test(String(cc))) {
+        res.setHeader(
+          "cache-control",
+          String(cc).replace(/\bpublic\b/gi, "private")
+        );
+      }
+    }
     let finalReturn = responseBuffer;
     let newResponse;
     const requestPath = req.originalUrl.split("?")[0];
@@ -317,3 +363,5 @@ const createSwaggerInterceptor = (path, target) => {
 };
 
 module.exports = initAdjacentServersProxy;
+module.exports.isBinaryTilePath = isBinaryTilePath;
+module.exports.enforcePrivateCacheIfProtected = enforcePrivateCacheIfProtected;

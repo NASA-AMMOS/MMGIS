@@ -61,7 +61,7 @@ process.on("uncaughtException", (err) => {
   );
   if (!survivable) process.exit(1);
 });
-const { apilimiter, authLimiter, computeLimiter, rejectLongUsername } = require("./rateLimiters");
+const { apilimiter, authLimiter, computeLimiter, nginxAuthLimiter, rejectLongUsername } = require("./rateLimiters");
 const compression = require("compression");
 
 const session = require("express-session");
@@ -267,6 +267,7 @@ const SESSION_TOUCH_INTERVAL = 60 * 1000;
 const SESSION_CACHE_MAX_ENTRIES = 10000;
 const sessionReadCache = new Map();
 const sessionLastTouch = new Map();
+let sessionCacheGen = 0;
 const origGet = pgSessionStore.get.bind(pgSessionStore);
 const origSet = pgSessionStore.set.bind(pgSessionStore);
 const origDestroy = pgSessionStore.destroy.bind(pgSessionStore);
@@ -276,16 +277,26 @@ const origTouch = pgSessionStore.touch
 pgSessionStore.get = (sid, cb) => {
   const hit = sessionReadCache.get(sid);
   if (hit && Date.now() - hit.ts < SESSION_CACHE_TTL) {
-    // Return a shallow clone so per-request mutations don't corrupt the cached copy
-    return cb(null, hit.val ? JSON.parse(hit.val) : null);
+    if (hit.expiresAt && hit.expiresAt <= Date.now()) {
+      sessionReadCache.delete(sid);
+    } else {
+      // Return a shallow clone so per-request mutations don't corrupt the cached copy
+      return cb(null, hit.val ? JSON.parse(hit.val) : null);
+    }
   }
+  const gen = sessionCacheGen;
   return origGet(sid, (err, sess) => {
-    if (!err) {
+    if (!err && gen === sessionCacheGen) {
       if (sessionReadCache.size >= SESSION_CACHE_MAX_ENTRIES) {
         sessionReadCache.clear();
       }
+      const exp =
+        sess && sess.cookie && sess.cookie.expires
+          ? new Date(sess.cookie.expires).getTime()
+          : 0;
       sessionReadCache.set(sid, {
         ts: Date.now(),
+        expiresAt: Number.isFinite(exp) ? exp : 0,
         val: sess ? JSON.stringify(sess) : null,
       });
     }
@@ -293,14 +304,24 @@ pgSessionStore.get = (sid, cb) => {
   });
 };
 pgSessionStore.set = (sid, sess, cb) => {
+  sessionCacheGen++;
   sessionReadCache.delete(sid);
   return origSet(sid, sess, cb);
 };
 pgSessionStore.destroy = (sid, cb) => {
+  sessionCacheGen++;
   sessionReadCache.delete(sid);
   sessionLastTouch.delete(sid);
+  // Invalidate principal/WebSocket viewer caches immediately so logged-out sockets
+  // stop receiving restricted mission broadcasts with a 0 ms window.
+  require("../API/permissions/principal").invalidate();
   return origDestroy(sid, cb);
 };
+require("../API/permissions/principal").onInvalidate(() => {
+  sessionCacheGen++;
+  sessionReadCache.clear();
+  sessionLastTouch.clear();
+});
 if (origTouch) {
   pgSessionStore.touch = (sid, sess, cb) => {
     const now = Date.now();
@@ -603,9 +624,11 @@ function ensureUser(options = {}) {
         }
         if (options.forbid) sendForbidden(req, res);
         // Sites with no login form or login links sign in through their authenticating proxy
-        else if (providers.loginForms().length === 0 && providers.loginLinks().length === 0)
+        else if (providers.loginForms().length === 0 && providers.loginLinks().length === 0) {
+          res.setHeader("Cache-Control", "private, no-store");
           res.render("unauthorized", { user: null, PROXY_LOGOUT_URL: proxyUrls().logout });
-        else
+        } else {
+          res.setHeader("Cache-Control", "private, no-store");
           res.render("login", {
             user: req.user,
             LOGIN_FORMS: providers.loginForms(),
@@ -620,6 +643,7 @@ function ensureUser(options = {}) {
                 ? process.env.ROOT_PATH + "/"
                 : "",
           });
+        }
       })
       .catch(next);
   };
@@ -887,13 +911,99 @@ setups.getBackendSetups(function (setups) {
     ),
   );
 
+  const missionCacheHeaders = (maxAgeSec) => ({
+    etag: true,
+    setHeaders: (res) => {
+      // Only allow shared public caching when the request itself was served anonymously;
+      // authenticated responses (which may be for restricted missions even under SITE_ACCESS=public)
+      // stay private for external CDNs while Nginx auth_request can still cache them safely.
+      const isAnon =
+        siteAccess.guestsAllowed() &&
+        !(res.req && res.req.principal && res.req.principal.authenticated);
+      const visibility = isAnon ? "public" : "private";
+      res.setHeader("Cache-Control", `${visibility}, max-age=${maxAgeSec}`);
+    },
+  });
+
   app.use(
     `${ROOT_PATH}/Missions`,
     ensureUser({ forbid: true }),
     checkMissionFileViewingPermission(sendForbidden),
     middleware.missions(ROOT_PATH),
-    express.static(path.join(rootDir, "/Missions"), staticCacheHeaders(300)),
+    express.static(path.join(rootDir, "/Missions"), missionCacheHeaders(300)),
   );
+
+  // Lightweight internal auth subrequest endpoint for Nginx auth_request.
+  // Runs MMGIS's exact site, mission-file, and adjacent-server RBAC checks so Nginx can
+  // safely serve shared cached tiles while enforcing full per-user/per-mission roles.
+  const { routedPath } = require("../adjacent-servers/proxyPath");
+  const missionPermissionCheck = checkMissionFileViewingPermission(
+    (_req, _res) => _res.sendStatus(403),
+  );
+  app.get(`${ROOT_PATH}/_internal/nginx-auth`, nginxAuthLimiter, authorize.inHandler, (req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const rawUri = String(req.get("X-Original-URI") || "");
+    const method = String(req.get("X-Original-Method") || "GET").toUpperCase();
+    const normalized = routedPath(rawUri);
+    if (!rawUri || normalized == null) {
+      return res.sendStatus(403);
+    }
+    const rootPrefix = (ROOT_PATH || "").toLowerCase();
+    const stripped =
+      rootPrefix && normalized.startsWith(rootPrefix + "/")
+        ? normalized.slice(rootPrefix.length)
+        : normalized;
+
+    ensurePrincipal(req)
+      .then((principal) => {
+        if (principal.kind === "invalid_token") return res.sendStatus(401);
+        if (!principal.authenticated && !siteAccess.guestsAllowed()) {
+          return res.sendStatus(403);
+        }
+
+        if (stripped === "/missions" || stripped.startsWith("/missions/")) {
+          const rawPath = rawUri.split("?")[0];
+          const prefixIdx = rawPath.toLowerCase().indexOf("/missions");
+          const subPath =
+            prefixIdx >= 0 ? rawPath.slice(prefixIdx + "/missions".length) || "/" : "/";
+          const subReq = Object.assign(Object.create(req), { path: subPath });
+          return missionPermissionCheck(subReq, res, () => res.sendStatus(204));
+        }
+
+        if (
+          stripped.startsWith("/titiler/") ||
+          stripped.startsWith("/titilerpgstac/")
+        ) {
+          const isPgstac = stripped.startsWith("/titilerpgstac/");
+          const serverName = isPgstac ? "titiler-pgstac" : "titiler";
+          const subPath = stripped.slice(
+            isPgstac ? "/titilerpgstac".length : "/titiler".length,
+          );
+          if (!isPgstac && stripped.includes("/cog/stac")) {
+            if (!isAdminPrincipal(principal)) return res.sendStatus(403);
+          }
+          if (method !== "GET" && method !== "HEAD") {
+            if (!isAdminPrincipal(principal)) return res.sendStatus(403);
+          }
+          if (!policy.canUseAdjacentServer(principal, method, serverName, subPath)) {
+            return res.sendStatus(403);
+          }
+          return res.sendStatus(204);
+        }
+
+        if (
+          stripped.startsWith("/build/") ||
+          stripped.startsWith("/configure/build/") ||
+          stripped.startsWith("/configure/public/") ||
+          stripped.startsWith("/docs/")
+        ) {
+          return res.sendStatus(204);
+        }
+
+        return res.sendStatus(403);
+      })
+      .catch(next);
+  });
   app.get(s.ROOT_PATH + "/resetPassword", (req, res) => {
     const user = req.proxyAuthenticated ? req.user : req.user || "";
     res.render("../views/resetpassword.pug", {

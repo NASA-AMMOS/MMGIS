@@ -153,7 +153,16 @@ function createComputeQueue(options = {}) {
           }
           return;
         }
-        // ABORTED: client disconnected while queued; nothing to send
+        if (err && err.code === "ABORTED") {
+          // Client disconnected while queued; nothing to send
+          return;
+        }
+        if (!res.headersSent) {
+          res.status(500).json({
+            error: true,
+            message: "Internal compute error.",
+          });
+        }
       });
   }
 
