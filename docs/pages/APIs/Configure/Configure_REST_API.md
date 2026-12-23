@@ -1,17 +1,16 @@
 ---
-layout: page
 title: Configure REST API
-permalink: /apis/configure
-parent: APIs
+slug: apis/configure
+description: "Enables programmatic control over configuration endpoints."
 ---
 
-# Configure REST API
+HTTP REST endpoints for creating, validating, versioning, cloning, and administering MMGIS mission configurations.
 
 Enables programmatic control over configuration endpoints.
 
-### Root path: `/api/configure`
+**Root path: `/api/configure`**
 
-#### _Contents_
+**Contents**
 
 - [API Tokens](#api-tokens)
 - [Endpoints](#endpoints)

@@ -1,11 +1,14 @@
 ---
-layout: page
 title: Isochrone
-permalink: /tools/isochrone
-parent: Tools
+slug: tools/isochrone
+sidebar:
+  badge:
+    text: External
+    variant: tip
+description: "The Isochrone tool shades regions of the map based on traverse time (or other \"costs\") from user-defined source points."
 ---
 
-# Isochrone
+Terrain traversability and cost-surface isochrone analysis tool for rover and field mission planning.
 
 > **External Plugin:** The Isochrone tool is not bundled in `plugins/core/tools/`. It is maintained in the official plugin repository ([NASA-AMMOS/MMGIS-Plugins](https://github.com/NASA-AMMOS/MMGIS-Plugins)) and can be installed with `npm run plugins -- install MMGIS-Plugins`.
 

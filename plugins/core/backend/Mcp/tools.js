@@ -10,6 +10,7 @@ const logger = require("../../../../API/logger");
 const { discoverPlugins } = require("../../../../API/pluginDiscovery");
 const mcpPolicy = require("./policy");
 const { invokeRouter } = require("./invokeRouter");
+const { listDocs, searchDocs, readDoc } = require("./docsIndex");
 
 const PLUGINS_ROOT = path.resolve(__dirname, "../../..");
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -60,7 +61,7 @@ function extractMissionFromArgs(tool, args) {
   return list.length > 0 ? list[0] : null;
 }
 
-function buildBuiltinTools() {
+function buildBuiltinTools(z) {
   return [
     {
       name: "whoami",
@@ -106,6 +107,145 @@ function buildBuiltinTools() {
               allowedMissions: cfg.allowedMissions,
               allowedAuthProviders: cfg.allowedAuthProviders,
             },
+          },
+        };
+      },
+    },
+    {
+      name: "list_docs",
+      description:
+        "Browse MMGIS documentation dynamically indexed from docs/pages/ and plugins/*/*/README.md. Call with no arguments to get a compact top-level tree of categories and section folders with doc counts, then pass 'folder' (any category title, section folder, or slug prefix such as 'Getting Started', 'Setup', 'CoreConcepts', 'Configure/AdminUI/Managers', or 'tools') to drill down to its pages. Pass includeAll: true only if you need the full flat list.",
+      capability: "site.view",
+      orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        folder: z
+          .string()
+          .optional()
+          .describe("Optional category title, folder path, or slug prefix to drill into (e.g. 'Getting Started', 'Setup', 'CoreConcepts', 'Configure/AdminUI/Managers', 'tools'). Omit to get the compact top-level tree."),
+        includeAll: z
+          .boolean()
+          .optional()
+          .describe("When true with no folder, return the full flat list of all documentation pages instead of the compact top-level tree (default false)."),
+      },
+      async execute(args) {
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...listDocs({
+              folder: args?.folder,
+              includeAll: args?.includeAll === true,
+            }),
+          },
+        };
+      },
+    },
+    {
+      name: "search_docs",
+      description:
+        "Full-text BM25 search across all MMGIS Markdown documentation (docs/pages/ and plugins/*/*/README.md) by keyword or natural-language query. Returns ranked pages with matched headings, snippets, paths, and slugs to pass to read_doc.",
+      capability: "site.view",
+      orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        query: z
+          .string()
+          .min(1)
+          .max(300)
+          .describe("Keyword or phrase to search for across MMGIS docs (max 300 chars)."),
+        folder: z
+          .string()
+          .optional()
+          .describe("Optional category, folder, or slug prefix to narrow the search (e.g. 'Setup', 'CoreConcepts', 'Configure')."),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(25)
+          .optional()
+          .describe("Maximum number of results to return (default 10, max 25)."),
+      },
+      async execute(args) {
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...searchDocs({
+              query: args?.query,
+              folder: args?.folder,
+              limit: args?.limit,
+            }),
+          },
+        };
+      },
+    },
+    {
+      name: "read_doc",
+      description:
+        "Read an MMGIS documentation page (from docs/pages/ or plugin READMEs) by relative path (e.g. 'Setup/ENVs/ENVs.md'), Starlight slug (e.g. 'setup/envs'), or mmgis://docs/<slug> URI. Pass an optional 'heading' (or '#anchor') to read just that section of a large document, and inspect the returned headings list to navigate.",
+      capability: "site.view",
+      orCapabilities: ["mission.view", "mission.config.edit", "mission.layer.edit"],
+      mutating: false,
+      missionArg: null,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        path: z
+          .string()
+          .min(1)
+          .describe("Relative path under docs/pages/ (e.g. 'Setup/ENVs/ENVs.md') or slug (e.g. 'setup/envs')."),
+        heading: z
+          .string()
+          .optional()
+          .describe("Optional heading text (exact or substring) to slice and return only that section."),
+        maxChars: z
+          .number()
+          .int()
+          .min(500)
+          .max(60000)
+          .optional()
+          .describe("Optional character limit (default 24000, max 60000)."),
+      },
+      async execute(args) {
+        const result = readDoc({
+          path: args?.path,
+          heading: args?.heading,
+          maxChars: args?.maxChars,
+        });
+        if (!result.found) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: result.error,
+              ...(result.headings ? { headings: result.headings } : {}),
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...result,
           },
         };
       },

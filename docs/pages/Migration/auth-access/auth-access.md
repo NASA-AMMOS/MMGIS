@@ -1,15 +1,17 @@
 ---
-layout: page
-title: Site Access & Roles
-permalink: /migration/auth-access
-parent: Migration
-has_children: false
-nav_order: 1
+title: "Migrating to v5.5"
+slug: migration/auth-access
+sidebar:
+  order: 1
+  label: "To v5.5"
+description: "Upgrade guide for migrating to MMGIS v5.5: replacing AUTH and users.permission with SITE_ACCESS, pluggable AUTH_PROVIDERS, and named role bindings."
 ---
 
-# Site access, roles and tokens
+MMGIS **v5.5** replaces `AUTH` and the legacy `users.permission` string with explicit `SITE_ACCESS` settings, pluggable `AUTH_PROVIDERS`, and named role bindings.
 
-This release replaces `AUTH` and the `users.permission` string with explicit site-access settings and named role bindings.
+:::caution[Back up your database before upgrading]
+After the v5.5 import runs, access lives exclusively in role bindings and legacy `users` permission columns are no longer updated. To roll back, restore your pre-upgrade database backup and revert to the previous image and environment variables.
+:::
 
 ## 1. Replace `AUTH`
 
@@ -156,4 +158,4 @@ Roles are granted to users, to groups, or to the `authenticated` / `everyone` au
 
 ## 5. Adjacent servers
 
-TiTiler, TiPG, STAC, titiler-pgstac and Veloserver must only be reachable through MMGIS' proxy routes. Don't publish their ports. See [Adjacent Servers](/MMGIS/setup/adjacent-servers).
+TiTiler, TiPG, STAC, titiler-pgstac and Veloserver must only be reachable through MMGIS' proxy routes. Don't publish their ports. See [Adjacent Servers](/MMGIS/adjacent-servers/).

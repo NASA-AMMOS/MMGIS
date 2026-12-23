@@ -1908,6 +1908,184 @@ test.describe("MMGIS /api/mcp Streamable HTTP endpoint", { tag: "@unit" }, () =>
     }
   });
 
+  test("Dynamic docs/pages/ MCP tools (list_docs, search_docs, read_doc) and mmgis://docs/* resources @unit", async () => {
+    const cfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "true",
+      MCP_ALLOWED_CAPABILITIES: "site.view",
+    });
+    const srv = await startMcpTestServer({
+      cfg,
+      principal: SUPERADMIN_PRINCIPAL,
+    });
+    try {
+      // 1. list_docs compact top-level tree + progressive drill-down + includeAll
+      const listTree = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: {} },
+      });
+      expect(listTree.body.result.isError).toBe(false);
+      const listTreeBody = JSON.parse(listTree.body.result.content[0].text);
+      expect(listTreeBody.mode).toBe("tree");
+      expect(listTreeBody.totalDocs).toBeGreaterThan(80);
+      expect(listTreeBody.docs).toBeUndefined();
+      expect(Array.isArray(listTreeBody.tree)).toBe(true);
+      expect(listTreeBody.tree.some((c) => c.category === "Getting Started")).toBe(true);
+      expect(listTreeBody.folders).toContain("Setup");
+      expect(listTreeBody.folders).toContain("LayerTypes");
+
+      const listSetup = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { folder: "Setup" } },
+      });
+      const listSetupBody = JSON.parse(listSetup.body.result.content[0].text);
+      expect(listSetupBody.mode).toBe("folder");
+      expect(listSetupBody.docs.some((d) => d.slug === "setup/envs")).toBe(true);
+      expect(listSetupBody.docs.every((d) => d.folder.startsWith("Setup"))).toBe(true);
+
+      const listCoreKebab = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 21,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { folder: "core-concepts" } },
+      });
+      const listCoreBody = JSON.parse(listCoreKebab.body.result.content[0].text);
+      expect(listCoreBody.totalDocs).toBeGreaterThanOrEqual(9);
+
+      const listAll = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 22,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { includeAll: true } },
+      });
+      const listAllBody = JSON.parse(listAll.body.result.content[0].text);
+      expect(listAllBody.mode).toBe("all");
+      expect(listAllBody.docs.length).toBe(listTreeBody.totalDocs);
+
+      // 2. search_docs (exact env var + natural-language BM25 ranking)
+      const searchRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "search_docs", arguments: { query: "TITILER_ALLOWED_URL_PATTERNS", limit: 5 } },
+      });
+      expect(searchRes.body.result.isError).toBe(false);
+      const searchBody = JSON.parse(searchRes.body.result.content[0].text);
+      expect(searchBody.totalMatches).toBeGreaterThan(0);
+      expect(searchBody.results.some((r) => r.slug === "setup/envs")).toBe(true);
+
+      const searchNatural = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 31,
+        method: "tools/call",
+        params: { name: "search_docs", arguments: { query: "Docker setup code", limit: 3 } },
+      });
+      const searchNaturalBody = JSON.parse(searchNatural.body.result.content[0].text);
+      expect(searchNaturalBody.results[0].slug).toBe("setup/quick-start");
+
+      const searchRamps = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 32,
+        method: "tools/call",
+        params: {
+          name: "search_docs",
+          arguments: { query: "dynamic style color ramp names viridis inferno", limit: 3 },
+        },
+      });
+      const searchRampsBody = JSON.parse(searchRamps.body.result.content[0].text);
+      expect(searchRampsBody.results[0].slug).toBe("configure/layers/vector");
+
+      // 3. read_doc by slug with heading slice
+      const readRes = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "adjacent-servers/titiler", heading: "Band-Math" } },
+      });
+      expect(readRes.body.result.isError).toBe(false);
+      const readBody = JSON.parse(readRes.body.result.content[0].text);
+      expect(readBody.path).toBe("AdjacentServers/TiTiler/TiTiler.md");
+      expect(readBody.content).toContain("validateTitilerExpression");
+      expect(readBody.content).not.toContain("---\ntitle:");
+
+      // 4. Path traversal rejected
+      const traversal = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "../../.env" } },
+      });
+      expect(traversal.body.result.isError).toBe(true);
+
+      // 5. Compact resources/list + mmgis://docs/{+slug} ResourceTemplate & read
+      const resList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 6, method: "resources/list", params: {} });
+      expect(resList.body.result.resources.length).toBeLessThanOrEqual(5);
+
+      const tplList = await mcpPost(srv.baseUrl, { jsonrpc: "2.0", id: 61, method: "resources/templates/list", params: {} });
+      const tplUris = tplList.body.result.resourceTemplates.map((t) => t.uriTemplate);
+      expect(tplUris).toContain("mmgis://docs/{+slug}");
+
+      const resRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "resources/read",
+        params: { uri: "mmgis://docs/configure/layers/3dtiles" },
+      });
+      const resText = resRead.body.result.contents[0].text;
+      expect(resText.startsWith("# ")).toBe(true);
+      expect(resText).toContain("3D Tiles");
+
+      // 6. read_doc resolves #anchor fragments directly to their heading section
+      const anchorRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "/MMGIS/mcp#security-model" } },
+      });
+      const anchorPayload = JSON.parse(anchorRead.body.result.content[0].text);
+      expect(anchorPayload.found).toBe(true);
+      expect(anchorPayload.section).toBe("Security Model");
+
+      // 7. Dynamic plugin docs discovery from plugins/<container>/<type>/<Name>/
+      const attachList = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/call",
+        params: { name: "list_docs", arguments: { folder: "LayerAttachments" } },
+      });
+      const attachPayload = JSON.parse(attachList.body.result.content[0].text);
+      expect(attachPayload.docs.some((d) => d.slug === "layer-attachments/labels" && d.plugin?.type === "layerattachments")).toBe(true);
+
+      const backendRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 10,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "backends/config" } },
+      });
+      const backendPayload = JSON.parse(backendRead.body.result.content[0].text);
+      expect(backendPayload.found).toBe(true);
+      expect(backendPayload.path).toBe("plugins/core/backend/Config/README.md");
+      expect(backendPayload.plugin).toEqual({ container: "core", type: "backend", name: "Config" });
+
+      // OperationsClock has a plain README.md with no YAML frontmatter
+      const compRead = await mcpPost(srv.baseUrl, {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "tools/call",
+        params: { name: "read_doc", arguments: { path: "plugins/components/operations-clock" } },
+      });
+      const compPayload = JSON.parse(compRead.body.result.content[0].text);
+      expect(compPayload.found).toBe(true);
+      expect(compPayload.path).toBe("plugins/core/components/OperationsClock/README.md");
+    } finally {
+      await srv.close();
+    }
+  });
+
   test("serves RFC 9728 OAuth Protected Resource Metadata and advertises resource_metadata on 401 when OIDC JWT is enabled", async () => {
     const {
       createOAuthProtectedResourceRouter,

@@ -1,13 +1,10 @@
 ---
-layout: page
 title: Backend API
-permalink: /apis/backend
-has_children: false
-nav_order: 4
-parent: APIs
+slug: apis/backend
+sidebar:
+  order: 4
+description: "MMGIS exposes a full interactive OpenAPI / Swagger UI at /api/docs on any running MMGIS server (backed by docs/mmgis-openapi.json)."
 ---
-
-# Backend API
 
 MMGIS exposes a full interactive OpenAPI / Swagger UI at **`/api/docs`** on any running MMGIS server (backed by `docs/mmgis-openapi.json`). For dedicated walkthroughs, see [Configure REST API](/MMGIS/apis/configure) and [GeoDatasets API](/MMGIS/apis/geodatasets).
 
@@ -28,7 +25,7 @@ Every route declares its required RBAC capability via `authorize(...)` (see [Bac
 | `/api/files` | `Draw` | Draw file lifecycle (`getfiles`, `getfile`, `make`, `remove`, `restore`, `change`, `modifykeyword`, `compile`, `publish`, `gethistory`). |
 | `/api/geodatasets` | `Geodatasets` | PostGIS vector layer queries, GeoJSON/MVT serving, intersections, aggregations, schema, validation, and ingestion. See [GeoDatasets API](/MMGIS/apis/geodatasets). |
 | `/api/longtermtoken` | `LongTermToken` | Scoped long-term API token generation, listing, and revocation. |
-| `/api/mcp` | `Mcp` | Native Model Context Protocol (MCP) Streamable HTTP endpoint (opt-in via `MCP_ENABLED=true`). See [MCP Server](/MMGIS/setup/mcp). |
+| `/api/mcp` | `Mcp` | Native Model Context Protocol (MCP) Streamable HTTP endpoint (opt-in via `MCP_ENABLED=true`). See [MCP Server](/MMGIS/mcp/). |
 | `/api/shortener` | `Shortener` | Shortened deep-link creation (`/shorten`) and expansion (`/expand`). |
 | `/api/sightline` | `Sightline` | Line-of-sight and terrain visibility analysis (`POST /sightmap`, `POST /visibility`, `POST /horizonprofile`). |
 | `/api/stac` | `Stac` | STAC collection/item management helpers when `WITH_STAC=true`. |

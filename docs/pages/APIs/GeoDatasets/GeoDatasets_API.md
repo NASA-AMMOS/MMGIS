@@ -1,17 +1,16 @@
 ---
-layout: page
 title: GeoDatasets API
-permalink: /apis/geodatasets
-parent: APIs
+slug: apis/geodatasets
+description: "Enables programmatic control over GeoDataset layers."
 ---
 
-# GeoDatasets API
+HTTP REST endpoints for uploading, querying, intersecting, aggregating, and validating PostGIS GeoDatasets.
 
 Enables programmatic control over GeoDataset layers. GeoDatasets are GeoJSON files uploaded and managed by MMGIS and stored in MMGIS' Postgres/PostGIS database.
 
-### Root path: `/api/geodatasets`
+**Root path: `/api/geodatasets`**
 
-#### _Contents_
+**Contents**
 
 - [API Tokens](#api-tokens)
 - [Endpoints](#endpoints)
@@ -22,6 +21,7 @@ Enables programmatic control over GeoDataset layers. GeoDatasets are GeoJSON fil
   - [GET /bulk_aggregations](#get-bulk_aggregations)
   - [GET /schema](#get-schema)
   - [POST /entries](#post-entries)
+  - [GET /validate/:name](#get-validatename)
   - [POST /search](#post-search)
   - [POST /append/:name](#post-appendname)
   - [POST /append/:name/:start_end_prop](#post-appendnamestart_end_prop)
@@ -245,7 +245,7 @@ Lists out available geodatasets and their last updated dates. `properties_type` 
 
 #### Example
 
-`curl -X GET http://localhost:8889/api/geodatasets/entries`
+`curl -X POST http://localhost:8889/api/geodatasets/entries`
 
 ```javascript
 => {
@@ -278,6 +278,16 @@ Lists out available geodatasets and their last updated dates. `properties_type` 
     }
 }
 ```
+
+---
+
+### GET /validate/:name
+
+Checks whether a geodataset with the given `:name` exists and returns basic validation metadata (capability: `data.geodatasets.read`).
+
+#### Example
+
+`curl -X GET http://localhost:8889/api/geodatasets/validate/my_geodataset`
 
 ---
 

@@ -1,0 +1,27 @@
+[
+  {
+    "title": "Getting Started",
+    "labels": ["Overview", "License", "Setup", "Core Concepts", "Configure"],
+    "folders": ["Overview", "License", "Setup", "CoreConcepts", "Configure"]
+  },
+  {
+    "title": "Plugins",
+    "labels": ["Plugin System", "Tools", "Layer Types", "Layer Attachments", "Backends", "Auth Providers", "Components", "Interactions", "Service Connections"],
+    "folders": ["Plugins", "Tools", "LayerTypes", "LayerAttachments", "Backends", "AuthProviders", "Components", "Interactions", "Connections"]
+  },
+  {
+    "title": "Services & APIs",
+    "labels": ["Adjacent Servers", "MCP Server", "APIs"],
+    "folders": ["AdjacentServers", "MCP", "APIs"]
+  },
+  {
+    "title": "Getting Data In",
+    "labels": ["Data Processing", "Custom Formats", "Auxiliary Scripts"],
+    "folders": ["DataProcessing", "CustomFormats", "Scripts"]
+  },
+  {
+    "title": "Project",
+    "labels": ["Contributing", "Migration"],
+    "folders": ["Contributing", "Migration"]
+  }
+]

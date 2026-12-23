@@ -12,7 +12,7 @@ const setup = {
     if (errors.length > 0) {
       logger(
         "infrastructure_error",
-        `MMGIS cannot start because of insecure or invalid MCP settings:\n  - ${errors.join("\n  - ")}\nSee docs/pages/Setup/MCP/MCP.md and docs/pages/Setup/ENVs/ENVs.md.`,
+        `MMGIS cannot start because of insecure or invalid MCP settings:\n  - ${errors.join("\n  - ")}\nSee docs/pages/MCP/MCP.md and docs/pages/Setup/ENVs/ENVs.md.`,
         "Mcp"
       );
       process.exit(1);

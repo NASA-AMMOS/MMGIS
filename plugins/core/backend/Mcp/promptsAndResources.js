@@ -1,4 +1,5 @@
-// Read-only MCP Reference Resources and Workflow Prompts for cold-start clients.
+// Read-only MCP Reference Resources, dynamic docs/pages/ ResourceTemplate, and Workflow Prompts.
+const { readDoc } = require("./docsIndex");
 
 const URL_CONVENTIONS_MD = `# MMGIS Data Sources & URL Conventions
 
@@ -96,9 +97,13 @@ Reference tabular datasets by **bare name** (no \`datasets:\` prefix). For \`dyn
 \`\`\`
 `;
 
-function registerMcpResourcesAndPrompts(server, z, registeredToolNames = null) {
+function registerMcpResourcesAndPrompts(
+  server,
+  z,
+  ResourceTemplate = null,
+  registeredToolNames = null
+) {
   const hasTool = (name) => !registeredToolNames || registeredToolNames.has(name);
-
   server.registerResource(
     "mmgis-url-conventions",
     "mmgis://reference/url-conventions",
@@ -138,6 +143,46 @@ function registerMcpResourcesAndPrompts(server, z, registeredToolNames = null) {
           },
         ],
       })
+    );
+  }
+
+  // Expose all Markdown docs & plugin READMEs via a single MCP ResourceTemplate
+  // (mmgis://docs/{+slug}) so resources/list stays compact while any doc URI
+  // discovered via list_docs/search_docs can be read directly via resources/read.
+  if (ResourceTemplate) {
+    server.registerResource(
+      "mmgis-doc",
+      new ResourceTemplate("mmgis://docs/{+slug}", { list: undefined }),
+      {
+        title: "MMGIS Documentation Page",
+        description:
+          "Read any MMGIS documentation page or core plugin README by slug (discover slugs via list_docs or search_docs, e.g. mmgis://docs/setup/quick-start).",
+        mimeType: "text/markdown",
+      },
+      async (uri, variables) => {
+        const rawSlug = Array.isArray(variables?.slug)
+          ? variables.slug.join("/")
+          : String(variables?.slug || "");
+        const result = readDoc({ path: rawSlug, maxChars: 200000 });
+        if (!result || !result.found) {
+          throw new Error(
+            (result && result.error) ||
+              `MMGIS documentation page not found: ${rawSlug}`
+          );
+        }
+        const body = String(result.content || "").trim();
+        const text =
+          body && !body.startsWith("# ") ? `# ${result.title}\n\n${body}` : body;
+        return {
+          contents: [
+            {
+              uri: uri.href,
+              mimeType: "text/markdown",
+              text,
+            },
+          ],
+        };
+      }
     );
   }
 

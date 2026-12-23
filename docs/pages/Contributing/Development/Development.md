@@ -1,14 +1,14 @@
 ---
-layout: page
 title: Development
-permalink: /contributing/development
-parent: Contributing
-nav_order: 1
+slug: contributing/development
+sidebar:
+  order: 1
+description: "New tools are automatically found and included on start."
 ---
 
-# Development
+Developer guide for setting up a local MMGIS development environment and building tools, backend modules, and external plugins.
 
-##### Contents
+**Contents**
 
 - [Developing A New Tool](#developing-a-new-tool)
   - [Setup](#setup)
