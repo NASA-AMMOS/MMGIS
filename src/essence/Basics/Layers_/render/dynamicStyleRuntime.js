@@ -185,12 +185,23 @@ export function announceRestyle(layerObj) {
 /**
  * The globe holds a styled copy of the GeoJSON rather than a live view of it,
  * so it is rebuilt from the new resolver. Only when the globe is up and the
- * layer is on it — otherwise it will be built with the new style anyway.
+ * layer is on it — otherwise it will be built with the new style anyway. While
+ * the globe panel is closed the rebuild waits, so panning the map doesn't
+ * remake a layer nobody can see.
  */
 function restyleGlobe(layerObj) {
-    const Layers = L_()
-    const globe = Layers.Globe_?.litho
+    const globe = L_().Globe_?.litho
     if (globe == null || typeof globe.hasLayer !== 'function') return
+    if (!globe.hasLayer(layerObj.name)) return
+    // A layer updated while the rebuild waits gets a new data entry.
+    globe.whenVisible(`restyle:${layerObj.name}`, () => {
+        const current = L_().layers.data[layerObj.name]
+        if (current != null) rebuildOnGlobe(globe, current)
+    })
+}
+
+function rebuildOnGlobe(globe, layerObj) {
+    const Layers = L_()
     if (!globe.hasLayer(layerObj.name)) return
     // A layer switched off keeps its place on the globe, hidden. Adding it
     // again would show it; switching it back on adds it with the new style.

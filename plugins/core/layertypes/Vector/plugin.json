@@ -354,7 +354,7 @@
               {
                 "field": "style.animation",
                 "name": "Animation",
-                "description": "Animation effect for vector features. All animations are synchronized across the map for visual consistency. Options include opacity effects, CSS filters, and subtle transforms.",
+                "description": "Animation effect for vector features. All animations are synchronized across the map for visual consistency. Each feature is animated separately, so too many make the map slow to pan and zoom. Count the features in every visible animated layer together and keep that total under 300 if they only use opacity animations (pulse, pulse-fast, pulse-slow, pulse-sharp, pulse-bounce, breathe, flutter, blink), or under 100 if any use filter animations (hue-shift, glow, shimmer, fade-blur, alert, highlight). Above that, use none.",
                 "type": "dropdown",
                 "width": 3,
                 "options": [
