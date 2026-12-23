@@ -27,11 +27,20 @@ const {
 // Metadata paths under /tiles/ (e.g. tilejson.json) still go through the URL-rewriting proxy.
 function isBinaryTilePath(reqPath) {
   const clean = (reqPath || "").split("?")[0];
-  if (!/\/tiles\//.test(clean) || /\.(json|html|xml)$/i.test(clean)) {
+  if (!clean.includes("/tiles/") || /\.(json|html|xml)$/i.test(clean)) {
     return false;
   }
-  return /\/tiles\/(?:[^/]+\/)*\d+\/\d+\/\d+(?:@\d+x)?(?:\.[a-z0-9]+)?$/i.test(
-    clean
+  const parts = clean.split("/").filter(Boolean);
+  if (parts.length < 4) return false;
+  const tilesIdx = parts.indexOf("tiles");
+  if (tilesIdx < 0 || tilesIdx > parts.length - 4) return false;
+  const z = parts[parts.length - 3];
+  const x = parts[parts.length - 2];
+  const y = parts[parts.length - 1];
+  return (
+    /^\d+$/.test(z) &&
+    /^\d+$/.test(x) &&
+    /^\d+(?:@\d+x)?(?:\.[a-z0-9]+)?$/i.test(y)
   );
 }
 

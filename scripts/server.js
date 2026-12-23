@@ -61,7 +61,7 @@ process.on("uncaughtException", (err) => {
   );
   if (!survivable) process.exit(1);
 });
-const { apilimiter, authLimiter, computeLimiter, rejectLongUsername } = require("./rateLimiters");
+const { apilimiter, authLimiter, computeLimiter, nginxAuthLimiter, rejectLongUsername } = require("./rateLimiters");
 const compression = require("compression");
 
 const session = require("express-session");
@@ -940,7 +940,7 @@ setups.getBackendSetups(function (setups) {
   const missionPermissionCheck = checkMissionFileViewingPermission(
     (_req, _res) => _res.sendStatus(403),
   );
-  app.get(`${ROOT_PATH}/_internal/nginx-auth`, authorize.inHandler, (req, res, next) => {
+  app.get(`${ROOT_PATH}/_internal/nginx-auth`, nginxAuthLimiter, authorize.inHandler, (req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
     const rawUri = String(req.get("X-Original-URI") || "");
     const method = String(req.get("X-Original-Method") || "GET").toUpperCase();
@@ -980,10 +980,10 @@ setups.getBackendSetups(function (setups) {
             isPgstac ? "/titilerpgstac".length : "/titiler".length,
           );
           if (!isPgstac && stripped.includes("/cog/stac")) {
-            if (!hasAdminCapability(principal)) return res.sendStatus(403);
+            if (!isAdminPrincipal(principal)) return res.sendStatus(403);
           }
           if (method !== "GET" && method !== "HEAD") {
-            if (!hasAdminCapability(principal)) return res.sendStatus(403);
+            if (!isAdminPrincipal(principal)) return res.sendStatus(403);
           }
           if (!policy.canUseAdjacentServer(principal, method, serverName, subPath)) {
             return res.sendStatus(403);
