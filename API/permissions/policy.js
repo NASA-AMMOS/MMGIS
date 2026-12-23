@@ -152,6 +152,8 @@ function can(principal, cap, resource) {
       bindingGrants(b, cap, ["global"])
     );
   }
+  // Unlinked external principals (no MMGIS User row) cannot own or create Long-Term Tokens
+  if (cap === "tokens.create" && principal.kind === "external" && principal.userId == null) return false;
   // AUTH_TOKENS=admins: only administrators may create tokens (and keep using them)
   if (cap === "tokens.create" && siteAccess.tokensAdminsOnly() && !isAdministrator(principal)) return false;
   const baseline =
