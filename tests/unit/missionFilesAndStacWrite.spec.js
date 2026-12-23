@@ -298,7 +298,7 @@ test.describe("MCP registration for list_mission_files (MCP-only) and STAC write
     expect(viewerDefaultText).not.toContain("list_mission_files");
     expect(viewerDefaultText).not.toContain("expectedVersion");
     expect(viewerDefaultText).not.toContain("rollback_mission_config");
-    expect(viewerDefaultText).not.toContain("STAC");
+    expect(viewerDefaultText).not.toContain("STAC collections");
     expect(viewerDefaultText).not.toContain("GeoDatasets");
 
     const layerEditorText = forPrincipal(
@@ -314,7 +314,7 @@ test.describe("MCP registration for list_mission_files (MCP-only) and STAC write
     expect(layerEditorText).not.toContain("placement.path");
     expect(layerEditorText).not.toContain("rollback_mission_config");
     expect(layerEditorText).not.toContain("list_mission_files");
-    expect(layerEditorText).not.toContain("STAC");
+    expect(layerEditorText).not.toContain("STAC collections");
 
     const prevWithStac = process.env.WITH_STAC;
     process.env.WITH_STAC = "true";

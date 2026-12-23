@@ -323,8 +323,10 @@ function buildServerInstructions(visibleTools = [], cfg = {}) {
   if (hasPrefix("spice_")) {
     backendNotes.push("SPICE tools require SPICE kernels/SpiceyPy");
   }
-  if (hasPrefix("titiler_")) {
-    backendNotes.push("TiTiler tools query the adjacent TiTiler / TiTiler-pgSTAC service");
+  if (hasPrefix("titiler_pgstac_")) {
+    backendNotes.push("TiTiler / TiTiler-pgSTAC tools query the adjacent TiTiler services");
+  } else if (hasPrefix("titiler_")) {
+    backendNotes.push("TiTiler tools query the adjacent TiTiler service");
   }
   if (backendNotes.length > 0) {
     workflowLines.push(`- Backend notes: ${backendNotes.join("; ")}.`);
