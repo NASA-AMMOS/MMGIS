@@ -44,7 +44,7 @@ Write tools support `dryRun: true` previews and `expectedVersion` optimistic con
 ## Utilities & Diagnostics (`Utils`)
 
 - **General & Spatial Compute:** `healthcheck`, `query_tileset_times`, `inspect_tile_pyramid`, `get_elevation_profile`, `get_raster_bands`, `get_raster_minmax`, `inspect_raster_metadata`, `sample_raster_points`, `transform_coordinates`, `spice_ll2aerll`, `spice_ll2aerll_bulk`, `spice_chronice`, `proj4_to_wkt`
-- **Mission Directory Listing (`mission.files.list`, SuperAdmin-only, off by default):** `list_mission_files` *(streaming `opendir`, scan/time/limit budgets, auto-skips numeric TMS tile pyramids, enforces `MISSION_FILES_ALLOWED_EXTENSIONS`)*
+- **Mission Directory Listing (`mission.files.list`, SuperAdmin-only, MCP-only, off by default):** `list_mission_files` *(streaming `opendir`, scan/time/limit budgets, auto-skips numeric TMS tile pyramids, enforces `MCP_MISSION_FILES_ALLOWED_EXTENSIONS`)*
 - **SuperAdmin & Data Admin Diagnostics (`data.datasets.write`):** `spice_kernel_coverage`, `spice_sun_angles`, `spice_visibility_windows`, `inspect_raster_stats`, `sample_slope_aspect`
 
 ## Built-In Reference Resources & Workflow Prompts

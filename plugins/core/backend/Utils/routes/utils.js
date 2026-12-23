@@ -4,9 +4,8 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { resolvers } = require("../../../../../API/permissions/authorize");
 const { defineRoute } = require("../../../../../API/routeBuilder");
-const { listMissionFiles } = require("../missionFiles");
 
 const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
 const SAFE_SPICE_MSG = "Must contain only letters, digits, underscores, and hyphens.";
@@ -1648,91 +1647,6 @@ defineRoute(router, {
       res,
       "DEM slope/aspect sampling failed: verify the DEM exists under '/Missions/...' and GDAL is available."
     );
-  },
-});
-
-defineRoute(router, {
-  method: "get",
-  path: "/listMissionFiles",
-  capability: "mission.files.list",
-  resolver: resolvers.mission((req) => req.query.mission),
-  surfaces: {
-    mcp: {
-      name: "list_mission_files",
-      description:
-        "Stream-list files and directories under '/Missions/<mission>/' (metadata only: path, url, size, mtime). Enforces MISSION_FILES_ALLOWED_EXTENSIONS when set, stops at limit/scan/time budgets, and auto-skips TMS tile pyramids (use inspect_tile_pyramid for those). Requires superadmin 'mission.files.list' capability (off by default in MCP_ALLOWED_CAPABILITIES).",
-      mutating: false,
-      missionArg: (args) => args.mission,
-      inputSchema: (z) => ({
-        mission: z.string().min(1).describe("Mission name (folder under /Missions/)"),
-        path: z
-          .string()
-          .optional()
-          .describe("Optional mission-relative subdirectory (e.g. 'Layers/COGs')"),
-        recursive: z
-          .boolean()
-          .optional()
-          .describe("Recurse into subdirectories (default false; auto-skips TMS tile pyramids)"),
-        maxDepth: z
-          .number()
-          .int()
-          .min(0)
-          .max(4)
-          .optional()
-          .describe("Max recursion depth when recursive=true (default 2, max 4)"),
-        extensions: z
-          .array(z.string().min(1))
-          .optional()
-          .describe("Optional file extension filter (e.g. ['.tif', '.cog']); intersected with MISSION_FILES_ALLOWED_EXTENSIONS if set"),
-        pattern: z
-          .string()
-          .max(128)
-          .optional()
-          .describe("Optional case-insensitive filename/path filter: supports '*' and '?' globs (e.g. '*jezero*.tif') or plain substring match"),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(500)
-          .optional()
-          .describe("Max entries to return (default 100, max 500)"),
-      }),
-      toRequest: (args) => {
-        const query = { mission: args.mission };
-        if (args.path !== undefined) query.path = args.path;
-        if (args.recursive !== undefined) query.recursive = String(args.recursive);
-        if (args.maxDepth !== undefined) query.maxDepth = String(args.maxDepth);
-        if (args.extensions !== undefined) query.extensions = args.extensions.join(",");
-        if (args.pattern !== undefined) query.pattern = args.pattern;
-        if (args.limit !== undefined) query.limit = String(args.limit);
-        return { query };
-      },
-    },
-  },
-  async handler(req, res) {
-    const rawExts = req.query.extensions;
-    const extensions =
-      typeof rawExts === "string" && rawExts.trim()
-        ? rawExts
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : Array.isArray(rawExts)
-          ? rawExts.map((s) => String(s).trim()).filter(Boolean)
-          : null;
-
-    const result = await listMissionFiles({
-      mission: req.query.mission,
-      subpath: req.query.path || "",
-      recursive: String(req.query.recursive || "").toLowerCase() === "true",
-      maxDepth: req.query.maxDepth,
-      extensions,
-      pattern: req.query.pattern || null,
-      limit: req.query.limit,
-    });
-    const httpStatus = result.httpStatus || 200;
-    const { httpStatus: _omit, ...payload } = result;
-    return res.status(httpStatus).json(payload);
   },
 });
 

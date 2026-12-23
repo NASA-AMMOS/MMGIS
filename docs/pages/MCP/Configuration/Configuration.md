@@ -53,7 +53,7 @@ When using Long-Term Tokens (`token` permitted by `MCP_ALLOWED_AUTH_PROVIDERS`),
 | `MCP_ALLOWED_AUTH_PROVIDERS` | *(all enabled providers)* | Locks `/api/mcp` to specific auth sources (JSON array or comma-separated, e.g. `["oidc"]`, `["proxy"]`, `["token"]`, or `["session"]`; `anonymous` and `local` are rejected). |
 | `MCP_RATE_LIMIT_MAX` | `120` | Per-principal requests per minute on `/api/mcp` (hard cap `100000`, in-memory per process; enforce shared limits at your ingress/gateway for multi-replica deployments). |
 | `MCP_MAX_BODY_SIZE` | `2mb` | Maximum JSON-RPC request body size (hard cap `10mb`). |
-| `MISSION_FILES_ALLOWED_EXTENSIONS` | *(all non-hidden files)* | Optional extension allowlist (comma-separated or JSON array, e.g. `.tif,.tiff,.cog,.geojson`) for `list_mission_files` (which also requires SuperAdmin `mission.files.list` in `MCP_ALLOWED_CAPABILITIES`). |
+| `MCP_MISSION_FILES_ALLOWED_EXTENSIONS` | *(all non-hidden files)* | Optional extension allowlist (comma-separated or JSON array, e.g. `.tif,.tiff,.cog,.geojson`) for the MCP-only `list_mission_files` tool (which also requires SuperAdmin `mission.files.list` in `MCP_ALLOWED_CAPABILITIES`). |
 
 ## OAuth 2.0 Protected Resource Metadata (RFC 9728)
 

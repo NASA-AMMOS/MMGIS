@@ -270,6 +270,87 @@ function buildBuiltinTools(z) {
         };
       },
     },
+    {
+      name: "list_mission_files",
+      description:
+        "Stream-list files and directories under '/Missions/<mission>/' (MCP-only, metadata only: path, url, size, mtime). Enforces MCP_MISSION_FILES_ALLOWED_EXTENSIONS when set, stops at limit/scan/time budgets, and auto-skips TMS tile pyramids while surfacing tilemapResourceUrl (use inspect_tile_pyramid for details). Pass recursive=true with extensions (e.g. ['.tif','.cog']) or pattern (e.g. 'tilemapresource.xml') for a flat list of matching files only. Requires superadmin 'mission.files.list' capability (off by default in MCP_ALLOWED_CAPABILITIES).",
+      capability: "mission.files.list",
+      mutating: false,
+      missionArg: "mission",
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: {
+        mission: z.string().min(1).describe("Mission name (folder under /Missions/)"),
+        path: z
+          .string()
+          .optional()
+          .describe("Optional mission-relative subdirectory (e.g. 'Layers/COGs')"),
+        recursive: z
+          .boolean()
+          .optional()
+          .describe("Recurse into subdirectories (default false; auto-skips TMS tile pyramids)"),
+        maxDepth: z
+          .number()
+          .int()
+          .min(0)
+          .max(4)
+          .optional()
+          .describe("Max recursion depth when recursive=true (default 2, max 4)"),
+        extensions: z
+          .array(z.string().min(1))
+          .optional()
+          .describe(
+            "Optional file extension filter (e.g. ['.tif', '.cog']); intersected with MCP_MISSION_FILES_ALLOWED_EXTENSIONS if set"
+          ),
+        pattern: z
+          .string()
+          .max(128)
+          .optional()
+          .describe(
+            "Optional case-insensitive filename/path filter: supports '*' and '?' globs (e.g. '*jezero*.tif') or plain substring match"
+          ),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("Max entries to return (default 100, max 500)"),
+      },
+      async execute(args, { req }) {
+        const missionsMod = require("../../../../API/permissions/missions");
+        const { listMissionFiles } = require("../Utils/missionFiles");
+        const missionUuid = await missionsMod.uuidForName(args.mission);
+        const allowed = policy.can(req.principal, "mission.files.list", {
+          missionUuid: missionUuid || null,
+        });
+        if (!allowed) {
+          return {
+            status: 403,
+            body: { status: "failure", message: "Unauthorized" },
+          };
+        }
+        const result = await listMissionFiles({
+          mission: args.mission,
+          subpath: args.path || "",
+          recursive: Boolean(args.recursive),
+          maxDepth: args.maxDepth,
+          extensions: Array.isArray(args.extensions) ? args.extensions : null,
+          pattern: args.pattern || null,
+          limit: args.limit,
+        });
+        const httpStatus = result.httpStatus || 200;
+        const { httpStatus: _omit, ...payload } = result;
+        return {
+          status: httpStatus,
+          body: payload,
+        };
+      },
+    },
   ];
 }
 

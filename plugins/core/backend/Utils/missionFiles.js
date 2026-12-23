@@ -113,7 +113,15 @@ async function looksLikeTilesetDir(dirPath, state) {
       if (dirent.isDirectory() && /^\d+$/.test(dirent.name)) {
         numericDirs++;
         if (numericDirs >= TMS_NUMERIC_DIR_THRESHOLD) {
-          return true;
+          let tilemapResourceStat = null;
+          try {
+            const tmrPath = path.join(dirPath, "tilemapresource.xml");
+            const st = await fs.promises.stat(tmrPath);
+            if (st.isFile()) tilemapResourceStat = st;
+          } catch (_) {
+            // no tilemapresource.xml in this pyramid
+          }
+          return { isTileset: true, tilemapResourceStat };
         }
       }
       if (
@@ -125,7 +133,7 @@ async function looksLikeTilesetDir(dirPath, state) {
       }
     }
   } catch (_) {
-    return false;
+    return { isTileset: false, tilemapResourceStat: null };
   } finally {
     if (dir) {
       try {
@@ -135,7 +143,7 @@ async function looksLikeTilesetDir(dirPath, state) {
       }
     }
   }
-  return false;
+  return { isTileset: false, tilemapResourceStat: null };
 }
 
 /**
@@ -265,7 +273,7 @@ async function listMissionFiles({
     : 0;
 
   const envAllowlist = parseAllowedExtensionsEnv(
-    env && env.MISSION_FILES_ALLOWED_EXTENSIONS
+    env && env.MCP_MISSION_FILES_ALLOWED_EXTENSIONS
   );
   const envAllowSet = envAllowlist ? new Set(envAllowlist) : null;
   const reqExtSet = normalizeRequestedExtensions(extensions);
@@ -336,21 +344,44 @@ async function listMissionFiles({
         }
 
         if (isDir) {
+          const fileFilterActive = Boolean(patternMatcher || reqExtSet);
           if (recursive && depth < effectiveMaxDepth) {
-            const isTileset = await looksLikeTilesetDir(resolvedChildPath, state);
-            if (isTileset) {
-              if (!patternMatcher) {
+            const tilesetInfo = await looksLikeTilesetDir(resolvedChildPath, state);
+            if (tilesetInfo.isTileset) {
+              const tmrName = "tilemapresource.xml";
+              const tmrRelPath = `${childRelPath}/${tmrName}`;
+              const tmrUrl = `${childUrl}/${tmrName}`;
+              if (!fileFilterActive) {
                 state.entries.push({
                   name: dirent.name,
                   path: childRelPath,
                   url: childUrl,
                   type: "tileset_dir",
                   skippedReason: "tms_tile_pyramid",
+                  hasTilemapResource: Boolean(tilesetInfo.tilemapResourceStat),
+                  ...(tilesetInfo.tilemapResourceStat
+                    ? { tilemapResourceUrl: tmrUrl }
+                    : {}),
+                });
+              } else if (
+                tilesetInfo.tilemapResourceStat &&
+                (!envAllowSet || envAllowSet.has(".xml")) &&
+                (!reqExtSet || reqExtSet.has(".xml")) &&
+                (!patternMatcher || patternMatcher(tmrName, tmrRelPath))
+              ) {
+                state.entries.push({
+                  name: tmrName,
+                  path: tmrRelPath,
+                  url: tmrUrl,
+                  type: "file",
+                  extension: ".xml",
+                  size: tilesetInfo.tilemapResourceStat.size,
+                  mtime: tilesetInfo.tilemapResourceStat.mtime.toISOString(),
                 });
               }
               continue;
             }
-            if (!patternMatcher) {
+            if (!fileFilterActive) {
               state.entries.push({
                 name: dirent.name,
                 path: childRelPath,
@@ -363,7 +394,7 @@ async function listMissionFiles({
               rel: childRelPath,
               nextDepth: depth + 1,
             });
-          } else if (!patternMatcher || patternMatcher(dirent.name, childRelPath)) {
+          } else if (!fileFilterActive) {
             state.entries.push({
               name: dirent.name,
               path: childRelPath,
