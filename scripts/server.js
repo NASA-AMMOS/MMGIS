@@ -187,9 +187,13 @@ const cookieOptions = {
   maxAge: 86400000,
   sameSite: thirdPartyCookies ? "None" : "Lax",
   secure:
-    sessionCookieSecure === "true" ||
-    (sessionCookieSecure !== "false" &&
-      (process.env.HTTPS === "true" || thirdPartyCookies)),
+    sessionCookieSecure === "true"
+      ? true
+      : sessionCookieSecure === "false"
+        ? false
+        : process.env.HTTPS === "true" || thirdPartyCookies
+          ? true
+          : "auto",
 };
 
 const sessionPoolMax =
@@ -652,14 +656,14 @@ function ensureUser(options = {}) {
 // Site gate for adjacent server proxies. Reads follow the site gate; other methods
 // need an admin. Tokens also need the capability for that server and method.
 function ensureUserForAdjacentServers(server) {
-  const gate = ensureUser();
+  const gate = ensureUser({ forbid: true });
   const admin = ensureAdmin();
   const tokenAllowed = (req, res, next) =>
     ensurePrincipal(req)
       .then((p) =>
         policy.canUseAdjacentServer(p, req.method, server, req.path)
           ? next()
-          : res.send({ status: "failure", message: "Unauthorized!" }),
+          : res.status(403).send({ status: "failure", message: "Unauthorized!" }),
       )
       .catch(next);
   return (req, res, next) => {
@@ -681,12 +685,6 @@ const useSwaggerSchema =
 
 ///
 adjacentServers();
-initAdjacentServersProxy(
-  app,
-  isDocker,
-  ensureAdmin,
-  ensureUserForAdjacentServers,
-);
 //
 
 let s = {
@@ -796,6 +794,15 @@ app.set("view engine", "pug");
 // Ensure the identity handler runs on every request.
 app.use(identityHandler);
 app.use(principalMiddleware);
+
+// Mount adjacent server proxies after identity/principal middleware so proxy-auth
+// and session principals are populated before ensureUserForAdjacentServers runs.
+initAdjacentServersProxy(
+  app,
+  isDocker,
+  ensureAdmin,
+  ensureUserForAdjacentServers,
+);
 
 //app.use(logger('dev'));
 //app.use(express.json());
@@ -936,74 +943,110 @@ setups.getBackendSetups(function (setups) {
   // Lightweight internal auth subrequest endpoint for Nginx auth_request.
   // Runs MMGIS's exact site, mission-file, and adjacent-server RBAC checks so Nginx can
   // safely serve shared cached tiles while enforcing full per-user/per-mission roles.
-  const { routedPath } = require("../adjacent-servers/proxyPath");
   const missionPermissionCheck = checkMissionFileViewingPermission(
     (_req, _res) => _res.sendStatus(403),
   );
-  app.get(`${ROOT_PATH}/_internal/nginx-auth`, nginxAuthLimiter, authorize.inHandler, (req, res, next) => {
-    res.setHeader("Cache-Control", "private, no-store");
-    const rawUri = String(req.get("X-Original-URI") || "");
-    const method = String(req.get("X-Original-Method") || "GET").toUpperCase();
-    const normalized = routedPath(rawUri);
-    if (!rawUri || normalized == null) {
-      return res.sendStatus(403);
+  function normalizeNginxAuthPath(rawUri) {
+    let p = String(rawUri || "").split("?")[0];
+    if (!p || p.includes("\0")) return null;
+    for (let i = 0; i < 5; i++) {
+      let decoded;
+      try {
+        decoded = decodeURIComponent(p);
+      } catch {
+        return null;
+      }
+      if (decoded === p) break;
+      p = decoded;
     }
-    const rootPrefix = (ROOT_PATH || "").toLowerCase();
-    const stripped =
-      rootPrefix && normalized.startsWith(rootPrefix + "/")
-        ? normalized.slice(rootPrefix.length)
-        : normalized;
-
-    ensurePrincipal(req)
-      .then((principal) => {
-        if (principal.kind === "invalid_token") return res.sendStatus(401);
-        if (!principal.authenticated && !siteAccess.guestsAllowed()) {
+    if (/%[0-9a-f]{2}/i.test(p) || p.includes("\0")) return null;
+    const normalized = path.posix.normalize(p.replace(/\\/g, "/"));
+    return { decoded: normalized, lower: normalized.toLowerCase() };
+  }
+  app.get(
+    `${ROOT_PATH}/_internal/nginx-auth`,
+    nginxAuthLimiter,
+    authorize.public("internal Nginx auth_request; enforces RBAC in handler"),
+    (req, res, next) => {
+      res.setHeader("Cache-Control", "private, no-store");
+      const expectedSecret = process.env.NGINX_AUTH_SECRET;
+      if (expectedSecret) {
+        const provided = String(req.get("X-MMGIS-Internal-Auth") || "");
+        const a = Buffer.from(provided, "utf8");
+        const b = Buffer.from(expectedSecret, "utf8");
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          return res.sendStatus(404);
+        }
+      }
+      const rawUri = String(req.get("X-Original-URI") || "");
+      const method = String(req.get("X-Original-Method") || "GET").toUpperCase();
+      const norm = normalizeNginxAuthPath(rawUri);
+      if (!rawUri || !norm) {
+        return res.sendStatus(403);
+      }
+      const rootPrefix = (ROOT_PATH || "").toLowerCase();
+      let decodedPath = norm.decoded;
+      let stripped = norm.lower;
+      if (rootPrefix) {
+        if (!stripped.startsWith(rootPrefix + "/")) {
           return res.sendStatus(403);
         }
+        decodedPath = decodedPath.slice(rootPrefix.length);
+        stripped = stripped.slice(rootPrefix.length);
+      }
 
-        if (stripped === "/missions" || stripped.startsWith("/missions/")) {
-          const rawPath = rawUri.split("?")[0];
-          const prefixIdx = rawPath.toLowerCase().indexOf("/missions");
-          const subPath =
-            prefixIdx >= 0 ? rawPath.slice(prefixIdx + "/missions".length) || "/" : "/";
-          const subReq = Object.assign(Object.create(req), { path: subPath });
-          return missionPermissionCheck(subReq, res, () => res.sendStatus(204));
-        }
-
-        if (
-          stripped.startsWith("/titiler/") ||
-          stripped.startsWith("/titilerpgstac/")
-        ) {
-          const isPgstac = stripped.startsWith("/titilerpgstac/");
-          const serverName = isPgstac ? "titiler-pgstac" : "titiler";
-          const subPath = stripped.slice(
-            isPgstac ? "/titilerpgstac".length : "/titiler".length,
-          );
-          if (!isPgstac && stripped.includes("/cog/stac")) {
-            if (!isAdminPrincipal(principal)) return res.sendStatus(403);
-          }
-          if (method !== "GET" && method !== "HEAD") {
-            if (!isAdminPrincipal(principal)) return res.sendStatus(403);
-          }
-          if (!policy.canUseAdjacentServer(principal, method, serverName, subPath)) {
+      ensurePrincipal(req)
+        .then((principal) => {
+          if (principal.kind === "invalid_token") return res.sendStatus(401);
+          if (!principal.authenticated && !siteAccess.guestsAllowed()) {
             return res.sendStatus(403);
           }
-          return res.sendStatus(204);
-        }
 
-        if (
-          stripped.startsWith("/build/") ||
-          stripped.startsWith("/configure/build/") ||
-          stripped.startsWith("/configure/public/") ||
-          stripped.startsWith("/docs/")
-        ) {
-          return res.sendStatus(204);
-        }
+          if (stripped === "/missions" || stripped.startsWith("/missions/")) {
+            const subPath = decodedPath.slice("/missions".length) || "/";
+            const folder = subPath.split("/").filter(Boolean)[0];
+            if (!folder) return res.sendStatus(403);
+            const subReq = Object.create(req, {
+              path: { value: subPath, configurable: true },
+            });
+            return missionPermissionCheck(subReq, res, () => res.sendStatus(204));
+          }
 
-        return res.sendStatus(403);
-      })
-      .catch(next);
-  });
+          if (
+            stripped.startsWith("/titiler/") ||
+            stripped.startsWith("/titilerpgstac/")
+          ) {
+            const isPgstac = stripped.startsWith("/titilerpgstac/");
+            const serverName = isPgstac ? "titiler-pgstac" : "titiler";
+            const subPath = stripped.slice(
+              isPgstac ? "/titilerpgstac".length : "/titiler".length,
+            );
+            if (!isPgstac && stripped.includes("/cog/stac")) {
+              if (!isAdminPrincipal(principal)) return res.sendStatus(403);
+            }
+            if (method !== "GET" && method !== "HEAD") {
+              if (!isAdminPrincipal(principal)) return res.sendStatus(403);
+            }
+            if (!policy.canUseAdjacentServer(principal, method, serverName, subPath)) {
+              return res.sendStatus(403);
+            }
+            return res.sendStatus(204);
+          }
+
+          if (
+            stripped.startsWith("/build/") ||
+            stripped.startsWith("/configure/build/") ||
+            stripped.startsWith("/configure/public/") ||
+            stripped.startsWith("/docs/")
+          ) {
+            return res.sendStatus(204);
+          }
+
+          return res.sendStatus(403);
+        })
+        .catch(next);
+    },
+  );
   app.get(s.ROOT_PATH + "/resetPassword", (req, res) => {
     const user = req.proxyAuthenticated ? req.user : req.user || "";
     res.render("../views/resetpassword.pug", {

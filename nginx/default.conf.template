@@ -14,7 +14,13 @@ server {
   listen 80;
   server_name _;
 
+  server_tokens off;
   client_max_body_size 100m;
+
+  # Never expose internal auth subrequest routes to external clients
+  location ~* /_internal/ {
+    return 404;
+  }
 
   # Internal RBAC subrequest — verifies site access, per-mission roles, and
   # adjacent-server permissions before Nginx checks or populates the shared cache.
@@ -26,6 +32,7 @@ server {
     proxy_pass_request_body off;
     proxy_set_header Content-Length "";
     proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -34,15 +41,15 @@ server {
     proxy_set_header Connection "";
   }
 
-  # Shared tile/static cache gated by /_mmgis_auth so both public and protected
-  # missions (and TiTiler tiles) get shared caching without bypassing MMGIS RBAC.
-  location ~* ^/(Missions|build|configure/build|titiler|titilerpgstac)/ {
+  # Static build bundles: key on $uri (ignoring query strings) to prevent cache churn
+  location ~* ^/(build|configure/build)/ {
     auth_request /_mmgis_auth;
 
     proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
     proxy_http_version 1.1;
     proxy_ssl_verify off;
     proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -50,7 +57,33 @@ server {
 
     proxy_cache mmgis_tiles;
     proxy_cache_methods GET HEAD;
-    proxy_cache_key "$scheme$host$request_uri";
+    proxy_cache_key "$scheme$http_host$uri";
+    proxy_ignore_headers Cache-Control Set-Cookie;
+    proxy_hide_header Set-Cookie;
+    proxy_cache_valid 200 1h;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    proxy_cache_lock on;
+    add_header X-Cache-Status $upstream_cache_status always;
+  }
+
+  # Shared tile/static cache gated by /_mmgis_auth so both public and protected
+  # missions (and TiTiler tiles) get shared caching without bypassing MMGIS RBAC.
+  location ~* ^/(Missions|titiler|titilerpgstac)/ {
+    auth_request /_mmgis_auth;
+
+    proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
+    proxy_http_version 1.1;
+    proxy_ssl_verify off;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+
+    proxy_cache mmgis_tiles;
+    proxy_cache_methods GET HEAD;
+    proxy_cache_key "$scheme$http_host$request_uri";
     proxy_ignore_headers Cache-Control Set-Cookie;
     proxy_hide_header Set-Cookie;
     proxy_cache_valid 200 5m;
@@ -59,11 +92,13 @@ server {
     add_header X-Cache-Status $upstream_cache_status always;
   }
 
-  location / {
+  # WebSocket endpoint (long-lived upgrades only on root path)
+  location = / {
     proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
     proxy_http_version 1.1;
     proxy_ssl_verify off;
     proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -71,5 +106,20 @@ server {
     proxy_set_header Connection $connection_upgrade;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
+  }
+
+  location / {
+    proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
+    proxy_http_version 1.1;
+    proxy_ssl_verify off;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
   }
 }
