@@ -79,7 +79,7 @@ test.describe("mmgis-compute server & computeClient", () => {
         type: "backend",
         python: {
           module: "scripts/handlers.py",
-          operations: ["slow_echo", "stream_lines"],
+          operations: ["slow_echo", "stream_lines", "err_echo"],
         },
       })
     );
@@ -91,19 +91,31 @@ test.describe("mmgis-compute server & computeClient", () => {
         "    time.sleep(0.15)",
         "    return {'echo': payload.get('v'), 'pid': os.getpid(), 'omp': os.environ.get('OMP_NUM_THREADS')}",
         "def handle_stream_lines(payload):",
+        "    delay = float(payload.get('delay', 0))",
         "    for i in range(int(payload.get('count', 3))):",
+        "        if delay > 0:",
+        "            time.sleep(delay)",
         "        yield {'frame': i}",
+        "def handle_err_echo(payload):",
+        "    return {'error': True, 'message': 'bad input'}",
       ].join("\n")
     );
 
     const port = 18885 + Math.floor(Math.random() * 1000);
     const baseUrl = `http://127.0.0.1:${port}`;
-    const proc = await startComputeServer(tmpRoot, port, { MMGIS_COMPUTE_CACHE_TTL: "30" });
+    const proc = await startComputeServer(tmpRoot, port, {
+      MMGIS_COMPUTE_CACHE_TTL: "30",
+      MMGIS_COMPUTE_MAX_QUEUE: "1",
+    });
 
     try {
       const health = await computeClient.health({ baseUrl });
       expect(health.status).toBe("ok");
-      expect(health.operations).toEqual(["core-echo:slow_echo", "core-echo:stream_lines"]);
+      expect(health.operations).toEqual([
+        "core-echo:err_echo",
+        "core-echo:slow_echo",
+        "core-echo:stream_lines",
+      ]);
 
       // In-flight coalescing: two identical simultaneous calls run once
       const [r1, r2] = await Promise.all([
@@ -126,6 +138,33 @@ test.describe("mmgis-compute server & computeClient", () => {
       for await (const c of streamRes) chunks.push(c);
       const lines = Buffer.concat(chunks).toString("utf8").trim().split("\n").map((l) => JSON.parse(l));
       expect(lines).toEqual([{ frame: 0 }, { frame: 1 }, { frame: 2 }]);
+
+      // Error payloads must not be cached across calls
+      const e1 = await computeClient.call("core-echo:err_echo", { k: 1 }, { baseUrl });
+      const e2 = await computeClient.call("core-echo:err_echo", { k: 1 }, { baseUrl });
+      expect(e1.headers["x-compute-cache"]).toBe("MISS");
+      expect(e2.headers["x-compute-cache"]).toBe("MISS");
+
+      // /stream/ returns HTTP 503 when all workers + queue are saturated
+      const busy = [
+        computeClient.stream("core-echo:stream_lines", { count: 2, delay: 0.25 }, { baseUrl }),
+        computeClient.stream("core-echo:stream_lines", { count: 2, delay: 0.25 }, { baseUrl }),
+        computeClient.stream("core-echo:stream_lines", { count: 2, delay: 0.25 }, { baseUrl }),
+        computeClient.stream("core-echo:stream_lines", { count: 2, delay: 0.25 }, { baseUrl }),
+      ];
+      const settled = await Promise.allSettled(busy);
+      const rejected503 = settled.filter(
+        (s) => s.status === "rejected" && s.reason && s.reason.status === 503
+      );
+      expect(rejected503.length).toBeGreaterThanOrEqual(1);
+      // Drain fulfilled streams so workers release cleanly
+      for (const s of settled) {
+        if (s.status === "fulfilled") {
+          for await (const _c of s.value) {
+            // drain
+          }
+        }
+      }
 
       // Unknown operation returns 404 which triggers fallback check
       let caught = null;

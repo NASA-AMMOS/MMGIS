@@ -282,11 +282,19 @@ class ComputePool:
 
         try:
             body = slot.run(entry, payload, timeout_s=timeout_s)
+            is_error_payload = False
+            if len(body) < 4096 and b'"error"' in body:
+                try:
+                    parsed = json.loads(body.decode("utf-8"))
+                    is_error_payload = isinstance(parsed, dict) and bool(parsed.get("error"))
+                except Exception:
+                    pass
             if key is not None:
                 with self._lock:
-                    if len(self._cache) >= self.cache_max_entries:
-                        self._cache.clear()
-                    self._cache[key] = (time.monotonic(), body)
+                    if not is_error_payload:
+                        if len(self._cache) >= self.cache_max_entries:
+                            self._cache.clear()
+                        self._cache[key] = (time.monotonic(), body)
                     inflight_entry["body"] = body
                     inflight_entry["event"].set()
                     self._inflight.pop(key, None)
@@ -301,7 +309,7 @@ class ComputePool:
         finally:
             self._release_slot(slot)
 
-    def execute_stream(self, op_key, payload, on_chunk, timeout_s=300.0):
+    def execute_stream(self, op_key, payload, on_chunk, timeout_s=300.0, on_ready=None):
         entry = self.operations.get(op_key)
         if entry is None:
             raise KeyError(f"Unknown compute operation: {op_key}")
@@ -309,6 +317,8 @@ class ComputePool:
         if slot is None:
             raise OverflowError("Compute queue is full")
         try:
+            if on_ready is not None:
+                on_ready()
             slot.stream(entry, payload, on_chunk, timeout_s=timeout_s)
         finally:
             self._release_slot(slot)
@@ -416,11 +426,16 @@ def make_handler(pool):
                     self._send_json(404, {"error": True, "message": f"Unknown compute operation: {op_key}"})
                     return
 
-                self.send_response(200)
-                self.send_header("Content-Type", "application/x-ndjson")
-                self.send_header("Transfer-Encoding", "chunked")
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
+                headers_sent = False
+
+                def start_stream():
+                    nonlocal headers_sent
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.end_headers()
+                    headers_sent = True
 
                 def send_chunk(chunk_bytes):
                     if not chunk_bytes:
@@ -430,19 +445,37 @@ def make_handler(pool):
                     self.wfile.flush()
 
                 try:
-                    pool.execute_stream(op_key, payload, send_chunk, timeout_s=timeout_s)
+                    pool.execute_stream(
+                        op_key,
+                        payload,
+                        send_chunk,
+                        timeout_s=timeout_s,
+                        on_ready=start_stream,
+                    )
+                except KeyError as exc:
+                    if not headers_sent:
+                        self._send_json(404, {"error": True, "message": str(exc)})
+                        return
+                except OverflowError as exc:
+                    if not headers_sent:
+                        self._send_json(503, {"error": True, "message": str(exc)}, {"Retry-After": "5"})
+                        return
                 except Exception as exc:
+                    if not headers_sent:
+                        self._send_json(500, {"error": True, "message": str(exc)})
+                        return
                     try:
                         err_line = (json.dumps({"error": True, "message": str(exc)}) + "\n").encode("utf-8")
                         send_chunk(err_line)
                     except Exception:
                         pass
                 finally:
-                    try:
-                        self.wfile.write(b"0\r\n\r\n")
-                        self.wfile.flush()
-                    except Exception:
-                        pass
+                    if headers_sent:
+                        try:
+                            self.wfile.write(b"0\r\n\r\n")
+                            self.wfile.flush()
+                        except Exception:
+                            pass
                 return
 
             self._send_json(404, {"error": True, "message": "Not found"})

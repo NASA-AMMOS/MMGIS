@@ -102,6 +102,14 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
     )
     .then(({ body, headers }) => {
       if (res.headersSent) return;
+      if (body.length < 4096) {
+        try {
+          const parsed = JSON.parse(body.toString("utf8"));
+          if (parsed && parsed.error) {
+            return res.status(400).send(parsed.message || "Horizon profile error");
+          }
+        } catch (_) {}
+      }
       if (headers && headers["x-compute-cache"]) {
         res.setHeader("X-Compute-Cache", headers["x-compute-cache"]);
       }

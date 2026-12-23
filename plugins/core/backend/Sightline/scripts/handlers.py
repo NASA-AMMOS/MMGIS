@@ -199,7 +199,7 @@ def handle_horizonprofile(payload):
 
     ds = gdal.Open(payload["path"], GA_ReadOnly)
     if ds is None:
-        return {"error": True, "message": "Could not open raster"}
+        raise ValueError("Could not open raster")
     band = ds.GetRasterBand(1)
     obs_px, obs_py = hp.latLonToPixel(ds, float(payload["lat"]), float(payload["lng"]))
     profile = hp.computeHorizonProfile(
