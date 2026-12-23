@@ -676,6 +676,7 @@ const KNOWN_FIELDS = {
     "priority",
     "envs",
     "routes",
+    "python",
   ]),
   interaction: new Set([
     ...COMMON_FIELDS,
@@ -1561,6 +1562,37 @@ function validatePluginConfig(config, pluginName, pluginType) {
       errors.push(
         `Plugin '${pluginName}' (backend): 'name' must be a string when present`
       );
+    }
+    if (config.python !== undefined) {
+      if (
+        !config.python ||
+        typeof config.python !== "object" ||
+        Array.isArray(config.python)
+      ) {
+        errors.push(
+          `Plugin '${pluginName}' (backend): 'python' must be an object with 'module' and 'operations'`
+        );
+      } else {
+        if (
+          typeof config.python.module !== "string" ||
+          !config.python.module.trim()
+        ) {
+          errors.push(
+            `Plugin '${pluginName}' (backend): 'python.module' must be a non-empty string`
+          );
+        }
+        if (
+          !Array.isArray(config.python.operations) ||
+          config.python.operations.length === 0 ||
+          config.python.operations.some(
+            (op) => typeof op !== "string" || !op.trim()
+          )
+        ) {
+          errors.push(
+            `Plugin '${pluginName}' (backend): 'python.operations' must be a non-empty array of strings`
+          );
+        }
+      }
     }
   }
 

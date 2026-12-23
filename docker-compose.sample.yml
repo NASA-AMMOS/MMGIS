@@ -249,6 +249,32 @@ services:
     restart: unless-stopped
     volumes:
       - mmgis-db:/var/lib/postgresql
+  # Optional persistent warm Python compute server (Sightline, GDAL, SPICE, backend plugin handlers).
+  # Reuses the same MMGIS image so plugins/, micromamba, GDAL, and plugin Python deps stay in sync.
+  # Start with: docker compose --profile compute up -d (and set MMGIS_COMPUTE_URL=http://mmgis-compute:8885 in .env).
+  mmgis-compute:
+    # build: .
+    image: ghcr.io/nasa-ammos/mmgis:development
+    profiles: ["compute"]
+    command: ["python", "mmgis-compute/server.py"]
+    environment:
+      - MMGIS_COMPUTE_HOST=0.0.0.0
+      - MMGIS_COMPUTE_PORT=8885
+      - MMGIS_COMPUTE_WORKERS=${MMGIS_COMPUTE_WORKERS:-4}
+      - MMGIS_COMPUTE_CACHE_TTL=${MMGIS_COMPUTE_CACHE_TTL:-30}
+    ports:
+      - 8885
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8885/health"]
+      interval: 20s
+      retries: 5
+      start_period: 10s
+      timeout: 5s
+    restart: unless-stopped
+    volumes:
+      - ./Missions:/usr/src/app/Missions:ro
+      # - ./spice/kernels:/usr/src/app/spice/kernels:ro
+
   # Optional caching + TLS reverse proxy. Start with: docker compose --profile nginx up -d
   # MMGIS continues to work standalone (with or without HTTPS=true) when this profile is not enabled.
   nginx:

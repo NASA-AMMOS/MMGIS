@@ -11,6 +11,7 @@ const {
   computeEnv,
   DEFAULT_TIMEOUT_MS,
 } = require("../../../../../API/computeQueue");
+const computeClient = require("../../../../../API/computeClient");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 
 const scriptsDir = path.join(__dirname, "..", "scripts");
@@ -40,7 +41,7 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
     return res.status(400).json({ error: true, message: "All numeric parameters must be finite numbers" });
   }
 
-  runWithSlot(req, res, (release) => {
+  const runSubprocess = () => runWithSlot(req, res, (release) => {
     const child = execFile(
       "python",
       [
@@ -74,6 +75,52 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
       }
     });
   });
+
+  if (!computeClient.isEnabled()) {
+    return runSubprocess();
+  }
+
+  const ac = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) ac.abort();
+  });
+
+  computeClient
+    .call(
+      "core-sightline:horizonprofile",
+      {
+        path: pathResult.resolved,
+        lat,
+        lng,
+        observerHeight,
+        numAzimuths,
+        maxRadius,
+        minSkipRadius,
+        planetRadius,
+      },
+      { signal: ac.signal, timeoutMs: DEFAULT_TIMEOUT_MS }
+    )
+    .then(({ body, headers }) => {
+      if (res.headersSent) return;
+      if (headers && headers["x-compute-cache"]) {
+        res.setHeader("X-Compute-Cache", headers["x-compute-cache"]);
+      }
+      res.setHeader("Content-Type", "application/json");
+      res.send(body);
+    })
+    .catch((err) => {
+      if (err && err.code === "ABORTED") return;
+      if (computeClient.isFallbackError(err)) {
+        logger("warn", "mmgis-compute unavailable for horizonprofile, falling back to local python:", "server", null, err.message);
+        return runSubprocess();
+      }
+      logger("error", "mmgis-compute horizonprofile error:", "server", null, err);
+      if (!res.headersSent) {
+        const status = err.status === 503 ? 503 : 400;
+        if (status === 503) res.setHeader("Retry-After", "5");
+        res.status(status).send();
+      }
+    });
 });
 
 module.exports = router;

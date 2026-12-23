@@ -8,6 +8,7 @@ const zlib = require("zlib");
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const { runWithSlot, computeEnv } = require("../../../../../API/computeQueue");
+const computeClient = require("../../../../../API/computeClient");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 
 const rootDir = `${__dirname}/../../../../..`;
@@ -107,7 +108,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
     timeoutMs = Math.max(180000, Math.min(frameCount * 30000, 300000));
   }
 
-  runWithSlot(req, res, (release) => {
+  const runSubprocess = () => runWithSlot(req, res, (release) => {
     const child = spawn("python", [path.join(scriptsDir, "sightmap.py")], {
       cwd: rootDir,
       timeout: timeoutMs,
@@ -248,6 +249,100 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
       });
     }
   });
+
+  if (!computeClient.isEnabled()) {
+    return runSubprocess();
+  }
+
+  const ac = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) ac.abort();
+  });
+
+  if (isBatch) {
+    computeClient
+      .stream("core-sightline:sightmap_batch", payloadObj, {
+        signal: ac.signal,
+        timeoutMs,
+      })
+      .then((upstream) => {
+        if (res.headersSent) {
+          upstream.destroy();
+          return;
+        }
+        const acceptGzip = (req.headers["accept-encoding"] || "").includes("gzip");
+        res.setHeader("Content-Type", "application/x-ndjson");
+        res.setHeader("Transfer-Encoding", "chunked");
+        res.setHeader("Cache-Control", "no-cache");
+        if (acceptGzip) {
+          res.setHeader("Content-Encoding", "gzip");
+          const gz = zlib.createGzip();
+          upstream.pipe(gz).pipe(res);
+        } else {
+          upstream.pipe(res);
+        }
+        upstream.on("error", () => {
+          if (!res.writableEnded) res.end();
+        });
+      })
+      .catch((err) => {
+        if (err && err.code === "ABORTED") return;
+        if (computeClient.isFallbackError(err)) {
+          logger("warn", "mmgis-compute unavailable for sightmap_batch, falling back to local python:", "server", null, err.message);
+          return runSubprocess();
+        }
+        logger("error", "mmgis-compute sightmap_batch error:", "server", null, err);
+        if (!res.headersSent) {
+          const status = err.status === 503 ? 503 : 400;
+          if (status === 503) res.setHeader("Retry-After", "5");
+          res.status(status).json({ error: true, message: err.message || "sightmap batch computation failed" });
+        }
+      });
+  } else {
+    computeClient
+      .call("core-sightline:sightmap", payloadObj, {
+        signal: ac.signal,
+        timeoutMs,
+      })
+      .then(({ body: outBuf, headers }) => {
+        if (res.headersSent) return;
+        if (headers && headers["x-compute-cache"]) {
+          res.setHeader("X-Compute-Cache", headers["x-compute-cache"]);
+        }
+        if (outBuf.length < 65536) {
+          try {
+            const parsed = JSON.parse(outBuf.toString("utf8"));
+            if (parsed.error) return res.status(400).json(parsed);
+          } catch (_) {}
+        }
+        const acceptGzip = (req.headers["accept-encoding"] || "").includes("gzip");
+        if (acceptGzip) {
+          zlib.gzip(outBuf, (err, compressed) => {
+            if (res.headersSent) return;
+            res.setHeader("Content-Type", "application/json");
+            if (err) return res.send(outBuf);
+            res.setHeader("Content-Encoding", "gzip");
+            res.send(compressed);
+          });
+        } else {
+          res.setHeader("Content-Type", "application/json");
+          res.send(outBuf);
+        }
+      })
+      .catch((err) => {
+        if (err && err.code === "ABORTED") return;
+        if (computeClient.isFallbackError(err)) {
+          logger("warn", "mmgis-compute unavailable for sightmap, falling back to local python:", "server", null, err.message);
+          return runSubprocess();
+        }
+        logger("error", "mmgis-compute sightmap error:", "server", null, err);
+        if (!res.headersSent) {
+          const status = err.status === 503 ? 503 : err.status === 413 ? 413 : 400;
+          if (status === 503) res.setHeader("Retry-After", "5");
+          res.status(status).json({ error: true, message: err.message || "sightmap computation failed" });
+        }
+      });
+  }
 });
 
 module.exports = router;

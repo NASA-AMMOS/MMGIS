@@ -121,6 +121,22 @@ Maximum number of simultaneous Python/GDAL compute subprocesses (Sightline, elev
 
 Maximum number of queued Python/GDAL compute requests waiting for a slot before returning HTTP `503` with `Retry-After: 5` | integer | default `max(16, MAX_COMPUTE_CONCURRENCY * 4)`
 
+#### `MMGIS_COMPUTE_URL=`
+
+Optional URL of the persistent `mmgis-compute` Python worker service (e.g. `http://mmgis-compute:8885`). When unset, MMGIS falls back to bounded local Python subprocesses | string | default unset
+
+#### `MMGIS_COMPUTE_FALLBACK=`
+
+When `MMGIS_COMPUTE_URL` is set, whether to fall back to local Python subprocesses if `mmgis-compute` is unreachable or does not register the operation | boolean (`true` / `false`) | default `true`
+
+#### `MMGIS_COMPUTE_WORKERS=`
+
+Number of persistent worker processes spawned by `mmgis-compute` | integer | default `max(2, CPUs - 1)`
+
+#### `MMGIS_COMPUTE_CACHE_TTL=`
+
+Seconds to cache identical non-streaming `mmgis-compute` results (with in-flight request coalescing); set `0` to disable | integer | default `30`
+
 #### `DB_POOL_TIMEOUT=`
 
 How many milliseconds until a DB connection times out | integer | default `30000` (30 sec)
