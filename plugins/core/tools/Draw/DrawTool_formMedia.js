@@ -29,9 +29,14 @@ import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
 import { claimedOrAsWritten } from '@basics/Layers_/inspect/imageResolvers'
 import ToolController_ from '@basics/ToolController_/ToolController_'
+import UserInterfaceBridge from '@basics/UserInterface_/UserInterfaceBridge'
+import Viewer_ from '@basics/Viewer_/Viewer_'
+import Bearing from '../../layerattachments/Bearing/bearing'
+import Thumbnail from '../../layerattachments/Thumbnail/thumbnail'
 import { safeLinkUrl } from '@essence/services/Sanitize'
 import {
     lineCandidates,
+    photoHeading,
     photoList,
     photoRecord,
     photoRoom,
@@ -157,46 +162,115 @@ export const photoType = {
     },
 
     /**
-     * The dots on the map, one per photo taken where it was taken. Returned,
-     * not added: the caller puts them on the parent file's layer, which ties
-     * their visibility to the file and to the feature being edited.
+     * The markers on the map, one per photo, where it was taken: the photo
+     * itself in a bubble whose tail points the way the camera faced — the same
+     * marker a vector layer's Thumbnail attachment draws, turned by the same
+     * Bearing maths. A photo with no heading gets the bubble with no tail; one
+     * whose image cannot be shown here gets a camera glyph in it. Clicking one
+     * opens the question's photos in the Viewer at that photo.
+     *
+     * Returned, not added: the caller puts them on the parent file's layer,
+     * which ties their visibility to the file and to the feature being edited.
+     *
+     * WHAT IT LOOKS LIKE WHEN THIS BREAKS: a bubble with an empty frame is an
+     * image url that did not load (the console says which); a bubble with no
+     * tail on a photo that has a heading means Map_ was not ready to turn it.
      */
     associatedMarkers: function (t, value, feature) {
         const L = window.L
         if (!L) return []
         const parent = feature?.properties?.name || 'Unnamed Feature'
+        const list = photoList(value)
         const markers = []
-        photoList(value).forEach((p) => {
+        list.forEach((p, i) => {
             if (!Array.isArray(p.coords) || p.coords.length < 2) return
             const lng = Number(p.coords[0])
             const lat = Number(p.coords[1])
             if (!Number.isFinite(lng) || !Number.isFinite(lat)) return
-            const marker = L.circleMarker([lat, lng], {
-                radius: 6,
-                weight: 2,
-                color: 'black',
-                // Not the `point` field's palette: a photograph and a sample
-                // point are different things and should not need a click to
-                // tell apart.
-                fillColor: '#ffc400',
-                fillOpacity: 0.9,
-                pane: 'drawToolPoints',
-            })
             const thumb = thumbOf(p)
+            const marker = L.marker([lat, lng], {
+                icon: photoType._icon(L, p, thumb, L.latLng(lat, lng)),
+                pane: 'drawToolPoints',
+                title: p.name || 'Photo',
+            })
             marker.bindPopup(
                 [
                     `<div style="font-size: 13px;">`,
-                    thumb
-                        ? `<img src="${esc(thumb)}" style="max-width:160px;display:block;margin-bottom:4px;" />`
-                        : '',
                     `<strong>${esc(p.name || 'Photo')}</strong><br>`,
                     `<em>Parent: ${esc(parent)}</em>`,
                     `</div>`,
                 ].join('')
             )
+            marker.on('click', () => photoType._view(list, i, parent))
             markers.push(marker)
         })
         return markers
+    },
+
+    /** The photo bubble for one photo, or a plain dot if it cannot be built. */
+    _icon: function (L, p, thumb, latlng) {
+        try {
+            const heading = photoHeading(p)
+            const turn =
+                heading == null
+                    ? null
+                    : Bearing.decorateFeature({
+                          config: { angleProp: 'heading' },
+                          feature: { properties: { heading } },
+                          latlong: latlng,
+                      })
+            const deco = Thumbnail.decorateFeature({
+                config: {
+                    pathProp: 'thumb',
+                    sizePixels: 40,
+                    emptyIcon: 'camera',
+                },
+                feature: { properties: { thumb: thumb || '' } },
+                featureStyle: { fillColor: '#ffc400' },
+            })
+            if (deco) {
+                return L.divIcon({
+                    html: deco.html(turn ? turn.yaw : undefined),
+                    iconSize: deco.iconSize,
+                    className: deco.className,
+                })
+            }
+        } catch (e) {
+            console.warn('DrawTool photo: could not draw a photo marker', e)
+        }
+        return L.divIcon({
+            html: `<div style="width:12px;height:12px;border-radius:50%;background:#ffc400;border:2px solid #000;"></div>`,
+            iconSize: [16, 16],
+            className: '',
+        })
+    },
+
+    /** Open a question's photos in the Viewer, at photo `i`. */
+    _view: function (list, i, parent) {
+        const withUrl = list.filter((p) => typeof p.url === 'string' && p.url !== '')
+        const at = withUrl.indexOf(list[i])
+        if (at < 0) return
+        try {
+            L_.FUTURES.viewerImg = at
+            Viewer_.changeImages(
+                {
+                    type: 'Feature',
+                    geometry: null,
+                    properties: {
+                        name: parent,
+                        images: withUrl.map((p) => ({
+                            url: p.url,
+                            name: p.name || 'Photo',
+                        })),
+                    },
+                },
+                { options: { layerName: 'DrawTool_photos' } }
+            )
+            const pp = UserInterfaceBridge.getPanelPercents()
+            if (pp && pp.viewer === 0) UserInterfaceBridge.openViewerPanel()
+        } catch (e) {
+            console.warn('DrawTool photo: could not open the photo in the Viewer', e)
+        }
     },
 
     _say: function (idx, text) {

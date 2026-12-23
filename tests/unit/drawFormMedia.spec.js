@@ -9,6 +9,7 @@
 import { test, expect } from '@playwright/test'
 import {
     lineCandidates,
+    photoHeading,
     photoList,
     photoRecord,
     photoRoom,
@@ -49,6 +50,19 @@ test.describe('photo field', () => {
             heading: null,
             url: 'https://h/p.jpg',
         })
+    })
+})
+
+test.describe('photo heading', () => {
+    test('a heading is degrees from north, 0 included; none is null', () => {
+        expect(photoHeading({ heading: 0 })).toBe(0)
+        expect(photoHeading({ heading: 313.3 })).toBeCloseTo(313.3)
+        expect(photoHeading({ heading: -90 })).toBe(270)
+        expect(photoHeading({ heading: '45' })).toBe(45)
+        expect(photoHeading({ heading: null })).toBeNull()
+        expect(photoHeading({})).toBeNull()
+        expect(photoHeading({ heading: 'x' })).toBeNull()
+        expect(photoHeading(null)).toBeNull()
     })
 })
 

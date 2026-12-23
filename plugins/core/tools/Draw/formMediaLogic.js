@@ -44,6 +44,18 @@ export function photoRecord(t, list, photo) {
 }
 
 /**
+ * The compass heading a photo was taken facing, in degrees, or null.
+ *
+ * Null when there is none, not 0: 0 is due north, and a photo with no heading
+ * must draw without a direction rather than pointing north for no reason.
+ */
+export function photoHeading(p) {
+    if (!p || p.heading == null || p.heading === '') return null
+    const h = Number(p.heading)
+    return Number.isFinite(h) ? ((h % 360) + 360) % 360 : null
+}
+
+/**
  * Line features that can be linked, newest first.
  *
  * `files` is `[{ id, file_name, features: [GeoJSON Feature] }]`, read by the
