@@ -65,6 +65,7 @@ class GlobeRenderer {
         } else {
             this._initLithoSphere()
         }
+        this._pauseWhileHidden()
     }
 
     /**
@@ -241,6 +242,43 @@ class GlobeRenderer {
 
         // Set up gradient-point hover tooltip
         this._setupGradientHoverHandler()
+    }
+
+    _isVisible() {
+        const el = document.getElementById(this.containerId)
+        return el != null && el.clientWidth > 0 && el.clientHeight > 0
+    }
+
+    /**
+     * Idle while the panel is closed. Cesium's render loop otherwise updates
+     * every entity each frame even with nothing to draw into (LithoSphere's
+     * already skips hidden frames), and rebuilds wait for the panel to open.
+     */
+    _pauseWhileHidden() {
+        this._whenVisible = new Map()
+        const sync = () => {
+            const visible = this._isVisible()
+            if (this.rendererType === 'cesium')
+                this.renderer.useDefaultRenderLoop = visible
+            if (!visible) return
+            this._requestRender()
+            const waiting = [...this._whenVisible.values()]
+            this._whenVisible.clear()
+            waiting.forEach((run) => run())
+        }
+        const el = document.getElementById(this.containerId)
+        if (el) new ResizeObserver(sync).observe(el)
+        sync()
+    }
+
+    /**
+     * Run now if the globe is visible, otherwise once it is next shown.
+     * @param {string} key - A later call with the same key replaces a waiting one
+     * @param {Function} run
+     */
+    whenVisible(key, run) {
+        if (this._isVisible()) run()
+        else this._whenVisible.set(key, run)
     }
 
     /**
