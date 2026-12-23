@@ -227,6 +227,7 @@ Native Streamable HTTP `/api/mcp` settings and security ceilings. See [MCP Confi
 | `MCP_ALLOWED_AUTH_PROVIDERS` | string \\| string[] | `''` | Optional JSON array or comma-separated list of authentication sources permitted on `/api/mcp` (e.g. `["oidc"]` or `["proxy"]`; recognized values: `oidc`, `proxy`, `token`/`ltt`, `session`, `anonymous`). When set, browser session cookies, Long-Term Tokens, or other providers not listed are rejected with HTTP `401` on `/api/mcp`. Useful for locking `/api/mcp` to gateway-only access on internet-exposed deployments |
 | `MCP_RATE_LIMIT_MAX` | number | `120` | Maximum MCP JSON-RPC requests per IP per minute on `/api/mcp` |
 | `MCP_MAX_BODY_SIZE` | string | `2mb` | Maximum JSON request body size accepted by `/api/mcp` |
+| `MISSION_FILES_ALLOWED_EXTENSIONS` | string \| string[] | `''` | Optional file extension allowlist (comma-separated or JSON array, e.g. `.tif,.tiff,.cog,.geojson`) enforced by `/api/utils/listMissionFiles` and the `list_mission_files` MCP tool. Empty allows all non-hidden files; requires the `mission.files.list` capability (SuperAdmin-only, off by default in `MCP_ALLOWED_CAPABILITIES`) |
 
 ## Application, WebSockets & Data Processing
 

@@ -1,0 +1,202 @@
+const { test, expect } = require("@playwright/test");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const policy = require("../../API/permissions/policy");
+const mcpPolicy = require("../../plugins/core/backend/Mcp/policy");
+const { listMissionFiles, parseAllowedExtensionsEnv } = require("../../plugins/core/backend/Utils/missionFiles");
+const stacRouter = require("../../plugins/core/backend/Stac/routes/stac");
+const utilsRouter = require("../../plugins/core/backend/Utils/routes/utils");
+
+test.describe("mission.files.list RBAC & MCP ceiling", () => {
+  test("granted only to superadmin, mission-scoped on tokens, off by default on MCP", () => {
+    const superadmin = {
+      authenticated: true,
+      bindings: [{ role: "superadmin", scope: "global" }],
+    };
+    const superadminScopedToken = {
+      authenticated: true,
+      bindings: [{ role: "superadmin", scope: "global" }],
+      token: { scopes: null, missions: ["Mars"] },
+    };
+    const missionAdmin = {
+      authenticated: true,
+      bindings: [{ role: "mission_admin", scope: "mission:Mars" }],
+    };
+    const dataAdmin = {
+      authenticated: true,
+      bindings: [{ role: "data_admin", scope: "global" }],
+    };
+
+    expect(policy.can(superadmin, "mission.files.list", { mission: "Mars" })).toBe(true);
+    expect(policy.can(superadminScopedToken, "mission.files.list", { mission: "Mars" })).toBe(true);
+    expect(policy.can(superadminScopedToken, "mission.files.list", { mission: "Lunar" })).toBe(false);
+    expect(policy.can(missionAdmin, "mission.files.list", { mission: "Mars" })).toBe(false);
+    expect(policy.can(dataAdmin, "mission.files.list", { mission: "Mars" })).toBe(false);
+
+    const readCfg = mcpPolicy.config({ MCP_ENABLED: "true", MCP_READ_ONLY: "true" });
+    const writeCfg = mcpPolicy.config({ MCP_ENABLED: "true", MCP_READ_ONLY: "false" });
+    expect(readCfg.allowedCapabilities).not.toContain("mission.files.list");
+    expect(writeCfg.allowedCapabilities).not.toContain("mission.files.list");
+    expect(readCfg.allowedCapabilities).not.toContain("data.stac.write");
+    expect(writeCfg.allowedCapabilities).not.toContain("data.stac.write");
+  });
+});
+
+test.describe("listMissionFiles streaming, security, TMS skip & filtering", () => {
+  let tmpRoot;
+
+  test.beforeEach(() => {
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mmgis-mission-files-"));
+    const mars = path.join(tmpRoot, "Mars");
+    const other = path.join(tmpRoot, "Other");
+    fs.mkdirSync(path.join(mars, "Layers", "COGs"), { recursive: true });
+    fs.mkdirSync(path.join(mars, "Layers", "Tiles", "0", "0"), { recursive: true });
+    fs.mkdirSync(path.join(mars, "Layers", "Tiles", "1", "0"), { recursive: true });
+    fs.mkdirSync(path.join(mars, "Layers", "Tiles", "2", "0"), { recursive: true });
+    fs.mkdirSync(other, { recursive: true });
+
+    fs.writeFileSync(path.join(mars, ".env"), "SECRET=1");
+    fs.writeFileSync(path.join(mars, "tilemapresource.xml"), "<TileMap/>");
+    fs.writeFileSync(path.join(mars, "Layers", "COGs", "jezero_dem_2026.tif"), "fake-tif");
+    fs.writeFileSync(path.join(mars, "Layers", "COGs", "jezero_ortho.cog"), "fake-cog");
+    fs.writeFileSync(path.join(mars, "Layers", "COGs", "notes.txt"), "hello");
+    fs.writeFileSync(path.join(mars, "Layers", "Tiles", "0", "0", "0.png"), "tile");
+    fs.writeFileSync(path.join(other, "secret.tif"), "other-mission");
+  });
+
+  test.afterEach(() => {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  test("lists files, skips dotfiles, enforces MISSION_FILES_ALLOWED_EXTENSIONS and pattern globs", async () => {
+    expect(parseAllowedExtensionsEnv(".tif, .cog")).toEqual([".tif", ".cog"]);
+    expect(parseAllowedExtensionsEnv('["tif", ".geojson"]')).toEqual([".tif", ".geojson"]);
+    expect(parseAllowedExtensionsEnv("")).toBeNull();
+
+    const top = await listMissionFiles({
+      mission: "Mars",
+      missionsRootDir: tmpRoot,
+    });
+    expect(top.status).toBe("success");
+    expect(top.entries.some((e) => e.name === ".env")).toBe(false);
+    // Presence of stray tilemapresource.xml in mission root must NOT block listing
+    expect(top.entries.some((e) => e.name === "Layers" && e.type === "dir")).toBe(true);
+
+    const filtered = await listMissionFiles({
+      mission: "Mars",
+      subpath: "Layers/COGs",
+      env: { MISSION_FILES_ALLOWED_EXTENSIONS: ".tif,.cog" },
+      missionsRootDir: tmpRoot,
+    });
+    expect(filtered.status).toBe("success");
+    expect(filtered.allowedExtensions).toEqual([".tif", ".cog"]);
+    expect(filtered.entries.map((e) => e.name).sort()).toEqual([
+      "jezero_dem_2026.tif",
+      "jezero_ortho.cog",
+    ]);
+    expect(filtered.entries.find((e) => e.name === "jezero_dem_2026.tif").url).toBe(
+      "/Missions/Mars/Layers/COGs/jezero_dem_2026.tif"
+    );
+
+    const globbed = await listMissionFiles({
+      mission: "Mars",
+      recursive: true,
+      maxDepth: 3,
+      pattern: "*dem*.tif",
+      env: { MISSION_FILES_ALLOWED_EXTENSIONS: ".tif,.cog" },
+      missionsRootDir: tmpRoot,
+    });
+    expect(globbed.status).toBe("success");
+    expect(globbed.entries.map((e) => e.path)).toEqual(["Layers/COGs/jezero_dem_2026.tif"]);
+  });
+
+  test("auto-skips numeric TMS tile pyramids during recursive walk and enforces limit/scan budgets", async () => {
+    const rec = await listMissionFiles({
+      mission: "Mars",
+      subpath: "Layers",
+      recursive: true,
+      maxDepth: 3,
+      missionsRootDir: tmpRoot,
+    });
+    expect(rec.status).toBe("success");
+    const tilesEntry = rec.entries.find((e) => e.name === "Tiles");
+    expect(tilesEntry).toBeTruthy();
+    expect(tilesEntry.type).toBe("tileset_dir");
+    expect(tilesEntry.skippedReason).toBe("tms_tile_pyramid");
+    expect(rec.entries.some((e) => e.path.includes("Tiles/0"))).toBe(false);
+
+    const limited = await listMissionFiles({
+      mission: "Mars",
+      subpath: "Layers/COGs",
+      limit: 1,
+      missionsRootDir: tmpRoot,
+    });
+    expect(limited.status).toBe("success");
+    expect(limited.entries.length).toBe(1);
+    expect(limited.truncated).toBe(true);
+    expect(limited.truncatedReason).toBe("limit");
+
+    const scanCapped = await listMissionFiles({
+      mission: "Mars",
+      subpath: "Layers/COGs",
+      maxScanned: 1,
+      missionsRootDir: tmpRoot,
+    });
+    expect(scanCapped.status).toBe("success");
+    expect(scanCapped.truncated).toBe(true);
+    expect(scanCapped.truncatedReason).toBe("scan_budget");
+  });
+
+  test("blocks path traversal and escaping symlinks", async () => {
+    const traversal = await listMissionFiles({
+      mission: "Mars",
+      subpath: "../Other",
+      missionsRootDir: tmpRoot,
+    });
+    expect(traversal.status).toBe("failure");
+    expect(traversal.httpStatus).toBe(400);
+
+    const linkPath = path.join(tmpRoot, "Mars", "escape_link");
+    fs.symlinkSync(path.join(tmpRoot, "Other"), linkPath);
+    const viaLink = await listMissionFiles({
+      mission: "Mars",
+      subpath: "escape_link",
+      missionsRootDir: tmpRoot,
+    });
+    expect(viaLink.status).toBe("failure");
+    expect(viaLink.httpStatus).toBe(400);
+  });
+});
+
+test.describe("MCP route registration for list_mission_files and STAC write tools", () => {
+  test("utils registers list_mission_files with mission.files.list and stac registers 5 data.stac.write tools", () => {
+    const utilsTools = (utilsRouter._routeMetadata || [])
+      .filter((r) => r.surfaces && r.surfaces.mcp)
+      .map((r) => ({
+        name: r.surfaces.mcp.name,
+        capability: r.capability,
+        mutating: r.surfaces.mcp.mutating,
+      }));
+    const listTool = utilsTools.find((t) => t.name === "list_mission_files");
+    expect(listTool).toEqual({
+      name: "list_mission_files",
+      capability: "mission.files.list",
+      mutating: false,
+    });
+
+    const stacWriteTools = (stacRouter._routeMetadata || [])
+      .filter((r) => r.surfaces && r.surfaces.mcp && r.capability === "data.stac.write")
+      .map((r) => ({ name: r.surfaces.mcp.name, mutating: r.surfaces.mcp.mutating }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    expect(stacWriteTools).toEqual([
+      { name: "create_stac_collection", mutating: true },
+      { name: "delete_stac_collection", mutating: true },
+      { name: "delete_stac_item", mutating: true },
+      { name: "update_stac_collection", mutating: true },
+      { name: "upsert_stac_items", mutating: true },
+    ]);
+  });
+});
