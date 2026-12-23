@@ -90,9 +90,19 @@ function buildBuiltinTools(z) {
           (c) => allowedSet.has(c) && (!cfg.readOnly || readOnlyCapSet.has(c))
         );
         const instance = mcpPolicy.resolveInstanceInfo();
-        const tokenMissions = Array.isArray(p.token?.missions)
-          ? p.token.missions
-          : null;
+        let tokenMissions = null;
+        if (Array.isArray(p.token?.missions)) {
+          try {
+            const missionsMod = require("../../../../API/permissions/missions");
+            const resolved = await missionsMod.namesForUUIDs(p.token.missions);
+            tokenMissions =
+              Array.isArray(resolved) && resolved.length > 0
+                ? resolved
+                : p.token.missions;
+          } catch (_) {
+            tokenMissions = p.token.missions;
+          }
+        }
         return {
           status: 200,
           body: {

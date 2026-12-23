@@ -186,7 +186,7 @@ async function listMissionFiles({
       ? path.resolve(missionRootResolved, cleanSubpath)
       : missionRootResolved;
     if (!isWithinRoot(targetResolved, missionRootResolved)) {
-      return { status: "failure", httpStatus: 400, message: "Invalid subpath: escapes mission directory." };
+      return { status: "failure", httpStatus: 400, message: "Invalid path: escapes mission directory." };
     }
   } else {
     const missionCheck = validateMissionsPath(`/Missions/${cleanMission}`);
@@ -203,7 +203,7 @@ async function listMissionFiles({
     missionRootResolved = missionCheck.resolved;
     targetResolved = targetCheck.resolved;
     if (!isWithinRoot(targetResolved, missionRootResolved)) {
-      return { status: "failure", httpStatus: 400, message: "Invalid subpath: escapes mission directory." };
+      return { status: "failure", httpStatus: 400, message: "Invalid path: escapes mission directory." };
     }
   }
 
