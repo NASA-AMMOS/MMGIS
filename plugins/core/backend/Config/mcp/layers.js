@@ -147,7 +147,7 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
     {
       name: "list_layers",
       description:
-        "List layers in a mission as a compact flat array with optional type/query/path/missingField/includeHeaders filters, `fields` projection, and `limit`.",
+        "List layers in a mission as a compact flat array (includes non-null url, demtileurl, tileformat, sourceType, queryEndpoint) with optional type/tileformat/externalOnly/query/path/missingField/includeHeaders filters, `fields` projection (omits null values), and `limit`.",
       capability: "mission.view",
       mutating: false,
       missionArg: "mission",
@@ -160,9 +160,23 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       inputSchema: {
         mission: z.string().min(1).describe("Mission name"),
         type: z.string().min(1).optional().describe("Layer type filter"),
+        tileformat: z
+          .enum(["tms", "wmts", "wms"])
+          .optional()
+          .describe("Filter tile/data layers by tileformat ('tms', 'wmts', 'wms')"),
+        externalOnly: z
+          .boolean()
+          .optional()
+          .describe("When true, return only layers whose url, demtileurl, or query.endpoint uses http(s)://"),
         query: z.string().optional().describe("Substring filter on name/UUID"),
         path: z.string().optional().describe("Header path prefix (e.g. 'Imagery')"),
-        fields: z.array(z.string().min(1)).max(30).optional().describe("Extra dot-path fields to include"),
+        fields: z
+          .array(z.string().min(1))
+          .max(30)
+          .optional()
+          .describe(
+            "Extra dot-path fields to include (nulls omitted; e.g. ['throughTileServer','demparser','attribution','query.endpoint'])"
+          ),
         missingField: z.string().min(1).optional().describe("Filter to layers missing this dot-path field"),
         includeHeaders: z.boolean().optional().describe("Exclude 'header' groups when false (default true)"),
         limit: z.number().int().positive().max(500).optional().describe("Max layers to return"),
@@ -181,6 +195,16 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
           layers = layers.filter((l) => l.type !== "header");
         }
         if (args.type) layers = layers.filter((l) => l.type === args.type);
+        if (args.tileformat) {
+          const tf = args.tileformat.toLowerCase();
+          layers = layers.filter((l) => (l.tileformat || "").toLowerCase() === tf);
+        }
+        if (args.externalOnly === true) {
+          const isExt = (v) => typeof v === "string" && /^https?:\/\//i.test(v.trim());
+          layers = layers.filter(
+            (l) => isExt(l.url) || isExt(l.demtileurl) || isExt(l.queryEndpoint)
+          );
+        }
         if (args.query) {
           const q = args.query.toLowerCase();
           layers = layers.filter(
@@ -229,9 +253,23 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
       inputSchema: {
         missions: z.array(z.string().min(1)).max(50).optional().describe("Subset of mission names"),
         type: z.string().min(1).optional().describe("Layer type filter"),
+        tileformat: z
+          .enum(["tms", "wmts", "wms"])
+          .optional()
+          .describe("Filter tile/data layers by tileformat ('tms', 'wmts', 'wms')"),
+        externalOnly: z
+          .boolean()
+          .optional()
+          .describe("When true, return only layers whose url, demtileurl, or query.endpoint uses http(s)://"),
         query: z.string().optional().describe("Substring filter on name/UUID"),
         path: z.string().optional().describe("Header path prefix"),
-        fields: z.array(z.string().min(1)).max(30).optional().describe("Extra dot-path fields to include"),
+        fields: z
+          .array(z.string().min(1))
+          .max(30)
+          .optional()
+          .describe(
+            "Extra dot-path fields to include (nulls omitted; e.g. ['throughTileServer','demparser','attribution','query.endpoint'])"
+          ),
         missingField: z.string().min(1).optional().describe("Filter to layers missing this dot-path field"),
         includeHeaders: z.boolean().optional().describe("Exclude 'header' groups when false (default true)"),
         limit: z.number().int().positive().max(500).optional().describe("Max matches across missions (default 50)"),
@@ -288,6 +326,16 @@ module.exports = function buildLayerTools(z, { invokeRouter }) {
             layers = layers.filter((l) => l.type !== "header");
           }
           if (args.type) layers = layers.filter((l) => l.type === args.type);
+          if (args.tileformat) {
+            const tf = args.tileformat.toLowerCase();
+            layers = layers.filter((l) => (l.tileformat || "").toLowerCase() === tf);
+          }
+          if (args.externalOnly === true) {
+            const isExt = (v) => typeof v === "string" && /^https?:\/\//i.test(v.trim());
+            layers = layers.filter(
+              (l) => isExt(l.url) || isExt(l.demtileurl) || isExt(l.queryEndpoint)
+            );
+          }
           if (args.query) {
             const q = args.query.toLowerCase();
             layers = layers.filter(

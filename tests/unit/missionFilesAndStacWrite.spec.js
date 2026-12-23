@@ -201,6 +201,27 @@ test.describe("listMissionFiles streaming, security, TMS skip & filtering", () =
     });
     expect(viaLink.status).toBe("failure");
     expect(viaLink.httpStatus).toBe(400);
+
+    // Explicit dot-directory subpath is blocked
+    fs.mkdirSync(path.join(tmpRoot, "Mars", ".git"), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, "Mars", ".git", "config"), "secret");
+    const dotDir = await listMissionFiles({
+      mission: "Mars",
+      subpath: ".git",
+      missionsRootDir: tmpRoot,
+    });
+    expect(dotDir.status).toBe("failure");
+    expect(dotDir.httpStatus).toBe(400);
+
+    // maxDepth: 0 with recursive: true does not recurse into subdirectories
+    const depthZero = await listMissionFiles({
+      mission: "Mars",
+      recursive: true,
+      maxDepth: 0,
+      missionsRootDir: tmpRoot,
+    });
+    expect(depthZero.status).toBe("success");
+    expect(depthZero.entries.some((e) => e.path.includes("Layers/COGs"))).toBe(false);
   });
 });
 

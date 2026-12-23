@@ -169,15 +169,26 @@ function flattenLayers(layers, parentPath = "", out = [], opts = null) {
         path: parentPath || null,
         visibility: Boolean(layer.visibility),
         sublayerCount: sublayers.length,
+        ...(typeof layer.url === "string" && layer.url ? { url: layer.url } : {}),
+        ...(typeof layer.demtileurl === "string" && layer.demtileurl
+          ? { demtileurl: layer.demtileurl }
+          : {}),
+        ...(typeof layer.tileformat === "string" && layer.tileformat
+          ? { tileformat: layer.tileformat }
+          : {}),
+        ...(typeof layer.sourceType === "string" && layer.sourceType
+          ? { sourceType: layer.sourceType }
+          : {}),
+        ...(layer.query && typeof layer.query.endpoint === "string" && layer.query.endpoint
+          ? { queryEndpoint: layer.query.endpoint }
+          : {}),
       };
       if (extraFields && extraFields.length > 0) {
         const projected = {};
         for (const f of extraFields) {
           const val = getByDotPath(layer, f);
-          if (val !== undefined) {
+          if (val !== undefined && val !== null) {
             projected[f] = val;
-          } else {
-            projected[f] = null;
           }
         }
         entry.fields = projected;

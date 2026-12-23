@@ -324,9 +324,21 @@ function buildBuiltinTools(z) {
       async execute(args, { req }) {
         const missionsMod = require("../../../../API/permissions/missions");
         const { listMissionFiles } = require("../Utils/missionFiles");
-        const missionUuid = await missionsMod.uuidForName(args.mission);
+        const cleanMission = typeof args.mission === "string" ? args.mission.trim() : "";
+        if (
+          !cleanMission ||
+          cleanMission === "." ||
+          cleanMission === ".." ||
+          /[\\/\0]/.test(cleanMission)
+        ) {
+          return {
+            status: 400,
+            body: { status: "failure", message: "Invalid mission name." },
+          };
+        }
+        const missionUuid = await missionsMod.uuidForName(cleanMission);
         const allowed = policy.can(req.principal, "mission.files.list", {
-          missionUuid: missionUuid || null,
+          mission: missionUuid || "__unknown_mission__",
         });
         if (!allowed) {
           return {
@@ -334,8 +346,17 @@ function buildBuiltinTools(z) {
             body: { status: "failure", message: "Unauthorized" },
           };
         }
+        if (!missionUuid) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: `Mission not found: '${cleanMission}'.`,
+            },
+          };
+        }
         const result = await listMissionFiles({
-          mission: args.mission,
+          mission: cleanMission,
           subpath: args.path || "",
           recursive: Boolean(args.recursive),
           maxDepth: args.maxDepth,

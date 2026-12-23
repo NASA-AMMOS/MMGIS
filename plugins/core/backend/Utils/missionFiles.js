@@ -185,6 +185,17 @@ async function listMissionFiles({
     return { status: "failure", httpStatus: 400, message: "Invalid path: null bytes are not allowed." };
   }
 
+  if (
+    cleanSubpath &&
+    cleanSubpath.split(/[\\/]/).some((seg) => seg.startsWith(".") && seg !== "." && seg !== "..")
+  ) {
+    return {
+      status: "failure",
+      httpStatus: 400,
+      message: "Invalid path: hidden files and directories are not accessible.",
+    };
+  }
+
   let missionRootResolved;
   let targetResolved;
   if (missionsRootDir) {
@@ -265,9 +276,10 @@ async function listMissionFiles({
     Math.max(1, Number.parseInt(limit, 10) || DEFAULT_LIMIT),
     MAX_LIMIT
   );
+  const parsedMaxDepth = Number.parseInt(maxDepth, 10);
   const effectiveMaxDepth = recursive
     ? Math.min(
-        Math.max(0, Number.parseInt(maxDepth, 10) || DEFAULT_MAX_DEPTH),
+        Math.max(0, Number.isFinite(parsedMaxDepth) ? parsedMaxDepth : DEFAULT_MAX_DEPTH),
         MAX_DEPTH
       )
     : 0;
