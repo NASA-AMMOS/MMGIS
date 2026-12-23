@@ -98,6 +98,10 @@ Password of Postgres database | string | default `null`
 
 Port to run on | positive integer | default `8888`
 
+#### `SITE_NAME=`
+
+Optional human-readable label for this MMGIS instance (e.g. `Mars Ops Staging`). Surfaced in MCP `serverInfo`, server instructions, and `whoami` (alongside `EXTERNAL_URL`) so AI clients connected to multiple MMGIS instances can distinguish them | string | default `""`
+
 #### `HTTPS=`
 
 If true, MMGIS will use an https server with the, now required, `HTTPS_KEY` and `HTTPS_CERT` envs. If false, use a wrapping https proxy server instead and block `PORT` from being public | boolean | false
@@ -386,6 +390,34 @@ Optional IdP logout URL | string | default `''`
 #### `OIDC_ALLOW_INSECURE_HTTP=`
 
 Local testing only: allow `http://` OIDC issuer, JWKS, and redirect URLs | boolean | default `false`
+
+#### `MCP_ENABLED=`
+
+Enable the stateless Streamable HTTP Model Context Protocol (MCP) endpoint at `${ROOT_PATH}/api/mcp` for AI-assisted mission administration. Disabled by default | boolean | default `false`
+
+#### `MCP_READ_ONLY=`
+
+Hard ceiling blocking all mutating MCP tools regardless of the caller's MMGIS role (including SuperAdmin) | boolean | default `true`
+
+#### `MCP_ALLOWED_CAPABILITIES=`
+
+Optional ceiling (JSON array or comma-separated list of MMGIS `CAPABILITIES` names) intersected with every caller's grants on `/api/mcp`. Defaults to `["site.view","mission.view"]` when `MCP_READ_ONLY=true` and `["site.view","mission.view","mission.config.edit","mission.layer.edit"]` when `MCP_READ_ONLY=false`. Keeps `mission.create`, `mission.manage`, `accounts.manage`, `groups.manage`, and `tokens.manage` off over MCP unless explicitly listed | string \| string[] | default role preset
+
+#### `MCP_ALLOWED_MISSIONS=`
+
+Optional JSON array or comma-separated list of mission names that `/api/mcp` may read or modify (empty means all missions the caller can access) | string \| string[] | default `''`
+
+#### `MCP_ALLOWED_AUTH_PROVIDERS=`
+
+Optional JSON array or comma-separated list of authentication sources permitted on `/api/mcp` (e.g. `["oidc"]` or `["proxy"]`; recognized values: `oidc`, `proxy`, `token`/`ltt`, `session`, `anonymous`). When set, browser session cookies, Long-Term Tokens, or other providers not listed are rejected with HTTP `401` on `/api/mcp`. Useful for locking `/api/mcp` to gateway-only access on internet-exposed deployments | string \| string[] | default `''`
+
+#### `MCP_RATE_LIMIT_MAX=`
+
+Maximum MCP JSON-RPC requests per IP per minute on `/api/mcp` | number | default `120`
+
+#### `MCP_MAX_BODY_SIZE=`
+
+Maximum JSON request body size accepted by `/api/mcp` | string | default `2mb`
 
 #### `VERBOSE_LOGGING=`
 

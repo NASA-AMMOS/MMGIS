@@ -284,6 +284,7 @@ async function tokenPrincipal(authorization) {
       name: row.name,
       scopes: Array.isArray(row.scopes) ? row.scopes : null,
       missions: Array.isArray(row.missions) ? row.missions : null,
+      mcpOnly: Boolean(row.mcp_only),
     },
   };
 }
@@ -397,10 +398,20 @@ async function resolvePrincipal(req) {
       return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
     }
     const p = await tokenPrincipal(authorization);
-    // An invalid token, or one used inside another user's session, never falls
-    // back to the session or anonymous access
+    // An invalid token, an MCP-only token used outside /api/mcp, or one used
+    // inside another user's session, never falls back to the session or anonymous access
     if (!p || (session.uid != null && String(p.userId) !== String(session.uid)))
       return { kind: "invalid_token", authenticated: false, bindings: [], authSource: "invalid_token" };
+    if (p.token && p.token.mcpOnly && !isMcpRequest(req)) {
+      return {
+        kind: "invalid_token",
+        authenticated: false,
+        bindings: [],
+        authSource: "invalid_token",
+        tokenStatus: 401,
+        tokenError: "Token is restricted to /api/mcp.",
+      };
+    }
     return { ...p, authSource: "token" };
   }
   const session = req.session || {};
@@ -456,6 +467,16 @@ function principalMiddleware(req, res, next) {
   resolvePrincipal(req)
     .then((p) => {
       req.principal = p;
+      const reqPathname = String(req.originalUrl || req.url || req.path || "").split("?")[0];
+      const isPublicOAuthMetadata = reqPathname.startsWith("/.well-known/oauth-protected-resource");
+      if (
+        !isPublicOAuthMetadata &&
+        p.kind === "invalid_token" &&
+        p.tokenStatus === 401 &&
+        p.tokenError
+      ) {
+        return res.status(401).json({ status: "failure", message: p.tokenError });
+      }
       // The session's account was deleted or may no longer log in: sign it out
       if (req.staleSession && req.session) {
         req.session.uid = null;
@@ -498,10 +519,10 @@ module.exports = {
   invalidate,
   onInvalidate,
   hashToken,
+  isMcpRequest,
   tokenExpired,
   unusableLegacyToken,
   scrubLegacyTokenColumn,
   tokensOffFor,
   siteAccess,
-  isMcpRequest,
 };

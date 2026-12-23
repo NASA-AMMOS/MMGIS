@@ -5,6 +5,19 @@
 const express = require("express");
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
+const { computeLimiter } = require("../../../../../scripts/rateLimiters");
+
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) filtered[mission] = refs;
+  }
+  return filtered;
+}
 
 const { sequelize } = require("../../../../../API/connection");
 
@@ -731,7 +744,42 @@ function get(reqtype, req, res, next, options) {
     });
 }
 
-router.post("/intersect", authorize("data.geodatasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/intersect",
+  capability: "data.geodatasets.read",
+  surfaces: {
+    mcp: {
+      name: "intersect_geodataset",
+      description:
+        "Query GeoDataset features intersecting a GeoJSON geometry (optional time/dedup filters).",
+      mutating: false,
+      inputSchema: (z) => ({
+        layer: z.string().min(1).describe("Bare GeoDataset name"),
+        intersect: z.union([z.string().min(1), z.record(z.string(), z.any())]).describe("GeoJSON Geometry or JSON string"),
+        noDuplicates: z.boolean().optional().describe("Deduplicate results"),
+        starttime: z.string().optional().describe("ISO start time"),
+        endtime: z.string().optional().describe("ISO end time"),
+        startProp: z.string().optional().describe("Start-time property"),
+        endProp: z.string().optional().describe("End-time property"),
+      }),
+      toRequest: (args) => ({
+        body: {
+          layer: args.layer,
+          intersect:
+            typeof args.intersect === "string"
+              ? args.intersect
+              : JSON.stringify(args.intersect),
+          ...(args.noDuplicates !== undefined ? { noDuplicates: args.noDuplicates } : {}),
+          ...(args.starttime !== undefined ? { starttime: args.starttime } : {}),
+          ...(args.endtime !== undefined ? { endtime: args.endtime } : {}),
+          ...(args.startProp !== undefined ? { startProp: args.startProp } : {}),
+          ...(args.endProp !== undefined ? { endProp: args.endProp } : {}),
+        },
+      }),
+    },
+  },
+  handler: function (req, res, next) {
   let layer = req.body.layer;
   let noDuplicates = null;
 
@@ -890,6 +938,7 @@ router.post("/intersect", authorize("data.geodatasets.read"), function (req, res
       logger("error", "Failure finding geodataset.", req.originalUrl, req, err);
       res.send({ status: "failure", message: "Failure finding geodataset." });
     });
+  },
 });
 
 /*
@@ -902,7 +951,41 @@ req.query.maxy
 req.query.starttime
 req.query.endtime
 */
-router.get("/aggregations", authorize("data.geodatasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/aggregations",
+  capability: "data.geodatasets.read",
+  surfaces: {
+    mcp: {
+      name: "aggregate_geodataset",
+      description:
+        "Compute categorical property value counts in a GeoDataset (optional bbox/time window). Use inspect_geodataset for numeric min/max/avg stats.",
+      mutating: false,
+      inputSchema: (z) => ({
+        layer: z.string().min(1).describe("Bare GeoDataset name"),
+        minx: z.number().optional().describe("Bbox min lon"),
+        miny: z.number().optional().describe("Bbox min lat"),
+        maxx: z.number().optional().describe("Bbox max lon"),
+        maxy: z.number().optional().describe("Bbox max lat"),
+        starttime: z.string().optional().describe("ISO start time"),
+        endtime: z.string().optional().describe("ISO end time"),
+        limit: z.number().int().positive().max(10000).optional().describe("Feature limit"),
+      }),
+      toRequest: (args) => ({
+        query: {
+          layer: args.layer,
+          ...(args.minx !== undefined ? { minx: String(args.minx) } : {}),
+          ...(args.miny !== undefined ? { miny: String(args.miny) } : {}),
+          ...(args.maxx !== undefined ? { maxx: String(args.maxx) } : {}),
+          ...(args.maxy !== undefined ? { maxy: String(args.maxy) } : {}),
+          ...(args.starttime !== undefined ? { starttime: args.starttime } : {}),
+          ...(args.endtime !== undefined ? { endtime: args.endtime } : {}),
+          ...(args.limit !== undefined ? { limit: String(args.limit) } : {}),
+        },
+      }),
+    },
+  },
+  handler: function (req, res, next) {
   //First Find the table name
   Geodatasets.findOne({ where: { name: req.query.layer } })
     .then(async (result) => {
@@ -1002,19 +1085,24 @@ router.get("/aggregations", authorize("data.geodatasets.read"), function (req, r
 
         q += ` ORDER BY RANDOM() DESC LIMIT :limit;`;
 
+        const parsedAggLimit = req.query.limit != null ? Number.parseInt(req.query.limit, 10) : 500;
+        const clampedAggLimit = Number.isInteger(parsedAggLimit)
+          ? Math.min(Math.max(1, parsedAggLimit), 10000)
+          : 500;
+
         sequelize
           .query(q, {
             replacements: {
-              limit: req.query.limit != null ? parseInt(req.query.limit) : 500,
+              limit: clampedAggLimit,
               start_time: start_time,
               end_time: end_time,
             },
           })
           .then(([results]) => {
-            let aggs = {};
+            let aggs = Object.create(null);
             // Recursively aggregate values from nested objects
             function aggProps(obj, prefix) {
-              for (let p in obj) {
+              for (let p of Object.keys(obj)) {
                 let value = obj[p];
                 const fullKey = prefix ? `${prefix}.${p}` : p;
                 if (
@@ -1033,7 +1121,7 @@ router.get("/aggregations", authorize("data.geodatasets.read"), function (req, r
                 else if (typeof value === "boolean") type = "boolean";
 
                 if (type != null) {
-                  aggs[fullKey] = aggs[fullKey] || { type: type, aggs: {} };
+                  aggs[fullKey] = aggs[fullKey] || { type: type, aggs: Object.create(null) };
                   if (aggs[fullKey].type === "number" && type === "string")
                     aggs[fullKey].type = type;
                   aggs[fullKey].aggs[value] = aggs[fullKey].aggs[value] || 0;
@@ -1089,6 +1177,7 @@ router.get("/aggregations", authorize("data.geodatasets.read"), function (req, r
       logger("error", "Failure finding geodataset.", req.originalUrl, req, err);
       res.send({ status: "failure", message: "Failure finding geodataset." });
     });
+  },
 });
 
 /** A geodataset table's feature count, or null if it could not be read. */
@@ -1103,7 +1192,25 @@ async function countRows(table) {
 // Recomputes a geodataset's dataset-wide field statistics from the rows it
 // already holds — what a geodataset ingested before `field_stats` existed needs,
 // since an append only merges the features it appends.
-router.post("/recompute_stats/:name", authorize("data.geodatasets.write"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/recompute_stats/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "recompute_geodataset_stats",
+      description:
+        "Rescan all features in a geodataset to recompute stored numeric field_stats (min, max, avg, sum, stddev) and feature count. Useful after bulk appends or before configuring dynamicStyle rules with domain.source='fieldStats'.",
+      mutating: true,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name"),
+      }),
+      toRequest: (args) => ({
+        path: `/recompute_stats/${encodeURIComponent(args.name)}`,
+      }),
+    },
+  },
+  handler: function (req, res, next) {
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then(async (result) => {
       if (result == null) {
@@ -1165,6 +1272,7 @@ router.post("/recompute_stats/:name", authorize("data.geodatasets.write"), funct
       });
       return null;
     });
+  },
 });
 
 /**
@@ -1192,7 +1300,25 @@ async function propertiesTypes(tables) {
 // several times faster for the per-group statistics and every other read.
 // The table is rewritten under an exclusive lock, so this is an explicit
 // administrator action rather than something that happens on its own.
-router.post("/convert_properties/:name", authorize("data.geodatasets.write"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/convert_properties/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "convert_geodataset_properties",
+      description:
+        "Convert a geodataset's properties column from json to jsonb for faster queries and statistics (no-op if already jsonb; rewrites the table under an exclusive lock).",
+      mutating: true,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name"),
+      }),
+      toRequest: (args) => ({
+        path: `/convert_properties/${encodeURIComponent(args.name)}`,
+      }),
+    },
+  },
+  handler: function (req, res, next) {
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then(async (result) => {
       if (result == null) {
@@ -1247,12 +1373,83 @@ router.post("/convert_properties/:name", authorize("data.geodatasets.write"), fu
       });
       return null;
     });
+  },
 });
 
 // Bulk schema endpoint — returns field names, types and source layers for
 // multiple geodataset layers in a single call.
 // GET /api/geodatasets/schema?layers=layer1,layer2,...
-router.get("/schema", authorize("data.geodatasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/schema",
+  capability: "data.geodatasets.read",
+  surfaces: {
+    mcp: {
+      name: "inspect_geodataset",
+      description:
+        "Inspect a hosted PostGIS geodataset's property schema, dataset-wide field statistics (min/max/avg/types), and optional sample GeoJSON features so you can configure accurate layer styles, variables, and labels.",
+      mutating: false,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("GeoDataset name (from list_geodatasets, without 'geodatasets:' prefix)."),
+        sampleLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(10)
+          .optional()
+          .describe("Optional number of sample features to include (0–10, default 3)"),
+      }),
+      toRequest: (args) => ({ query: { layers: args.name } }),
+      async formatResult(schemaRes, args, { req, router: targetRouter, baseUrl, invokeRouter }) {
+        if (schemaRes.status >= 400 || !schemaRes.body) return schemaRes;
+        const limit = args.sampleLimit ?? 3;
+        let sampleFeatures = [];
+        if (limit > 0) {
+          const sampleRes = await invokeRouter(targetRouter, {
+            method: "GET",
+            path: "/get",
+            baseUrl,
+            query: { layer: args.name, limit: String(limit) },
+            sourceReq: req,
+          });
+          if (sampleRes.status < 400 && Array.isArray(sampleRes.body?.features)) {
+            sampleFeatures = sampleRes.body.features.slice(0, limit);
+          }
+        }
+        const schema = schemaRes.body.schema || {};
+        const fieldStats =
+          (schemaRes.body.field_stats && schemaRes.body.field_stats[args.name]) ||
+          schemaRes.body.field_stats ||
+          {};
+        if (
+          Object.keys(schema).length === 0 &&
+          Object.keys(fieldStats).length === 0 &&
+          sampleFeatures.length === 0
+        ) {
+          return {
+            status: 404,
+            body: {
+              status: "failure",
+              message: `Geodataset '${args.name}' not found or has no features.`,
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            name: args.name,
+            url: `geodatasets:${args.name}`,
+            schema,
+            field_stats: fieldStats,
+            sampleCount: sampleFeatures.length,
+            sampleFeatures,
+          },
+        };
+      },
+    },
+  },
+  handler(req, res, next) {
   const layersParam = req.query.layers;
   if (!layersParam) {
     res.send({ status: "failure", message: "Missing 'layers' parameter." });
@@ -1367,6 +1564,7 @@ router.get("/schema", authorize("data.geodatasets.read"), function (req, res, ne
         message: "Failure querying geodataset schema.",
       });
     });
+  },
 });
 
 // Bulk aggregations endpoint — returns aggregated field values across
@@ -1657,7 +1855,66 @@ function bulkDistinctFieldValues(req, res, layerNames) {
 }
 
 //Returns a list of entries in the geodatasets table
-router.post("/entries", authorize("data.geodatasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/entries",
+  capability: "data.geodatasets.read",
+  surfaces: {
+    mcp: {
+      name: "list_geodatasets",
+      description:
+        "List hosted PostGIS geodatasets available in MMGIS (name, feature count, updated timestamp, and mission layer occurrences) so you can wire real 'geodatasets:<name>' URLs when configuring vector layers.",
+      mutating: false,
+      inputSchema: (z) => ({
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on geodataset name or filename"),
+        includeFieldStats: z
+          .boolean()
+          .optional()
+          .describe("When true, include full field_stats and properties_type metadata (default false for compact output)"),
+      }),
+      toRequest: () => ({ body: {} }),
+      formatResult(res, args, { cfg, mcpPolicy }) {
+        if (res.status >= 400 || !res.body) return res;
+        if (res.body.status === "failure" && !res.body.message) {
+          return { status: 200, body: { status: "success", count: 0, entries: [] } };
+        }
+        const rawEntries = Array.isArray(res.body?.body?.entries)
+          ? res.body.body.entries
+          : Array.isArray(res.body?.entries)
+          ? res.body.entries
+          : null;
+        if (!rawEntries) return res;
+        let filtered = rawEntries;
+        if (args.query) {
+          const q = args.query.toLowerCase();
+          filtered = filtered.filter(
+            (e) =>
+              (e.name && e.name.toLowerCase().includes(q)) ||
+              (e.filename && e.filename.toLowerCase().includes(q))
+          );
+        }
+        const entries = args.includeFieldStats
+          ? filtered.map((e) =>
+              e && typeof e === "object" && e.occurrences
+                ? { ...e, occurrences: filterOccurrences(e.occurrences, mcpPolicy, cfg) }
+                : e
+            )
+          : filtered.map((e) => ({
+              name: e.name,
+              url: `geodatasets:${e.name}`,
+              filename: e.filename || null,
+              num_features: e.num_features ?? null,
+              updated: e.updated || null,
+              occurrences: filterOccurrences(e.occurrences || {}, mcpPolicy, cfg),
+            }));
+        return { status: 200, body: { status: "success", count: entries.length, entries } };
+      },
+    },
+  },
+  handler(req, res, next) {
   Geodatasets.findAll()
     .then(async (sets) => {
       if (sets && sets.length > 0) {
@@ -1750,6 +2007,7 @@ router.post("/entries", authorize("data.geodatasets.read"), function (req, res, 
         status: "failure",
       });
     });
+  },
 });
 
 /*
@@ -1761,7 +2019,120 @@ router.post("/entries", authorize("data.geodatasets.read"), function (req, res, 
  * req.body.restrictToGeometryType
  * req.body.offset (i.e. if -1, then return feature previous to key:val) (can also be 'first' or 'last')
  */
-router.post("/search", authorize("data.geodatasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/search",
+  capability: "data.geodatasets.read",
+  surfaces: {
+    mcp: {
+      name: "search_geodataset",
+      description:
+        "Search PostGIS GeoDataset features by property, geometry type, or bbox. Use `limit`, `fields`, and `includeGeometry: false` for compact results.",
+      mutating: false,
+      inputSchema: (z) => ({
+        layer: z.string().min(1).describe("Bare GeoDataset name"),
+        key: z.string().optional().describe("Property key (supports dot-notation)"),
+        value: z.string().optional().describe("Value to match against key"),
+        operator: z
+          .enum(["=", "!=", "<", ">", "<=", ">=", "contains", "beginswith", "endswith", "in", "isnull", "isnotnull", "regex"])
+          .optional()
+          .describe("Comparison operator (default '=')"),
+        type: z.enum(["string", "number"]).optional().describe("'number' for numeric comparisons"),
+        restrictToGeometryType: z
+          .enum(["Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon"])
+          .optional()
+          .describe("Geometry type filter"),
+        minx: z.number().optional().describe("Bbox min lon"),
+        miny: z.number().optional().describe("Bbox min lat"),
+        maxx: z.number().optional().describe("Bbox max lon"),
+        maxy: z.number().optional().describe("Bbox max lat"),
+        last: z.boolean().optional().describe("If true, return the most recently added feature."),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .max(500)
+          .optional()
+          .describe("Optional maximum number of features to return."),
+        fields: z
+          .array(z.string().min(1))
+          .max(50)
+          .optional()
+          .describe("Optional list of property dot-paths to include on each feature's `properties` (omits unrequested properties)."),
+        includeGeometry: z
+          .boolean()
+          .optional()
+          .describe("Set to false to omit GeoJSON `geometry` from returned features (default true)."),
+      }),
+      toRequest: (args) => ({
+        body: {
+          layer: args.layer,
+          ...(args.key !== undefined ? { key: args.key } : {}),
+          ...(args.value !== undefined ? { value: args.value } : {}),
+          ...(args.operator !== undefined ? { operator: args.operator } : {}),
+          ...(args.type !== undefined ? { type: args.type } : {}),
+          ...(args.restrictToGeometryType !== undefined
+            ? { restrictToGeometryType: args.restrictToGeometryType }
+            : {}),
+          ...(args.minx !== undefined ? { minx: args.minx } : {}),
+          ...(args.miny !== undefined ? { miny: args.miny } : {}),
+          ...(args.maxx !== undefined ? { maxx: args.maxx } : {}),
+          ...(args.maxy !== undefined ? { maxy: args.maxy } : {}),
+          ...(args.last !== undefined ? { last: args.last } : {}),
+        },
+      }),
+      formatResult(res, args) {
+        if (
+          res.status >= 400 ||
+          !res.body ||
+          res.body.status === "failure" ||
+          !Array.isArray(res.body.body)
+        ) {
+          return res;
+        }
+        const hasFields = Array.isArray(args.fields) && args.fields.length > 0;
+        const dropGeom = args.includeGeometry === false;
+        const hasLimit = typeof args.limit === "number";
+        if (!hasFields && !dropGeom && !hasLimit) return res;
+
+        const allFeatures = res.body.body;
+        const fetchedCount = allFeatures.length;
+        const hitSqlCap = fetchedCount >= 5000;
+        const truncated = hasLimit && fetchedCount > args.limit;
+        let features = truncated ? allFeatures.slice(0, args.limit) : allFeatures;
+
+        if (hasFields || dropGeom) {
+          const { projectConfigFields } = require("../../Config/mcp/helpers");
+          features = features.map((f) => {
+            if (!f || typeof f !== "object") return f;
+            const next = { ...f };
+            if (dropGeom) delete next.geometry;
+            if (hasFields && next.properties && typeof next.properties === "object") {
+              next.properties = projectConfigFields(next.properties, args.fields);
+            }
+            return next;
+          });
+        }
+
+        const countMeta = truncated
+          ? hitSqlCap
+            ? { matchedAtLeast: fetchedCount, truncated: true }
+            : { totalMatching: fetchedCount, truncated: true }
+          : {};
+
+        return {
+          ...res,
+          body: {
+            ...res.body,
+            count: features.length,
+            ...countMeta,
+            body: features,
+          },
+        };
+      },
+    },
+  },
+  handler: function (req, res, next) {
   //First Find the table name
   Geodatasets.findOne({ where: { name: req.body.layer } })
     .then((result) => {
@@ -1854,6 +2225,16 @@ router.post("/search", authorize("data.geodatasets.read"), function (req, res, n
           opClause = `(${keyExpr})::NUMERIC ${searchOp} :value::NUMERIC`;
         }
 
+        const hasSearchKey = typeof req.body.key === "string" && req.body.key.trim().length > 0;
+        const bboxCondition = where ? where.replace(/^\s*WHERE\s+/i, "") : "";
+        const buildNormalWhere = (clause) => {
+          const parts = [];
+          if (hasSearchKey) parts.push(clause);
+          if (bboxCondition) parts.push(bboxCondition);
+          if (hasGeomTypeFilter) parts.push("geometry_type = :geomtype");
+          return parts.length > 0 ? ` WHERE ${parts.join(" AND ")}` : "";
+        };
+
         let q =
           `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${Utils.forceAlphaNumUnder(
             table
@@ -1862,7 +2243,7 @@ router.post("/search", authorize("data.geodatasets.read"), function (req, res, n
             ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
                 offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
               }`
-            : ` WHERE ${opClause}${geomTypeAnd}`);
+            : `${buildNormalWhere(opClause)} LIMIT 5000`);
 
         const sanitizedValue =
           typeof req.body.value === "string"
@@ -1876,10 +2257,10 @@ router.post("/search", authorize("data.geodatasets.read"), function (req, res, n
           ...keyAcc.replacements,
         };
 
-        // For IN operator, split value by comma into a list
+        // For IN operator, split value by comma into a bounded list (max 500)
         if (searchOp === "," || searchOp === "in") {
           const parsedList = sanitizedValue
-            ? sanitizedValue.split(",").map((v) => v.trim()).filter(Boolean)
+            ? sanitizedValue.split(",").map((v) => v.trim()).filter(Boolean).slice(0, 500)
             : [];
           replacements.valueList = parsedList.length > 0 ? parsedList : [""];
         }
@@ -1903,7 +2284,7 @@ router.post("/search", authorize("data.geodatasets.read"), function (req, res, n
                 ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
                     offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
                   }`
-                : ` WHERE ${opClause}${geomTypeAnd}`);
+                : `${buildNormalWhere(opClause)} LIMIT 5000`);
             }
           }
         }
@@ -1994,20 +2375,262 @@ router.post("/search", authorize("data.geodatasets.read"), function (req, res, n
         status: "failure",
       });
     });
+  },
 });
 
-router.post("/append/:name", authorize("data.geodatasets.write"), function (req, res, next) {
-  req.body = {
-    name: req.params.name,
-    startProp: req.query.start_prop || null,
-    endProp: req.query.end_prop || null,
-    groupIdProp: req.query.group_id_prop || null,
-    featureIdProp: req.query.feature_id_prop || null,
-    filename: req.query.filename || null,
-    geojson: typeof req.body === "string" ? JSON.parse(req.body) : req.body,
-    action: "append",
-  };
-  recreate(req, res, next);
+defineRoute(router, {
+  method: "get",
+  path: "/validate/:name",
+  capability: "data.geodatasets.read",
+  middleware: [computeLimiter],
+  surfaces: {
+    mcp: {
+      name: "validate_geodataset",
+      description:
+        "Run PostGIS geometry & coordinate-range diagnostics (ST_IsValid, null/empty, bbox, SRIDs, types, inverted [lat,lon] warnings). Use search_geodataset with out-of-range bbox bounds to locate out-of-range features.",
+      mutating: false,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Bare GeoDataset name"),
+      }),
+      toRequest: (args) => ({
+        path: `/validate/${encodeURIComponent(args.name)}`,
+      }),
+    },
+  },
+  handler: async function (req, res, next) {
+    try {
+      const name = req.params.name;
+      const result = await Geodatasets.findOne({ where: { name } });
+      if (!result) {
+        return res.status(404).send({
+          status: "failure",
+          message: `Geodataset '${name}' not found.`,
+        });
+      }
+
+      const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
+      const [summaryRows] = await sequelize.query(`
+        SELECT
+          COUNT(*)::INT AS total_features,
+          COUNT(*) FILTER (WHERE geom IS NULL)::INT AS null_geometries,
+          COUNT(*) FILTER (WHERE geom IS NOT NULL AND ST_IsEmpty(geom))::INT AS empty_geometries,
+          COUNT(*) FILTER (WHERE geom IS NOT NULL AND NOT ST_IsValid(geom))::INT AS invalid_geometries,
+          COUNT(*) FILTER (WHERE geom IS NOT NULL AND NOT ST_IsEmpty(geom) AND (ST_YMin(geom) < -90 OR ST_YMax(geom) > 90))::INT AS out_of_lat_range,
+          COUNT(*) FILTER (WHERE geom IS NOT NULL AND NOT ST_IsEmpty(geom) AND (ST_XMin(geom) < -180 OR ST_XMax(geom) > 360))::INT AS out_of_lon_range,
+          MIN(ST_XMin(geom)) FILTER (WHERE geom IS NOT NULL AND NOT ST_IsEmpty(geom)) AS min_x,
+          MIN(ST_YMin(geom)) FILTER (WHERE geom IS NOT NULL AND NOT ST_IsEmpty(geom)) AS min_y,
+          MAX(ST_XMax(geom)) FILTER (WHERE geom IS NOT NULL AND NOT ST_IsEmpty(geom)) AS max_x,
+          MAX(ST_YMax(geom)) FILTER (WHERE geom IS NOT NULL AND NOT ST_IsEmpty(geom)) AS max_y,
+          ARRAY_AGG(DISTINCT GeometryType(geom)) FILTER (WHERE geom IS NOT NULL) AS geometry_types,
+          ARRAY_AGG(DISTINCT ST_SRID(geom)) FILTER (WHERE geom IS NOT NULL) AS srids
+        FROM ${safeTable}
+      `);
+
+      const row = summaryRows?.[0] || {};
+      const invalidCount = Number(row.invalid_geometries || 0);
+      const outOfLatCount = Number(row.out_of_lat_range || 0);
+      const outOfLonCount = Number(row.out_of_lon_range || 0);
+      const nullCount = Number(row.null_geometries || 0);
+      const emptyCount = Number(row.empty_geometries || 0);
+
+      let invalidSamples = [];
+      if (invalidCount > 0) {
+        const [samples] = await sequelize.query(`
+          SELECT id, ST_IsValidReason(geom) AS reason
+          FROM ${safeTable}
+          WHERE geom IS NOT NULL AND NOT ST_IsValid(geom)
+          ORDER BY id ASC
+          LIMIT 5
+        `);
+        invalidSamples = samples || [];
+      }
+
+      const warnings = [];
+      if (outOfLatCount > 0) {
+        warnings.push(
+          `${outOfLatCount} feature(s) have Y (latitude) outside [-90, 90] — coordinates may be inverted [lat, lon] instead of GeoJSON [lon, lat].`
+        );
+      }
+      if (outOfLonCount > 0) {
+        warnings.push(
+          `${outOfLonCount} feature(s) have X (longitude) outside [-180, 360] — data may be in a projected CRS instead of geographic degrees.`
+        );
+      }
+      if (invalidCount > 0) {
+        warnings.push(
+          `${invalidCount} feature(s) failed PostGIS ST_IsValid (see invalidSamples).`
+        );
+      }
+      if (nullCount > 0 || emptyCount > 0) {
+        warnings.push(
+          `${nullCount} null and ${emptyCount} empty geometry feature(s) detected.`
+        );
+      }
+
+      const bbox =
+        row.min_x != null && row.min_y != null && row.max_x != null && row.max_y != null
+          ? [Number(row.min_x), Number(row.min_y), Number(row.max_x), Number(row.max_y)]
+          : null;
+
+      return res.send({
+        status: "success",
+        body: {
+          name,
+          valid: warnings.length === 0,
+          totalFeatures: Number(row.total_features || 0),
+          nullGeometries: nullCount,
+          emptyGeometries: emptyCount,
+          invalidGeometries: invalidCount,
+          outOfLatRangeCount: outOfLatCount,
+          outOfLonRangeCount: outOfLonCount,
+          bbox,
+          geometryTypes: row.geometry_types || [],
+          srids: row.srids || [],
+          warnings,
+          invalidSamples,
+        },
+      });
+    } catch (err) {
+      logger("error", "Failed to validate geodataset.", req.originalUrl, req, err);
+      return res.status(500).send({
+        status: "failure",
+        message: "Failed to validate geodataset.",
+      });
+    }
+  },
+});
+
+function normalizeAndValidateMcpGeoJson(geojson) {
+  const fc =
+    geojson && geojson.type === "Feature"
+      ? { type: "FeatureCollection", features: [geojson] }
+      : geojson;
+  if (!fc || fc.type !== "FeatureCollection" || !Array.isArray(fc.features)) {
+    return {
+      errorResponse: {
+        status: 400,
+        body: {
+          status: "failure",
+          message:
+            "geojson must be a GeoJSON FeatureCollection with a 'features' array (or a single Feature).",
+        },
+      },
+    };
+  }
+  for (let i = 0; i < fc.features.length; i++) {
+    const f = fc.features[i];
+    if (
+      !f ||
+      typeof f !== "object" ||
+      !f.geometry ||
+      typeof f.geometry !== "object" ||
+      typeof f.geometry.type !== "string" ||
+      !f.geometry.type
+    ) {
+      return {
+        errorResponse: {
+          status: 400,
+          body: {
+            status: "failure",
+            message: `Feature at index ${i} is missing a valid geometry (non-null geometry with a string 'type' is required).`,
+          },
+        },
+      };
+    }
+  }
+  return { fc };
+}
+
+defineRoute(router, {
+  method: "post",
+  path: "/append/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "append_geodataset",
+      description:
+        "Append GeoJSON FeatureCollection (or single Feature) to a geodataset (url: 'geodatasets:<name>').",
+      mutating: true,
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name"),
+        geojson: z.record(z.string(), z.any()).describe("GeoJSON FeatureCollection or Feature"),
+        startProp: z.string().optional().describe("Start timestamp property"),
+        endProp: z.string().optional().describe("End timestamp property"),
+        groupIdProp: z.string().optional().describe("Group ID property"),
+        featureIdProp: z.string().optional().describe("Feature ID property"),
+        filename: z.string().optional().describe("Source filename"),
+      }),
+      toRequest: (args) => {
+        const validated = normalizeAndValidateMcpGeoJson(args.geojson);
+        if (validated.errorResponse) return validated;
+        const fc = validated.fc;
+        const query = {};
+        if (args.startProp) query.start_prop = args.startProp;
+        if (args.endProp) query.end_prop = args.endProp;
+        if (args.groupIdProp) query.group_id_prop = args.groupIdProp;
+        if (args.featureIdProp) query.feature_id_prop = args.featureIdProp;
+        if (args.filename) query.filename = args.filename;
+        return {
+          path: `/append/${encodeURIComponent(args.name)}`,
+          query,
+          body: fc,
+        };
+      },
+      async formatResult(res, args) {
+        if (res.status >= 400 || res.body?.status !== "success") return res;
+        const storedName = String(args.name || "").replace(
+          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+          ""
+        );
+        const featuresSubmitted = Array.isArray(args.geojson?.features)
+          ? args.geojson.features.length
+          : args.geojson?.type === "Feature"
+          ? 1
+          : 0;
+        let totalFeatures;
+        try {
+          const rec = await Geodatasets.findOne({ where: { name: storedName } });
+          if (rec && typeof rec.num_features === "number") {
+            totalFeatures = rec.num_features;
+          }
+        } catch {
+          // DB may be unavailable in unit tests
+        }
+        return {
+          status: res.status,
+          body: {
+            status: "success",
+            message:
+              res.body.message ||
+              `Appended ${featuresSubmitted} feature(s) to geodataset '${storedName}'${
+                totalFeatures !== undefined ? ` (total: ${totalFeatures})` : ""
+              }.`,
+            body: {
+              ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
+              name: storedName,
+              url: `geodatasets:${storedName}`,
+              action: "append",
+              featuresSubmitted,
+              ...(totalFeatures !== undefined ? { totalFeatures } : {}),
+            },
+          },
+        };
+      },
+    },
+  },
+  handler: function (req, res, next) {
+    req.body = {
+      name: req.params.name,
+      startProp: req.query.start_prop || null,
+      endProp: req.query.end_prop || null,
+      groupIdProp: req.query.group_id_prop || null,
+      featureIdProp: req.query.feature_id_prop || null,
+      filename: req.query.filename || null,
+      geojson: typeof req.body === "string" ? JSON.parse(req.body) : req.body,
+      action: "append",
+    };
+    recreate(req, res, next);
+  },
 });
 
 router.post("/append/:name/:start_end_prop", authorize("data.geodatasets.write"), function (req, res, next) {
@@ -2049,8 +2672,83 @@ router.post("/recreate/:name/:start_end_prop", authorize("data.geodatasets.write
   recreate(req, res, next);
 });
 
-router.post("/recreate", authorize("data.geodatasets.write"), function (req, res, next) {
-  recreate(req, res, next);
+defineRoute(router, {
+  method: "post",
+  path: "/recreate",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "create_geodataset",
+      description:
+        "Create or replace a geodataset from GeoJSON (computes field_stats; url: 'geodatasets:<name>'). Set createOnly=true to fail with 409 if it already exists.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name"),
+        geojson: z.record(z.string(), z.any()).describe("GeoJSON FeatureCollection or Feature"),
+        createOnly: z.boolean().optional().describe("Fail with 409 if geodataset already exists"),
+        startProp: z.string().optional().describe("Start timestamp property"),
+        endProp: z.string().optional().describe("End timestamp property"),
+        groupIdProp: z.string().optional().describe("Group ID property"),
+        featureIdProp: z.string().optional().describe("Feature ID property"),
+        filename: z.string().optional().describe("Source filename"),
+      }),
+      toRequest: (args) => {
+        const validated = normalizeAndValidateMcpGeoJson(args.geojson);
+        if (validated.errorResponse) return validated;
+        const fc = validated.fc;
+        return {
+          body: {
+            name: args.name,
+            geojson: fc,
+            startProp: args.startProp || null,
+            endProp: args.endProp || null,
+            groupIdProp: args.groupIdProp || null,
+            featureIdProp: args.featureIdProp || null,
+            filename: args.filename || null,
+            action: args.createOnly ? "createOnly" : "recreate",
+            ...(args.createOnly ? { createOnly: true } : {}),
+          },
+        };
+      },
+      formatResult(res, args) {
+        if (res.status >= 400 || res.body?.status !== "success") return res;
+        const storedName = String(args.name || "").replace(
+          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+          ""
+        );
+        const featuresSubmitted = Array.isArray(args.geojson?.features)
+          ? args.geojson.features.length
+          : args.geojson?.type === "Feature"
+          ? 1
+          : 0;
+        return {
+          status: res.status,
+          body: {
+            status: "success",
+            message:
+              res.body.message ||
+              `Created/replaced geodataset '${storedName}' with ${featuresSubmitted} feature(s).`,
+            body: {
+              ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
+              name: storedName,
+              url: `geodatasets:${storedName}`,
+              action: "recreate",
+              featuresSubmitted,
+            },
+          },
+        };
+      },
+    },
+  },
+  handler: function (req, res, next) {
+    recreate(req, res, next);
+  },
 });
 
 function recreate(req, res, next) {
@@ -2090,6 +2788,11 @@ function recreate(req, res, next) {
   if (groupIdProp == "") groupIdProp = null;
   if (featureIdProp == "") featureIdProp = null;
 
+  const effectiveAction =
+    req?.body?.createOnly === true || req?.body?.action === "createOnly"
+      ? "createOnly"
+      : req?.body?.action || null;
+
   makeNewGeodatasetTable(
     req.body.name,
     filename,
@@ -2098,7 +2801,7 @@ function recreate(req, res, next) {
     endProp,
     groupIdProp,
     featureIdProp,
-    req?.body?.action || null,
+    effectiveAction,
     function (result) {
       let checkEnding = result.table.split("_");
       if (checkEnding[checkEnding.length - 1] !== "geodatasets") {
@@ -2152,7 +2855,12 @@ function recreate(req, res, next) {
         });
     },
     function (result) {
-      res.send(result);
+      if (result && result.httpStatus) {
+        const { httpStatus, ...payload } = result;
+        res.status(httpStatus).send(payload);
+      } else {
+        res.send(result);
+      }
     }
   );
 }
@@ -2287,7 +2995,47 @@ function populateGeodatasetTable(
     });
 }
 
-router.delete("/remove/:name", authorize("data.geodatasets.write"), function (req, res, next) {
+defineRoute(router, {
+  method: "delete",
+  path: "/remove/:name",
+  capability: "data.geodatasets.write",
+  surfaces: {
+    mcp: {
+      name: "delete_geodataset",
+      description:
+        "Permanently delete a geodataset and drop its PostGIS table. Destructive and irreversible: confirmName must exactly match name.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Geodataset name to delete"),
+        confirmName: z
+          .string()
+          .min(1)
+          .describe("Must exactly match 'name' to confirm permanent deletion"),
+      }),
+      toRequest: (args) => ({
+        path: `/remove/${encodeURIComponent(args.name)}`,
+        body: { _mcpConfirmName: args.confirmName },
+      }),
+    },
+  },
+  handler: function (req, res, next) {
+    if (
+      req.body &&
+      req.body._mcpConfirmName !== undefined &&
+      req.body._mcpConfirmName !== req.params.name
+    ) {
+      res.status(400).send({
+        status: "failure",
+        message: `Confirmation failed: confirmName ('${req.body._mcpConfirmName}') must exactly match name ('${req.params.name}').`,
+      });
+      return;
+    }
   Geodatasets.findOne({ where: { name: req.params.name } })
     .then((result) => {
       if (result) {
@@ -2348,7 +3096,7 @@ router.delete("/remove/:name", authorize("data.geodatasets.write"), function (re
           `Tried to delete nonexistent geodataset table: ${req.params.name}`,
           "geodatasets",
           null,
-          err
+          null
         );
         res.send({
           status: "failure",
@@ -2373,6 +3121,7 @@ router.delete("/remove/:name", authorize("data.geodatasets.write"), function (re
       });
       return null;
     });
+  },
 });
 
 module.exports = router;
