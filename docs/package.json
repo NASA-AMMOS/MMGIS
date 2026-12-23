@@ -1,0 +1,20 @@
+{
+  "name": "mmgis-docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "sync-plugins": "node scripts/sync-plugin-docs.mjs",
+    "predev": "npm run sync-assets && npm run sync-plugins",
+    "prebuild": "npm run sync-assets && npm run sync-plugins",
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.32.6",
+    "astro": "^5.5.0"
+  }
+}

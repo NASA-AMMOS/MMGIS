@@ -139,14 +139,18 @@ const websocket = {
           return;
         }
 
-        // Header-based login providers (e.g. proxy) identify the upgrade request itself
+        // Header-based login providers (e.g. proxy, OIDC custom JWT header) identify the upgrade request itself.
+        // Keep a persistent request-like object so markers like invalidJwtHeader survive into resolvePrincipal().
+        const wsReq = {
+          headers: request.headers,
+          socket: request.socket,
+          url: request.url,
+          originalUrl: request.url,
+          get: (name) => request.headers[String(name).toLowerCase()],
+        };
         const providerIdentity = () =>
           require("./permissions/providers")
-            .identify({
-              headers: request.headers,
-              socket: request.socket,
-              get: (name) => request.headers[String(name).toLowerCase()],
-            })
+            .identify(wsReq)
             .catch(() => null);
 
         const completeUpgrade = async () => {
@@ -179,8 +183,11 @@ const websocket = {
             const session = await currentSession();
             const resolved = await principalModule.resolvePrincipal({
               headers: request.headers,
+              url: request.url,
+              originalUrl: request.url,
               session,
               identity: identity || savedProxyIdentity(session) || undefined,
+              invalidJwtHeader: Boolean(wsReq.invalidJwtHeader),
             });
             if (gen === viewerGen) {
               cachedViewer = resolved;

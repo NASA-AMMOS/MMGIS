@@ -1,38 +1,65 @@
 ---
-layout: page
-title: Overview
-permalink: /
-nav_order: 0
+title: Multi-Mission Geographic Information System
+description: Web-based Spatial Data Infrastructure for Planetary Science Operations (NASA-AMMOS/MMGIS).
+slug: overview
+sidebar:
+  label: Overview
+  order: 0
 ---
 
-# Multi-Mission Geographic Information System
+Web-based Mapping for Earth, Lunar and Planetary Visualization, Research, Science, Planning and Operations.
 
-#### Spatial Data Infrastructure for Planetary Missions
+<div align="center">
+  <a href="https://ammos.nasa.gov/media/NASA-AMMOS-MMGIS.mp4" target="_blank" rel="noopener noreferrer">
+    <img src="/MMGIS/assets/images/NASA-AMMOS-MMGIS-frame0.png" alt="MMGIS Demo Video — click to watch" width="100%" />
+  </a>
+  <p><em>Click to watch the demo video.</em></p>
+</div>
 
----
+<p align="center" class="mmgis-badges">
+  <a href="https://doi.org/10.5281/zenodo.21779898"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.21779898.svg" alt="DOI" /></a>
+  <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg" alt="Node.js >= 26" /></a>
+  <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-16%2B-336791.svg" alt="PostgreSQL 16+" /></a>
+  <a href="https://github.com/NASA-AMMOS/MMGIS/issues"><img src="https://img.shields.io/github/issues/NASA-AMMOS/MMGIS" alt="GitHub Issues" /></a>
+  <a href="https://github.com/NASA-AMMOS/MMGIS/commits/master"><img src="https://img.shields.io/github/last-commit/NASA-AMMOS/MMGIS" alt="GitHub Last Commit" /></a>
+  <a href="https://github.com/NASA-AMMOS/MMGIS/stargazers"><img src="https://img.shields.io/github/stars/NASA-AMMOS/MMGIS?style=social" alt="GitHub Stars" /></a>
+</p>
 
-![](/MMGIS/assets/images/Full_Example.png)
+A free, open source and easily configurable solution for GIS on the web. Run MMGIS via a prebuilt Docker image on your server and use the Configure page to set up a new mission map to get started. You completely own your data too and are responsible for any data processing (with a variety of [Auxiliary Scripts](/MMGIS/scripts/) and organization methods provided to help jump off from).
 
-## Features
+## Mapping Together
 
-- Web-based mapping interface
-- 2D slippy map
-- 3D globe with tiled height data
-- Image viewer capable of showing mosaics with targets
-- 5 fully customizable layer types
-- Easy to use CMS
-- Multi-user vector drawing
-- Elevation profiler
-- Custom projections
-- Tiling scripts
-- COGs
-- TiTiler
-- STAC
-- And so much more...
+MSL Curiosity Rover · InSight · Mars 2020 Perseverance Rover · Mars Helicopter (Ingenuity) · EMIT · MAIA · BioSCape · FireSense · Lunar VIPER · MGViz · SHIFT · FROZON · Where is the Rover · and more!
 
-## Contacts
+## Core Capabilities
 
-Dr. Fred J. Calef III - fred.calef@jpl.nasa.gov  
-Tariq K. Soliman - tariq.k.soliman@jpl.nasa.gov
+| Area | What MMGIS Provides | Start Here |
+| --- | --- | --- |
+| **Tri-Renderer Interface** | Synchronized 2D Leaflet map, 3D Cesium/LithoSphere globe with tiled elevation, and high-resolution OpenSeadragon / Photosphere / 3D Model / PDF / Video viewer. | [Globe & Viewer](/MMGIS/miscellaneous/globe-and-viewer/) |
+| **11 Core Layer Types** | `Vector`, `Tile`, `VectorTile`, `3D Tiles`, `Data`, `Image`, `Model`, `Velocity`, `Video`, `Query`, and `Header` — plus extensible plugin layer types. | [Layer Types](/MMGIS/configure/layers/) |
+| **Science & Analysis Tools** | Collaborative `Draw`, `Measure`, `Viewshed`, `Sightline`, `Curtain`, `Identifier`, `Animation`, and 8 Layer Attachments (`Labels`, `Bearings`, `Uncertainty Ellipses`, `Path Gradient`, `Model`, `Image Overlays`). | [Tools](/MMGIS/tools/) · [Attachments](/MMGIS/layer-attachments/) |
+| **Modular Plugin System** | Core and external plugins across all 8 plugin types (`Tools`, `Layer Types`, `Layer Attachments`, `Backends`, `Auth Providers`, `Components`, `Interactions`, `Service Connections`) + Plugin CLI. | [Plugin System](/MMGIS/plugins/) |
+| **Temporal & Real-Time** | `TimeControl` / `OperationsClock` across static time tiles, temporal vectors, and STAC collections, plus WebSocket live sync for drawings and mission updates. | [Time Data](/MMGIS/data-processing/time/) · [WebSockets](/MMGIS/miscellaneous/websockets/) |
+| **Configure CMS & RBAC** | Browser-based mission authoring, versioned configs, GeoDatasets, Datasets, STAC collections, WebHooks, API Tokens, and capability-based access control. | [Configure](/MMGIS/configure/managers/) |
+| **Geospatial Services** | PostGIS GeoDatasets, STAC catalogs, TiTiler COG dynamic tiling, TiPG vector tiles, custom planetary CRS/projections, and NAIF SPICE integration. | [Adjacent Servers](/MMGIS/adjacent-servers/) |
+| **Auth & Security** | Pluggable `AUTH_PROVIDERS` (Local, OIDC/JWT, LDAP, Proxy), per-route permission enforcement, and long-term API tokens. | [Auth Providers](/MMGIS/auth-providers/) · [Permissions](/MMGIS/contributing/permissions/) |
+| **Programmatic APIs & Sharing** | Embeddable `mmgisAPI` JavaScript API, shareable deep links + URL Shortener, REST/OpenAPI endpoints, and built-in data-processing guides/scripts. | [APIs](/MMGIS/apis/) · [Data Processing](/MMGIS/data-processing/) |
+| **AI / MCP Administration** | Native Streamable HTTP MCP server with read-only default, mission/capability ceilings, dry-run validation, and live documentation search. | [MCP Server](/MMGIS/mcp/) |
 
-Or join us on **[Slack](https://nasa-ammos.slack.com/archives/C076L0Q1P4H)**
+## Explore the Documentation
+
+- **Setup & Operations:** [Quick Start](/MMGIS/setup/quick-start/) · [Installation](/MMGIS/setup/installation/) · [Environment Variables](/MMGIS/setup/envs/) · [Auth Providers](/MMGIS/auth-providers/) · [Adjacent Servers](/MMGIS/adjacent-servers/) · [MCP Server](/MMGIS/mcp/)
+- **Mission Authoring:** [Managers](/MMGIS/configure/managers/) · [Mission Tabs](/MMGIS/configure/tabs/) · [Layer Types](/MMGIS/configure/layers/) · [Data Formats & Layer URLs](/MMGIS/configure/formats/layer-urls/) · [SPICE](/MMGIS/configure/spice/)
+- **APIs & Internals:** [Configure REST API](/MMGIS/apis/configure/) · [Backend API](/MMGIS/apis/backend/) · [GeoDatasets API](/MMGIS/apis/geodatasets/) · [JavaScript API](/MMGIS/apis/javascript/)
+- **Extending MMGIS:** [Plugin Development](/MMGIS/contributing/development/) · [Auth Providers](/MMGIS/contributing/auth-providers/) · [Service Connections](/MMGIS/contributing/connections/) · [Permissions](/MMGIS/contributing/permissions/)
+
+## Contacts & Community
+
+- **Dr. Fred J. Calef III** — fred.calef@jpl.nasa.gov
+- **Tariq K. Soliman** — tariq.k.soliman@jpl.nasa.gov
+- **Community:** Join us on **[Slack](https://nasa-ammos.slack.com/archives/C076L0Q1P4H)** or open an issue on **[GitHub](https://github.com/NASA-AMMOS/MMGIS)**
+
+## License
+
+MMGIS is open-source software licensed under the **Apache License 2.0** (California Institute of Technology / NASA-AMMOS). See the full [License](/MMGIS/license/) page for terms and notices.
