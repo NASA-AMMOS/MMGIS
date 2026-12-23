@@ -1086,6 +1086,12 @@ defineRoute(router, {
       description:
         "Replace/update an existing STAC collection's metadata in MMGIS's STAC server. Requires 'data.stac.write' and WITH_STAC=true.",
       mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       inputSchema: (z) => ({
         collection: z.string().min(1).describe("Existing STAC collection ID to update"),
         title: z.string().optional().describe("Collection title"),
@@ -1162,6 +1168,12 @@ defineRoute(router, {
       description:
         "Permanently delete a STAC collection and all of its items from MMGIS's STAC server. Requires 'data.stac.write' and WITH_STAC=true.",
       mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       inputSchema: (z) => ({
         collection: z.string().min(1).describe("STAC collection ID to delete"),
       }),
@@ -1292,6 +1304,12 @@ defineRoute(router, {
       description:
         "Delete a single STAC item from a collection in MMGIS's STAC server. Requires 'data.stac.write' and WITH_STAC=true.",
       mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       inputSchema: (z) => ({
         collection: z.string().min(1).describe("STAC collection ID"),
         itemId: z.string().min(1).describe("STAC item ID to delete"),

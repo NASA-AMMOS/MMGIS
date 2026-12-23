@@ -135,7 +135,7 @@ const MCP_SERVER_INSTRUCTIONS = [
   "- GeoDatasets (hosted PostGIS vector tables): wire in vector layer JSON as url: \"geodatasets:<name>\" (from list_geodatasets). Pass the bare <name> (without 'geodatasets:') to *_geodataset tools. Note: inspect_geodataset and validate_geodataset take 'name'; search_geodataset, intersect_geodataset, and aggregate_geodataset take 'layer'.",
   "- Datasets (hosted tabular CSV/key-value tables): wire onto vector layers via variables.datasetLinks[].dataset using the bare <name> (there is NO 'datasets:' URL prefix); call list_datasets to inspect columns and row counts, then query or sample rows via search_dataset.",
   "- STAC collections (external STAC server, optional): wire imagery/mosaic layers as url: \"stac-collection:<id>\" (from list_stac_collections); use search_stac_items and get_stac_item to inspect individual STAC items.",
-  "- Flat mission files (GeoTIFFs, DEMs, tile pyramids, static GeoJSON): in layer configs, relative paths resolve against the mission folder (e.g. \"Layers/dem.tif\"); in raster/tile inspection tools, always pass paths starting with \"/Missions/<Mission>/...\" (there is no MCP directory-listing tool for /Missions/).",
+  "- Flat mission files (GeoTIFFs, DEMs, tile pyramids, static GeoJSON): in layer configs, relative paths resolve against the mission folder (e.g. \"Layers/dem.tif\"); in raster/tile inspection tools, always pass paths starting with \"/Missions/<Mission>/...\" (use list_mission_files when enabled for SuperAdmin with mission.files.list).",
   "",
   "Recommended workflow:",
   "- Call whoami first if you need to check your resolved identity, capabilities, or active MCP ceilings (readOnly, allowedMissions, allowedCapabilities, allowedAuthProviders).",

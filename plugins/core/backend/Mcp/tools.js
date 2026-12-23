@@ -82,8 +82,17 @@ function buildBuiltinTools(z) {
         const p = req.principal || {};
         const heldCaps = policy.capabilitiesOf(p);
         const allowedSet = new Set(cfg.allowedCapabilities || []);
-        const effectiveCapabilities = heldCaps.filter((c) => allowedSet.has(c));
+        const readOnlyCapSet = new Set([
+          ...(policy.READ_CAPABILITIES || []),
+          "mission.files.list",
+        ]);
+        const effectiveCapabilities = heldCaps.filter(
+          (c) => allowedSet.has(c) && (!cfg.readOnly || readOnlyCapSet.has(c))
+        );
         const instance = mcpPolicy.resolveInstanceInfo();
+        const tokenMissions = Array.isArray(p.token?.missions)
+          ? p.token.missions
+          : null;
         return {
           status: 200,
           body: {
@@ -98,6 +107,7 @@ function buildBuiltinTools(z) {
               subject: p.subject || null,
               linkedUser: p.kind === "user" && p.userId != null,
               mcpOnly: Boolean(p.token && p.token.mcpOnly),
+              tokenMissions,
             },
             capabilities: heldCaps,
             effectiveCapabilities,
