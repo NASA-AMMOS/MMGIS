@@ -19,6 +19,7 @@ const CHECKED_LAYER_TYPES = [
   "model",
   "image",
   "video",
+  "zarr",
 ];
 
 const LAYER_TYPE_REGISTRY_PATH = path.join(
@@ -179,6 +180,12 @@ const validateLayers = (config) => {
         errs = errs.concat(isValidUrl(layer));
         // Check bounding box
         errs = errs.concat(isValidBoundingBox(layer));
+        break;
+      case "zarr":
+        // Check url
+        errs = errs.concat(isValidUrl(layer));
+        // Check variable
+        errs = errs.concat(isValidZarrVariable(layer));
         break;
       default:
         // A plugin-provided type with no built-in ancestor: its own manifest
@@ -418,6 +425,15 @@ const isValidBoundingBox = (layer) => {
   }
 
   return errs;
+};
+
+const isValidZarrVariable = (layer) => {
+  if (layer.variables?.zarr?.variable) return [];
+  return [
+    err(`Layer '${layer.name}' has no Zarr variable to draw.`, [
+      "layers[layer].variables.zarr.variable",
+    ]),
+  ];
 };
 
 const hasNonHeaderWithSublayers = (config) => {

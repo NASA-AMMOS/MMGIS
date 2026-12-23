@@ -58,7 +58,7 @@
 
 ### Data & Layers
 
-- **10 layer types** - Vector, Tile, Image, Model, Vectortile, Velocity, Video, Data, Header, and Query layers
+- **11 layer types** - Vector, Tile, Image, Model, Vectortile, Velocity, Video, Zarr, Data, Header, and Query layers
 - **Rich data formats** - GeoJSON, Shapefiles, GeoTIFF, COG, OBJ, GLTF, and more
 - **Vector/raster tile serving** - MVT tile generation with PostGIS backend
 - **TiTiler integration** - Serve Cloud-Optimized GeoTIFFs (COGs) on-the-fly with dynamic styling and band combinations
