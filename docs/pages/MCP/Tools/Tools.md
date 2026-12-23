@@ -32,7 +32,8 @@ Write tools support `dryRun: true` previews and `expectedVersion` optimistic con
 - **GeoDatasets — Write (`data.geodatasets.write`):** `create_geodataset`, `append_geodataset`, `recompute_geodataset_stats`, `convert_geodataset_properties`, `delete_geodataset` *(requires `confirmName === name`)*
 - **Datasets — Read (`data.datasets.read`):** `list_datasets`, `search_dataset` *(supports exact column matching or no-filter row sampling)*
 - **Datasets — Write (`data.datasets.write`):** `recreate_dataset` *(supports `mode: "full" | "append"`)*
-- **STAC (`data.stac.read`):** `list_stac_collections`, `search_stac_items`, `get_stac_item`
+- **STAC — Read (`data.stac.read`):** `list_stac_collections`, `search_stac_items`, `get_stac_item`
+- **STAC — Write (`data.stac.write`, off by default):** `create_stac_collection`, `update_stac_collection`, `delete_stac_collection`, `upsert_stac_items`, `delete_stac_item`
 - **TiTiler & TiTiler-pgSTAC (`site.view`, when enabled):** `titiler_cog_info`, `titiler_cog_bounds`, `titiler_cog_statistics`, `titiler_cog_point`, `titiler_colormaps`, `titiler_pgstac_collection_info`, `titiler_pgstac_collection_statistics`, `titiler_pgstac_collection_point`
 
 ## Shortener & Access Auditing (`Shortener`, `Access`)
@@ -43,6 +44,7 @@ Write tools support `dryRun: true` previews and `expectedVersion` optimistic con
 ## Utilities & Diagnostics (`Utils`)
 
 - **General & Spatial Compute:** `healthcheck`, `query_tileset_times`, `inspect_tile_pyramid`, `get_elevation_profile`, `get_raster_bands`, `get_raster_minmax`, `inspect_raster_metadata`, `sample_raster_points`, `transform_coordinates`, `spice_ll2aerll`, `spice_ll2aerll_bulk`, `spice_chronice`, `proj4_to_wkt`
+- **Mission Directory Listing (`mission.files.list`, SuperAdmin-only, MCP-only, off by default):** `list_mission_files` *(streaming `opendir`, scan/time/limit budgets, auto-skips numeric TMS tile pyramids, enforces `MCP_MISSION_FILES_ALLOWED_EXTENSIONS`)*
 - **SuperAdmin & Data Admin Diagnostics (`data.datasets.write`):** `spice_kernel_coverage`, `spice_sun_angles`, `spice_visibility_windows`, `inspect_raster_stats`, `sample_slope_aspect`
 
 ## Built-In Reference Resources & Workflow Prompts

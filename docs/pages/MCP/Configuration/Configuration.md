@@ -48,11 +48,12 @@ When using Long-Term Tokens (`token` permitted by `MCP_ALLOWED_AUTH_PROVIDERS`),
 | --- | --- | --- |
 | `MCP_ENABLED` | `false` | Master switch for `${ROOT_PATH}/api/mcp` (authentication is always required, even when `SITE_ACCESS=public` or `optional`). |
 | `MCP_READ_ONLY` | `true` | Hides and blocks all mutating tools even for SuperAdmins. |
-| `MCP_ALLOWED_CAPABILITIES` | `site.view`, `mission.view` (when `MCP_READ_ONLY=true`); adds `mission.config.edit`, `mission.layer.edit` when `MCP_READ_ONLY=false` | Upper bound on capabilities callable through MCP (JSON array or comma-separated list). Explicitly add `data.geodatasets.read`, `data.geodatasets.write`, `data.datasets.read`, `data.datasets.write`, `data.stac.read`, `mission.create`, `mission.manage`, `options.manage`, etc. to enable those tool groups. |
+| `MCP_ALLOWED_CAPABILITIES` | `site.view`, `mission.view` (when `MCP_READ_ONLY=true`); adds `mission.config.edit`, `mission.layer.edit` when `MCP_READ_ONLY=false` | Upper bound on capabilities callable through MCP (JSON array or comma-separated list). Explicitly add `data.geodatasets.read`, `data.geodatasets.write`, `data.datasets.read`, `data.datasets.write`, `data.stac.read`, `data.stac.write`, `mission.files.list`, `mission.create`, `mission.manage`, `options.manage`, etc. to enable those tool groups. |
 | `MCP_ALLOWED_MISSIONS` | *(all permitted missions)* | Optional JSON array or comma-separated allowlist of mission names visible/editable via MCP. |
 | `MCP_ALLOWED_AUTH_PROVIDERS` | *(all enabled providers)* | Locks `/api/mcp` to specific auth sources (JSON array or comma-separated, e.g. `["oidc"]`, `["proxy"]`, `["token"]`, or `["session"]`; `anonymous` and `local` are rejected). |
 | `MCP_RATE_LIMIT_MAX` | `120` | Per-principal requests per minute on `/api/mcp` (hard cap `100000`, in-memory per process; enforce shared limits at your ingress/gateway for multi-replica deployments). |
 | `MCP_MAX_BODY_SIZE` | `2mb` | Maximum JSON-RPC request body size (hard cap `10mb`). |
+| `MCP_MISSION_FILES_ALLOWED_EXTENSIONS` | *(all non-hidden files)* | Optional extension allowlist (comma-separated or JSON array, e.g. `.tif,.tiff,.cog,.geojson`) for the MCP-only `list_mission_files` tool (which also requires SuperAdmin `mission.files.list` in `MCP_ALLOWED_CAPABILITIES`). |
 
 ## OAuth 2.0 Protected Resource Metadata (RFC 9728)
 

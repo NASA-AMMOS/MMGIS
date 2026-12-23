@@ -128,26 +128,222 @@ async function loadMcpDeps() {
   return sdkPromise;
 }
 
-const MCP_SERVER_INSTRUCTIONS = [
-  "MMGIS (Multi-Mission Geographic Information System) manages planetary and Earth GIS missions, each backed by a versioned JSON configuration containing map settings, tools, and a nested tree of header groups and map layers.",
-  "",
-  "Data sources & URL conventions:",
-  "- GeoDatasets (hosted PostGIS vector tables): wire in vector layer JSON as url: \"geodatasets:<name>\" (from list_geodatasets). Pass the bare <name> (without 'geodatasets:') to *_geodataset tools. Note: inspect_geodataset and validate_geodataset take 'name'; search_geodataset, intersect_geodataset, and aggregate_geodataset take 'layer'.",
-  "- Datasets (hosted tabular CSV/key-value tables): wire onto vector layers via variables.datasetLinks[].dataset using the bare <name> (there is NO 'datasets:' URL prefix); call list_datasets to inspect columns and row counts, then query or sample rows via search_dataset.",
-  "- STAC collections (external STAC server, optional): wire imagery/mosaic layers as url: \"stac-collection:<id>\" (from list_stac_collections); use search_stac_items and get_stac_item to inspect individual STAC items.",
-  "- Flat mission files (GeoTIFFs, DEMs, tile pyramids, static GeoJSON): in layer configs, relative paths resolve against the mission folder (e.g. \"Layers/dem.tif\"); in raster/tile inspection tools, always pass paths starting with \"/Missions/<Mission>/...\" (there is no MCP directory-listing tool for /Missions/).",
-  "",
-  "Recommended workflow:",
-  "- Call whoami first if you need to check your resolved identity, capabilities, or active MCP ceilings (readOnly, allowedMissions, allowedCapabilities, allowedAuthProviders).",
-  "- Call describe_config_options to discover valid mission tab, tool, layer-attachment, component, and per-layertype ('layertype:<typeId>') field paths, types, bounds, and defaults instead of guessing. Note: metaconfig reflects Configure UI fields (e.g. sourceType + bare url for vector layers), whereas raw layer JSON stores them combined in 'url' using the '<prefix>:<name>' forms above.",
-  "- Prefer progressive reads (list_missions -> get_mission_summary -> list_layers -> get_layer) over get_mission_config, since full mission configs can be 100+ KB.",
-  "- Use dot-separated header names for placement.path (e.g. \"Imagery.Basemaps\").",
-  "- For writes, read the mission's numeric version from get_mission_summary, list_layers, get_layer, or a prior write response, and pass it as expectedVersion to prevent lost updates. Pass dryRun: true to validate and preview changes (including placement.path, UUID/config validation, and currentVersion) before saving.",
-  "- Historical rollbacks (rollback_mission_config) append a new version and preserve history.",
-  "- shorten_url returns a bare short code in body.url; open it in MMGIS as \"/?s=<code>\".",
-  "- Optional backends: raster tools and proj4_to_wkt require Python/GDAL (osgeo) on the server (transform_coordinates runs in pure JS), SPICE tools require SPICE kernels/SpiceyPy, STAC tools require an adjacent STAC server, and TiTiler / TiTiler-pgSTAC read-only tools appear automatically when WITH_TITILER=true or WITH_TITILER_PGSTAC=true.",
-  "- Live MMGIS documentation (indexed dynamically from docs/pages/ and plugins/*/*/README.md): for targeted questions call search_docs({ query, folder?, limit? }) first; to browse hierarchically call list_docs({}) to get the compact top-level category/section tree (Getting Started, Plugins, Services & APIs, Getting Data In, Project), then drill down with list_docs({ folder }); read full pages or individual sections with read_doc({ path, heading? }) (or mmgis://docs/<slug> via resources/read). Quick reference resources (mmgis://reference/url-conventions, mmgis://reference/layer-examples) and workflow prompts are also available via resources/list and prompts/list.",
-].join("\n");
+function buildServerInstructions(visibleTools = [], cfg = {}) {
+  const names = new Set(visibleTools.map((t) => t.name));
+  const hasAny = (...list) => list.some((n) => names.has(n));
+  const hasPrefix = (prefix) => visibleTools.some((t) => t.name.startsWith(prefix));
+  const hasMutating = visibleTools.some((t) => t.mutating && t.name !== "shorten_url");
+
+  const lines = [
+    "MMGIS (Multi-Mission Geographic Information System) manages planetary and Earth GIS missions, each backed by a versioned JSON configuration containing map settings, tools, and a nested tree of header groups and map layers.",
+  ];
+
+  // Scope notes
+  const scopeNotes = [];
+  if (!hasMutating || cfg.readOnly) {
+    scopeNotes.push(
+      "- Access mode: read-only for this session (only non-mutating inspection tools are available)."
+    );
+  }
+  if (Array.isArray(cfg.allowedMissions) && cfg.allowedMissions.length > 0) {
+    scopeNotes.push(
+      `- Mission scope ceiling: this endpoint is restricted to mission(s): ${cfg.allowedMissions.join(", ")}.`
+    );
+  }
+  if (scopeNotes.length > 0) {
+    lines.push("", ...scopeNotes);
+  }
+
+  // Data sources & URL conventions — only for tool families visible to this caller
+  const dataLines = [];
+  if (
+    hasAny(
+      "list_geodatasets",
+      "search_geodataset",
+      "inspect_geodataset",
+      "validate_geodataset",
+      "intersect_geodataset",
+      "aggregate_geodataset",
+      "create_geodataset",
+      "append_geodataset"
+    )
+  ) {
+    const inspectNames = ["inspect_geodataset", "validate_geodataset"].filter((n) =>
+      names.has(n)
+    );
+    const queryNames = [
+      "search_geodataset",
+      "intersect_geodataset",
+      "aggregate_geodataset",
+    ].filter((n) => names.has(n));
+    const paramHints = [];
+    if (inspectNames.length > 0) paramHints.push(`${inspectNames.join(" and ")} take 'name'`);
+    if (queryNames.length > 0) paramHints.push(`${queryNames.join(", ")} take 'layer'`);
+    dataLines.push(
+      `- GeoDatasets (hosted PostGIS vector tables): wire in vector layer JSON as url: "geodatasets:<name>" (or bare <name> paired with sourceType: "geodataset"). Pass the bare <name> (without 'geodatasets:') to *_geodataset tools.${
+        paramHints.length > 0 ? ` Note: ${paramHints.join("; ")}.` : ""
+      }`
+    );
+  }
+
+  if (hasAny("list_datasets", "search_dataset", "recreate_dataset")) {
+    const dsTools = ["list_datasets", "search_dataset", "recreate_dataset"].filter((n) =>
+      names.has(n)
+    );
+    dataLines.push(
+      `- Datasets (hosted tabular CSV/key-value tables): wire onto vector layers via variables.datasetLinks[].dataset using the bare <name> (there is NO 'datasets:' URL prefix); available tools: ${dsTools.join(", ")}.`
+    );
+  }
+
+  const hasStacRead = hasAny("list_stac_collections", "search_stac_items", "get_stac_item");
+  const hasStacWrite = hasAny(
+    "create_stac_collection",
+    "update_stac_collection",
+    "delete_stac_collection",
+    "upsert_stac_items",
+    "delete_stac_item"
+  );
+  if (hasStacRead || hasStacWrite) {
+    const stacParts = [
+      'wire imagery/mosaic layers via url: "stac-collection:<id>" or bare <id> with sourceType: "stac-collection" (and on data layers, demtileurl may also hold a bare STAC collection ID)',
+    ];
+    if (hasStacRead) {
+      stacParts.push("use list_stac_collections, search_stac_items, and get_stac_item to inspect collections/items");
+    }
+    if (hasStacWrite) {
+      stacParts.push("use create_stac_collection / upsert_stac_items to register new collections and COG items");
+    }
+    dataLines.push(`- STAC collections: ${stacParts.join("; ")}.`);
+  }
+
+  const hasRasterOrTileTools = hasAny(
+    "inspect_raster_metadata",
+    "get_raster_minmax",
+    "get_raster_bands",
+    "sample_raster_points",
+    "get_elevation_profile",
+    "inspect_raster_stats",
+    "sample_slope_aspect",
+    "inspect_tile_pyramid",
+    "query_tileset_times"
+  );
+  const hasMissionFiles = names.has("list_mission_files");
+  if (hasMissionFiles || hasRasterOrTileTools || hasAny("list_layers", "get_layer")) {
+    const fileParts = [
+      'in layer configs, relative paths resolve against the mission folder (e.g. "Layers/dem.tif")',
+    ];
+    if (hasRasterOrTileTools) {
+      fileParts.push(
+        'in raster/tile inspection tools, always pass paths starting with "/Missions/<Mission>/..."'
+      );
+    }
+    if (hasMissionFiles) {
+      fileParts.push(
+        'use list_mission_files (pass recursive=true with extensions or pattern like "tilemapresource.xml" for flat file lists) to discover mission files on disk'
+      );
+    }
+    dataLines.push(`- Flat mission files (GeoTIFFs, DEMs, tile pyramids, static GeoJSON): ${fileParts.join("; ")}.`);
+  }
+
+  if (dataLines.length > 0) {
+    lines.push("", "Data sources & URL conventions:", ...dataLines);
+  }
+
+  // Recommended workflow — only for visible tools
+  const workflowLines = [];
+  if (names.has("whoami")) {
+    workflowLines.push(
+      "- Call whoami first if you need to check your resolved identity, effective capabilities, or active MCP ceilings."
+    );
+  }
+  if (names.has("describe_config_options")) {
+    workflowLines.push(
+      "- Call describe_config_options to discover valid mission tab, tool, layer-attachment, component, and per-layertype ('layertype:<typeId>') field paths, types, bounds, and defaults instead of guessing."
+    );
+  }
+  if (
+    names.has("get_mission_config") &&
+    hasAny("get_mission_summary", "list_layers", "get_layer")
+  ) {
+    const readChain = ["list_missions", "get_mission_summary", "list_layers", "get_layer"].filter(
+      (n) => names.has(n)
+    );
+    workflowLines.push(
+      `- Prefer progressive reads (${readChain.join(" -> ")}) over get_mission_config, since full mission configs can be 100+ KB.`
+    );
+  }
+  if (hasAny("add_layer", "move_layer", "batch_layer_edits")) {
+    workflowLines.push(
+      '- Use dot-separated header names for placement.path (e.g. "Imagery.Basemaps").'
+    );
+  }
+  if (
+    hasAny(
+      "add_layer",
+      "update_layer",
+      "move_layer",
+      "remove_layer",
+      "batch_layer_edits",
+      "upsert_mission_config",
+      "update_initial_view"
+    )
+  ) {
+    workflowLines.push(
+      "- For config/layer writes, read the mission's numeric version from get_mission_summary, list_layers, get_layer, or a prior write response, and pass it as expectedVersion to prevent lost updates. Pass dryRun: true to validate and preview changes before saving."
+    );
+  }
+  if (names.has("rollback_mission_config")) {
+    workflowLines.push(
+      "- Historical rollbacks (rollback_mission_config) append a new version and preserve history."
+    );
+  }
+  if (names.has("shorten_url")) {
+    workflowLines.push(
+      '- shorten_url returns a bare short code in body.url; open it in MMGIS as "/?s=<code>".'
+    );
+  }
+
+  const backendNotes = [];
+  if (
+    hasAny(
+      "inspect_raster_metadata",
+      "get_raster_minmax",
+      "get_raster_bands",
+      "sample_raster_points",
+      "get_elevation_profile",
+      "inspect_raster_stats",
+      "sample_slope_aspect",
+      "proj4_to_wkt"
+    )
+  ) {
+    backendNotes.push(
+      "raster tools and proj4_to_wkt require Python/GDAL (osgeo) on the server (transform_coordinates runs in pure JS)"
+    );
+  }
+  if (hasPrefix("spice_")) {
+    backendNotes.push("SPICE tools require SPICE kernels/SpiceyPy");
+  }
+  if (hasPrefix("titiler_pgstac_")) {
+    backendNotes.push("TiTiler / TiTiler-pgSTAC tools query the adjacent TiTiler services");
+  } else if (hasPrefix("titiler_")) {
+    backendNotes.push("TiTiler tools query the adjacent TiTiler service");
+  }
+  if (backendNotes.length > 0) {
+    workflowLines.push(`- Backend notes: ${backendNotes.join("; ")}.`);
+  }
+
+  if (hasAny("search_docs", "list_docs", "read_doc")) {
+    workflowLines.push(
+      "- Live MMGIS documentation: call search_docs({ query, folder?, limit? }) for targeted questions, list_docs({}) to browse top-level categories, and read_doc({ path, heading? }) to read pages or sections. Quick reference resources and prompts are also available via resources/list and prompts/list."
+    );
+  }
+
+  if (workflowLines.length > 0) {
+    lines.push("", "Recommended workflow:", ...workflowLines);
+  }
+
+  return lines.join("\n");
+}
 
 function createMcpRouter(options = {}) {
   const router = express.Router();
@@ -368,14 +564,23 @@ function createMcpRouter(options = {}) {
         }
         const allTools = cachedTools;
 
+        // Filter tools per caller under both MMGIS policy and MCP ceiling before
+        // constructing instructions so initialize.instructions only describes tools
+        // and workflows this caller can actually invoke.
+        const visibleTools = allTools.filter((tool) => {
+          if (typeof tool.isEnabled === "function" && !tool.isEnabled()) return false;
+          return mcpPolicy.canListTool(req.principal, tool, cfg);
+        });
+
         const instance = mcpPolicy.resolveInstanceInfo();
         const instanceParts = [];
         if (instance.siteName) instanceParts.push(instance.siteName);
         if (instance.externalUrl) instanceParts.push(`(${instance.externalUrl})`);
+        const baseInstructions = buildServerInstructions(visibleTools, cfg);
         const instructions =
           instanceParts.length > 0
-            ? `MMGIS Instance: ${instanceParts.join(" ")}\n\n${MCP_SERVER_INSTRUCTIONS}`
-            : MCP_SERVER_INSTRUCTIONS;
+            ? `MMGIS Instance: ${instanceParts.join(" ")}\n\n${baseInstructions}`
+            : baseInstructions;
 
         server = new McpServer(
           {
@@ -389,12 +594,8 @@ function createMcpRouter(options = {}) {
           }
         );
 
-        // Register only the tools the caller is allowed to see under both
-        // MMGIS policy and the MCP ceiling, so tools/list is scoped per caller.
         const registeredToolNames = new Set();
-        for (const tool of allTools) {
-          if (typeof tool.isEnabled === "function" && !tool.isEnabled()) continue;
-          if (!mcpPolicy.canListTool(req.principal, tool, cfg)) continue;
+        for (const tool of visibleTools) {
           registeredToolNames.add(tool.name);
           server.registerTool(
             tool.name,
@@ -497,4 +698,4 @@ function createMcpRouter(options = {}) {
   return router;
 }
 
-module.exports = { createMcpRouter };
+module.exports = { createMcpRouter, buildServerInstructions };

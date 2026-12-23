@@ -952,4 +952,451 @@ router.get("/collections/:collection/export", authorize("data.stac.read"), async
   }
 });
 
+function requireStacEnabled(req, res, next) {
+  if (process.env.WITH_STAC !== "true") {
+    return res.status(503).send({
+      status: "failure",
+      code: "stac_disabled",
+      message: "STAC is not enabled on this MMGIS server (WITH_STAC is not 'true').",
+    });
+  }
+  return next();
+}
+
+function isValidStacId(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "." || trimmed === "..") return false;
+  if (/[\\/?#\s\0]/.test(trimmed)) return false;
+  return true;
+}
+
+function stacIdSchema(z, description) {
+  return z
+    .string()
+    .min(1)
+    .refine(
+      (v) => isValidStacId(v),
+      "Invalid STAC identifier: must not be '.', '..', or contain '/', '\\\\', '?', '#', whitespace, or null bytes."
+    )
+    .describe(description);
+}
+
+function bboxToPolygonGeometry(bbox) {
+  const [w, s, e, n] = bbox;
+  return {
+    type: "Polygon",
+    coordinates: [
+      [
+        [w, s],
+        [e, s],
+        [e, n],
+        [w, n],
+        [w, s],
+      ],
+    ],
+  };
+}
+
+async function proxyStacWrite(res, url, method, payload, extraSuccessFields = null) {
+  try {
+    const opts = {
+      method,
+      headers: { "content-type": "application/json" },
+    };
+    if (payload !== undefined) {
+      opts.body = JSON.stringify(payload);
+    }
+    const resp = await fetch(url, opts);
+    const text = await resp.text();
+    let parsed = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch (_) {
+      parsed = null;
+    }
+    if (!resp.ok) {
+      const code =
+        resp.status === 404
+          ? "not_found"
+          : resp.status === 409
+          ? "already_exists"
+          : "stac_error";
+      return res.status(resp.status).send({
+        status: "failure",
+        code,
+        message:
+          (parsed && (parsed.description || parsed.detail || parsed.message)) ||
+          text ||
+          `STAC server returned HTTP ${resp.status}.`,
+        ...(parsed ? { detail: parsed } : {}),
+      });
+    }
+    return res.status(resp.status === 204 ? 200 : resp.status).send({
+      status: "success",
+      ...(extraSuccessFields || {}),
+      ...(parsed && typeof parsed === "object" ? { body: parsed } : {}),
+    });
+  } catch (err) {
+    logger("error", `STAC ${method} ${url} failed`, null, null, err);
+    return res.status(502).send(stacUnavailableResponse());
+  }
+}
+
+defineRoute(router, {
+  method: "post",
+  path: "/collections",
+  capability: "data.stac.write",
+  middleware: [requireStacEnabled],
+  surfaces: {
+    mcp: {
+      name: "create_stac_collection",
+      isEnabled: () => process.env.WITH_STAC === "true",
+      description:
+        "Create a new STAC collection in MMGIS's adjacent stac-fastapi-pgstac server. Wire it to a tile layer via url 'stac-collection:<id>'. Requires 'data.stac.write' (off by default in MCP_ALLOWED_CAPABILITIES) and WITH_STAC=true.",
+      mutating: true,
+      inputSchema: (z) => ({
+        id: stacIdSchema(z, "Unique STAC collection ID (e.g. 'jezero-cogs')"),
+        title: z.string().optional().describe("Human-readable collection title"),
+        description: z.string().min(1).describe("Collection description"),
+        license: z.string().optional().describe("SPDX license identifier (default 'proprietary')"),
+        bbox: z
+          .array(z.number())
+          .min(4)
+          .max(6)
+          .optional()
+          .describe("Spatial extent bbox [west, south, east, north] (default [-180, -90, 180, 90])"),
+        temporalInterval: z
+          .tuple([z.string().nullable(), z.string().nullable()])
+          .optional()
+          .describe("Temporal interval [startISO|null, endISO|null] (default [null, null])"),
+        keywords: z.array(z.string()).optional().describe("Optional keywords"),
+        summaries: z.record(z.any()).optional().describe("Optional STAC summaries object"),
+      }),
+      toRequest: (args) => ({ body: args }),
+    },
+  },
+  async handler(req, res) {
+    const { id, title, description, license, bbox, temporalInterval, keywords, summaries } =
+      req.body || {};
+    if (typeof id !== "string" || !isValidStacId(id) || typeof description !== "string" || !description.trim()) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Required field 'id' must be a valid STAC identifier (not '.', '..', or containing path/query characters) and 'description' must be a non-empty string.",
+      });
+    }
+    const collectionBody = {
+      type: "Collection",
+      stac_version: "1.0.0",
+      id: id.trim(),
+      description: description.trim(),
+      license: license || "proprietary",
+      extent: {
+        spatial: { bbox: [Array.isArray(bbox) && bbox.length >= 4 ? bbox : [-180, -90, 180, 90]] },
+        temporal: {
+          interval: [
+            Array.isArray(temporalInterval) && temporalInterval.length === 2
+              ? temporalInterval
+              : [null, null],
+          ],
+        },
+      },
+      links: [],
+      ...(title ? { title } : {}),
+      ...(Array.isArray(keywords) ? { keywords } : {}),
+      ...(summaries && typeof summaries === "object" ? { summaries } : {}),
+    };
+    return proxyStacWrite(res, `${stacBaseUrl()}/collections`, "POST", collectionBody);
+  },
+});
+
+defineRoute(router, {
+  method: "put",
+  path: "/collections/:collection",
+  capability: "data.stac.write",
+  middleware: [requireStacEnabled],
+  surfaces: {
+    mcp: {
+      name: "update_stac_collection",
+      isEnabled: () => process.env.WITH_STAC === "true",
+      description:
+        "Replace/update an existing STAC collection's metadata in MMGIS's STAC server. Requires 'data.stac.write' and WITH_STAC=true.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        collection: stacIdSchema(z, "Existing STAC collection ID to update"),
+        title: z.string().optional().describe("Collection title"),
+        description: z.string().min(1).describe("Collection description"),
+        license: z.string().optional().describe("SPDX license identifier (default 'proprietary')"),
+        bbox: z
+          .array(z.number())
+          .min(4)
+          .max(6)
+          .optional()
+          .describe("Spatial extent bbox [west, south, east, north]"),
+        temporalInterval: z
+          .tuple([z.string().nullable(), z.string().nullable()])
+          .optional()
+          .describe("Temporal interval [startISO|null, endISO|null]"),
+        keywords: z.array(z.string()).optional().describe("Optional keywords"),
+        summaries: z.record(z.any()).optional().describe("Optional STAC summaries object"),
+      }),
+      toRequest: (args) => ({
+        path: `/collections/${encodeURIComponent(args.collection)}`,
+        body: args,
+      }),
+    },
+  },
+  async handler(req, res) {
+    const collectionId = req.params.collection;
+    if (!isValidStacId(collectionId)) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Invalid STAC collection identifier.",
+      });
+    }
+    const { title, description, license, bbox, temporalInterval, keywords, summaries } =
+      req.body || {};
+    if (typeof description !== "string" || !description.trim()) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Required field 'description' must be a non-empty string.",
+      });
+    }
+    const collectionBody = {
+      type: "Collection",
+      stac_version: "1.0.0",
+      id: collectionId,
+      description: description.trim(),
+      license: license || "proprietary",
+      extent: {
+        spatial: { bbox: [Array.isArray(bbox) && bbox.length >= 4 ? bbox : [-180, -90, 180, 90]] },
+        temporal: {
+          interval: [
+            Array.isArray(temporalInterval) && temporalInterval.length === 2
+              ? temporalInterval
+              : [null, null],
+          ],
+        },
+      },
+      links: [],
+      ...(title ? { title } : {}),
+      ...(Array.isArray(keywords) ? { keywords } : {}),
+      ...(summaries && typeof summaries === "object" ? { summaries } : {}),
+    };
+    return proxyStacWrite(
+      res,
+      `${stacBaseUrl()}/collections/${encodeURIComponent(collectionId)}`,
+      "PUT",
+      collectionBody
+    );
+  },
+});
+
+defineRoute(router, {
+  method: "delete",
+  path: "/collections/:collection",
+  capability: "data.stac.write",
+  middleware: [requireStacEnabled],
+  surfaces: {
+    mcp: {
+      name: "delete_stac_collection",
+      isEnabled: () => process.env.WITH_STAC === "true",
+      description:
+        "Permanently delete a STAC collection and all of its items from MMGIS's STAC server. Requires 'data.stac.write' and WITH_STAC=true.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        collection: stacIdSchema(z, "STAC collection ID to delete"),
+      }),
+      toRequest: (args) => ({
+        path: `/collections/${encodeURIComponent(args.collection)}`,
+      }),
+    },
+  },
+  async handler(req, res) {
+    if (!isValidStacId(req.params.collection)) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Invalid STAC collection identifier.",
+      });
+    }
+    return proxyStacWrite(
+      res,
+      `${stacBaseUrl()}/collections/${encodeURIComponent(req.params.collection)}`,
+      "DELETE"
+    );
+  },
+});
+
+defineRoute(router, {
+  method: "post",
+  path: "/collections/:collection/bulk_items",
+  capability: "data.stac.write",
+  middleware: [requireStacEnabled],
+  surfaces: {
+    mcp: {
+      name: "upsert_stac_items",
+      isEnabled: () => process.env.WITH_STAC === "true",
+      description:
+        "Bulk upsert (or insert) 1..500 STAC items into a collection (e.g. registering COGs discovered with list_mission_files + inspect_raster_metadata). Auto-fills type='Feature', stac_version='1.0.0', collection, and links=[]. For local COGs in Docker, asset href is '/Missions/<mission>/...'. Requires 'data.stac.write' and WITH_STAC=true.",
+      mutating: true,
+      inputSchema: (z) => ({
+        collection: stacIdSchema(z, "Target STAC collection ID"),
+        method: z
+          .enum(["upsert", "insert"])
+          .optional()
+          .describe("Bulk write mode: 'upsert' (default, overwrites existing item IDs) or 'insert'"),
+        items: z
+          .array(
+            z.object({
+              id: stacIdSchema(z, "Unique STAC item ID"),
+              geometry: z
+                .record(z.any())
+                .optional()
+                .describe("GeoJSON geometry (optional; auto-derived as Polygon from bbox when omitted)"),
+              bbox: z.array(z.number()).min(4).max(6).describe("Item bounding box [west, south, east, north]"),
+              properties: z
+                .record(z.any())
+                .describe("STAC properties (must include ISO-8601 'datetime' or start_datetime/end_datetime)"),
+              assets: z
+                .record(
+                  z.object({
+                    href: z.string().min(1).describe("Asset path/URL (e.g. '/Missions/<mission>/Layers/foo.tif')"),
+                    type: z.string().optional().describe("Media type (e.g. 'image/tiff; application=geotiff; profile=cloud-optimized')"),
+                    title: z.string().optional(),
+                    roles: z.array(z.string()).optional(),
+                  }).passthrough()
+                )
+                .describe("STAC assets map (e.g. { asset: { href, type, roles: ['data'] } })"),
+              stac_extensions: z.array(z.string()).optional(),
+            }).passthrough()
+          )
+          .min(1)
+          .max(500)
+          .describe("Array of 1..500 STAC item objects to write"),
+      }),
+      toRequest: (args) => ({
+        path: `/collections/${encodeURIComponent(args.collection)}/bulk_items`,
+        body: { method: args.method || "upsert", items: args.items },
+      }),
+    },
+  },
+  async handler(req, res) {
+    const collectionId = req.params.collection;
+    if (!isValidStacId(collectionId)) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Invalid STAC collection identifier.",
+      });
+    }
+    const rawItems = req.body && req.body.items;
+    const method = req.body && req.body.method === "insert" ? "insert" : "upsert";
+    const itemList = Array.isArray(rawItems)
+      ? rawItems
+      : rawItems && typeof rawItems === "object"
+      ? Object.values(rawItems)
+      : null;
+
+    if (!itemList || itemList.length === 0 || itemList.length > 500) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Provide 'items' as an array (or map) of 1..500 STAC items.",
+      });
+    }
+
+    const itemsMap = {};
+    const itemIds = [];
+    for (const item of itemList) {
+      if (!item || typeof item !== "object" || !isValidStacId(item.id)) {
+        return res.status(400).send({
+          status: "failure",
+          message: "Every STAC item must include a valid 'id' (not '.', '..', or containing path/query characters).",
+        });
+      }
+      if (!Array.isArray(item.bbox) || item.bbox.length < 4 || !item.properties || !item.assets) {
+        return res.status(400).send({
+          status: "failure",
+          message: `STAC item '${item.id}' must include 'bbox', 'properties', and 'assets'.`,
+        });
+      }
+      const id = item.id.trim();
+      const geometry =
+        item.geometry && typeof item.geometry === "object"
+          ? item.geometry
+          : bboxToPolygonGeometry(item.bbox);
+      itemsMap[id] = {
+        ...item,
+        type: "Feature",
+        stac_version: item.stac_version || "1.0.0",
+        id,
+        collection: collectionId,
+        geometry,
+        links: Array.isArray(item.links) ? item.links : [],
+      };
+      itemIds.push(id);
+    }
+
+    return proxyStacWrite(
+      res,
+      `${stacBaseUrl()}/collections/${encodeURIComponent(collectionId)}/bulk_items`,
+      "POST",
+      { items: itemsMap, method },
+      { collection: collectionId, method, count: itemIds.length, itemIds }
+    );
+  },
+});
+
+defineRoute(router, {
+  method: "delete",
+  path: "/collections/:collection/items/:itemId",
+  capability: "data.stac.write",
+  middleware: [requireStacEnabled],
+  surfaces: {
+    mcp: {
+      name: "delete_stac_item",
+      isEnabled: () => process.env.WITH_STAC === "true",
+      description:
+        "Delete a single STAC item from a collection in MMGIS's STAC server. Requires 'data.stac.write' and WITH_STAC=true.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        collection: stacIdSchema(z, "STAC collection ID"),
+        itemId: stacIdSchema(z, "STAC item ID to delete"),
+      }),
+      toRequest: (args) => ({
+        path: `/collections/${encodeURIComponent(args.collection)}/items/${encodeURIComponent(args.itemId)}`,
+      }),
+    },
+  },
+  async handler(req, res) {
+    if (!isValidStacId(req.params.collection) || !isValidStacId(req.params.itemId)) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Invalid STAC collection or item identifier.",
+      });
+    }
+    return proxyStacWrite(
+      res,
+      `${stacBaseUrl()}/collections/${encodeURIComponent(req.params.collection)}/items/${encodeURIComponent(req.params.itemId)}`,
+      "DELETE"
+    );
+  },
+});
+
 module.exports = router;

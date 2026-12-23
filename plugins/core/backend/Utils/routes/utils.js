@@ -4,7 +4,7 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { resolvers } = require("../../../../../API/permissions/authorize");
 const { defineRoute } = require("../../../../../API/routeBuilder");
 
 const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
