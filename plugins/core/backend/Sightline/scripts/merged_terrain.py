@@ -17,6 +17,7 @@
 # that disagree, and nothing is ever shifted.
 
 import math
+import os
 
 import numpy as np
 from osgeo import gdal, osr
@@ -68,9 +69,13 @@ class MergedTerrain:
     def __init__(self, paths, lat, lng, max_radius_m):
         dems = []
         for index, path in enumerate(paths):
-            ds = gdal.Open(path, GA_ReadOnly)
+            name = os.path.basename(path)
+            try:
+                ds = gdal.Open(path, GA_ReadOnly)
+            except RuntimeError:
+                raise RuntimeError("Could not open DEM: " + name) from None
             if not ds.GetProjection():
-                raise RuntimeError("DEM has no projection: " + path)
+                raise RuntimeError("DEM has no projection: " + name)
             dems.append((_cell_size_m(ds), index, _with_real_heights(ds)))
         self.dems = sorted(dems, key=lambda d: d[:2])
         self.max_radius_m = max_radius_m
