@@ -580,14 +580,40 @@ router.post("/change", authorize("draw.use"), async function (req, res, next) {
     },
   };
 
-  // Alow leads to edit file info
-  if (isLead)
-    updateObj = {
-      where: {
-        id: req.body.id,
-        is_master: false, //No editing these
-      },
-    };
+  // Leads may reassign the mission of any file. They may edit the info of
+  // another user's file only if it is public and its mission's DrawTool sets
+  // leadsCanEditFileInfo
+  if (isLead) {
+    let file = null;
+    let fileVars = null;
+    try {
+      file = await Table.findOne({ where: { id: req.body.id } });
+      if (file != null && file.file_owner !== req.user && file.public === "1")
+        fileVars = await getDrawToolVars(file.mission);
+    } catch (err) {
+      logger("error", "Failed to edit file.", req.originalUrl, req, err);
+      file = null;
+    }
+    if (file != null && file.file_owner !== req.user) {
+      if (fileVars != null && fileVars.leadsCanEditFileInfo === true)
+        updateObj = {
+          where: {
+            id: req.body.id,
+            public: "1",
+            is_master: false, //No editing these
+          },
+        };
+      else if (toUpdateTo.mission != null) {
+        toUpdateTo = { mission: toUpdateTo.mission };
+        updateObj = {
+          where: {
+            id: req.body.id,
+            is_master: false, //No editing these
+          },
+        };
+      }
+    }
+  }
   Table.update(toUpdateTo, updateObj)
     .then(() => {
       res.send({
