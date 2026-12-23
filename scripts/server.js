@@ -301,6 +301,10 @@ pgSessionStore.destroy = (sid, cb) => {
   sessionLastTouch.delete(sid);
   return origDestroy(sid, cb);
 };
+require("../API/permissions/principal").onInvalidate(() => {
+  sessionReadCache.clear();
+  sessionLastTouch.clear();
+});
 if (origTouch) {
   pgSessionStore.touch = (sid, sess, cb) => {
     const now = Date.now();
