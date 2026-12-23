@@ -5,6 +5,18 @@
 const express = require("express");
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
+
+function filterOccurrences(occurrences, mcpPolicy, cfg) {
+  if (!occurrences || typeof occurrences !== "object" || !cfg || cfg.allowedMissions === null) {
+    return occurrences;
+  }
+  const filtered = {};
+  for (const [mission, refs] of Object.entries(occurrences)) {
+    if (mcpPolicy.isMissionAllowedByCeiling(mission, cfg)) filtered[mission] = refs;
+  }
+  return filtered;
+}
 
 const Busboy = require("busboy");
 const inspect = require("util").inspect;
@@ -19,8 +31,104 @@ const Datasets = datasets.Datasets;
 const makeNewDatasetTable = datasets.makeNewDatasetTable;
 
 //Returns dataset rows based on search
-router.post("/get", authorize("data.datasets.read"), function (req, res, next) {
-  get(req, res, next);
+defineRoute(router, {
+  method: "post",
+  path: "/get",
+  capability: "data.datasets.read",
+  handler(req, res, next) {
+    get(req, res, next);
+  },
+  surfaces: {
+    mcp: {
+      name: "search_dataset",
+      description:
+        "Query rows in a hosted MMGIS tabular dataset. Pass `column` + `search` for exact-value matching, or omit both to sample up to `limit` rows (default 20 when browsing, 100 when filtering).",
+      mutating: false,
+      inputSchema: (z) => ({
+        dataset: z.string().min(1).describe("Bare dataset name (from list_datasets)"),
+        column: z.string().min(1).optional().describe("Exact column name to filter on (omit with `search` to sample rows)"),
+        search: z.string().optional().describe("Exact value to match in `column`"),
+        limit: z.number().int().positive().max(100).optional().describe("Max rows to return (1–100)"),
+      }),
+      toRequest: (args) => {
+        const hasColumn = Boolean(args.column);
+        const hasSearch = args.search !== undefined;
+        if (hasColumn !== hasSearch) {
+          return {
+            errorResponse: {
+              status: 400,
+              body: {
+                status: "failure",
+                message:
+                  "Provide both 'column' and 'search' to filter rows, or omit both to sample rows.",
+              },
+            },
+          };
+        }
+        const query = {
+          dataset: args.dataset,
+          limit: args.limit || (hasColumn ? 100 : 20),
+        };
+        if (hasColumn) {
+          query.column = args.column;
+          query.search = args.search;
+        }
+        return {
+          body: {
+            queries: JSON.stringify([query]),
+          },
+        };
+      },
+      async formatResult(res, args, { req, router: targetRouter, baseUrl, invokeRouter }) {
+        if (res.status < 400 && Array.isArray(res.body?.body) && res.body.body.length === 0) {
+          const listRes = await invokeRouter(targetRouter, {
+            method: "POST",
+            path: "/entries",
+            baseUrl,
+            body: {},
+            sourceReq: req,
+          });
+          const entries = Array.isArray(listRes.body?.body?.entries) ? listRes.body.body.entries : [];
+          const matched = entries.find((e) => e && e.name === args.dataset);
+          if (!matched) {
+            return {
+              status: 404,
+              body: {
+                status: "failure",
+                message: `Dataset '${args.dataset}' not found. Call list_datasets to see available datasets.`,
+              },
+            };
+          }
+          const availableColumns = Array.isArray(matched.columns) ? matched.columns : null;
+          return {
+            status: 400,
+            body: {
+              status: "failure",
+              message: availableColumns && availableColumns.length > 0
+                ? `Query failed for dataset '${args.dataset}' on column '${args.column}'. Available columns: ${availableColumns.join(", ")}.`
+                : `Query failed for dataset '${args.dataset}' on column '${args.column}'. Verify that column '${args.column}' exists.`,
+              ...(availableColumns ? { availableColumns } : {}),
+            },
+          };
+        }
+        // Omit internal PostgreSQL table name from MCP response.
+        if (res.status < 400 && Array.isArray(res.body?.body)) {
+          return {
+            status: res.status,
+            body: {
+              ...res.body,
+              body: res.body.body.map((item) => {
+                if (!item || typeof item !== "object" || !("table" in item)) return item;
+                const { table: _omitted, ...rest } = item;
+                return rest;
+              }),
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
 });
 function get(req, res, next) {
   const queries = JSON.parse(req.body.queries);
@@ -41,19 +149,34 @@ function get(req, res, next) {
       .then((result) => {
         if (result) {
           const column = queries[i].column;
-          sequelize
-            .query(
-              "SELECT * FROM " +
-                Utils.forceAlphaNumUnder(result.dataValues.table) +
-                ' WHERE "' +
-                Utils.forceAlphaNumUnder(column) +
-                '"=:search ORDER BY id ASC LIMIT 100',
-              {
-                replacements: {
-                  search: queries[i].search,
-                },
-              }
-            )
+          const rowLimit = Math.min(
+            Math.max(parseInt(queries[i].limit, 10) || 100, 1),
+            100
+          );
+          const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
+          const queryPromise = column
+            ? sequelize.query(
+                "SELECT * FROM " +
+                  safeTable +
+                  ' WHERE "' +
+                  Utils.forceAlphaNumUnder(column) +
+                  '"=:search ORDER BY id ASC LIMIT :rowLimit',
+                {
+                  replacements: {
+                    search: queries[i].search,
+                    rowLimit,
+                  },
+                }
+              )
+            : sequelize.query(
+                "SELECT * FROM " +
+                  safeTable +
+                  " ORDER BY id ASC LIMIT :rowLimit",
+                {
+                  replacements: { rowLimit },
+                }
+              );
+          queryPromise
             .then(([r]) => {
               results.push({
                 ...queries[i],
@@ -80,13 +203,62 @@ function get(req, res, next) {
 }
 
 //Returns a list of entries in the datasets table
-router.post("/entries", authorize("data.datasets.read"), function (req, res, next) {
+defineRoute(router, {
+  method: "post",
+  path: "/entries",
+  capability: "data.datasets.read",
+  surfaces: {
+    mcp: {
+      name: "list_datasets",
+      description:
+        "List tabular datasets hosted in MMGIS (name, updated timestamp, columns, num_rows, and mission layer occurrences). Wire datasets onto vector layers using the bare <name> in variables.datasetLinks[].dataset (no 'datasets:' prefix).",
+      mutating: false,
+      inputSchema: (z) => ({
+        query: z
+          .string()
+          .optional()
+          .describe("Optional case-insensitive substring filter on dataset name"),
+      }),
+      toRequest: () => ({ body: {} }),
+      formatResult(res, args, { cfg, mcpPolicy }) {
+        if (res.status >= 400 || !res.body) return res;
+        if (res.body.status === "failure" && !res.body.message) {
+          return { status: 200, body: { status: "success", count: 0, entries: [] } };
+        }
+        const rawEntries = Array.isArray(res.body?.body?.entries)
+          ? res.body.body.entries
+          : Array.isArray(res.body?.entries)
+          ? res.body.entries
+          : null;
+        if (!rawEntries) return res;
+        let entries = rawEntries;
+        if (args.query) {
+          const q = args.query.toLowerCase();
+          entries = entries.filter((e) => e && e.name && String(e.name).toLowerCase().includes(q));
+        }
+        entries = entries.map((e) =>
+          e && typeof e === "object" && e.occurrences
+            ? { ...e, occurrences: filterOccurrences(e.occurrences, mcpPolicy, cfg) }
+            : e
+        );
+        return { status: 200, body: { status: "success", count: entries.length, entries } };
+      },
+    },
+  },
+  handler(req, res, next) {
   Datasets.findAll()
     .then((sets) => {
       if (sets) {
         let entries = [];
+        const tableByName = new Map();
+        const tableNames = [];
         for (let i = 0; i < sets.length; i++) {
           entries.push({ name: sets[i].name, updated: sets[i].updatedAt });
+          if (sets[i].table) {
+            const safeTable = Utils.forceAlphaNumUnder(sets[i].table);
+            tableByName.set(sets[i].name, safeTable);
+            tableNames.push(safeTable);
+          }
         }
         // For each entry, list all occurrences in latest configuration objects
         sequelize
@@ -103,6 +275,54 @@ router.post("/entries", authorize("data.datasets.read"), function (req, res, nex
             `
           )
           .then(async ([results]) => {
+            // Attach column schemas from information_schema (excluding internal Sequelize columns)
+            if (tableNames.length > 0) {
+              try {
+                const [colRows] = await sequelize.query(
+                  `
+                  SELECT table_name, column_name
+                  FROM information_schema.columns
+                  WHERE table_schema = current_schema()
+                    AND table_name IN (:tables)
+                  ORDER BY table_name ASC, ordinal_position ASC;
+                  `,
+                  { replacements: { tables: tableNames } }
+                );
+                const internalCols = new Set(["id", "createdAt", "updatedAt"]);
+                const colsByTable = new Map();
+                for (const row of colRows || []) {
+                  if (!row || internalCols.has(row.column_name)) continue;
+                  if (!colsByTable.has(row.table_name)) colsByTable.set(row.table_name, []);
+                  colsByTable.get(row.table_name).push(row.column_name);
+                }
+                for (const entry of entries) {
+                  const tbl = tableByName.get(entry.name);
+                  if (tbl && colsByTable.has(tbl)) {
+                    entry.columns = colsByTable.get(tbl);
+                  }
+                  if (tbl) {
+                    try {
+                      const [countRows] = await sequelize.query(
+                        `SELECT COUNT(*)::int AS num_rows FROM "${tbl}";`
+                      );
+                      if (countRows && countRows[0] && countRows[0].num_rows != null) {
+                        entry.num_rows = countRows[0].num_rows;
+                      }
+                    } catch (_countErr) {
+                      // Ignore count failure for individual missing/unreadable tables
+                    }
+                  }
+                }
+              } catch (colErr) {
+                logger(
+                  "warn",
+                  "Failed to load dataset column schemas.",
+                  req.originalUrl,
+                  req,
+                  colErr
+                );
+              }
+            }
             // Populate occurrences, only in missions the caller can view
             const viewable = await missionNamesWith(req, "mission.view");
             results.forEach((m) => {
@@ -159,6 +379,7 @@ router.post("/entries", authorize("data.datasets.read"), function (req, res, nex
         status: "failure",
       });
     });
+  },
 });
 
 /*
@@ -518,91 +739,179 @@ router.post("/upload", authorize("data.datasets.write"), function (req, res, nex
   }
 });
 
-router.post("/recreate", authorize("data.datasets.write"), function (req, res, next) {
-  // Disable timeout
-  req.setTimeout(0);
-
-  makeNewDatasetTable(
-    req.body.name || req.fields.name,
-    req.body.header || JSON.parse(req.fields.header),
-    function (result) {
-      let checkEnding = result.table.split("_");
-      if (checkEnding[checkEnding.length - 1] !== "datasets") {
-        logger("error", "Malformed table name.", req.originalUrl, req);
-        res.send({
-          status: "failed",
-          message: "Malformed table name",
-        });
-        return;
-      }
-
-      if (req.body.mode == "full") {
-        sequelize
-          .query(
-            "TRUNCATE TABLE " +
-              Utils.forceAlphaNumUnder(result.table) +
-              " RESTART IDENTITY",
-            {
-              replacements: {},
-            }
-          )
-          .then(() => {
-            populateDatasetTable(
-              result.tableObj,
-              JSON.parse(req.body.csv),
-              function (success) {
-                res.send({
-                  status: success == true ? "success" : "failure",
-                  message: "",
-                  body: {},
-                });
-              }
-            );
-
-            return null;
-          })
-          .catch((err) => {
-            logger("error", "Recreation error.", req.originalUrl, req, err);
-            res.send(result);
-          });
-      } else if (req.body.mode == "append") {
-        populateDatasetTable(
-          result.tableObj,
-          JSON.parse(req.body.csv),
-          function (success) {
-            res.send({
-              status: success == true ? "success" : "failure",
-              message: "",
-              body: {},
-            });
-          }
+defineRoute(router, {
+  method: "post",
+  path: "/recreate",
+  capability: "data.datasets.write",
+  surfaces: {
+    mcp: {
+      name: "recreate_dataset",
+      description:
+        "Create, replace (mode='full'), or append rows to (mode='append') a tabular MMGIS dataset from an array of JSON row objects. Columns default to the keys of the first row if omitted.",
+      mutating: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: (z) => ({
+        name: z.string().min(1).describe("Dataset name (alphanumeric/underscores)"),
+        rows: z
+          .array(z.record(z.string(), z.any()))
+          .min(1)
+          .describe("Array of row objects to insert"),
+        columns: z
+          .array(z.string().min(1))
+          .optional()
+          .describe("Optional ordered list of column names (defaults to keys of rows[0])"),
+        mode: z
+          .enum(["full", "append"])
+          .optional()
+          .describe("'full' (default) truncates and replaces all rows; 'append' adds rows"),
+      }),
+      toRequest: (args) => {
+        const header =
+          Array.isArray(args.columns) && args.columns.length > 0
+            ? args.columns
+            : Object.keys((args.rows && args.rows[0]) || {});
+        return {
+          body: {
+            name: args.name,
+            header,
+            mode: args.mode || "full",
+            csv: JSON.stringify(args.rows || []),
+          },
+        };
+      },
+      formatResult(res, args) {
+        if (res.status >= 400 || res.body?.status !== "success") return res;
+        const storedName = String(args.name || "").replace(
+          /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+          ""
         );
-      }
+        const columns =
+          Array.isArray(args.columns) && args.columns.length > 0
+            ? args.columns
+            : Object.keys((args.rows && args.rows[0]) || {});
+        const rowsSubmitted = Array.isArray(args.rows) ? args.rows.length : 0;
+        const mode = args.mode || "full";
+        return {
+          status: res.status,
+          body: {
+            status: "success",
+            message:
+              res.body.message ||
+              `Dataset '${storedName}' updated (${mode}: ${rowsSubmitted} row(s)).`,
+            body: {
+              ...(res.body.body && typeof res.body.body === "object" ? res.body.body : {}),
+              name: storedName,
+              mode,
+              rowsSubmitted,
+              columns,
+            },
+          },
+        };
+      },
     },
-    function (result) {
-      res.send(result);
+  },
+  handler: function (req, res, next) {
+    // Disable timeout
+    if (typeof req.setTimeout === "function") {
+      req.setTimeout(0);
     }
-  );
 
-  function populateDatasetTable(Table, csv, cb) {
-    Table.bulkCreate(csv, {
-      returning: true,
-    })
-      .then(function (response) {
-        cb(true);
-      })
-      .catch(function (err) {
-        logger(
-          "error",
-          "Datasets: Failed to populate a dataset table!",
-          req.originalUrl,
-          req,
-          err
-        );
-        cb(false);
-        return null;
+    const header = req.body.header || (req.fields && JSON.parse(req.fields.header));
+    if (!Array.isArray(header) || header.length === 0) {
+      res.status(400).send({
+        status: "failure",
+        message: "Dataset 'header' (columns) must be a non-empty array of column names.",
       });
-  }
+      return;
+    }
+
+    makeNewDatasetTable(
+      req.body.name || (req.fields && req.fields.name),
+      header,
+      function (result) {
+        let checkEnding = result.table.split("_");
+        if (checkEnding[checkEnding.length - 1] !== "datasets") {
+          logger("error", "Malformed table name.", req.originalUrl, req);
+          res.send({
+            status: "failed",
+            message: "Malformed table name",
+          });
+          return;
+        }
+
+        if (req.body.mode == "full") {
+          sequelize
+            .query(
+              "TRUNCATE TABLE " +
+                Utils.forceAlphaNumUnder(result.table) +
+                " RESTART IDENTITY",
+              {
+                replacements: {},
+              }
+            )
+            .then(() => {
+              populateDatasetTable(
+                result.tableObj,
+                JSON.parse(req.body.csv),
+                function (success) {
+                  res.send({
+                    status: success == true ? "success" : "failure",
+                    message: "",
+                    body: {},
+                  });
+                }
+              );
+
+              return null;
+            })
+            .catch((err) => {
+              logger("error", "Recreation error.", req.originalUrl, req, err);
+              res.send(result);
+            });
+        } else if (req.body.mode == "append") {
+          populateDatasetTable(
+            result.tableObj,
+            JSON.parse(req.body.csv),
+            function (success) {
+              res.send({
+                status: success == true ? "success" : "failure",
+                message: "",
+                body: {},
+              });
+            }
+          );
+        }
+      },
+      function (result) {
+        res.send(result);
+      }
+    );
+
+    function populateDatasetTable(Table, csv, cb) {
+      Table.bulkCreate(csv, {
+        returning: true,
+      })
+        .then(function (response) {
+          cb(true);
+        })
+        .catch(function (err) {
+          logger(
+            "error",
+            "Datasets: Failed to populate a dataset table!",
+            req.originalUrl,
+            req,
+            err
+          );
+          cb(false);
+          return null;
+        });
+    }
+  },
 });
 
 module.exports = router;

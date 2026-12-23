@@ -34,37 +34,53 @@ _LUNAR_HOUR_SEC = _LUNAR_SYNODIC_SEC / 24.0
 _LUNAR_MIN_SEC = _LUNAR_HOUR_SEC / 60.0
 _LUNAR_SEC_SEC = _LUNAR_MIN_SEC / 60.0
 
+def _find_subdir_ci(base_dir, name):
+    """Resolve a subdirectory case-insensitively (preferring exact match)."""
+    exact = os.path.join(base_dir, name)
+    if os.path.isdir(exact):
+        return exact
+    target_low = name.lower()
+    try:
+        for entry in sorted(os.listdir(base_dir)):
+            full = os.path.join(base_dir, entry)
+            if entry.lower() == target_low and os.path.isdir(full):
+                return full
+    except OSError:
+        pass
+    return None
+
+
 def _load_kernels(body, target):
     package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\','/')
-    PATH_TO_KERNELS = '../../spice/kernels/'
+    kernels_root = os.path.realpath(os.path.join(package_dir, '../../spice/kernels'))
+    exts = ('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')
+
+    def _safe_kernel_dir(cand_path):
+        cand = os.path.realpath(cand_path)
+        if cand != kernels_root and not cand.startswith(kernels_root + os.sep):
+            raise ValueError("Invalid SPICE kernel directory path")
+        return cand
+
+    dirs_to_scan = [kernels_root]
+    body_dir = _find_subdir_ci(kernels_root, body)
+    if body_dir:
+        safe_body = _safe_kernel_dir(body_dir)
+        dirs_to_scan.append(safe_body)
+        target_dir = _find_subdir_ci(safe_body, target)
+        if target_dir:
+            dirs_to_scan.append(_safe_kernel_dir(target_dir))
 
     kernels_to_load = []
-    try:
-        path = PATH_TO_KERNELS
-        for x in os.listdir(os.path.join(package_dir, path)):
-            if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
-                kernels_to_load.append(path + x)
-    except:
-        pass
-
-    try:
-        path = PATH_TO_KERNELS + body + '/'
-        for x in os.listdir(os.path.join(package_dir, path)):
-            if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
-                kernels_to_load.append(path + x)
-    except:
-        pass
-
-    try:
-        path = PATH_TO_KERNELS + body + '/' + target + '/'
-        for x in os.listdir(os.path.join(package_dir, path)):
-            if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
-                kernels_to_load.append(path + x)
-    except:
-        pass
+    for d in dirs_to_scan:
+        try:
+            for x in sorted(os.listdir(_safe_kernel_dir(d))):
+                if x.endswith(exts):
+                    kernels_to_load.append(os.path.join(d, x))
+        except (OSError, ValueError):
+            pass
 
     for k in kernels_to_load:
-        spiceypy.furnsh(os.path.join(package_dir, k))
+        spiceypy.furnsh(k)
 
 
 def _lunar_utc_to_lsmt(utc_time, lon_deg):
@@ -148,12 +164,19 @@ def chronice(body, target, fromFormat, time, lon_deg=None):
 
     bodyLow = body.lower()
     targetLow = target.lower()
+    fromLow = fromFormat.lower()
+
+    if fromLow not in ('utc', 'lmst'):
+        return json.dumps({
+            "error": True,
+            "message": f"Unsupported from format '{fromFormat}'. Expected 'utc' or 'lmst'."
+        })
 
     # --- Lunar LSMT (uses et2lst) ---
     if bodyLow == 'moon':
         if lon_deg is None:
             return json.dumps({"error": True, "message": "Lunar LSMT requires observer longitude"})
-        if fromFormat == 'utc':
+        if fromLow == 'utc':
             result = _lunar_utc_to_lsmt(time, lon_deg)
         else:
             result = _lunar_lsmt_to_utc(time, lon_deg)
@@ -165,8 +188,13 @@ def chronice(body, target, fromFormat, time, lon_deg=None):
         targetId = -76900
     elif targetLow == 'mars2020':
         targetId = -168900
+    else:
+        return json.dumps({
+            "error": True,
+            "message": f"Unsupported target '{target}' for body '{body}'. Expected 'MARS2020' or 'MSL' (or body='MOON', target='MOON')."
+        })
 
-    if fromFormat == 'utc':
+    if fromLow == 'utc':
         et = spiceypy.utc2et(time)
         result = spiceypy.sce2s(targetId, et)
         result = sclk2lmst(result, targetLow)
@@ -215,5 +243,6 @@ lon_deg = float(unquote(sys.argv[5])) if len(sys.argv) > 5 else None
 
 try:
     print(chronice(body, target, fromFormat, time, lon_deg))
-except:
-    print(json.dumps({"error": True, "message": 'Error: ' + str(sys.exc_info()[0])}))
+except Exception as exc:
+    sys.stderr.write(f"chronice error: {exc}\n")
+    print(json.dumps({"error": True, "message": "SPICE time conversion failed."}))

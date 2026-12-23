@@ -271,3 +271,115 @@ test.describe('MMGIS logout', () => {
     expect(savedProxyIdentity(req.session)).toBeNull();
   });
 });
+
+test.describe('OIDC / JWT Bearer principal resolution', () => {
+  test('resolves a linked (provider, subject) Bearer JWT to its User principal and replaces stale provider groups', async () => {
+    const origFindOne = fakeModels.AuthIdentity.findOne;
+    const origGroupMembers = fakeModels.AuthGroupMember.findAll;
+    const origGroups = fakeModels.AuthGroup.findAll;
+    const origBindings = bindingRows.slice();
+    process.env.AUTH_PROVIDERS = '["oidc","local"]';
+    fakeModels.AuthIdentity.findOne = async ({ where }) =>
+      where.provider === 'oidc' && where.subject === 'oidc-sub-1' ? { user_id: 1 } : null;
+    fakeModels.AuthGroupMember.findAll = async ({ where }) =>
+      where.user_id === 1 ? [{ group_id: 10 }, { group_id: 11 }] : [];
+    fakeModels.AuthGroup.findAll = async ({ where }) => {
+      const all = [
+        { id: 10, source: 'local', external_name: null },
+        { id: 11, source: 'oidc', external_name: 'stale-group' },
+        { id: 12, source: 'oidc', external_name: 'live-group' },
+      ];
+      if (where.id) return all.filter((g) => where.id.includes(g.id));
+      if (where.source && where.external_name)
+        return all.filter((g) => g.source === where.source && where.external_name.includes(g.external_name));
+      return [];
+    };
+    bindingRows.push(
+      { id: 101, role: 'data_admin', scope_type: 'global', subject_type: 'group', subject_id: '11' },
+      { id: 102, role: 'mission_admin', scope_type: 'global', subject_type: 'group', subject_id: '12' }
+    );
+    try {
+      const p = await principal.resolvePrincipal({
+        headers: { authorization: 'Bearer header.payload.sig' },
+        session: {},
+        identity: {
+          provider: 'oidc',
+          subject: 'oidc-sub-1',
+          username: 'admin',
+          groups: ['live-group'],
+          fromBearer: true,
+          resolveLinkedUser: true,
+        },
+      });
+      expect(p.kind).toBe('user');
+      expect(p.userId).toBe(1);
+      expect(policy.isSuperAdmin(p)).toBe(true);
+      expect(p.groupIds).toEqual(expect.arrayContaining([10, 12]));
+      expect(p.groupIds).not.toContain(11);
+    } finally {
+      fakeModels.AuthIdentity.findOne = origFindOne;
+      fakeModels.AuthGroupMember.findAll = origGroupMembers;
+      fakeModels.AuthGroup.findAll = origGroups;
+      bindingRows.length = 0;
+      bindingRows.push(...origBindings);
+      process.env.AUTH_PROVIDERS = '["proxy","local"]';
+    }
+  });
+
+  test('falls back to external principal when a verified Bearer JWT has no linked User', async () => {
+    const origFindOne = fakeModels.AuthIdentity.findOne;
+    fakeModels.AuthIdentity.findOne = async () => null;
+    try {
+      const p = await principal.resolvePrincipal({
+        headers: { authorization: 'Bearer header.payload.sig' },
+        session: {},
+        identity: {
+          provider: 'oidc',
+          subject: 'unlinked-sub',
+          username: 'guest-oidc',
+          groups: [],
+          fromBearer: true,
+          resolveLinkedUser: true,
+        },
+      });
+      expect(p.kind).toBe('external');
+      expect(p.userId).toBeNull();
+      expect(policy.isSuperAdmin(p)).toBe(false);
+    } finally {
+      fakeModels.AuthIdentity.findOne = origFindOne;
+    }
+  });
+
+  test('fails closed as invalid_token when a Bearer JWT was rejected (req.identity is null)', async () => {
+    const p = await principal.resolvePrincipal({
+      headers: { authorization: 'Bearer bad.jwt.token' },
+      session: { uid: 1 },
+      identity: null,
+    });
+    expect(p.kind).toBe('invalid_token');
+    expect(p.authenticated).toBe(false);
+  });
+
+  test('fails closed as invalid_token when a Bearer JWT belongs to another user than the session', async () => {
+    const origFindOne = fakeModels.AuthIdentity.findOne;
+    fakeModels.AuthIdentity.findOne = async () => ({ user_id: 2 });
+    try {
+      const p = await principal.resolvePrincipal({
+        headers: { authorization: 'Bearer header.payload.sig' },
+        session: { uid: 1 },
+        identity: {
+          provider: 'oidc',
+          subject: 'oidc-sub-2',
+          username: 'other',
+          groups: [],
+          fromBearer: true,
+          resolveLinkedUser: true,
+        },
+      });
+      expect(p.kind).toBe('invalid_token');
+      expect(p.authenticated).toBe(false);
+    } finally {
+      fakeModels.AuthIdentity.findOne = origFindOne;
+    }
+  });
+});

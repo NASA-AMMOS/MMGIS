@@ -1,0 +1,28 @@
+{
+  "uuid": "f3a8b2c4-5d6e-4f7a-9b8c-1d2e3f4a5b6c",
+  "id": "core-mcp",
+  "name": "Mcp",
+  "display_name": "MCP Server",
+  "description": "Stateless Streamable HTTP Model Context Protocol (MCP) endpoint at /api/mcp for AI-assisted mission administration.",
+  "aliases": [
+    "mcp"
+  ],
+  "version": "core",
+  "type": "backend",
+  "tier": "core",
+  "overridable": false,
+  "required": false,
+  "routes": {
+    "prefix": "/api/mcp",
+    "auth": "user"
+  },
+  "dependencies": {
+    "npm": {
+      "@modelcontextprotocol/sdk": "^1.32.3",
+      "zod": "^4.0.0"
+    }
+  },
+  "author": "NASA-AMMOS/MMGIS",
+  "license": "Apache-2.0",
+  "repository": "NASA-AMMOS/MMGIS"
+}
