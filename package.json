@@ -1,6 +1,6 @@
 {
   "name": "mmgis",
-  "version": "5.6.0-20261222",
+  "version": "5.6.1-20261223",
   "description": "A web-based mapping and localization solution for science operation on planetary missions.",
   "homepage": "build",
   "repository": {
