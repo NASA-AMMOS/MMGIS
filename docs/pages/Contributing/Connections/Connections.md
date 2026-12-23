@@ -1,14 +1,14 @@
 ---
-layout: page
 title: Service Connections
-permalink: /contributing/connections
-parent: Contributing
-nav_order: 4
+slug: contributing/connections
+sidebar:
+  order: 4
+description: "Build outbound Service Connection plugins (such as NASA Earthdata) that let MMGIS tools authenticate per user against external data APIs."
 ---
 
-# Service Connections
+Developer guide for building outbound third-party service connection plugins (such as NASA Earthdata) under `plugins/<container>/connections/`.
 
-##### Contents
+**Contents**
 
 - [In one sentence](#in-one-sentence)
 - [Connections vs. auth providers](#connections-vs-auth-providers)

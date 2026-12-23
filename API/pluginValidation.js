@@ -676,6 +676,7 @@ const KNOWN_FIELDS = {
     "priority",
     "envs",
     "routes",
+    "mcp",
   ]),
   interaction: new Set([
     ...COMMON_FIELDS,
