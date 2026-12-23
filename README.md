@@ -250,7 +250,7 @@ See [`plugins/README.md`](plugins/README.md) for the full CLI reference, `plugin
 
 https://www.apache.org/licenses/LICENSE-2.0
 
-Copyright (c) 2026, California Institute of Technology ("Caltech"). U.S. Government sponsorship acknowledged.
+Copyright (c) 2027, California Institute of Technology ("Caltech"). U.S. Government sponsorship acknowledged.
 
 All rights reserved.
 
