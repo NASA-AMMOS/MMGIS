@@ -88,7 +88,7 @@ test.describe("mmgis-compute server & computeClient", () => {
       [
         "import os, time",
         "def handle_slow_echo(payload):",
-        "    time.sleep(0.15)",
+        "    time.sleep(float(payload.get('sleep', 0.15)))",
         "    return {'echo': payload.get('v'), 'pid': os.getpid(), 'omp': os.environ.get('OMP_NUM_THREADS')}",
         "def handle_stream_lines(payload):",
         "    delay = float(payload.get('delay', 0))",
@@ -166,19 +166,22 @@ test.describe("mmgis-compute server & computeClient", () => {
         }
       }
 
-      // Aborting a queued/running /run request frees the queue & worker promptly
+      // Aborting queued/running /run requests frees the queue & workers well before job completion
       const ac1 = new AbortController();
       const ac2 = new AbortController();
       const ac3 = new AbortController();
       const slowCalls = [
-        computeClient.call("core-echo:slow_echo", { v: "d1" }, { baseUrl, signal: ac1.signal }).catch(() => "aborted"),
-        computeClient.call("core-echo:slow_echo", { v: "d2" }, { baseUrl, signal: ac2.signal }).catch(() => "aborted"),
-        computeClient.call("core-echo:slow_echo", { v: "d3" }, { baseUrl, signal: ac3.signal }).catch(() => "aborted"),
+        computeClient.call("core-echo:slow_echo", { v: "d1", sleep: 3.0 }, { baseUrl, signal: ac1.signal }).catch(() => "aborted"),
+        computeClient.call("core-echo:slow_echo", { v: "d2", sleep: 3.0 }, { baseUrl, signal: ac2.signal }).catch(() => "aborted"),
+        computeClient.call("core-echo:slow_echo", { v: "d3", sleep: 3.0 }, { baseUrl, signal: ac3.signal }).catch(() => "aborted"),
       ];
-      setTimeout(() => { ac1.abort(); ac2.abort(); ac3.abort(); }, 40);
+      setTimeout(() => { ac1.abort(); ac2.abort(); ac3.abort(); }, 60);
       await Promise.all(slowCalls);
+      await new Promise((r) => setTimeout(r, 350));
+      const t0 = Date.now();
       const afterAbort = await computeClient.call("core-echo:slow_echo", { v: "alive" }, { baseUrl });
       expect(JSON.parse(afterAbort.body.toString("utf8")).echo).toBe("alive");
+      expect(Date.now() - t0).toBeLessThan(1500);
 
       // Unknown operation returns 404 which triggers fallback check
       let caught = null;
