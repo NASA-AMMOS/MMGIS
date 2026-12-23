@@ -256,4 +256,95 @@ test.describe("MCP registration for list_mission_files (MCP-only) and STAC write
       { name: "upsert_stac_items", mutating: true },
     ]);
   });
+
+  test("initialize instructions are dynamically filtered by caller role and MCP ceilings", async () => {
+    const { z } = await import("zod");
+    const mcpTools = require("../../plugins/core/backend/Mcp/tools");
+    const mcpPolicy = require("../../plugins/core/backend/Mcp/policy");
+    const { buildServerInstructions } = require("../../plugins/core/backend/Mcp/routes/mcp");
+
+    const allTools = mcpTools.buildToolDefinitions(z);
+    const fullCfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "false",
+      MCP_ALLOWED_CAPABILITIES:
+        "site.view,mission.view,mission.layer.edit,mission.config.edit,mission.files.list,mission.create,mission.manage,groups.manage,options.manage,data.geodatasets.read,data.geodatasets.write,data.datasets.read,data.datasets.write,data.stac.read,data.stac.write",
+    });
+
+    const defaultCfg = mcpPolicy.config({
+      MCP_ENABLED: "true",
+      MCP_READ_ONLY: "false",
+    });
+
+    const forPrincipal = (principal, cfg = fullCfg) => {
+      const visible = allTools.filter(
+        (t) =>
+          (typeof t.isEnabled !== "function" || t.isEnabled()) &&
+          mcpPolicy.canListTool(principal, t, cfg)
+      );
+      return buildServerInstructions(visible, cfg);
+    };
+
+    const viewerDefaultText = forPrincipal(
+      {
+        authenticated: true,
+        id: "v",
+        username: "v",
+        bindings: [{ role: "viewer", scope: "mission:m1" }],
+      },
+      defaultCfg
+    );
+    expect(viewerDefaultText).toContain("Access mode: read-only");
+    expect(viewerDefaultText).not.toContain("list_mission_files");
+    expect(viewerDefaultText).not.toContain("expectedVersion");
+    expect(viewerDefaultText).not.toContain("rollback_mission_config");
+    expect(viewerDefaultText).not.toContain("STAC");
+    expect(viewerDefaultText).not.toContain("GeoDatasets");
+
+    const layerEditorText = forPrincipal(
+      {
+        authenticated: true,
+        id: "le",
+        username: "le",
+        bindings: [{ role: "layer_editor", scope: "mission:m1" }],
+      },
+      defaultCfg
+    );
+    expect(layerEditorText).toContain("expectedVersion");
+    expect(layerEditorText).not.toContain("placement.path");
+    expect(layerEditorText).not.toContain("rollback_mission_config");
+    expect(layerEditorText).not.toContain("list_mission_files");
+    expect(layerEditorText).not.toContain("STAC");
+
+    const prevWithStac = process.env.WITH_STAC;
+    process.env.WITH_STAC = "true";
+    try {
+      const dataAdminText = forPrincipal({
+        authenticated: true,
+        id: "da",
+        username: "da",
+        bindings: [{ role: "data_admin", scope: "global" }],
+      });
+      expect(dataAdminText).toContain("GeoDatasets");
+      expect(dataAdminText).toContain("Datasets");
+      expect(dataAdminText).toContain("create_stac_collection");
+      expect(dataAdminText).not.toContain("list_mission_files");
+      expect(dataAdminText).not.toContain("expectedVersion");
+
+      const superAdminFullText = forPrincipal({
+        authenticated: true,
+        id: "sa",
+        username: "sa",
+        bindings: [{ role: "superadmin", scope: "global" }],
+      });
+      expect(superAdminFullText).toContain("list_mission_files");
+      expect(superAdminFullText).toContain("create_stac_collection");
+      expect(superAdminFullText).toContain("expectedVersion");
+      expect(superAdminFullText).toContain("rollback_mission_config");
+      expect(superAdminFullText).not.toContain("Access mode: read-only");
+    } finally {
+      if (prevWithStac === undefined) delete process.env.WITH_STAC;
+      else process.env.WITH_STAC = prevWithStac;
+    }
+  });
 });
