@@ -4,7 +4,7 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
-const { resolvers } = require("../../../../../API/permissions/authorize");
+const { resolvers, can } = require("../../../../../API/permissions/authorize");
 const { defineRoute } = require("../../../../../API/routeBuilder");
 
 const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
@@ -389,9 +389,24 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
-    if (req.query.stacCollection != null) queryTilesetTimesStac(req, res);
-    else queryTilesetTimesDir(req, res);
+  async handler(req, res) {
+    if (req.query.stacCollection != null) {
+      queryTilesetTimesStac(req, res);
+      return;
+    }
+    const missionName = extractMissionFromPath(req.query?.path);
+    const missionRes =
+      missionName && missionName !== "__invalid_path__"
+        ? await resolvers.mission(() => missionName)(req)
+        : null;
+    if (missionRes) {
+      if (!(await can(req, "mission.view", missionRes))) {
+        return res.status(403).send({ status: "failure", message: "Forbidden" });
+      }
+    } else if (!(await can(req, "site.admin"))) {
+      return res.status(403).send({ status: "failure", message: "Forbidden" });
+    }
+    queryTilesetTimesDir(req, res);
   },
 });
 

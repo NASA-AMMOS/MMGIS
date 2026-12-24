@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { authorize, resolvers, can } = require("../../../../../API/permissions/authorize");
 const { execFile } = require("child_process");
 const path = require("path");
 
@@ -17,16 +17,9 @@ const scriptsDir = path.join(__dirname, "..", "scripts");
 
 router.post(
   "/horizonprofile",
-  authorize(
-    "mission.view",
-    resolvers.mission(
-      (req) =>
-        validateMissionsPath.extractMissionFromPath(req.body?.path) ||
-        "__unknown_mission__",
-    ),
-  ),
+  authorize.inHandler("site.view", "mission.view on DEM path"),
   computeLimiter,
-  function (req, res) {
+  async function (req, res) {
   // Validate required fields
   if (req.body.path == null || req.body.lat == null || req.body.lng == null) {
     return res.status(400).json({ error: true, message: "path, lat, and lng are required" });
@@ -38,14 +31,27 @@ router.post(
     return res.status(400).json({ error: true, message: pathResult.error });
   }
 
+  const missionName = validateMissionsPath.extractMissionFromPath(pathResult.decoded);
+  const missionRes =
+    missionName && missionName !== "__invalid_path__"
+      ? await resolvers.mission(() => missionName)(req)
+      : null;
+  if (missionRes) {
+    if (!(await can(req, "mission.view", missionRes))) {
+      return res.status(403).json({ error: true, message: "Forbidden" });
+    }
+  } else if (!(await can(req, "site.admin"))) {
+    return res.status(403).json({ error: true, message: "Forbidden" });
+  }
+
   // Validate and cap numeric parameters
   const lat = Number(req.body.lat);
   const lng = Number(req.body.lng);
-  const observerHeight = Number(req.body.observerHeight || 0);
-  const numAzimuths = Math.min(Number(req.body.numAzimuths || 360), 3600);
-  const maxRadius = Math.min(Number(req.body.maxRadius || 5000), 500000);
-  const minSkipRadius = Number(req.body.minSkipRadius || 0);
-  const planetRadius = Number(req.body.planetRadius || 0);
+  const observerHeight = Number(req.body.observerHeight ?? 0);
+  const numAzimuths = Math.min(Number(req.body.numAzimuths ?? 360), 3600);
+  const maxRadius = Math.min(Number(req.body.maxRadius ?? 5000), 500000);
+  const minSkipRadius = Number(req.body.minSkipRadius ?? 0);
+  const planetRadius = Number(req.body.planetRadius ?? 0);
 
   if (
     [lat, lng, observerHeight, numAzimuths, maxRadius, minSkipRadius, planetRadius].some((v) => !isFinite(v)) ||

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { authorize, resolvers, can } = require("../../../../../API/permissions/authorize");
 const { spawn } = require("child_process");
 const path = require("path");
 const zlib = require("zlib");
@@ -15,16 +15,9 @@ const scriptsDir = path.join(__dirname, "..", "scripts");
 
 router.post(
   "/sightmap",
-  authorize(
-    "mission.view",
-    resolvers.mission(
-      (req) =>
-        validateMissionsPath.extractMissionFromPath(req.body?.dem) ||
-        "__unknown_mission__",
-    ),
-  ),
+  authorize.inHandler("site.view", "mission.view on DEM path"),
   computeLimiter,
-  function (req, res) {
+  async function (req, res) {
   const isBatch = req.body.startTime != null && req.body.endTime != null && req.body.stepSeconds != null;
   if (req.body.dem == null || req.body.lat == null || req.body.lng == null || req.body.target == null) {
     return res.status(400).json({ error: true, message: "dem, lat, lng, and target are required" });
@@ -72,6 +65,19 @@ router.post(
   const pathResult = validateMissionsPath(req.body.dem);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+
+  const missionName = validateMissionsPath.extractMissionFromPath(pathResult.decoded);
+  const missionRes =
+    missionName && missionName !== "__invalid_path__"
+      ? await resolvers.mission(() => missionName)(req)
+      : null;
+  if (missionRes) {
+    if (!(await can(req, "mission.view", missionRes))) {
+      return res.status(403).json({ error: true, message: "Forbidden" });
+    }
+  } else if (!(await can(req, "site.admin"))) {
+    return res.status(403).json({ error: true, message: "Forbidden" });
   }
 
   const lat = Number(req.body.lat);
