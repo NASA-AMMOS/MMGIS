@@ -2,22 +2,67 @@ import $ from 'jquery'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
 
-import * as THREE from '../../../external/THREE/three118'
-
-import Photosphere from './Photosphere'
-import ModelViewer from './ModelViewer'
-import PDFViewer from './PDFViewer'
-
 import Dropy from '../../../external/Dropy/dropy'
+
+import { createViewerHost } from './ViewerHost'
+import { createImageRenderer } from './renderers/ImageRenderer'
+import { createPhotosphereRenderer } from './renderers/PhotosphereRenderer'
+import { createModelRenderer } from './renderers/ModelRenderer'
+import { createPDFRenderer } from './renderers/PDFRenderer'
+import { createVideoRenderer } from './renderers/VideoRenderer'
+import { createGifRenderer } from './renderers/GifRenderer'
 
 import './Viewer_.css'
 
 let L = window.L
 
+let host = null
+let resizeObserver = null
+
+function createHostApi() {
+    return {
+        getMap: () => Viewer_.Map_,
+        getLookupPath: () => Viewer_.lookupPath,
+        getOverlay: () => Viewer_.imageViewerOverlay,
+        getBounds: () => Viewer_.bounds,
+        calculateBounds: () => Viewer_.calculateBounds(),
+        setLoading: (text, visible) => {
+            if (!Viewer_.toolBarLoading) return
+            if (text != null) Viewer_.toolBarLoading.html(text)
+            Viewer_.toolBarLoading.css('opacity', visible ? '1' : '0')
+        },
+        setBaseToolbarVisible: (visible) => {
+            if (!Viewer_.baseToolbar) return
+            Viewer_.baseToolbar.css('display', visible ? 'flex' : 'none')
+        },
+        setIntroVisible: (visible) => {
+            if (!Viewer_.imageIntro) return
+            Viewer_.imageIntro.css('display', visible ? 'block' : 'none')
+        },
+        setImageViewerRefs: (container, osdMap) => {
+            Viewer_.imageViewer = container
+            Viewer_.imageViewerMap = osdMap
+        },
+        setPhotosphereContainer: (container) => {
+            Viewer_.imagePanorama = container
+        },
+        setPhotosphereInstance: (instance) => {
+            Viewer_.photosphere = instance
+        },
+        setModelContainer: (container) => {
+            Viewer_.imageModel = container
+        },
+        setModelInstance: (instance) => {
+            Viewer_.modelviewer = instance
+        },
+    }
+}
+
 var Viewer_ = {
     wasInitialized: false,
     viewer: $('#viewer'),
     images: [],
+    items: [],
     feature: null,
     layer: null,
     imageDiv: null,
@@ -36,149 +81,39 @@ var Viewer_ = {
     imageViewerMap: null,
     imagePanorama: null,
     imageModel: null,
-    imagePDF: null,
-    imageVideo: null,
-    imageGif: null,
     imageIntro: null,
     photosphere: null,
     modelviewer: null,
-    pdfviewer: null,
     baseToolbar: null,
     lookupPath: null,
     toolBar: null,
     toolBarSelector: null,
+    toolBarLoading: null,
+    toolBarhelp: null,
     lastImageId: null,
     Map_: null,
+    _pendingRenderers: [],
+
     init: function () {
         this.viewer = $('#viewer')
-        this.imageViewer = $('<div>')
-            .attr('id', 'imageViewerMap')
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%',
-                'display': 'none',
-                'cursor': 'crosshair'
-            })
-        $('#viewer').append(this.imageViewer)
-
-        this.imagePanorama = $('<div>')
-            .attr('id', 'imagePanoramaWebGL')
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%',
-                'display': 'none'
-            })
-        $('#viewer').append(this.imagePanorama)
-
-        this.imageModel = $('<div>')
-            .attr('id', 'imageModelWebGL')
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%',
-                'display': 'none'
-            })
-        $('#viewer').append(this.imageModel)
-
-        this.imagePDF = $('<div>')
-            .attr('id', 'imagePDF')
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%',
-                'display': 'none'
-            })
-        $('#viewer').append(this.imagePDF)
-
-        const pdfInnerDiv = $('<div>')
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%',
-                'overflow-y': 'auto',
-                'display': 'flex',
-                'justify-content': 'center'
-            })
-        this.imagePDF.append(pdfInnerDiv)
-
-        const pdfViewerWrapper = $('<div>')
-            .attr('id', 'pdfViewerWrapper')
-            .css({
-                'position': 'absolute',
-                'overflow-y': 'auto',
-                'width': '100%',
-                'top': '35px',
-                'padding': '60px 0px',
-                'height': 'calc(100% - 35px)'
-            })
-        pdfInnerDiv.append(pdfViewerWrapper)
-
-        this.imageVideo = $('<div>')
-            .attr('id', 'imageVideo')
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'top': '40px',
-                'height': 'calc(100% - 80px)',
-                'display': 'none',
-                'background': 'black'
-            })
-        $('#viewer').append(this.imageVideo)
-
-        const videoPlayer = $('<video>')
-            .attr({
-                'id': 'videoPlayer',
-                'controls': true
-            })
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%',
-                'object-fit': 'contain'
-            })
-        this.imageVideo.append(videoPlayer)
-
-        this.imageGif = $('<div>')
-            .attr('id', 'imageGif')
-            .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%',
-                'display': 'none',
-                'align-items': 'center',
-                'justify-content': 'center',
-                'background': 'var(--color-a)'
-            })
-        $('#viewer').append(this.imageGif)
-
-        const gifImage = $('<img>')
-            .attr('id', 'gifImage')
-            .css({
-                'max-width': '100%',
-                'max-height': '100%',
-                'object-fit': 'contain'
-            })
-        this.imageGif.append(gifImage)
 
         this.imageIntro = $('<div>')
             .attr('id', 'imageViewerIntro')
             .css({
-                'position': 'absolute',
-                'width': '100%',
-                'height': '100%'
+                position: 'absolute',
+                width: '100%',
+                height: '100%',
             })
-        $('#viewer').append(this.imageIntro)
+        this.viewer.append(this.imageIntro)
 
         const introMessage = $('<div>')
             .css({
-                'position': 'absolute',
-                'top': '50%',
-                'left': '50%',
-                'transform': 'translateX(-50%) translateY(-50%)',
-                'width': '200px',
-                'text-align': 'center'
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: 'translateX(-50%) translateY(-50%)',
+                width: '200px',
+                'text-align': 'center',
             })
             .html('To begin, select any imagery-enabled feature.')
         this.imageIntro.append(introMessage)
@@ -187,49 +122,142 @@ var Viewer_ = {
 
         buildToolBar()
 
-        this.imageViewerMap = OpenSeadragon({
-            id: 'imageViewerMap',
-            //prefixUrl: 'scripts/external/OpenSeadragon/images/',
-            //showNavigationControl: false,
-            showFullPageControl: false,
-            zoomInButton: 'osd-zoomin',
-            zoomOutButton: 'osd-zoomout',
-            homeButton: 'osd-home',
-            showNavigator: true,
-            navigatorPosition: 'ABSOLUTE',
-            navigatorTop: 'calc( 100% - 135px )',
-            navigatorLeft: '12px',
-            navigatorHeight: '128px',
-            navigatorWidth: '128px',
-            minZoomLevel: 0.5,
-            maxZoomLevel: 12,
-            ajaxWithCredentials: true,
-            //zoomPerClick: 1, //disables click to zoom for tools...
-            imageSmoothingEnabled: false,
+        const hostApi = createHostApi()
+        host = createViewerHost({
+            onEmpty: () => {
+                hostApi.setBaseToolbarVisible(false)
+                hostApi.setIntroVisible(true)
+            },
+            onBeforeShow: (item) => {
+                if (Viewer_.Map_) {
+                    Viewer_.Map_.rmNotNull(Viewer_.Map_.tempPhotosphereWedge)
+                }
+                Viewer_.url = item.url || null
+                if (
+                    Object.prototype.hasOwnProperty.call(item, 'master') &&
+                    item.master != null
+                ) {
+                    Viewer_.masterImg = item.master
+                    if (!F_.isUrlAbsolute(Viewer_.masterImg)) {
+                        Viewer_.masterImg =
+                            '../../../../' + L_.missionPath + Viewer_.masterImg
+                    }
+                } else {
+                    Viewer_.masterImg = null
+                }
+            },
+            onMountRenderer: (renderer) => {
+                renderer.mount?.(Viewer_.viewer, hostApi)
+            },
         })
+
+        // Register built-in renderers.
+        host.registerRenderer(createModelRenderer())
+        host.registerRenderer(createPhotosphereRenderer())
+        host.registerRenderer(createPDFRenderer())
+        host.registerRenderer(createVideoRenderer())
+        host.registerRenderer(createGifRenderer())
+        host.registerRenderer(createImageRenderer())
+
+        // Register any renderers queued before init().
+        for (const r of this._pendingRenderers) {
+            host.registerRenderer(r)
+        }
+        this._pendingRenderers = []
+
+        // Eagerly mount OpenSeadragon so MeasureTool can bind handlers before
+        // the first image is loaded.
+        host.mountRenderer('image')
+
+        if (typeof ResizeObserver !== 'undefined' && this.viewer[0]) {
+            resizeObserver = new ResizeObserver(() => {
+                Viewer_.invalidateSize()
+            })
+            resizeObserver.observe(this.viewer[0])
+        }
 
         this.wasInitialized = true
     },
+
     fina: function (map_) {
         Viewer_.Map_ = map_
     },
-    clearImage: function () {
-        this.imagePanorama.css('display', 'none')
-        this.imageViewer.css('display', 'none')
-        this.imageModel.css('display', 'none')
-        this.imagePDF.css('display', 'none')
-        this.imageVideo.css('display', 'none')
-        this.imageGif.css('display', 'none')
-        this.baseToolbar.css('display', 'none')
-        this.imageIntro.css('display', 'block')
+
+    registerRenderer: function (renderer) {
+        if (host) {
+            return host.registerRenderer(renderer)
+        }
+        this._pendingRenderers.push(renderer)
+        return renderer
     },
-    //This sets the main image url that the shown image derives from
-    //This image can be any size as it won't ever be displayed
+
+    unregisterRenderer: function (id) {
+        if (host) {
+            return host.unregisterRenderer(id)
+        }
+        this._pendingRenderers = this._pendingRenderers.filter(
+            (r) => r.id !== id
+        )
+        return true
+    },
+
+    getRenderer: function (id) {
+        if (host) return host.getRenderer(id)
+        return this._pendingRenderers.find((r) => r.id === id) || null
+    },
+
+    clearImage: function () {
+        this.images = []
+        this.items = []
+        this.lastImageId = null
+        if (host) {
+            host.clear()
+        } else {
+            if (this.baseToolbar) this.baseToolbar.css('display', 'none')
+            if (this.imageIntro) this.imageIntro.css('display', 'block')
+        }
+    },
+
+    // This sets the main image url that the shown image derives from.
+    // This image can be any size as it won't ever be displayed.
     setMasterImage: function (m) {
         this.masterImg = m
     },
-    //images is [ { 'url': '', 'name': '', 'isPanoramic': false },{...}, ... ]
-    //Shows the first image too
+
+    // Generalized entry point for setting Viewer items (imagery, models,
+    // graphs, etc.) with optional feature/layer context.
+    setItems: function (items, ctx = {}) {
+        const list = Array.isArray(items) ? items : []
+        Viewer_.items = list
+        Viewer_.images = list
+        if (ctx.feature !== undefined) Viewer_.feature = ctx.feature
+        if (ctx.layer !== undefined) Viewer_.layer = ctx.layer
+
+        let initialIndex =
+            typeof ctx.initialIndex === 'number' ? ctx.initialIndex : 0
+        let setLocAfter = Boolean(ctx.setLocAfter)
+
+        if (L_.FUTURES.viewerImg !== null) {
+            initialIndex = L_.FUTURES.viewerImg
+            setLocAfter = true
+            L_.FUTURES.viewerImg = null
+        }
+
+        updateDropdown(list, initialIndex)
+
+        Viewer_.lastImageId = initialIndex
+        if (!this.wasInitialized || !host) return
+        host.setItems(list, {
+            ...ctx,
+            feature: Viewer_.feature,
+            layer: Viewer_.layer,
+            initialIndex,
+            setLocAfter,
+        })
+    },
+
+    // images is [ { 'url': '', 'name': '', 'isPanoramic': false }, ... ]
+    // Shows the first image too.
     changeImages: function (feature, layer) {
         let images = L_.propertiesToImages(
             feature.properties,
@@ -248,293 +276,19 @@ var Viewer_ = {
         }
 
         images = images || []
-        Viewer_.images = images
-        Viewer_.feature = feature
-        Viewer_.layer = layer
-
-        var imageI = 0
-        var setLocAfter = false
-        if (L_.FUTURES.viewerImg !== null) {
-            imageI = L_.FUTURES.viewerImg
-            setLocAfter = true
-            L_.FUTURES.viewerImg = null
-        }
-
-        updateDropdown(images, imageI)
-
-        Viewer_.changeImage(imageI, setLocAfter)
+        Viewer_.setItems(images, { feature, layer })
     },
-    //exts is optional. It's an array of extensions to to the url
-    //ext can also be false to skip changing the dropdown
-    //o is object with options url:"", isPanoramic:bool
-    //and optional options exts:[],ext:int/false, masterImg:""
+
     changeImage: function (imageId, setLocAfter) {
-        if (!this.wasInitialized) return
-
-        if (Viewer_.Map_)
-            Viewer_.Map_.rmNotNull(Viewer_.Map_.tempPhotosphereWedge)
-
-        let o = Viewer_.images[imageId]
-
+        if (!this.wasInitialized || !host) return
         Viewer_.lastImageId = imageId
-        if (o == null) {
-            this.imageModel.css('display', 'none')
-            this.imagePDF.css('display', 'none')
-            this.imagePanorama.css('display', 'none')
-            this.imageViewer.css('display', 'none')
-            this.imageVideo.css('display', 'none')
-            this.imageGif.css('display', 'none')
-            this.baseToolbar.css('display', 'none')
-            this.imageIntro.css('display', 'block')
-            return
-        }
-
-        //Make sure dropdown matches image
-
-        let url = o.url
-
-        Viewer_.toolBarLoading.html('Loading')
-        this.url = url
-
-        const extLow = F_.getExtension(url).toLowerCase()
-
-        if (o.hasOwnProperty('master') && o.master != null) {
-            this.masterImg = o.master
-            //Check if it's absolute or relative
-            //../../../../ is from get_profile to mmgis dir
-            if (!F_.isUrlAbsolute(this.masterImg))
-                this.masterImg =
-                    '../../../../' + L_.missionPath + this.masterImg
-        } else this.masterImg = null
-
-        if (o.isModel) {
-            this.imageModel.css('display', 'inherit')
-            this.imagePDF.css('display', 'none')
-            this.imagePanorama.css('display', 'none')
-            this.imageViewer.css('display', 'none')
-            this.imageVideo.css('display', 'none')
-            this.imageGif.css('display', 'none')
-            this.baseToolbar.css('display', 'none')
-
-            this.imageIntro.css('display', 'none')
-
-            if (this.modelviewer == null) {
-                this.modelviewer = ModelViewer(
-                    document.getElementById('imageModelWebGL'),
-                    this.lookupPath
-                )
-            }
-
-            let textureURL = o.texture
-            if (!F_.isUrlAbsolute(textureURL))
-                textureURL = '../../../../' + L_.missionPath + textureURL
-
-            window.onresize = this.modelviewer.resize
-            Viewer_.toolBarLoading.css('opacity', '1')
-            this.modelviewer.changeModel(
-                url,
-                textureURL,
-                function (err) {
-                    if (err) {
-                        console.log(err)
-                        Viewer_.toolBarLoading.html(err)
-                    } else {
-                        Viewer_.toolBarLoading.html('Loading')
-                        Viewer_.modelviewer.resize()
-                    }
-                },
-                function (progress) {
-                    Viewer_.toolBarLoading.html('Loading ' + progress + '%')
-                    if (progress == 100) {
-                        Viewer_.toolBarLoading.css('opacity', '0')
-                        if (setLocAfter) {
-                            var l = L_.FUTURES.viewerLoc
-                            Viewer_.modelviewer.setTarget(
-                                l[0],
-                                l[1],
-                                l[2],
-                                l[3],
-                                l[4],
-                                l[5]
-                            )
-                            L_.FUTURES.viewerLoc = null
-                        }
-                    }
-                }
-            )
-        } else if (o.isPanoramic) {
-            this.imagePanorama.css('display', 'inherit')
-            this.imageViewer.css('display', 'none')
-            this.imageModel.css('display', 'none')
-            this.imagePDF.css('display', 'none')
-            this.imageVideo.css('display', 'none')
-            this.imageGif.css('display', 'none')
-            this.baseToolbar.css('display', 'none')
-            this.imageIntro.css('display', 'none')
-
-            if (this.photosphere == null) {
-                this.photosphere = Photosphere(
-                    document.getElementById('imagePanoramaWebGL'),
-                    this.lookupPath,
-                    null,
-                    Viewer_.Map_
-                )
-            }
-            window.onresize = this.photosphere.resize
-
-            Viewer_.toolBarLoading.css('opacity', '1')
-            this.photosphere.changeImage(
-                o,
-                Viewer_.feature,
-                Viewer_.layer,
-                function (err) {
-                    if (err) {
-                        console.log(err)
-                        Viewer_.toolBarLoading.html(err)
-                    } else {
-                        Viewer_.toolBarLoading.css('opacity', '0')
-                        if (setLocAfter) {
-                            var l = L_.FUTURES.viewerLoc
-                            Viewer_.photosphere.setTarget(
-                                l[0],
-                                l[1],
-                                l[2],
-                                l[3]
-                            )
-                            L_.FUTURES.viewerLoc = null
-                        }
-                        Viewer_.photosphere.resize()
-                    }
-                }
-            )
-        } else if (/*o.type === 'document' && */ extLow === 'pdf') {
-            this.imagePDF.css('display', 'inherit')
-            this.imagePanorama.css('display', 'none')
-            this.imageViewer.css('display', 'none')
-            this.imageModel.css('display', 'none')
-            this.imageVideo.css('display', 'none')
-            this.imageGif.css('display', 'none')
-            this.baseToolbar.css('display', 'none')
-            this.imageIntro.css('display', 'none')
-
-            if (this.pdfviewer == null) {
-                this.pdfviewer = PDFViewer()
-            }
-
-            this.pdfviewer.changePDF(url, 'pdfViewerContainer', function (err) {
-                if (err) {
-                    console.log(err)
-                } else {
-                    console.log('here')
-                }
-            })
-        } else if (o.isVideo || extLow === 'webm' || extLow === 'mp4') {
-            this.imageVideo.css('display', 'inherit')
-            this.imagePDF.css('display', 'none')
-            this.imagePanorama.css('display', 'none')
-            this.imageViewer.css('display', 'none')
-            this.imageModel.css('display', 'none')
-            this.imageGif.css('display', 'none')
-            this.baseToolbar.css('display', 'none')
-            this.imageIntro.css('display', 'none')
-
-            // Get the video element
-            const videoElement = document.getElementById('videoPlayer')
-
-            // Set the video source
-            videoElement.src = url
-
-            // Handle loading events
-            Viewer_.toolBarLoading.css('opacity', '1')
-
-            videoElement.onloadeddata = function () {
-                Viewer_.toolBarLoading.css('opacity', '0')
-            }
-
-            videoElement.onerror = function () {
-                Viewer_.toolBarLoading.html('Error loading video')
-                setTimeout(() => {
-                    Viewer_.toolBarLoading.css('opacity', '0')
-                }, 2000)
-            }
-        } else if (o.isGif || extLow === 'gif') {
-            this.imageGif.css('display', 'flex')
-            this.imageVideo.css('display', 'none')
-            this.imagePDF.css('display', 'none')
-            this.imagePanorama.css('display', 'none')
-            this.imageViewer.css('display', 'none')
-            this.imageModel.css('display', 'none')
-            this.baseToolbar.css('display', 'flex')
-            this.imageIntro.css('display', 'none')
-
-            // Get the img element
-            const imgElement = document.getElementById('gifImage')
-
-            // Set the image source
-            imgElement.src = url
-
-            // Handle loading events
-            Viewer_.toolBarLoading.css('opacity', '1')
-
-            imgElement.onload = function () {
-                Viewer_.toolBarLoading.css('opacity', '0')
-            }
-
-            imgElement.onerror = function () {
-                Viewer_.toolBarLoading.html('Error loading GIF')
-                setTimeout(() => {
-                    Viewer_.toolBarLoading.css('opacity', '0')
-                }, 2000)
-            }
-        } else {
-            this.imageViewer.css('display', 'inherit')
-            this.imagePanorama.css('display', 'none')
-            this.imageModel.css('display', 'none')
-            this.imagePDF.css('display', 'none')
-            this.imageVideo.css('display', 'none')
-            this.imageGif.css('display', 'none')
-            this.baseToolbar.css('display', 'flex')
-            this.imageIntro.css('display', 'none')
-
-            if (Viewer_.imageViewerOverlay != null) {
-                Viewer_.imageViewerMap.removeLayer(Viewer_.imageViewerOverlay)
-            }
-            //Save the old image to get rid of it when the new one is loaded
-            //var oldImage = this.imageViewerMap.world.getItemAt( 0 );
-            Viewer_.toolBarLoading.css('opacity', '1')
-
-            if (o.isDZI || F_.getExtension(url).toLowerCase() === 'xml') {
-                finishLoad()
-                this.imageViewerMap.open(url)
-            } else {
-                finishLoad()
-                this.imageViewerMap.addSimpleImage({ url: url })
-            }
-        }
-        function finishLoad() {
-            var numImgs = Viewer_.imageViewerMap.world._items.length
-            for (var i = 0; i < numImgs; i++) {
-                var oldImg = Viewer_.imageViewerMap.world.getItemAt(i)
-                if (oldImg) {
-                    Viewer_.imageViewerMap.world.removeItem(oldImg)
-                }
-            }
-
-            Viewer_.toolBarLoading.css('opacity', '0')
-
-            if (setLocAfter) {
-                setTimeout(function () {
-                    //Because openseadragon's simple image open event is broken
-                    const l = L_.FUTURES.viewerLoc
-                    if (l)
-                        Viewer_.imageViewerMap.viewport.fitBounds(
-                            new OpenSeadragon.Rect(l[0], l[1], l[2], l[3])
-                        )
-                    L_.FUTURES.viewerLoc = null
-                }, 2000)
-            }
-        }
+        host.activateIndex(imageId, {
+            feature: Viewer_.feature,
+            layer: Viewer_.layer,
+            setLocAfter: Boolean(setLocAfter),
+        })
     },
+
     calculateBounds: function () {
         this.southWest = this.imageViewerMap.unproject(
             [0, this.h],
@@ -546,74 +300,27 @@ var Viewer_ = {
         )
         this.bounds = new L.LatLngBounds(this.southWest, this.northEast)
     },
+
     highlight: function (layer) {
-        if (this.photosphere != null) {
-            this.photosphere.highlight(layer)
+        if (host) {
+            host.highlight(layer)
         }
     },
+
     invalidateSize: function () {
-        if (this.modelviewer != null) {
-            this.modelviewer.resize()
-        }
-        if (this.photosphere != null) {
-            this.photosphere.resize()
-        }
-        if (this.imageViewerOverlay != null) {
-            this.imageViewerMap.invalidateSize()
-            this.calculateBounds()
-            this.imageViewerMap.setMaxBounds(this.bounds)
-        }
-        if (this.imageViewer != null) {
-            // Wait a bit for the viewer panel to be visible before updating the image viewer
-            setTimeout(function () {
-                Viewer_.imageViewerMap.viewport.fitBounds(
-                    Viewer_.imageViewerMap.viewport.getHomeBounds(),
-                    true
-                )
-            }, 10)
+        if (host) {
+            host.resize()
         }
     },
-    getLastImageId() {
+
+    getLastImageId: function () {
+        if (host) return host.getLastItemIndex()
         return Viewer_.lastImageId == null ? false : Viewer_.lastImageId
     },
-    getLocation() {
-        var o = Viewer_.images[Viewer_.lastImageId]
-        if (o == null) return false
 
-        if (o.isModel) {
-            var cam = Viewer_.modelviewer.camera
-            var con = Viewer_.modelviewer.controls
-
-            var pos = cam.position
-            var tar = con.target
-            return (
-                pos.x +
-                ',' +
-                pos.y +
-                ',' +
-                pos.z +
-                ',' +
-                tar.x +
-                ',' +
-                tar.y +
-                ',' +
-                tar.z
-            )
-        } else if (o.isPanoramic) {
-            var tar = Viewer_.photosphere.getTarget()
-            return (
-                tar[0].toFixed(5) +
-                ',' +
-                tar[1].toFixed(5) +
-                ',' +
-                tar[2].toFixed(5) +
-                ',' +
-                tar[3]
-            )
-        } else {
-            var b = Viewer_.imageViewerMap.viewport.getBounds()
-            return b.x + ',' + b.y + ',' + b.width + ',' + b.height
-        }
+    getLocation: function () {
+        if (host) return host.getLocation()
+        return false
     },
 }
 
@@ -623,10 +330,10 @@ function buildToolBar() {
     const toolBarContainer = $('<div>')
         .attr('class', 'childpointerevents')
         .css({
-            'display': 'flex',
+            display: 'flex',
             'flex-direction': 'column',
             'align-items': 'flex-end',
-            'padding': '5px'
+            padding: '5px',
         })
     $('#viewerToolBar').append(toolBarContainer)
     Viewer_.toolBar = toolBarContainer
@@ -634,9 +341,9 @@ function buildToolBar() {
     Viewer_.baseToolbar = $('<div>')
         .attr('class', 'osd-custom-buttons')
         .css({
-            'display': 'flex',
+            display: 'flex',
             'flex-direction': 'column',
-            'align-items': 'flex-end'
+            'align-items': 'flex-end',
         })
     Viewer_.toolBar.append(Viewer_.baseToolbar)
 
@@ -692,19 +399,25 @@ function buildToolBar() {
             ].join('')
         ))
 
+    Viewer_.baseToolbar.append(
+        $('<div>')
+            .attr('id', 'osd-zoomin')
+            .html("<i class='mdi mdi-plus mdi-18px'></i>")
+    )
+    Viewer_.baseToolbar.append(
+        $('<div>')
+            .attr('id', 'osd-zoomout')
+            .html("<i class='mdi mdi-minus mdi-18px'></i>")
+    )
+    Viewer_.baseToolbar.append(
+        $('<div>')
+            .attr('id', 'osd-home')
+            .html("<i class='mdi mdi-home-variant-outline mdi-18px'></i>")
+    )
 
-    Viewer_.baseToolbar.append($('<div>')
-        .attr('id', 'osd-zoomin')
-        .html("<i class='mdi mdi-plus mdi-18px'></i>"))
-    Viewer_.baseToolbar.append($('<div>')
-        .attr('id', 'osd-zoomout')
-        .html("<i class='mdi mdi-minus mdi-18px'></i>"))
-    Viewer_.baseToolbar.append($('<div>')
-        .attr('id', 'osd-home')
-        .html("<i class='mdi mdi-home-variant-outline mdi-18px'></i>"))
     $('#Viewer_SettingsSettings, #Viewer_Settings').click(function () {
-        var display = $('#Viewer_SettingsSettingsPanel').css('display')
-        if (display == 'none') {
+        const display = $('#Viewer_SettingsSettingsPanel').css('display')
+        if (display === 'none') {
             $('#Viewer_SettingsSettingsPanel').css('display', 'inherit')
             $('#Viewer_SettingsReset').css('display', 'inline')
         } else {
@@ -728,13 +441,13 @@ function buildToolBar() {
         })
     })
     $('.viewer_filterslider').on('input', function () {
-        let brightness = $(this).hasClass('viewer_filterslider_brightness')
+        const brightness = $(this).hasClass('viewer_filterslider_brightness')
             ? $(this).val()
             : $('.viewer_filterslider_brightness').val()
-        let contrast = $(this).hasClass('viewer_filterslider_contrast')
+        const contrast = $(this).hasClass('viewer_filterslider_contrast')
             ? $(this).val()
             : $('.viewer_filterslider_contrast').val()
-        let saturation = $(this).hasClass('viewer_filterslider_saturation')
+        const saturation = $(this).hasClass('viewer_filterslider_saturate')
             ? $(this).val()
             : $('.viewer_filterslider_saturate').val()
 
@@ -750,8 +463,7 @@ function buildToolBar() {
         })
     })
 
-    Viewer_.toolBarSelector = $('<div>')
-        .attr('id', 'viewer_dropdownselector')
+    Viewer_.toolBarSelector = $('<div>').attr('id', 'viewer_dropdownselector')
     Viewer_.toolBar.prepend(Viewer_.toolBarSelector)
 
     Viewer_.toolBarLoading = $('<div>')
@@ -763,65 +475,34 @@ function buildToolBar() {
         .attr('id', 'viewer_Help')
         .html('Rotate - Left Click and Drag<br>Zoom - Mouse Wheel')
     Viewer_.toolBar.append(Viewer_.toolBarhelp)
-
-    //I know, I know; it's not in the toolbar.
-    const oc = $('<button>')
-        .attr('id', 'viewerDeviceOrientationButton')
-    Viewer_.imagePanorama.append(oc)
-
-    oc.append($('<i>')
-        .css('transition', 'all 0.2s ease-in')
-        .attr('class', 'mdi mdi-screen-rotation mdi-24px')
-        .css('cursor', 'pointer'))
-    oc.append($('<div>').css('line-height', '27px'))
-
-    var ocButton = document.getElementById('viewerDeviceOrientationButton')
-    ocButton.onmouseleave = function () {
-        ocButton.style.opacity = '0.4'
-        ocButton.style.width = '45px'
-        ocButton.getElementsByTagName('div')[0].textContent = ''
-    }
-    ocButton.onmouseenter = function () {
-        ocButton.style.opacity = '1'
-        ocButton.style.width = '136px'
-        ocButton.getElementsByTagName('div')[0].textContent = 'TILT CONTROL'
-        setTimeout(function () {
-            ocButton.onmouseleave()
-        }, 3000)
-    }
-    ocButton.onclick = function () {
-        if (Viewer_.photosphere) {
-            Viewer_.photosphere.toggleControls()
-        }
-        setTimeout(function () {
-            ocButton.onmouseleave()
-        }, 3000)
-    }
 }
 
-function updateDropdown(images, imgI) {
-    var dropdownRefresh = false
-    images = images || []
+function updateDropdown(items, selectedIndex) {
+    items = items || []
 
     const noImageryName = 'No Imagery'
 
-    if (images.length == 0) {
-        images = [{ name: noImageryName }]
-        imgI = 0
+    if (items.length === 0) {
+        items = [{ name: noImageryName }]
+        selectedIndex = 0
+    } else if (
+        typeof selectedIndex !== 'number' ||
+        selectedIndex < 0 ||
+        selectedIndex >= items.length
+    ) {
+        selectedIndex = 0
     }
 
     $('#viewer_dropdownselector').html(
         Dropy.construct(
-            images.map((elm) => elm.name),
-            images[imgI].name,
-            imgI
+            items.map((elm) => elm.name),
+            items[selectedIndex].name,
+            selectedIndex
         )
     )
     Dropy.init($('#viewer_dropdownselector'), function (idx) {
         Viewer_.changeImage(idx)
     })
-
-    dropdownRefresh = true
 }
 
 export default Viewer_
