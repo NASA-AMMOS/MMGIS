@@ -113,6 +113,38 @@ class BadRequestError(Exception):
 class _ComputeHTTPServer(ThreadingHTTPServer):
     request_queue_size = 64
     daemon_threads = True
+    max_connections = 64
+
+    def __init__(self, *args, **kwargs):
+        self._conn_sem = threading.BoundedSemaphore(self.max_connections)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._conn_sem.acquire(blocking=False):
+            try:
+                request.sendall(
+                    b"HTTP/1.1 503 Service Unavailable\r\n"
+                    b"Content-Type: application/json\r\n"
+                    b"Connection: close\r\n"
+                    b"Retry-After: 5\r\n"
+                    b"Content-Length: 55\r\n\r\n"
+                    b'{"error":true,"message":"Too many concurrent requests"}'
+                )
+            except Exception:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._conn_sem.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._conn_sem.release()
 
 
 class _WorkerSlot:
@@ -191,6 +223,9 @@ class _WorkerSlot:
                 kind, data = self._res_q.get(timeout=min(0.15, remaining))
                 break
             except queue.Empty:
+                if not self.is_alive():
+                    self.terminate()
+                    raise RuntimeError("Compute worker exited unexpectedly")
                 continue
         self._tasks_done += 1
         self.last_used = time.monotonic()
@@ -215,6 +250,8 @@ class _WorkerSlot:
                 try:
                     kind, data = self._res_q.get(timeout=min(0.15, remaining))
                 except queue.Empty:
+                    if not self.is_alive():
+                        raise RuntimeError("Compute worker exited unexpectedly")
                     continue
                 if kind == "chunk":
                     on_chunk(data)
@@ -471,6 +508,7 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
     class ComputeRequestHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         disable_nagle_algorithm = True
+        timeout = 30
         server_version = "mmgis-compute"
         sys_version = ""
 
@@ -660,7 +698,8 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                 except TimeoutError as exc:
                     self._send_json(504, {"error": True, "message": str(exc)})
                 except Exception as exc:
-                    self._send_json(500, {"error": True, "message": str(exc)})
+                    print(f"[mmgis-compute] /run/{op_key} error: {exc}", file=sys.stderr, flush=True)
+                    self._send_json(500, {"error": True, "message": "Internal compute error"})
                 return
 
             if path.startswith("/stream/"):
@@ -722,11 +761,12 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                         self._send_json(503, {"error": True, "message": str(exc)}, {"Retry-After": "5"})
                         return
                 except Exception as exc:
+                    print(f"[mmgis-compute] /stream/{op_key} error: {exc}", file=sys.stderr, flush=True)
                     if not headers_sent:
-                        self._send_json(500, {"error": True, "message": str(exc)})
+                        self._send_json(500, {"error": True, "message": "Internal compute error"})
                         return
                     try:
-                        err_line = (json.dumps({"error": True, "message": str(exc)}) + "\n").encode("utf-8")
+                        err_line = (json.dumps({"error": True, "message": "Internal compute error"}) + "\n").encode("utf-8")
                         send_chunk(err_line)
                     except Exception:
                         pass
