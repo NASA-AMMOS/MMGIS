@@ -33,7 +33,7 @@ router.post("/logout", sameOriginOnly, apilimiter, authorize.public("login and a
   const bySession = uid != null && tokens.length > 0;
 
   clearLoginSession(req);
-  principal.invalidate();
+  principal.invalidateSession(req.sessionID, uid);
 
   if (!bySession && !MMGISUser) {
     res.send({ status: "failure", message: "No user." });

@@ -22,9 +22,14 @@ function models() {
 }
 
 const invalidateListeners = [];
+const sessionInvalidateListeners = [];
 // Lets other per-principal caches clear whenever access changes
 function onInvalidate(fn) {
   invalidateListeners.push(fn);
+}
+
+function onSessionInvalidate(fn) {
+  sessionInvalidateListeners.push(fn);
 }
 
 // Call after any change to bindings, groups, memberships or users
@@ -32,6 +37,15 @@ function invalidate() {
   generation++;
   cache.clear();
   invalidateListeners.forEach((fn) => fn());
+}
+
+// Scoped invalidation for a single logged-out session/user so other connected clients stay cached
+function invalidateSession(sessionId, userId) {
+  if (userId != null) {
+    cache.delete(`user:${userId}`);
+    cache.delete(`providerLinks:${userId}`);
+  }
+  sessionInvalidateListeners.forEach((fn) => fn({ sessionId, userId }));
 }
 
 function hashToken(token) {
@@ -520,6 +534,8 @@ module.exports = {
   externalPrincipal,
   invalidate,
   onInvalidate,
+  invalidateSession,
+  onSessionInvalidate,
   hashToken,
   isMcpRequest,
   tokenExpired,

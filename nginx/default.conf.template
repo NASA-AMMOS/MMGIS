@@ -7,7 +7,7 @@ map $http_upgrade $connection_upgrade {
 
 upstream mmgis_backend {
   server mmgis:${MMGIS_PORT};
-  keepalive 32;
+  keepalive 128;
 }
 
 server {
