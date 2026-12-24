@@ -81,10 +81,10 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
         // /cog/stac, /stac/*, and /mosaicjson/* are admin-only to prevent indirect local-file
         // reads via STAC Item hrefs or MosaicJSON tiles bypassing mission-scoped URL validation
         if (/\/cog\/stac(\/|\?|$)|\/titiler\/(stac|mosaicjson)(\/|\?|$)/i.test(url)) {
-          const { can } = require("../API/permissions/authorize");
-          Promise.resolve(can(req, "site.manage"))
-            .then((allowed) => {
-              if (allowed) return next();
+          const { ensurePrincipal } = require("../API/permissions/authorize");
+          Promise.resolve(ensurePrincipal(req))
+            .then((principal) => {
+              if (principal && principal.superadmin) return next();
               return res.status(403).json({
                 error: "Forbidden",
                 message: "Unauthorized",

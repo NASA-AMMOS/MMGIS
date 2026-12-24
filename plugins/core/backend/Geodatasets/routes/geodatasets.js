@@ -3291,6 +3291,9 @@ router.post(
       const principal = await ensurePrincipal(req);
       const existing = await Geodatasets.findOne({ where: { name: req.params.name } });
       if (!existing) {
+        if (!dataAccess.canWriteExistingData(principal, null, "data.geodatasets.write")) {
+          return res.status(403).send({ status: "failure", message: "Unauthorized" });
+        }
         return res.status(404).send({ status: "failure", message: "Geodataset not found." });
       }
       if (!dataAccess.canEditDataMissions(principal, existing.missions, "data.geodatasets.write")) {

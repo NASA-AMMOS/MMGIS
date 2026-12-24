@@ -5,14 +5,15 @@ const { fullyDecodePath, decodePathOnce } = validateMissionsPath;
 const logger = require("./logger");
 
 const MISSIONS_ROOT_DIR = path.resolve(__dirname, "..", "Missions");
-const UNSAFE_GDAL_EXT_RE = /\.(vrt|xml)($|[?#])/i;
+const UNSAFE_GDAL_EXT_RE = /\.(vrt|xml|json|geojson)($|[?#])/i;
 const UNSAFE_GDAL_XML_RE = /<vrtdataset\b|<gdal_wms\b|<gdal_wmts\b|<wcs_gdal\b/i;
 
 /**
  * Checks whether a GDAL dataset path (remote or local) is an indirect XML/VRT
- * descriptor that can reference arbitrary local files via <SourceFilename> or
- * <ServerUrl>. Checks both extension (.vrt/.xml) and, for existing local files,
- * the first 1024 bytes for XML/VRT magic headers (blocking renamed .vrt files).
+ * or JSON (STACIT/STACTA) descriptor that can reference arbitrary local files
+ * via <SourceFilename>, <ServerUrl>, or STAC asset hrefs. Checks both extension
+ * (.vrt/.xml/.json/.geojson) and, for existing local files, the first 1024 bytes
+ * for XML/JSON magic headers (blocking renamed indirect descriptors).
  */
 function isUnsafeGdalIndirectFile(pathOrUrl, localFsPath) {
   if (typeof pathOrUrl === "string") {
@@ -38,7 +39,12 @@ function isUnsafeGdalIndirectFile(pathOrUrl, localFsPath) {
         const buf = Buffer.alloc(1024);
         const bytesRead = fs.readSync(fd, buf, 0, 1024, 0);
         const head = buf.slice(0, bytesRead).toString("utf8").replace(/^\uFEFF/, "");
-        if (head.trimStart().startsWith("<") || UNSAFE_GDAL_XML_RE.test(head)) {
+        const trimmedHead = head.trimStart();
+        if (
+          trimmedHead.startsWith("<") ||
+          trimmedHead.startsWith("{") ||
+          UNSAFE_GDAL_XML_RE.test(head)
+        ) {
           return true;
         }
       }

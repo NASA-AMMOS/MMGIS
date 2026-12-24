@@ -158,7 +158,7 @@ function createTitilerUrlValidator() {
   }
 
   // Return middleware function
-  return async function validateTitilerUrl(req, res, next) {
+  async function validateTitilerUrl(req, res, next) {
     // Parse raw query string directly (URLSearchParams has no 1000-param truncation limit like Express qs)
     const rawUrl = typeof req.originalUrl === "string" ? req.originalUrl : "";
     const qIdx = rawUrl.indexOf("?");
@@ -252,7 +252,10 @@ function createTitilerUrlValidator() {
 
     // URL is valid, continue to proxy
     next();
-  };
+  }
+
+  validateTitilerUrl.classifyUrl = classifyTitilerUrl;
+  return validateTitilerUrl;
 }
 
 module.exports = createTitilerUrlValidator;

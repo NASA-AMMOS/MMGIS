@@ -24,20 +24,34 @@ function normalizeMissionUUIDs(raw) {
   return out;
 }
 
+function effectiveMissionsWith(principal, cap) {
+  const base = policy.missionsWith(principal, cap);
+  if (!principal || !Array.isArray(principal.mcpAllowedMissionUUIDs)) return base;
+  const ceiling = principal.mcpAllowedMissionUUIDs;
+  if (base === null) return ceiling.slice();
+  return base.filter((u) => ceiling.includes(u));
+}
+
 function canReadData(principal, rowMissions, writeCap) {
   if (!principal) return false;
   if (!principal.authenticated && principal.guestsAllowed === false) return false;
 
   const list = normalizeMissionUUIDs(rowMissions);
   if (list === null) {
+    if (
+      Array.isArray(principal.mcpAllowedMissionUUIDs) &&
+      principal.mcpAllowedMissionUUIDs.length === 0
+    ) {
+      return false;
+    }
     return policy.canReadSharedFolder(principal);
   }
 
-  const writable = policy.missionsWith(principal, writeCap);
+  const writable = effectiveMissionsWith(principal, writeCap);
   if (writable === null) return true;
   if (writable.length > 0 && list.some((u) => writable.includes(u))) return true;
 
-  const viewable = policy.missionsWith(principal, "mission.view");
+  const viewable = effectiveMissionsWith(principal, "mission.view");
   if (viewable === null) return list.length > 0;
   return list.some((u) => viewable.includes(u));
 }
@@ -46,7 +60,7 @@ function canWriteExistingData(principal, rowMissions, writeCap) {
   if (!principal) return false;
   if (!principal.authenticated && principal.guestsAllowed === false) return false;
 
-  const writable = policy.missionsWith(principal, writeCap);
+  const writable = effectiveMissionsWith(principal, writeCap);
   if (writable === null) return true;
   if (writable.length === 0) return false;
 
@@ -59,7 +73,7 @@ function canEditDataMissions(principal, rowMissions, writeCap) {
   if (!principal) return false;
   if (!principal.authenticated && principal.guestsAllowed === false) return false;
 
-  const writable = policy.missionsWith(principal, writeCap);
+  const writable = effectiveMissionsWith(principal, writeCap);
   if (writable === null) return true;
   if (writable.length === 0) return false;
 
@@ -105,7 +119,7 @@ async function resolveMissionInputToUUIDs(raw, opts = {}) {
 
   const writable =
     opts.principal && opts.writeCap
-      ? policy.missionsWith(opts.principal, opts.writeCap)
+      ? effectiveMissionsWith(opts.principal, opts.writeCap)
       : null;
   const scopedSet = Array.isArray(writable) ? new Set(writable) : null;
 
@@ -143,7 +157,7 @@ async function resolveMissionInputToUUIDs(raw, opts = {}) {
 }
 
 function resolveCreateMissions(principal, requestedMissions, writeCap) {
-  const writable = policy.missionsWith(principal, writeCap);
+  const writable = effectiveMissionsWith(principal, writeCap);
   if (writable === null) {
     if (requestedMissions === undefined || requestedMissions === null) {
       return { ok: true, missions: null };
@@ -182,7 +196,7 @@ function resolveCreateMissions(principal, requestedMissions, writeCap) {
 }
 
 function resolveUpdateMissions(principal, currentMissions, requestedMissions, writeCap) {
-  const writable = policy.missionsWith(principal, writeCap);
+  const writable = effectiveMissionsWith(principal, writeCap);
   if (writable === null) {
     if (requestedMissions === null) return { ok: true, missions: null };
     if (!Array.isArray(requestedMissions)) {
@@ -262,8 +276,8 @@ async function formatEntryMissions(principal, rowMissions, writeCap, allMissions
     };
   }
 
-  const viewable = policy.missionsWith(principal, "mission.view");
-  const writable = policy.missionsWith(principal, writeCap);
+  const viewable = effectiveMissionsWith(principal, "mission.view");
+  const writable = effectiveMissionsWith(principal, writeCap);
   const seesAll = viewable === null || writable === null;
   const visibleUUIDs = seesAll ? null : new Set([...(viewable || []), ...(writable || [])]);
 
