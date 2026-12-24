@@ -262,10 +262,7 @@ const middleware = {
             resolvedMissionsRoot,
             relUrlSplit[0].replace(/^\/+/, "")
           );
-          if (
-            resolvedDir !== resolvedMissionsRoot &&
-            !resolvedDir.startsWith(resolvedMissionsRoot + path.sep)
-          ) {
+          if (!resolvedDir.startsWith(resolvedMissionsRoot + path.sep)) {
             return res.sendStatus(404);
           }
           fs.readdir(
