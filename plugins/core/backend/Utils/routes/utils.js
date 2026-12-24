@@ -5,6 +5,8 @@
 const express = require("express");
 const router = express.Router();
 const { resolvers, can } = require("../../../../../API/permissions/authorize");
+const { ensurePrincipal } = require("../../../../../API/permissions/principal");
+const policy = require("../../../../../API/permissions/policy");
 const { defineRoute } = require("../../../../../API/routeBuilder");
 
 const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
@@ -429,11 +431,64 @@ defineRoute(router, {
 
 // TODO: Remove or move to Setup structure. Some are definitely still used.
 
+function extractRasterMissionArg(args) {
+  if (!args || !args.path) return null;
+  const mission = extractMissionFromPath(args.path);
+  if (mission) return mission;
+  return validateGdalDatasetPath(args.path).remote ? null : "__unknown_mission__";
+}
+
+function authorizeRasterPath(req, res, next) {
+  ensurePrincipal(req)
+    .then(async (principal) => {
+      if (principal.kind === "invalid_token") {
+        return res.status(principal.tokenStatus || 403).json({
+          error: true,
+          message: principal.tokenError || "Unauthorized Token!",
+        });
+      }
+      if (!principal.authenticated && principal.guestsAllowed === false) {
+        return res.status(403).json({ error: true, message: "Forbidden" });
+      }
+      const pathResult = validateGdalDatasetPath(req.body?.path);
+      if (pathResult.error) {
+        const missions = policy.missionsWith(principal, "mission.view");
+        const hasAnyView =
+          policy.can(principal, "site.view", null) ||
+          missions === null ||
+          (Array.isArray(missions) && missions.length > 0);
+        if (!hasAnyView) {
+          return res.status(403).json({ error: true, message: "Forbidden" });
+        }
+        req._validatedGdalPath = pathResult;
+        return next();
+      }
+      if (pathResult.remote) {
+        if (!policy.can(principal, "site.view", null)) {
+          return res.status(403).json({ error: true, message: "Forbidden" });
+        }
+      } else if (!(await validateMissionsPath.canViewMissionsPath(req, pathResult))) {
+        return res.status(403).json({ error: true, message: "Forbidden" });
+      }
+      req._validatedGdalPath = pathResult;
+      next();
+    })
+    .catch((err) => {
+      logger("error", "Raster authorization check failed.", req.originalUrl, req, err);
+      res.status(403).json({ error: true, message: "Forbidden" });
+    });
+}
+authorizeRasterPath.__access = {
+  capability: "mission.view | site.view",
+  resolver: "gdalDatasetPath",
+};
+
 //utils getprofile
 defineRoute(router, {
   method: "post",
   path: "/getprofile",
-  capability: "site.view",
+  capability: "mission.view",
+  auth: authorizeRasterPath,
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -441,6 +496,7 @@ defineRoute(router, {
       description:
         "Sample an elevation or raster profile between two coordinates (lat1, lon1) and (lat2, lon2) from a mission raster dataset.",
       mutating: false,
+      missionArg: extractRasterMissionArg,
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         lat1: z.number().describe("Start latitude"),
@@ -478,15 +534,10 @@ defineRoute(router, {
     },
   },
   async handler(req, res) {
-    const pathResult = validateGdalDatasetPath(req.body.path);
+    const pathResult =
+      req._validatedGdalPath || validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
-    }
-    if (
-      !pathResult.remote &&
-      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
-    ) {
-      return res.status(403).json({ error: true, message: "Forbidden" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const lat1 = encodeURIComponent(req.body.lat1);
@@ -528,7 +579,8 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getbands",
-  capability: "site.view",
+  capability: "mission.view",
+  auth: authorizeRasterPath,
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -536,6 +588,7 @@ defineRoute(router, {
       description:
         "Sample raster band values at one (x, y) point ('ll' or 'xy') under '/Missions/...' (GDAL). Prefer sample_raster_points for batches.",
       mutating: false,
+      missionArg: extractRasterMissionArg,
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster path under '/Missions/'"),
         x: z.number().describe("X or lon"),
@@ -569,15 +622,10 @@ defineRoute(router, {
     },
   },
   async handler(req, res) {
-    const pathResult = validateGdalDatasetPath(req.body.path);
+    const pathResult =
+      req._validatedGdalPath || validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
-    }
-    if (
-      !pathResult.remote &&
-      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
-    ) {
-      return res.status(403).json({ error: true, message: "Forbidden" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const x = encodeURIComponent(req.body.x);
@@ -607,7 +655,8 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getminmax",
-  capability: "site.view",
+  capability: "mission.view",
+  auth: authorizeRasterPath,
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -615,6 +664,7 @@ defineRoute(router, {
       description:
         "Compute basic min/max statistics for bands of a mission raster via GDAL (requires Python/GDAL).",
       mutating: false,
+      missionArg: extractRasterMissionArg,
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         bands: z.string().optional().describe("Optional band selector (default '1')"),
@@ -639,15 +689,10 @@ defineRoute(router, {
     },
   },
   async handler(req, res) {
-    const pathResult = validateGdalDatasetPath(req.body.path);
+    const pathResult =
+      req._validatedGdalPath || validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
-    }
-    if (
-      !pathResult.remote &&
-      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
-    ) {
-      return res.status(403).json({ error: true, message: "Forbidden" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const bands = encodeURIComponent(req.body.bands);
