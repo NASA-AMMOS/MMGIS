@@ -67,7 +67,7 @@ const websocket = {
         for (const client of wss.clients) {
           if (
             (sessionId && client.mmgisSessionId === sessionId) ||
-            (userId != null && client.mmgisUserId && client.mmgisUserId() === userId)
+            (!sessionId && userId != null && client.mmgisUserId && client.mmgisUserId() === userId)
           ) {
             if (client.mmgisRevoke) client.mmgisRevoke();
             else if (client.mmgisInvalidateViewer) client.mmgisInvalidateViewer();

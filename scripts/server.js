@@ -788,13 +788,6 @@ app.set("etag", false);
 app.disable("x-powered-by");
 app.disable("Origin");
 
-app.use(
-  `${ROOT_PATH}/api/docs`,
-  ensureUser({ forbid: true }),
-  swaggerUi.serve,
-  useSwaggerSchema(swaggerDocumentMain),
-);
-
 // Pug is used to render pages.
 app.set("view engine", "pug");
 
@@ -820,6 +813,13 @@ app.use((req, res, next) => {
 // Ensure the identity handler runs on every request.
 app.use(identityHandler);
 app.use(principalMiddleware);
+
+app.use(
+  `${ROOT_PATH}/api/docs`,
+  authorize("site.view"),
+  swaggerUi.serve,
+  useSwaggerSchema(swaggerDocumentMain),
+);
 
 // Mount adjacent server proxies after identity/principal middleware so proxy-auth
 // and session principals are populated before ensureUserForAdjacentServers runs.

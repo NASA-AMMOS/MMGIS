@@ -394,16 +394,11 @@ defineRoute(router, {
       queryTilesetTimesStac(req, res);
       return;
     }
-    const missionName = extractMissionFromPath(req.query?.path);
-    const missionRes =
-      missionName && missionName !== "__invalid_path__"
-        ? await resolvers.mission(() => missionName)(req)
-        : null;
-    if (missionRes) {
-      if (!(await can(req, "mission.view", missionRes))) {
-        return res.status(403).send({ status: "failure", message: "Forbidden" });
-      }
-    } else if (!(await can(req, "site.admin"))) {
+    const pathResult = validateMissionsPath(req.query?.path);
+    if (
+      pathResult.error ||
+      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
+    ) {
       return res.status(403).send({ status: "failure", message: "Forbidden" });
     }
     queryTilesetTimesDir(req, res);
@@ -438,10 +433,7 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getprofile",
-  capability: "mission.view",
-  resolver: resolvers.mission(
-    (req) => extractMissionFromPath(req.body?.path) || "__unknown_mission__",
-  ),
+  capability: "site.view",
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -449,7 +441,6 @@ defineRoute(router, {
       description:
         "Sample an elevation or raster profile between two coordinates (lat1, lon1) and (lat2, lon2) from a mission raster dataset.",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         lat1: z.number().describe("Start latitude"),
@@ -486,10 +477,16 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
+    }
+    if (
+      !pathResult.remote &&
+      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
+    ) {
+      return res.status(403).json({ error: true, message: "Forbidden" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const lat1 = encodeURIComponent(req.body.lat1);
@@ -531,10 +528,7 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getbands",
-  capability: "mission.view",
-  resolver: resolvers.mission(
-    (req) => extractMissionFromPath(req.body?.path) || "__unknown_mission__",
-  ),
+  capability: "site.view",
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -542,7 +536,6 @@ defineRoute(router, {
       description:
         "Sample raster band values at one (x, y) point ('ll' or 'xy') under '/Missions/...' (GDAL). Prefer sample_raster_points for batches.",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster path under '/Missions/'"),
         x: z.number().describe("X or lon"),
@@ -575,10 +568,16 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
+    }
+    if (
+      !pathResult.remote &&
+      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
+    ) {
+      return res.status(403).json({ error: true, message: "Forbidden" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const x = encodeURIComponent(req.body.x);
@@ -608,10 +607,7 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getminmax",
-  capability: "mission.view",
-  resolver: resolvers.mission(
-    (req) => extractMissionFromPath(req.body?.path) || "__unknown_mission__",
-  ),
+  capability: "site.view",
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -619,7 +615,6 @@ defineRoute(router, {
       description:
         "Compute basic min/max statistics for bands of a mission raster via GDAL (requires Python/GDAL).",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         bands: z.string().optional().describe("Optional band selector (default '1')"),
@@ -643,10 +638,16 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
+    }
+    if (
+      !pathResult.remote &&
+      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
+    ) {
+      return res.status(403).json({ error: true, message: "Forbidden" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const bands = encodeURIComponent(req.body.bands);

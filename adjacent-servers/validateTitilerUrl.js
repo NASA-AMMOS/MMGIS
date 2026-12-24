@@ -51,10 +51,13 @@ function extractMissionSubPathFromTitilerUrl(rawUrl) {
   const slashNorm = decoded.replace(/\\/g, "/");
   // Strip query/fragment if present
   const noQuery = slashNorm.split(/[?#]/)[0];
-  if (/(?:^|\/)\.\.(?:\/|$)/.test(noQuery)) {
+  // Non-Docker local COG terrain URLs legitimately begin with "../../Missions/".
+  // Strip that leading relative prefix before rejecting any remaining ".." segments.
+  const withoutLocalPrefix = noQuery.replace(/^(?:\.\.\/)+(?=missions\/)/i, "");
+  if (/(?:^|\/)\.\.(?:\/|$)/.test(withoutLocalPrefix)) {
     return "__invalid__";
   }
-  const match = noQuery.match(/(?:^|\/)missions\/(.+)$/i);
+  const match = withoutLocalPrefix.match(/(?:^|\/)missions\/(.+)$/i);
   if (!match) return null;
   const sub = path.posix.normalize("/" + match[1]);
   if (!sub.startsWith("/") || sub === "/" || sub.startsWith("/..")) {
