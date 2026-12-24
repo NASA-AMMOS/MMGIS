@@ -298,15 +298,17 @@ router.post(
         res.setHeader("X-Accel-Buffering", "no");
         res.setHeader("Transfer-Encoding", "chunked");
         res.setHeader("Cache-Control", "no-cache");
+        let gz = null;
         if (acceptGzip) {
           res.setHeader("Content-Encoding", "gzip");
-          const gz = zlib.createGzip({ flush: zlib.constants.Z_SYNC_FLUSH });
+          gz = zlib.createGzip({ flush: zlib.constants.Z_SYNC_FLUSH });
           upstream.pipe(gz).pipe(res);
         } else {
           upstream.pipe(res);
         }
         upstream.on("error", () => {
-          if (!res.writableEnded) res.end();
+          if (gz && !gz.destroyed) gz.destroy();
+          if (!res.destroyed) res.destroy();
         });
       })
       .catch((err) => {
