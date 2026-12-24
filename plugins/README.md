@@ -1017,6 +1017,23 @@ them back from.
 | `envs` | `object` | Documents environment variables the plugin reads |
 | `python` | `object` | Optional `{ module, operations }` entrypoint discovered by `mmgis-compute` for warm Python execution (`API/computeClient.js`) |
 
+#### Opting a Python Backend Endpoint into `mmgis-compute`
+
+`mmgis-compute` auto-discovers every `plugins/**/plugin.json` with a `"python"` block at startup (no central registry to edit):
+
+1. **Declare operations in `plugin.json`:**
+   ```json
+   "python": {
+     "module": "scripts/handlers.py",
+     "operations": {
+       "myplugin.analyze": "handle_analyze",
+       "myplugin.batch": { "function": "handle_batch", "stream": true }
+     }
+   }
+   ```
+2. **Export handler functions in `scripts/handlers.py`:** return a JSON-serializable `dict` for `/run/<op>` handlers, or `yield` one `dict` per NDJSON line for `"stream": true` (`/stream/<op>`) handlers.
+3. **Dispatch from your Express route via `API/computeClient.js`** (keep all auth, RBAC, and path validation in Express): check `if (computeClient.isEnabled())`, call `computeClient.run(...)` or `computeClient.stream(...)`, and fall through to your existing `computeQueue.runWithSlot(...)` + `spawn(...)` subprocess path on `ComputeUnavailableError` when `computeClient.shouldFallback()` is `true`. See `plugins/core/backend/Sightline/` for a complete reference.
+
 ### Interaction-Specific Fields
 
 | Field | Type | Description |

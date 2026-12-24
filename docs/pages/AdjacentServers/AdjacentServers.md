@@ -47,12 +47,14 @@ Enabling `WITH_STAC`, `WITH_TITILER`, and `WITH_TITILER_PGSTAC` automatically un
 
 ## Persistent Python Compute Service (`mmgis-compute`)
 
-For heavy Python/GDAL/SPICE workloads (such as Sightline), `docker-compose.sample.yml` includes an optional `compute` profile (`mmgis-compute`) built from the same `mmgis` Docker image:
+For heavy Python/GDAL/SPICE workloads (such as Sightline), `docker-compose.sample.yml` includes an optional `compute` profile (`mmgis-compute`):
 
 ```bash
 docker compose --profile compute up -d
 ```
 
-- Runs internal-only on port `8885` (never exposed to browsers; all authentication, RBAC, and path validation stay in MMGIS Express routes).
-- Discovers backend plugin Python handlers declared in `plugin.json` (`"python": { "module", "operations" }`), keeps GDAL/NumPy/Numba/SPICE warm across requests, coalesces identical in-flight jobs, and supports incremental NDJSON streaming.
-- Set `MMGIS_COMPUTE_URL=http://mmgis-compute:8885` in `.env` to enable it. When unset (or unreachable while `MMGIS_COMPUTE_FALLBACK=true`), MMGIS transparently falls back to local Python subprocesses.
+- **Completely optional (off by default):** Because `mmgis-compute` declares `profiles: ["compute"]`, plain `docker compose up` skips it and runs MMGIS standalone. When `MMGIS_COMPUTE_URL` is unset, MMGIS runs its existing local Python subprocesses through `computeQueue` (0 MB idle Python RAM).
+- **Single Docker image download:** `mmgis-compute` reuses the exact same `mmgis` image tag (overriding the command to `python mmgis-compute/server.py`), so Docker pulls the image **once** and Python/GDAL/SpiceyPy + plugin scripts stay version-locked with Node. Mount `./Missions` (and `./spice/kernels` if using SPICE) into both services.
+- **Internal-only & transparent failover:** Listens on internal port `8885` (never published to the host; all auth, RBAC, and path validation stay in MMGIS Express routes). Set `MMGIS_COMPUTE_URL=http://mmgis-compute:8885` in `.env` to enable dispatch. With `MMGIS_COMPUTE_FALLBACK=true` (default), MMGIS falls back to local Python subprocesses if `mmgis-compute` is down and resumes using it automatically when it recovers.
+- **Workers & sizing:** Defaults to `MMGIS_COMPUTE_WORKERS=4` in Compose (`max(2, CPUs - 1)` when run directly). Each worker runs single-threaded (`OMP_NUM_THREADS=1`) and keeps ~300–500 MB RAM resident when warm (`2–3` workers fit a 4-vCPU host; `4–6` fit an 8-vCPU host). See [Environment Variables](../Setup/ENVs/ENVs.md) for all `MMGIS_COMPUTE_*` tuning knobs (`MMGIS_COMPUTE_MAX_QUEUE`, `MMGIS_COMPUTE_MAX_TASKS_PER_WORKER`, `MMGIS_COMPUTE_CACHE_TTL`, `MMGIS_COMPUTE_CACHE_MAX_ENTRIES`).
+- **Plugin opt-in:** `mmgis-compute` auto-discovers any backend plugin whose `plugin.json` declares `"python": { "module", "operations" }`, keeping GDAL/NumPy/Numba/SPICE warm, coalescing identical in-flight jobs, and supporting incremental NDJSON streaming. See `plugins/README.md` (Backend-Specific Fields) for the 3-step opt-in example.
