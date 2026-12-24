@@ -44,6 +44,7 @@ const BUILT_IN_TYPES = [
     'vectortile',
     'velocity',
     'video',
+    'zarr',
 ];
 
 test.describe('layerTypeConfigs.json — built-in layer type registry', () => {
