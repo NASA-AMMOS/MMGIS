@@ -353,9 +353,11 @@ const createSwaggerInterceptor = (path, target) => {
         res.get("Content-Type").includes("xml"))
     ) {
       newResponse = newResponse || responseBuffer.toString("utf8");
+      const rootPrefix =
+        (process.env.EXTERNAL_ROOT_PATH || "") + (process.env.ROOT_PATH || "");
       newResponse = newResponse.replaceAll(
         target,
-        `${req.protocol}://${req.get("host")}/${path}`
+        `${req.protocol}://${req.get("host")}${rootPrefix}/${path}`
       );
     }
 

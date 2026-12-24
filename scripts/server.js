@@ -344,7 +344,6 @@ if (origTouch) {
 const sessionMiddleware = session({
   secret: sessionSecret,
   name: "MMGISSession",
-  proxy: true,
   resave: false,
   cookie: cookieOptions,
   saveUninitialized: false,

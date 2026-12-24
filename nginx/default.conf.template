@@ -26,7 +26,7 @@ server {
   # adjacent-server permissions before Nginx checks or populates the shared cache.
   location = /_mmgis_auth {
     internal;
-    proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend/_internal/nginx-auth;
+    proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend${ROOT_PATH}/_internal/nginx-auth;
     proxy_http_version 1.1;
     proxy_ssl_verify off;
     proxy_pass_request_body off;
@@ -43,7 +43,7 @@ server {
   }
 
   # Static build bundles: key on $uri (ignoring query strings) to prevent cache churn
-  location ~* ^/(build|configure/build)/ {
+  location ~* ^${ROOT_PATH}/(build|configure/build)/ {
     auth_request /_mmgis_auth;
 
     proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
@@ -69,7 +69,7 @@ server {
 
   # Shared tile/static cache gated by /_mmgis_auth so both public and protected
   # missions (and TiTiler tiles) get shared caching without bypassing MMGIS RBAC.
-  location ~* ^/(Missions|titiler|titilerpgstac)/ {
+  location ~* ^${ROOT_PATH}/(Missions|titiler|titilerpgstac)/ {
     auth_request /_mmgis_auth;
 
     proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
@@ -94,7 +94,7 @@ server {
   }
 
   # WebSocket endpoint (long-lived upgrades only on root path)
-  location = / {
+  location = ${ROOT_PATH}/ {
     proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
     proxy_http_version 1.1;
     proxy_ssl_verify off;
@@ -110,7 +110,7 @@ server {
   }
 
   # MCP Streamable HTTP / SSE endpoint (disable buffering for streaming responses)
-  location = /api/mcp {
+  location = ${ROOT_PATH}/api/mcp {
     proxy_pass ${MMGIS_UPSTREAM_SCHEME}://mmgis_backend;
     proxy_http_version 1.1;
     proxy_ssl_verify off;
