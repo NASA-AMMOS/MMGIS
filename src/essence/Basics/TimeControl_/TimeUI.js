@@ -1647,7 +1647,10 @@ const TimeUI = {
 
             $('#mmgisTimeUIPresent').removeClass('on')
             $('#mmgisTimeUIEndWrapper').removeClass('live-active')
-            $('#mmgisTimeUIEnd').css('pointer-events', 'inherit')
+            $('#mmgisTimeUIEnd')
+                .css('pointer-events', 'inherit')
+                .prop('readonly', false)
+                .removeAttr('tabindex')
             $('#mmgisTimeUIEndWrapper').css('cursor', 'inherit')
         }
         if (butDontActuallyPlay !== true) TimeUI._refreshIntervals()
@@ -1973,7 +1976,11 @@ const TimeUI = {
             $('#mmgisTimeUIEndWrapper')
                 .addClass('live-active')
                 .css('cursor', 'not-allowed')
-            $('#mmgisTimeUIEnd').css('pointer-events', 'none')
+            $('#mmgisTimeUIEnd')
+                .css('pointer-events', 'none')
+                .prop('readonly', true)
+                .attr('tabindex', '-1')
+                .trigger('blur')
             // Rename label to Live · UTC
             $('#mmgisTimeUIEndLabel').text('Live · UTC')
             $('#mmgisTimeUIEndWrapper > span').text('Live Time')
@@ -1985,7 +1992,10 @@ const TimeUI = {
             $('#mmgisTimeUIEndWrapper')
                 .removeClass('live-active')
                 .css('cursor', 'inherit')
-            $('#mmgisTimeUIEnd').css('pointer-events', 'inherit')
+            $('#mmgisTimeUIEnd')
+                .css('pointer-events', 'inherit')
+                .prop('readonly', false)
+                .removeAttr('tabindex')
             // Restore label
             const isPt = TimeUI.modes[TimeUI.modeIndex] === 'Point'
             $('#mmgisTimeUIEndLabel').text(isPt ? 'Active · UTC' : 'End · UTC')

@@ -31,6 +31,13 @@ function _escapeHtml(str) {
         .replace(/'/g, '&#39;')
 }
 
+function _toMs(val) {
+    if (val == null) return NaN
+    if (val instanceof Date) return val.getTime()
+    if (typeof val === 'number') return val
+    return Date.parse(val)
+}
+
 function _parseTimeVal(val) {
     if (val == null || val === '') return null
     if (typeof val === 'number') return Number.isFinite(val) ? val : null
@@ -571,8 +578,8 @@ const TimeUITracks = {
         if (!root || !this._timeUI) return
 
         const ui = this._timeUI
-        const winStart = ui.removeOffset(ui._timelineStartTimestamp)
-        const winEnd = ui.removeOffset(ui._timelineEndTimestamp)
+        const winStart = _toMs(ui._timelineStartTimestamp)
+        const winEnd = _toMs(ui._timelineEndTimestamp)
         if (
             !Number.isFinite(winStart) ||
             !Number.isFinite(winEnd) ||
@@ -582,8 +589,8 @@ const TimeUITracks = {
             return
         }
 
-        const activeStart = ui.removeOffset(ui._startTimestamp)
-        const activeEnd = ui.removeOffset(ui._endTimestamp)
+        const activeStart = _toMs(ui.removeOffset(ui._startTimestamp))
+        const activeEnd = _toMs(ui.removeOffset(ui._endTimestamp))
         const isPointMode = ui.modes[ui.modeIndex] === 'Point'
         const span = winEnd - winStart
         const pct = (ts) =>
@@ -905,10 +912,10 @@ const TimeUITracks = {
         const insp = document.getElementById('mmgisTimeUITracksInspector')
         if (!insp || !this._timeUI) return
         const ui = this._timeUI
-        const activeStart = ui.removeOffset(ui._startTimestamp)
-        const activeEnd = ui.removeOffset(ui._endTimestamp)
-        const winStart = ui.removeOffset(ui._timelineStartTimestamp)
-        const winEnd = ui.removeOffset(ui._timelineEndTimestamp)
+        const activeStart = _toMs(ui.removeOffset(ui._startTimestamp))
+        const activeEnd = _toMs(ui.removeOffset(ui._endTimestamp))
+        const winStart = _toMs(ui._timelineStartTimestamp)
+        const winEnd = _toMs(ui._timelineEndTimestamp)
         const isPointMode = ui.modes[ui.modeIndex] === 'Point'
         const span = Math.max(1, winEnd - winStart)
 
