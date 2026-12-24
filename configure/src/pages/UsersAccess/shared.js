@@ -37,7 +37,7 @@ import { useStyles } from "./styles";
 // Pieces shared by the Users & Access tabs and panels
 export const ROLE_HELP = {
   superadmin: "Everything: accounts, site options, data and every mission.",
-  data_admin: "Manage geodatasets, datasets and STAC collections.",
+  data_admin: "Manage geodatasets, datasets and STAC collections (site-wide or per mission).",
   mission_admin: "Edit a mission's configuration and layers.",
   layer_editor: "Edit one layer or folder and everything inside it.",
   viewer: "See a mission.",

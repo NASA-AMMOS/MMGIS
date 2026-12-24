@@ -158,9 +158,17 @@ const c = {
     type: "DELETE",
     url: "api/geodatasets/remove/:name",
   },
+  geodatasets_missions: {
+    type: "POST",
+    url: "api/geodatasets/missions/:name",
+  },
   datasets_recreate: {
     type: "POST",
     url: "api/datasets/recreate",
+  },
+  datasets_missions: {
+    type: "POST",
+    url: "api/datasets/missions/:name",
   },
   datasets_entries: {
     type: "POST",

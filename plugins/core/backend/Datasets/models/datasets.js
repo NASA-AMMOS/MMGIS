@@ -16,6 +16,12 @@ const attributes = {
     unique: true,
     allowNull: false,
   },
+  // Allowed mission UUIDs (auth_missions.uuid): null = all missions, [] = admin-only.
+  missions: {
+    type: Sequelize.JSONB,
+    allowNull: true,
+    defaultValue: null,
+  },
 };
 
 const options = {
@@ -168,8 +174,24 @@ function makeNewDatasetTable(name, columns, success, failure) {
     });
 }
 
+const up = async () => {
+  await sequelize
+    .query(`ALTER TABLE datasets ADD COLUMN IF NOT EXISTS missions JSONB NULL;`)
+    .catch((err) => {
+      logger(
+        "error",
+        `Failed to add datasets.missions column. DB tables may be out of sync!`,
+        "datasets",
+        null,
+        err
+      );
+      return null;
+    });
+};
+
 // export User model for use in other files.
 module.exports = {
   Datasets: Datasets,
   makeNewDatasetTable: makeNewDatasetTable,
+  up,
 };

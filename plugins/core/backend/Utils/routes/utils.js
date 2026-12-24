@@ -58,6 +58,7 @@ const logger = require("../../../../../API/logger");
 const { apilimiter, computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const validateGdalDatasetPath = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 const { parseTilesetTimeDir } = require("./timeTiles");
 
 const rootDir = `${__dirname}/../../../../..`;
@@ -106,11 +107,14 @@ function getDirsInRange(prepath, starttime, endtime) {
     }
   }
 */
-function queryTilesetTimesDir(req, res) {
+async function queryTilesetTimesDir(req, res) {
   const pathResult = validateMissionsPath(req.query.path);
   if (pathResult.error) {
     res.send({ status: "failure", message: pathResult.error });
     return;
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).send({ status: "failure", message: "Unauthorized" });
   }
   const decodedUrl = pathResult.decoded;
   const resolvedPath = pathResult.resolved;
@@ -428,10 +432,13 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ error: true, message: "Unauthorized" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const lat1 = encodeURIComponent(req.body.lat1);
@@ -514,10 +521,13 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ error: true, message: "Unauthorized" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const x = encodeURIComponent(req.body.x);
@@ -579,10 +589,13 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateGdalDatasetPath(req.body.path);
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ error: true, message: "Unauthorized" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const bands = encodeURIComponent(req.body.bands);

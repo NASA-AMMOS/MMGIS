@@ -149,6 +149,45 @@ authorize.inHandler = (cap, reason) => {
   return mw;
 };
 
+// Allows callers who hold a mission-scoped capability globally or on at least one mission;
+// the handler enforces the specific resource's mission list.
+authorize.anyMission = (cap, reason) => {
+  if (!policy.CAPABILITIES[cap]) throw new Error(`Unknown capability: ${cap}`);
+  const mw = (req, res, next) => {
+    ensurePrincipal(req)
+      .then((principal) => {
+        if (principal.kind === "invalid_token") {
+          return deny(
+            req,
+            res,
+            principal.tokenError || "Unauthorized Token!",
+            principal.tokenStatus || 403
+          );
+        }
+        const m = policy.missionsWith(principal, cap);
+        if (m !== null && m.length === 0) {
+          logger(
+            "warn",
+            `Denied '${cap}' for ${principal.username || principal.kind}.`,
+            req.originalUrl,
+            req
+          );
+          return deny(req, res);
+        }
+        req.access = { capability: cap, resource: undefined };
+        next();
+      })
+      .catch((err) => {
+        logger("error", "Authorization check failed.", req.originalUrl, req, err);
+        deny(req, res, "Failed to verify permissions.");
+      });
+  };
+  return tag(mw, {
+    capability: cap,
+    resolver: `anyMission: ${reason || "enforced in handler"}`,
+  });
+};
+
 // Per-request helper for handlers
 async function can(req, cap, resource) {
   const principal = await ensurePrincipal(req);

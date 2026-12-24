@@ -52,6 +52,10 @@ const localAdminsOnly = () => process.env.AUTH_LOCAL_LOGIN === "admins";
 const TOKENS_VALUES = ["all", "admins"];
 const tokensAdminsOnly = () => process.env.AUTH_TOKENS === "admins";
 
+// When true, skips per-mission access checks on /Missions compute/static paths (legacy shared-folder setups)
+const bypassMissionAccessRestrictions = () =>
+  process.env.BYPASS_MISSION_ACCESS_RESTRICTIONS === "true";
+
 const allowSignupSetting = () =>
   process.env.AUTH_LOCAL_ALLOW_SIGNUP === true || process.env.AUTH_LOCAL_ALLOW_SIGNUP === "true";
 
@@ -98,6 +102,12 @@ function validate(env = process.env) {
     errors.push(`AUTH_TOKENS must be one of: ${TOKENS_VALUES.join(" | ")}.`);
   if (env.AUTH_PROVIDER_NEW_ACCOUNTS != null && env.AUTH_PROVIDER_NEW_ACCOUNTS !== "" && !["true", "false"].includes(env.AUTH_PROVIDER_NEW_ACCOUNTS))
     errors.push("AUTH_PROVIDER_NEW_ACCOUNTS must be true or false.");
+  if (
+    env.BYPASS_MISSION_ACCESS_RESTRICTIONS != null &&
+    env.BYPASS_MISSION_ACCESS_RESTRICTIONS !== "" &&
+    !["true", "false"].includes(env.BYPASS_MISSION_ACCESS_RESTRICTIONS)
+  )
+    errors.push("BYPASS_MISSION_ACCESS_RESTRICTIONS must be true or false.");
   const providers = parseProviders(env.AUTH_PROVIDERS);
   if (providers == null || providers.length === 0) {
     errors.push(`AUTH_PROVIDERS must be a JSON array, e.g. ["local"].`);
@@ -154,6 +164,7 @@ module.exports = {
   endUserLoginEnabled,
   localAdminsOnly,
   tokensAdminsOnly,
+  bypassMissionAccessRestrictions,
   selfSignupAllowed,
   setProviderAccounts,
   LOCAL_LOGIN_VALUES,

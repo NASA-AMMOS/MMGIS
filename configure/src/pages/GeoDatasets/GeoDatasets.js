@@ -58,6 +58,9 @@ import FieldStatsModal from "./Modals/FieldStatsModal/FieldStatsModal";
 import PreviewGeoDatasetModal from "./Modals/PreviewGeoDatasetModal/PreviewGeoDatasetModal";
 import AppendGeoDatasetModal from "./Modals/AppendGeoDatasetModal/AppendGeoDatasetModal";
 import UpdateGeoDatasetModal from "./Modals/UpdateGeoDatasetModal/UpdateGeoDatasetModal";
+import DataMissionAccessModal, {
+  MissionAccessChips,
+} from "../../components/DataMissionAccessModal/DataMissionAccessModal";
 
 function descendingComparator(a, b, orderBy) {
   if (b[orderBy] < a[orderBy]) {
@@ -258,6 +261,10 @@ const headCells = [
   {
     id: "feature_id_field",
     label: "Feature Id Field",
+  },
+  {
+    id: "missions",
+    label: "Missions",
   },
   {
     id: "actions",
@@ -607,6 +614,23 @@ export default function GeoDatasets() {
                         {row.feature_id_field}
                       </TableCell>
                       <TableCell align="right">
+                        <Tooltip title="Edit mission access" placement="top" arrow>
+                          <span>
+                            <MissionAccessChips
+                              row={row}
+                              onClick={() =>
+                                dispatch(
+                                  setModal({
+                                    name: "geoDatasetMissionAccess",
+                                    entry: row,
+                                  }),
+                                )
+                              }
+                            />
+                          </span>
+                        </Tooltip>
+                      </TableCell>
+                      <TableCell align="right">
                         <div className={c.actions}>
                           <Tooltip title={"Used By"} placement="top" arrow>
                             <IconButton
@@ -692,22 +716,33 @@ export default function GeoDatasets() {
                             </IconButton>
                           </Tooltip>
                           <Divider orientation="vertical" flexItem />
-                          <Tooltip title={"Append"} placement="top" arrow>
-                            <IconButton
-                              className={c.appendIcon}
-                              title="Append"
-                              aria-label="append"
-                              onClick={() => {
-                                dispatch(
-                                  setModal({
-                                    name: "appendGeoDataset",
-                                    geoDataset: row,
-                                  }),
-                                );
-                              }}
-                            >
-                              <ControlPointDuplicateIcon fontSize="small" />
-                            </IconButton>
+                          <Tooltip
+                            title={
+                              row.can_write === false
+                                ? "Shared with missions outside your Data Admin scope"
+                                : "Append"
+                            }
+                            placement="top"
+                            arrow
+                          >
+                            <span>
+                              <IconButton
+                                className={c.appendIcon}
+                                title="Append"
+                                aria-label="append"
+                                disabled={row.can_write === false}
+                                onClick={() => {
+                                  dispatch(
+                                    setModal({
+                                      name: "appendGeoDataset",
+                                      geoDataset: row,
+                                    }),
+                                  );
+                                }}
+                              >
+                                <ControlPointDuplicateIcon fontSize="small" />
+                              </IconButton>
+                            </span>
                           </Tooltip>
                           {/*
                           <Tooltip title={"Rename"} placement="top" arrow>
@@ -721,41 +756,63 @@ export default function GeoDatasets() {
                             </IconButton>
                           </Tooltip>
                             */}
-                          <Tooltip title={"Update"} placement="top" arrow>
-                            <IconButton
-                              className={c.updateIcon}
-                              title="Update"
-                              aria-label="update"
-                              onClick={() => {
-                                dispatch(
-                                  setModal({
-                                    name: "updateGeoDataset",
-                                    geoDataset: row,
-                                  }),
-                                );
-                              }}
-                            >
-                              <UploadIcon fontSize="small" />
-                            </IconButton>
+                          <Tooltip
+                            title={
+                              row.can_write === false
+                                ? "Shared with missions outside your Data Admin scope"
+                                : "Update"
+                            }
+                            placement="top"
+                            arrow
+                          >
+                            <span>
+                              <IconButton
+                                className={c.updateIcon}
+                                title="Update"
+                                aria-label="update"
+                                disabled={row.can_write === false}
+                                onClick={() => {
+                                  dispatch(
+                                    setModal({
+                                      name: "updateGeoDataset",
+                                      geoDataset: row,
+                                    }),
+                                  );
+                                }}
+                              >
+                                <UploadIcon fontSize="small" />
+                              </IconButton>
+                            </span>
                           </Tooltip>
                           <Divider orientation="vertical" flexItem />
 
-                          <Tooltip title={"Delete"} placement="top" arrow>
-                            <IconButton
-                              className={c.deleteIcon}
-                              title="Delete"
-                              aria-label="delete"
-                              onClick={() => {
-                                dispatch(
-                                  setModal({
-                                    name: "deleteGeoDataset",
-                                    geoDataset: row,
-                                  }),
-                                );
-                              }}
-                            >
-                              <DeleteForeverIcon fontSize="small" />
-                            </IconButton>
+                          <Tooltip
+                            title={
+                              row.can_write === false
+                                ? "Shared with missions outside your Data Admin scope"
+                                : "Delete"
+                            }
+                            placement="top"
+                            arrow
+                          >
+                            <span>
+                              <IconButton
+                                className={c.deleteIcon}
+                                title="Delete"
+                                aria-label="delete"
+                                disabled={row.can_write === false}
+                                onClick={() => {
+                                  dispatch(
+                                    setModal({
+                                      name: "deleteGeoDataset",
+                                      geoDataset: row,
+                                    }),
+                                  );
+                                }}
+                              >
+                                <DeleteForeverIcon fontSize="small" />
+                              </IconButton>
+                            </span>
                           </Tooltip>
                           <Tooltip title={"More"} placement="top" arrow>
                             <IconButton
@@ -809,6 +866,13 @@ export default function GeoDatasets() {
       <PreviewGeoDatasetModal />
       <AppendGeoDatasetModal queryGeoDatasets={queryGeoDatasets} />
       <UpdateGeoDatasetModal queryGeoDatasets={queryGeoDatasets} />
+      <DataMissionAccessModal
+        modalName="geoDatasetMissionAccess"
+        callName="geodatasets_missions"
+        kindLabel="geodataset"
+        writeCap="data.geodatasets.write"
+        onSaved={queryGeoDatasets}
+      />
       <Menu
         anchorEl={rowMenu?.anchor}
         open={rowMenu?.open === true}
@@ -837,7 +901,7 @@ export default function GeoDatasets() {
           <ListItemText>Field Statistics</ListItemText>
         </MenuItem>
         <MenuItem
-          disabled={recomputing != null}
+          disabled={recomputing != null || rowMenu?.row?.can_write === false}
           onClick={() => {
             if (rowMenu.row.name) recomputeStats(rowMenu.row.name);
             closeRowMenu();
@@ -855,7 +919,9 @@ export default function GeoDatasets() {
         </MenuItem>
         <MenuItem
           disabled={
-            converting != null || rowMenu?.row?.properties_type === "jsonb"
+            converting != null ||
+            rowMenu?.row?.properties_type === "jsonb" ||
+            rowMenu?.row?.can_write === false
           }
           onClick={() => {
             if (rowMenu.row.name) convertProperties(rowMenu.row.name);

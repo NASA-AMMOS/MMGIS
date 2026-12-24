@@ -4,7 +4,9 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { authorize, resolvers, missionNamesWith, ensurePrincipal } = require("../../../../../API/permissions/authorize");
+const dataAccess = require("../../../../../API/permissions/dataAccess");
+const missionIdentity = require("../../../../../API/permissions/missions");
 const { defineRoute } = require("../../../../../API/routeBuilder");
 
 function filterOccurrences(occurrences, mcpPolicy, cfg) {
@@ -130,7 +132,8 @@ defineRoute(router, {
     },
   },
 });
-function get(req, res, next) {
+async function get(req, res, next) {
+  const principal = await ensurePrincipal(req);
   const queries = JSON.parse(req.body.queries);
 
   let results = [];
@@ -148,6 +151,10 @@ function get(req, res, next) {
     Datasets.findOne({ where: { name: queries[i].dataset } })
       .then((result) => {
         if (result) {
+          if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.datasets.write")) {
+            res.status(403).send({ status: "failure", message: "Unauthorized" });
+            return null;
+          }
           const column = queries[i].column;
           const rowLimit = Math.min(
             Math.max(parseInt(queries[i].limit, 10) || 100, 1),
@@ -245,15 +252,30 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res, next) {
+  async handler(req, res, next) {
+  const principal = await ensurePrincipal(req);
+  const allMissionsList = await missionIdentity.all();
   Datasets.findAll()
-    .then((sets) => {
+    .then(async (sets) => {
       if (sets) {
         let entries = [];
         const tableByName = new Map();
         const tableNames = [];
         for (let i = 0; i < sets.length; i++) {
-          entries.push({ name: sets[i].name, updated: sets[i].updatedAt });
+          if (!dataAccess.canReadData(principal, sets[i].missions, "data.datasets.write")) {
+            continue;
+          }
+          const missionMeta = await dataAccess.formatEntryMissions(
+            principal,
+            sets[i].missions,
+            "data.datasets.write",
+            allMissionsList
+          );
+          entries.push({
+            name: sets[i].name,
+            updated: sets[i].updatedAt,
+            ...missionMeta,
+          });
           if (sets[i].table) {
             const safeTable = Utils.forceAlphaNumUnder(sets[i].table);
             tableByName.set(sets[i].name, safeTable);
@@ -387,11 +409,16 @@ defineRoute(router, {
  * req.body.key
  * req.body.value
  */
-router.post("/search", authorize("data.datasets.read"), function (req, res, next) {
+router.post("/search", authorize("data.datasets.read"), async function (req, res, next) {
+  const principal = await ensurePrincipal(req);
   //First Find the table name
   Datasets.findOne({ where: { name: req.body.layer } })
     .then((result) => {
       if (result) {
+        if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.datasets.write")) {
+          res.status(403).send({ status: "failure", message: "Unauthorized" });
+          return null;
+        }
         let table = result.dataValues.table;
 
         sequelize
@@ -454,11 +481,16 @@ router.post("/search", authorize("data.datasets.read"), function (req, res, next
 /*
  * req.query.layer
  */
-router.get("/download", authorize("data.datasets.read"), function (req, res, next) {
+router.get("/download", authorize("data.datasets.read"), async function (req, res, next) {
+  const principal = await ensurePrincipal(req);
   //First Find the table name
   Datasets.findOne({ where: { name: req.query.layer } })
     .then((result) => {
       if (result) {
+        if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.datasets.write")) {
+          res.status(403).send({ status: "failure", message: "Unauthorized" });
+          return null;
+        }
         let table = result.dataValues.table;
 
         sequelize
@@ -503,7 +535,7 @@ router.get("/download", authorize("data.datasets.read"), function (req, res, nex
     });
 });
 
-router.post("/upload", authorize("data.datasets.write"), function (req, res, next) {
+router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per dataset"), function (req, res, next) {
   // Disable timeout
   req.setTimeout(0);
 
@@ -670,7 +702,7 @@ router.post("/upload", authorize("data.datasets.write"), function (req, res, nex
     }
   }
 
-  function begin() {
+  async function begin() {
     try {
       fields.header = JSON.parse(fields.header);
       if (typeof fields.header.forEach != "function") throw "Not an array";
@@ -682,7 +714,37 @@ router.post("/upload", authorize("data.datasets.write"), function (req, res, nex
       res.end();
       return;
     }
-    makeNewDatasetTable(fields.name, fields.header, function (result) {
+
+    const principal = await ensurePrincipal(req);
+    const cleanName = String(fields.name || "").replace(/[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi, "");
+    const existing = await Datasets.findOne({ where: { name: cleanName } });
+    let createMissions = undefined;
+    if (existing) {
+      if (!dataAccess.canWriteExistingData(principal, existing.missions, "data.datasets.write")) {
+        res.status(403).send({ status: "failure", message: "Unauthorized" });
+        res.end();
+        return;
+      }
+    } else {
+      const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(fields.missions);
+      if (!parsedMissions.ok) {
+        res.status(400).send({ status: "failure", message: parsedMissions.message });
+        res.end();
+        return;
+      }
+      const decided = dataAccess.resolveCreateMissions(principal, parsedMissions.uuids, "data.datasets.write");
+      if (!decided.ok) {
+        res.status(decided.status || 403).send({ status: "failure", message: decided.message });
+        res.end();
+        return;
+      }
+      createMissions = decided.missions;
+    }
+
+    makeNewDatasetTable(fields.name, fields.header, async function (result) {
+      if (!existing && createMissions !== undefined) {
+        await Datasets.update({ missions: createMissions }, { where: { name: result.name }, silent: true });
+      }
       let checkEnding = result.table.split("_");
       if (checkEnding[checkEnding.length - 1] !== "datasets") {
         logger("error", "Malformed table name.", req.originalUrl, req);
@@ -743,6 +805,7 @@ defineRoute(router, {
   method: "post",
   path: "/recreate",
   capability: "data.datasets.write",
+  auth: authorize.anyMission("data.datasets.write", "enforced per dataset"),
   surfaces: {
     mcp: {
       name: "recreate_dataset",
@@ -815,7 +878,7 @@ defineRoute(router, {
       },
     },
   },
-  handler: function (req, res, next) {
+  handler: async function (req, res, next) {
     // Disable timeout
     if (typeof req.setTimeout === "function") {
       req.setTimeout(0);
@@ -830,10 +893,56 @@ defineRoute(router, {
       return;
     }
 
+    const principal = await ensurePrincipal(req);
+    const rawName = req.body.name || (req.fields && req.fields.name);
+    const cleanName = String(rawName || "").replace(/[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi, "");
+    const existing = await Datasets.findOne({ where: { name: cleanName } });
+    const rawMissions = req.body.missions !== undefined ? req.body.missions : req.fields && req.fields.missions;
+    let targetMissions = undefined;
+
+    if (existing) {
+      if (!dataAccess.canWriteExistingData(principal, existing.missions, "data.datasets.write")) {
+        return res.status(403).send({ status: "failure", message: "Unauthorized" });
+      }
+      if (rawMissions !== undefined) {
+        const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(rawMissions);
+        if (!parsedMissions.ok) {
+          return res.status(400).send({ status: "failure", message: parsedMissions.message });
+        }
+        const decided = dataAccess.resolveUpdateMissions(
+          principal,
+          existing.missions,
+          parsedMissions.uuids,
+          "data.datasets.write"
+        );
+        if (!decided.ok) {
+          return res.status(decided.status || 403).send({ status: "failure", message: decided.message });
+        }
+        targetMissions = decided.missions;
+      }
+    } else {
+      const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(rawMissions);
+      if (!parsedMissions.ok) {
+        return res.status(400).send({ status: "failure", message: parsedMissions.message });
+      }
+      const decided = dataAccess.resolveCreateMissions(
+        principal,
+        parsedMissions.uuids,
+        "data.datasets.write"
+      );
+      if (!decided.ok) {
+        return res.status(decided.status || 403).send({ status: "failure", message: decided.message });
+      }
+      targetMissions = decided.missions;
+    }
+
     makeNewDatasetTable(
-      req.body.name || (req.fields && req.fields.name),
+      rawName,
       header,
-      function (result) {
+      async function (result) {
+        if (targetMissions !== undefined) {
+          await Datasets.update({ missions: targetMissions }, { where: { name: result.name }, silent: true });
+        }
         let checkEnding = result.table.split("_");
         if (checkEnding[checkEnding.length - 1] !== "datasets") {
           logger("error", "Malformed table name.", req.originalUrl, req);
@@ -913,5 +1022,48 @@ defineRoute(router, {
     }
   },
 });
+
+router.post(
+  "/missions/:name",
+  authorize.anyMission("data.datasets.write", "enforced per dataset"),
+  async function (req, res) {
+    try {
+      const principal = await ensurePrincipal(req);
+      const existing = await Datasets.findOne({ where: { name: req.params.name } });
+      if (!existing) {
+        return res.status(404).send({ status: "failure", message: "Dataset not found." });
+      }
+      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body?.missions);
+      if (!parsed.ok || !parsed.specified) {
+        return res.status(400).send({
+          status: "failure",
+          message: parsed.message || "'missions' is required (null or array of mission names/UUIDs).",
+        });
+      }
+      const decided = dataAccess.resolveUpdateMissions(
+        principal,
+        existing.missions,
+        parsed.uuids,
+        "data.datasets.write"
+      );
+      if (!decided.ok) {
+        return res.status(decided.status || 403).send({ status: "failure", message: decided.message });
+      }
+      await Datasets.update({ missions: decided.missions }, { where: { id: existing.id } });
+      const formatted = await dataAccess.formatEntryMissions(
+        principal,
+        decided.missions,
+        "data.datasets.write"
+      );
+      return res.send({
+        status: "success",
+        body: { name: existing.name, ...formatted },
+      });
+    } catch (err) {
+      logger("error", "Failed to update dataset mission access.", req.originalUrl, req, err);
+      return res.status(500).send({ status: "failure", message: "Failed to update dataset mission access." });
+    }
+  }
+);
 
 module.exports = router;

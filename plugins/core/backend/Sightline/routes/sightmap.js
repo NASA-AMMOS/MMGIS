@@ -8,11 +8,12 @@ const zlib = require("zlib");
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 
 const rootDir = `${__dirname}/../../../../..`;
 const scriptsDir = path.join(__dirname, "..", "scripts");
 
-router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, res) {
+router.post("/sightmap", authorize("site.view"), computeLimiter, async function (req, res) {
   const isBatch = req.body.startTime != null && req.body.endTime != null && req.body.stepSeconds != null;
   if (req.body.dem == null || req.body.lat == null || req.body.lng == null || req.body.target == null) {
     return res.status(400).json({ error: true, message: "dem, lat, lng, and target are required" });
@@ -51,6 +52,9 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
   const pathResult = validateMissionsPath(req.body.dem);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
   }
 
   const lat = Number(req.body.lat);

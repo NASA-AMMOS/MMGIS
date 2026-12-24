@@ -4,7 +4,9 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { authorize, resolvers, missionNamesWith, ensurePrincipal } = require("../../../../../API/permissions/authorize");
+const dataAccess = require("../../../../../API/permissions/dataAccess");
+const missionIdentity = require("../../../../../API/permissions/missions");
 const { defineRoute } = require("../../../../../API/routeBuilder");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 
@@ -170,6 +172,11 @@ function get(reqtype, req, res, next, options) {
   Geodatasets.findOne({ where: { name: layer } })
     .then(async (result) => {
       if (result) {
+        const principal = await ensurePrincipal(req);
+        if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+          res.status(403).send({ status: "failure", message: "Unauthorized" });
+          return null;
+        }
         let table = result.dataValues.table;
         if (type === "geojson") {
           let properties = "properties";
@@ -790,6 +797,11 @@ defineRoute(router, {
   Geodatasets.findOne({ where: { name: layer } })
     .then(async (result) => {
       if (result) {
+        const principal = await ensurePrincipal(req);
+        if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+          res.status(403).send({ status: "failure", message: "Unauthorized" });
+          return null;
+        }
         let table = result.dataValues.table;
 
         let distinct = "";
@@ -990,6 +1002,11 @@ defineRoute(router, {
   Geodatasets.findOne({ where: { name: req.query.layer } })
     .then(async (result) => {
       if (result) {
+        const principal = await ensurePrincipal(req);
+        if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+          res.status(403).send({ status: "failure", message: "Unauthorized" });
+          return null;
+        }
         let table = result.dataValues.table;
         let q = `SELECT properties FROM ${Utils.forceAlphaNumUnder(table)}`;
 
@@ -1196,6 +1213,7 @@ defineRoute(router, {
   method: "post",
   path: "/recompute_stats/:name",
   capability: "data.geodatasets.write",
+  auth: authorize.anyMission("data.geodatasets.write", "enforced per geodataset"),
   surfaces: {
     mcp: {
       name: "recompute_geodataset_stats",
@@ -1218,6 +1236,11 @@ defineRoute(router, {
           status: "failure",
           message: `Geodataset '${req.params.name}' not found.`,
         });
+        return null;
+      }
+      const principal = await ensurePrincipal(req);
+      if (!dataAccess.canWriteExistingData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+        res.status(403).send({ status: "failure", message: "Unauthorized" });
         return null;
       }
       const scan = buildFieldStatsScan(
@@ -1304,6 +1327,7 @@ defineRoute(router, {
   method: "post",
   path: "/convert_properties/:name",
   capability: "data.geodatasets.write",
+  auth: authorize.anyMission("data.geodatasets.write", "enforced per geodataset"),
   surfaces: {
     mcp: {
       name: "convert_geodataset_properties",
@@ -1326,6 +1350,11 @@ defineRoute(router, {
           status: "failure",
           message: `Geodataset '${req.params.name}' not found.`,
         });
+        return null;
+      }
+      const principal = await ensurePrincipal(req);
+      if (!dataAccess.canWriteExistingData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+        res.status(403).send({ status: "failure", message: "Unauthorized" });
         return null;
       }
       const table = Utils.forceAlphaNumUnder(result.dataValues.table);
@@ -1470,7 +1499,11 @@ defineRoute(router, {
 
   const Op = require("sequelize").Op;
   Geodatasets.findAll({ where: { name: { [Op.in]: cappedLayerNames } } })
-    .then(async (results) => {
+    .then(async (rawResults) => {
+      const principal = await ensurePrincipal(req);
+      const results = (rawResults || []).filter((r) =>
+        dataAccess.canReadData(principal, r.dataValues.missions, "data.geodatasets.write")
+      );
       if (!results || results.length === 0) {
         res.send({ status: "success", schema: {}, field_stats: {} });
         return;
@@ -1600,7 +1633,11 @@ router.get("/bulk_aggregations", authorize("data.geodatasets.read"), function (r
 
   const Op = require("sequelize").Op;
   Geodatasets.findAll({ where: { name: { [Op.in]: cappedLayerNames } } })
-    .then(async (results) => {
+    .then(async (rawResults) => {
+      const principal = await ensurePrincipal(req);
+      const results = (rawResults || []).filter((r) =>
+        dataAccess.canReadData(principal, r.dataValues.missions, "data.geodatasets.write")
+      );
       if (!results || results.length === 0) {
         res.send({ status: "success", aggregations: {} });
         return;
@@ -1771,7 +1808,11 @@ function bulkDistinctFieldValues(req, res, layerNames) {
 
   const Op = require("sequelize").Op;
   Geodatasets.findAll({ where: { name: { [Op.in]: layerNames } } })
-    .then(async (results) => {
+    .then(async (rawResults) => {
+      const principal = await ensurePrincipal(req);
+      const results = (rawResults || []).filter((r) =>
+        dataAccess.canReadData(principal, r.dataValues.missions, "data.geodatasets.write")
+      );
       if (!results || results.length === 0) {
         res.send({
           status: "success",
@@ -1914,24 +1955,38 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res, next) {
+  async handler(req, res, next) {
+  const principal = await ensurePrincipal(req);
+  const allMissionsList = await missionIdentity.all();
   Geodatasets.findAll()
     .then(async (sets) => {
       if (sets && sets.length > 0) {
-        const types = await propertiesTypes(sets.map((s) => s.table));
+        const readableSets = sets.filter((s) =>
+          dataAccess.canReadData(principal, s.missions, "data.geodatasets.write")
+        );
+        const types = readableSets.length > 0
+          ? await propertiesTypes(readableSets.map((s) => s.table))
+          : {};
         let entries = [];
-        for (let i = 0; i < sets.length; i++) {
+        for (let i = 0; i < readableSets.length; i++) {
+          const missionMeta = await dataAccess.formatEntryMissions(
+            principal,
+            readableSets[i].missions,
+            "data.geodatasets.write",
+            allMissionsList
+          );
           entries.push({
-            properties_type: types[sets[i].table],
-            name: sets[i].name,
-            updated: sets[i].updatedAt,
-            filename: sets[i].filename,
-            num_features: sets[i].num_features,
-            start_time_field: sets[i].start_time_field,
-            end_time_field: sets[i].end_time_field,
-            group_id_field: sets[i].group_id_field,
-            feature_id_field: sets[i].feature_id_field,
-            field_stats: withAverages(sets[i].field_stats, sets[i].num_features),
+            properties_type: types[readableSets[i].table],
+            name: readableSets[i].name,
+            updated: readableSets[i].updatedAt,
+            filename: readableSets[i].filename,
+            num_features: readableSets[i].num_features,
+            start_time_field: readableSets[i].start_time_field,
+            end_time_field: readableSets[i].end_time_field,
+            group_id_field: readableSets[i].group_id_field,
+            feature_id_field: readableSets[i].feature_id_field,
+            field_stats: withAverages(readableSets[i].field_stats, readableSets[i].num_features),
+            ...missionMeta,
           });
         }
         // For each entry, list all occurrences in latest configuration objects
@@ -2135,8 +2190,13 @@ defineRoute(router, {
   handler: function (req, res, next) {
   //First Find the table name
   Geodatasets.findOne({ where: { name: req.body.layer } })
-    .then((result) => {
+    .then(async (result) => {
       if (result) {
+        const principal = await ensurePrincipal(req);
+        if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+          res.status(403).send({ status: "failure", message: "Unauthorized" });
+          return null;
+        }
         let table = result.dataValues.table;
 
         let offset = req.body.offset;
@@ -2407,6 +2467,10 @@ defineRoute(router, {
           message: `Geodataset '${name}' not found.`,
         });
       }
+      const principal = await ensurePrincipal(req);
+      if (!dataAccess.canReadData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+        return res.status(403).send({ status: "failure", message: "Unauthorized" });
+      }
 
       const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
       const [summaryRows] = await sequelize.query(`
@@ -2545,6 +2609,7 @@ defineRoute(router, {
   method: "post",
   path: "/append/:name",
   capability: "data.geodatasets.write",
+  auth: authorize.anyMission("data.geodatasets.write", "enforced per geodataset"),
   surfaces: {
     mcp: {
       name: "append_geodataset",
@@ -2633,7 +2698,7 @@ defineRoute(router, {
   },
 });
 
-router.post("/append/:name/:start_end_prop", authorize("data.geodatasets.write"), function (req, res, next) {
+router.post("/append/:name/:start_end_prop", authorize.anyMission("data.geodatasets.write", "enforced per geodataset"), function (req, res, next) {
   req.body = {
     name: req.params.name,
     startProp: req.params.start_end_prop.split(",")[0] || null,
@@ -2646,7 +2711,7 @@ router.post("/append/:name/:start_end_prop", authorize("data.geodatasets.write")
   recreate(req, res, next);
 });
 
-router.post("/recreate/:name", authorize("data.geodatasets.write"), function (req, res, next) {
+router.post("/recreate/:name", authorize.anyMission("data.geodatasets.write", "enforced per geodataset"), function (req, res, next) {
   req.body = {
     name: req.params.name,
     startProp: null,
@@ -2659,7 +2724,7 @@ router.post("/recreate/:name", authorize("data.geodatasets.write"), function (re
   recreate(req, res, next);
 });
 
-router.post("/recreate/:name/:start_end_prop", authorize("data.geodatasets.write"), function (req, res, next) {
+router.post("/recreate/:name/:start_end_prop", authorize.anyMission("data.geodatasets.write", "enforced per geodataset"), function (req, res, next) {
   req.body = {
     name: req.params.name,
     startProp: req.params.start_end_prop.split(",")[0] || null,
@@ -2676,6 +2741,7 @@ defineRoute(router, {
   method: "post",
   path: "/recreate",
   capability: "data.geodatasets.write",
+  auth: authorize.anyMission("data.geodatasets.write", "enforced per geodataset"),
   surfaces: {
     mcp: {
       name: "create_geodataset",
@@ -2751,12 +2817,55 @@ defineRoute(router, {
   },
 });
 
-function recreate(req, res, next) {
+async function recreate(req, res, next) {
   let startProp = req.body.startProp;
   let endProp = req.body.endProp;
   let groupIdProp = req.body.groupIdProp;
   let featureIdProp = req.body.featureIdProp;
   let filename = req.body.filename;
+
+  const principal = await ensurePrincipal(req);
+  const cleanName = String(req.body.name || "").replace(
+    /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
+    ""
+  );
+  const existing = await Geodatasets.findOne({ where: { name: cleanName } });
+  let targetMissions = undefined;
+  if (existing) {
+    if (!dataAccess.canWriteExistingData(principal, existing.missions, "data.geodatasets.write")) {
+      return res.status(403).send({ status: "failure", message: "Unauthorized" });
+    }
+    if (req.body.missions !== undefined) {
+      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body.missions);
+      if (!parsed.ok) {
+        return res.status(400).send({ status: "failure", message: parsed.message });
+      }
+      const decided = dataAccess.resolveUpdateMissions(
+        principal,
+        existing.missions,
+        parsed.uuids,
+        "data.geodatasets.write"
+      );
+      if (!decided.ok) {
+        return res.status(decided.status || 403).send({ status: "failure", message: decided.message });
+      }
+      targetMissions = decided.missions;
+    }
+  } else {
+    const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body.missions);
+    if (!parsed.ok) {
+      return res.status(400).send({ status: "failure", message: parsed.message });
+    }
+    const decided = dataAccess.resolveCreateMissions(
+      principal,
+      parsed.uuids,
+      "data.geodatasets.write"
+    );
+    if (!decided.ok) {
+      return res.status(decided.status || 403).send({ status: "failure", message: decided.message });
+    }
+    targetMissions = decided.missions;
+  }
 
   let features = null;
   try {
@@ -2802,7 +2911,13 @@ function recreate(req, res, next) {
     groupIdProp,
     featureIdProp,
     effectiveAction,
-    function (result) {
+    async function (result) {
+      if (targetMissions !== undefined) {
+        await Geodatasets.update(
+          { missions: targetMissions },
+          { where: { name: result.name }, silent: true }
+        );
+      }
       let checkEnding = result.table.split("_");
       if (checkEnding[checkEnding.length - 1] !== "geodatasets") {
         logger("error", "Malformed table name.", req.originalUrl, req);
@@ -2999,6 +3114,7 @@ defineRoute(router, {
   method: "delete",
   path: "/remove/:name",
   capability: "data.geodatasets.write",
+  auth: authorize.anyMission("data.geodatasets.write", "enforced per geodataset"),
   surfaces: {
     mcp: {
       name: "delete_geodataset",
@@ -3037,8 +3153,13 @@ defineRoute(router, {
       return;
     }
   Geodatasets.findOne({ where: { name: req.params.name } })
-    .then((result) => {
+    .then(async (result) => {
       if (result) {
+        const principal = await ensurePrincipal(req);
+        if (!dataAccess.canWriteExistingData(principal, result.dataValues.missions, "data.geodatasets.write")) {
+          res.status(403).send({ status: "failure", message: "Unauthorized" });
+          return null;
+        }
         sequelize
           .query(
             `DROP TABLE IF EXISTS ${Utils.forceAlphaNumUnder(
@@ -3123,6 +3244,49 @@ defineRoute(router, {
     });
   },
 });
+
+router.post(
+  "/missions/:name",
+  authorize.anyMission("data.geodatasets.write", "enforced per geodataset"),
+  async function (req, res) {
+    try {
+      const principal = await ensurePrincipal(req);
+      const existing = await Geodatasets.findOne({ where: { name: req.params.name } });
+      if (!existing) {
+        return res.status(404).send({ status: "failure", message: "Geodataset not found." });
+      }
+      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body?.missions);
+      if (!parsed.ok || !parsed.specified) {
+        return res.status(400).send({
+          status: "failure",
+          message: parsed.message || "'missions' is required (null or array of mission names/UUIDs).",
+        });
+      }
+      const decided = dataAccess.resolveUpdateMissions(
+        principal,
+        existing.missions,
+        parsed.uuids,
+        "data.geodatasets.write"
+      );
+      if (!decided.ok) {
+        return res.status(decided.status || 403).send({ status: "failure", message: decided.message });
+      }
+      await Geodatasets.update({ missions: decided.missions }, { where: { id: existing.id } });
+      const formatted = await dataAccess.formatEntryMissions(
+        principal,
+        decided.missions,
+        "data.geodatasets.write"
+      );
+      return res.send({
+        status: "success",
+        body: { name: existing.name, ...formatted },
+      });
+    } catch (err) {
+      logger("error", "Failed to update geodataset mission access.", req.originalUrl, req, err);
+      return res.status(500).send({ status: "failure", message: "Failed to update geodataset mission access." });
+    }
+  }
+);
 
 module.exports = router;
 module.exports.populateGeodatasetTable = populateGeodatasetTable;

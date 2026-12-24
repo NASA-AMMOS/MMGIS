@@ -8,6 +8,13 @@ const zlib = require("zlib");
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
+
+const resolvedRootDir = path.resolve(`${__dirname}/../../../../..`);
+function scrubServerPath(msg) {
+  if (typeof msg !== "string") return msg;
+  return msg.split(resolvedRootDir).join("");
+}
 
 const rootDir = `${__dirname}/../../../../..`;
 const scriptsDir = path.join(__dirname, "..", "scripts");
@@ -17,7 +24,7 @@ const scriptsDir = path.join(__dirname, "..", "scripts");
 // azimuth at the DEM's native resolution and reports whether the source is
 // above the local horizon. Independent of the sightmap's viewport-dependent
 // grid, and supports a denser temporal sampling than the sweep itself.
-router.post("/visibility", authorize("site.view"), computeLimiter, function (req, res) {
+router.post("/visibility", authorize("site.view"), computeLimiter, async function (req, res) {
   if (
     req.body.dem == null ||
     req.body.lat == null ||
@@ -66,6 +73,9 @@ router.post("/visibility", authorize("site.view"), computeLimiter, function (req
   const pathResult = validateMissionsPath(req.body.dem);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
   }
 
   const lat = Number(req.body.lat);
@@ -153,7 +163,9 @@ router.post("/visibility", authorize("site.view"), computeLimiter, function (req
       logger("error", "visibility failure:", "server", null, stderr || stdout);
       try {
         const parsed = JSON.parse(stdout);
-        if (parsed.error && !res.headersSent) return res.status(400).json(parsed);
+        if (parsed.error && !res.headersSent) {
+          return res.status(400).json({ ...parsed, message: scrubServerPath(parsed.message) });
+        }
       } catch (_) {}
       if (!res.headersSent) return res.status(400).json({ error: true, message: "visibility computation failed" });
       return;
@@ -162,7 +174,9 @@ router.post("/visibility", authorize("site.view"), computeLimiter, function (req
       const parsed = JSON.parse(stdout);
       if (parsed.error) {
         logger("error", "visibility error:", "server", null, parsed.message);
-        if (!res.headersSent) return res.status(400).json(parsed);
+        if (!res.headersSent) {
+          return res.status(400).json({ ...parsed, message: scrubServerPath(parsed.message) });
+        }
         return;
       }
       const acceptGzip = (req.headers["accept-encoding"] || "").includes("gzip");

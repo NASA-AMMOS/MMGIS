@@ -270,10 +270,43 @@ function getViewableMissionFolders(req) {
   });
 }
 
+const MISSIONS_ROOT_DIR = path.resolve(__dirname, "../../../../..", "Missions");
+
+// Checks whether req may read a local /Missions/<folder>/... path (decoded or resolved).
+async function canReadMissionPath(req, pathStr) {
+  if (siteAccess.bypassMissionAccessRestrictions()) return true;
+  if (typeof pathStr !== "string" || !pathStr.trim()) return false;
+
+  let folder = null;
+  if (pathStr === MISSIONS_ROOT_DIR || pathStr.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+    const rel = path.relative(MISSIONS_ROOT_DIR, pathStr);
+    folder = rel.split(path.sep).filter((s) => s.length > 0)[0] || null;
+  } else {
+    try {
+      const normalized = path.posix.normalize(
+        "/" + decodeURIComponent(pathStr.split("?")[0]).replace(/\\/g, "/")
+      );
+      const parts = normalized.split("/").filter((s) => s.length > 0);
+      folder = parts[0] === "Missions" ? parts[1] || null : parts[0] || null;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  if (!folder) return false;
+  if (folder === SHARED_MISSION_FOLDER_NAME) {
+    const p = await ensurePrincipal(req);
+    return policy.canReadSharedFolder(p);
+  }
+  const folders = await getViewableMissionFolders(req);
+  return folders == null || folders.has(folder);
+}
+
 // Guards /Missions/<folder>/... static files by mission.view
 // forbid(req, res) sends the 403 response
 function checkMissionFileViewingPermission(forbid) {
   return function (req, res, next) {
+    if (siteAccess.bypassMissionAccessRestrictions()) return next();
     let folder = null;
     try {
       // Normalize so "<folder>/%2e%2e/<other>" resolves to <other>, as the
@@ -2764,5 +2797,6 @@ module.exports = router;
 module.exports.checkMissionPermission = checkMissionPermission;
 module.exports.checkMissionFileViewingPermission =
   checkMissionFileViewingPermission;
+module.exports.canReadMissionPath = canReadMissionPath;
 module.exports.clearViewableFoldersCache = clearViewableFoldersCache;
 module.exports.upsert = upsert;

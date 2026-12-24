@@ -54,6 +54,12 @@ const attributes = {
     type: Sequelize.JSON,
     allowNull: true,
   },
+  // Allowed mission UUIDs (auth_missions.uuid): null = all missions, [] = admin-only.
+  missions: {
+    type: Sequelize.JSONB,
+    allowNull: true,
+    defaultValue: null,
+  },
 };
 
 const options = {
@@ -608,6 +614,25 @@ const up = async () => {
       logger(
         "error",
         `Failed to add geodatasets.field_stats column. DB tables may be out of sync!`,
+        "geodatasets",
+        null,
+        err
+      );
+      return null;
+    });
+
+  // missions column (null = all missions, [] = admin-only, [uuid...] = scoped)
+  await sequelize
+    .query(
+      `ALTER TABLE geodatasets ADD COLUMN IF NOT EXISTS missions JSONB NULL;`
+    )
+    .then(() => {
+      return null;
+    })
+    .catch((err) => {
+      logger(
+        "error",
+        `Failed to add geodatasets.missions column. DB tables may be out of sync!`,
         "geodatasets",
         null,
         err
