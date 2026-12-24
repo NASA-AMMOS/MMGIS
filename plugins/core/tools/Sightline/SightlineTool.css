@@ -1288,7 +1288,7 @@
 }
 
 /* Subtle indeterminate loading sweep while visibility data is fetching. */
-.sightlineVisWrap.sightlineVisLoading::after {
+.sightlineVisLoading::after {
     content: '';
     position: absolute;
     top: 0;

@@ -35,6 +35,9 @@
 # 4. The source is visible when its elevation exceeds both 0 and the local
 #    horizon altitude in its azimuth direction.
 #
+# With mergeDems (further DEMs to merge with dem), step 3 instead marches the
+# merged terrain of merged_terrain.py, out to the full max_radius.
+#
 # I/O
 # ---
 # Reads JSON from stdin, writes a single JSON object to stdout:
@@ -382,11 +385,41 @@ def compute_visibility_batch(dem_path, obs_lat, obs_lng, obs_height,
     return {"results": results}
 
 
+def compute_merged_visibility_batch(dem_paths, obs_lat, obs_lng, obs_height,
+                                    target, times_spice, times_iso,
+                                    obs_ref_frame, obs_body, planet_radius,
+                                    max_radius_m, min_skip_radius_m,
+                                    is_custom, custom_az, custom_el):
+    from merged_terrain import MergedTerrain
+
+    package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
+    load_kernels(package_dir, obs_body, target, is_custom)
+
+    if is_custom == 'true':
+        azels = [(custom_az, custom_el)] * len(times_spice)
+    else:
+        azels = [get_obs_azel(obs_lng, obs_lat, obs_height, target, t,
+                              obs_ref_frame, obs_body) for t in times_spice]
+
+    terrain = MergedTerrain(dem_paths, obs_lat, obs_lng, max_radius_m)
+    horizon_angles, _ = terrain.horizon(
+        [az for az, _ in azels], obs_height, min_skip_radius_m, planet_radius)
+
+    return {"results": [{
+        "time": t,
+        "az": round(az, 4),
+        "el": round(el, 4),
+        "horizonAngle": round(float(horizon_angle), 4),
+        "visible": bool(el > 0.0 and el > horizon_angle),
+    } for t, (az, el), horizon_angle in zip(times_iso, azels, horizon_angles)]}
+
+
 if __name__ == '__main__':
     try:
         input_data = json.loads(sys.stdin.read())
 
         dem_path = input_data['dem']
+        merge_dems = input_data.get('mergeDems', [])
         obs_lat = float(input_data['lat'])
         obs_lng = float(input_data['lng'])
         obs_height = float(input_data.get('height', 0))
@@ -428,13 +461,18 @@ if __name__ == '__main__':
                 times_iso.append(base_iso + 'Z')
             dt += step_td
 
-        result = compute_visibility_batch(
-            dem_path, obs_lat, obs_lng, obs_height,
+        batch_args = (
+            obs_lat, obs_lng, obs_height,
             target, times_spice, times_iso,
             obs_ref_frame, obs_body, planet_radius,
             max_radius_m, min_skip_radius_m,
             is_custom, custom_az, custom_el,
         )
+        if merge_dems:
+            result = compute_merged_visibility_batch(
+                [dem_path] + merge_dems, *batch_args)
+        else:
+            result = compute_visibility_batch(dem_path, *batch_args)
         print(json.dumps(result))
 
     except Exception:

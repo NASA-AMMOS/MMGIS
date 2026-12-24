@@ -7,6 +7,7 @@ const path = require("path");
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const validateMergeDems = require("../validateMergeDems");
 
 const scriptsDir = path.join(__dirname, "..", "scripts");
 
@@ -20,6 +21,11 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
   const pathResult = validateMissionsPath(req.body.path);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+
+  const mergeResult = validateMergeDems(req.body.mergeDems);
+  if (mergeResult.error) {
+    return res.status(400).json({ error: true, message: mergeResult.error });
   }
 
   // Validate and cap numeric parameters
@@ -47,6 +53,7 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
       String(maxRadius),
       String(minSkipRadius),
       String(planetRadius),
+      JSON.stringify(mergeResult.resolved),
     ],
     function (error, stdout, stderr) {
       if (error) {

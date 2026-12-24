@@ -25,7 +25,7 @@ import SightlineTool_Graphs from './SightlineTool_Graphs'
 import SightlineTool_Export from './SightlineTool_Export'
 import SightlineTool_Indicators from './SightlineTool_Indicators'
 
-import useSightlineStore, { MULTI_SOURCE_COLORS, buildDemsList } from './store'
+import useSightlineStore, { MULTI_SOURCE_COLORS, buildDemsList, getElementDems } from './store'
 import SightlinePanel from './components/SightlinePanel'
 
 import './SightlineTool.css'
@@ -159,6 +159,25 @@ function _getViewportProjBounds() {
     if (!isFinite(xmin) || !isFinite(ymin) || !isFinite(xmax) || !isFinite(ymax))
         return null
     return [xmin, ymin, xmax, ymax]
+}
+
+// Request fields that merge an element's DEM with others. Merged terrain has
+// no extent of its own, so missions without a custom projection send the
+// viewport in degrees.
+function _getMergeParams(elmId, viewportBounds) {
+    const mergeDems = SightlineTool.getElementMergeDemUrls(elmId)
+    if (mergeDems.length === 0) return {}
+    const params = { mergeDems }
+    if (!viewportBounds) {
+        const b = Map_.map.getBounds()
+        params.viewportGeoBounds = [
+            b.getWest(),
+            Math.max(b.getSouth(), -90),
+            b.getEast(),
+            Math.min(b.getNorth(), 90),
+        ].join(',')
+    }
+    return params
 }
 
 // Creates an L.imageOverlay positioned via projected NW/SE corners.
@@ -609,6 +628,7 @@ let SightlineTool = {
                 customEl: primaryIsCustom ? customEl : 0,
                 viewportBounds: viewportBounds ? viewportBounds.join(',') : undefined,
                 shadowReach: parseFloat(options.shadowReach) || 0,
+                ..._getMergeParams(activeElmId, viewportBounds),
             },
             function (result) {
                 if (result.error) {
@@ -627,6 +647,8 @@ let SightlineTool = {
                         })
                     return
                 }
+
+                SightlineTool.warnHeightMismatch(activeElmId, result.warnings)
 
                 const bounds = result.bounds
                 const projBounds = result.projBounds || null
@@ -1461,6 +1483,7 @@ let SightlineTool = {
             customEl: primaryIsCustom ? (el.customEl || 0) : 0,
             viewportBounds: sweepViewportBounds ? sweepViewportBounds.join(',') : undefined,
             shadowReach: parseFloat(options.shadowReach) || 0,
+            ..._getMergeParams(activeElmId, sweepViewportBounds),
         }
 
         // AbortController lets cancelSweep()/cancelSweepElement() abort the
@@ -1552,6 +1575,7 @@ let SightlineTool = {
                 if (typeof onComplete === 'function') onComplete()
                 return
             }
+            SightlineTool.warnHeightMismatch(activeElmId, frames[0].warnings)
             const data = {
                 _bounds: firstResult.bounds,
                 _projBounds: firstResult.projBounds || null,
@@ -2161,10 +2185,7 @@ let SightlineTool = {
         const store = useSightlineStore.getState()
         const id = elmId != null ? elmId : store.activeElmId
         const el = store.elements[id]
-        const dems = buildDemsList(store.vars)
-        if (dems.length === 0) return null
-        const idx = el && el.demIndex != null ? el.demIndex : 0
-        return dems[idx] || dems[0]
+        return getElementDems(store.vars, el).dem
     },
 
     /** Return the absolute URL of an element's selected DEM. */
@@ -2175,14 +2196,50 @@ let SightlineTool = {
         return demUrl
     },
 
-    /** Return the native (dataset) resolution in meters-per-pixel of an
-     *  element's selected DEM, taken from the DEM's config `resolution`.
-     *  null when the admin hasn't specified one. */
+    /** Return the absolute URLs of the DEMs merged with an element's DEM. */
+    getElementMergeDemUrls(elmId) {
+        const store = useSightlineStore.getState()
+        return getElementDems(store.vars, store.elements[elmId]).mergeDems.map(
+            ({ path }) =>
+                F_.isUrlAbsolute(path) ? path : L_.missionPath + path
+        )
+    },
+
+    /** Identify the terrain an element uses, to tell when results are stale. */
+    getElementDemKey(elmId) {
+        return [
+            SightlineTool.getElementDemUrl(elmId),
+            ...SightlineTool.getElementMergeDemUrls(elmId),
+        ].join('|')
+    },
+
+    /** Toast about merged DEMs of an element that disagree in height. */
+    warnHeightMismatch(elmId, warnings) {
+        if (!warnings?.length) return
+        const store = useSightlineStore.getState()
+        const { dem, mergeDems } = getElementDems(store.vars, store.elements[elmId])
+        const dems = [dem, ...mergeDems]
+        warnings.forEach((w) => {
+            if (!dems[w.dem] || !dems[w.otherDem]) return
+            Toast.warning(
+                `"${dems[w.dem].name}" and "${dems[w.otherDem].name}" differ in height by about ${Math.abs(w.medianDifference)} m. ` +
+                    'They may use different vertical references, so the merged results may be wrong.',
+                8000
+            )
+        })
+    },
+
+    /** Return the native (dataset) resolution in meters-per-pixel of the
+     *  finest DEM an element uses, taken from the DEMs' config `resolution`.
+     *  null when the admin hasn't specified one for each of them. */
     getElementNativeResolution(elmId) {
-        const dem = SightlineTool.getElementDem(elmId)
-        if (dem && Number.isFinite(dem.resolution) && dem.resolution > 0)
-            return dem.resolution
-        return null
+        const store = useSightlineStore.getState()
+        const id = elmId != null ? elmId : store.activeElmId
+        const { dem, mergeDems } = getElementDems(store.vars, store.elements[id])
+        const finest = Math.min(
+            ...[dem, ...mergeDems].map((d) => d?.resolution || 0)
+        )
+        return finest > 0 ? finest : null
     },
 
     // === Dedicated visibility timeline ===
@@ -2208,12 +2265,14 @@ let SightlineTool = {
         const baseStart = results[0]?.time
         const baseEnd = results[results.length - 1]?.time
         const baseCount = results.length
+        const demKey = SightlineTool.getElementDemKey(elmId)
 
         // Reuse cached series when nothing that affects it has changed.
         const cached = ed.visResults
         if (cached && cached.samplingRate === rate &&
             cached.baseStart === baseStart && cached.baseCount === baseCount &&
-            cached.maxDist === maxDist && cached.minDist === minDist) {
+            cached.maxDist === maxDist && cached.minDist === minDist &&
+            cached.demKey === demKey) {
             if (onDone) onDone(true)
             return
         }
@@ -2290,6 +2349,8 @@ let SightlineTool = {
             endTime: baseEnd,
             stepSeconds: fineStepSeconds,
         }
+        const mergeDems = SightlineTool.getElementMergeDemUrls(elmId)
+        if (mergeDems.length > 0) params.mergeDems = mergeDems
 
         calls.api(
             'sightlinevisibility',
@@ -2321,6 +2382,7 @@ let SightlineTool = {
                     baseCount,
                     maxDist,
                     minDist,
+                    demKey,
                     samples,
                 })
                 // Replace the grid-derived centerVisible on the coarse frames

@@ -1,9 +1,10 @@
 import F_ from '@basics/Formulae_/Formulae_'
-import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
-import useSightlineStore, { buildDemsList } from './store'
+import useSightlineStore from './store'
 import calls from '@pre/calls'
 import Toast from '@design/components/Toast/Toast'
+
+import SightlineTool from './SightlineTool'
 
 const HORIZON_CANVAS_ID = 'sightlineHorizonCanvas'
 const HOVER_LINE_ID = 'sightlineHorizonHoverLine'
@@ -12,6 +13,8 @@ const HOVER_LINE_ID = 'sightlineHorizonHoverLine'
 let _hPad = null
 let _hPlotW = 0
 let _horizonCache = null
+// The profile request in flight: { key, elmId, opts }. Superseded responses are dropped.
+let _horizonRequest = null
 let _horizonPolygon = null
 let _polygonEnabled = false
 let _pendingProfile = null
@@ -187,15 +190,12 @@ const SightlineTool_Horizon = {
         if (!el) return
 
         // Resolve the element's selected DEM (multi-DEM list, or legacy single dem)
-        const dems = buildDemsList(store.vars)
-        let demUrl = dems.length > 0
-            ? (dems[el.demIndex != null ? el.demIndex : 0] || dems[0]).path
-            : store.vars?.dem
+        const demUrl = SightlineTool.getElementDemUrl(elmId)
         if (!demUrl) {
             Toast.warning('No DEM configured for horizon profile.', 4000)
             return
         }
-        if (!F_.isUrlAbsolute(demUrl)) demUrl = L_.missionPath + demUrl
+        const demKey = SightlineTool.getElementDemKey(elmId)
 
         const ed = store.sweepElData[elmId]
         let lat, lng
@@ -217,17 +217,28 @@ const SightlineTool_Horizon = {
 
         if (
             _horizonCache &&
-            _horizonCache.demUrl === demUrl &&
+            _horizonCache.demKey === demKey &&
             _horizonCache.lat === lat &&
             _horizonCache.lng === lng &&
             _horizonCache.height === height &&
             _horizonCache.minDist === minDist &&
             _horizonCache.maxDist === maxDist
         ) {
+            _horizonRequest = null
+            SightlineTool_Horizon._setLoading(false)
             SightlineTool_Horizon.draw(_horizonCache.profile, elmId)
             if (opts.onDone) opts.onDone()
             return
         }
+
+        const key = [demKey, lat, lng, height, minDist, maxDist].join('|')
+        const inFlight = _horizonRequest?.key === key
+        const request = inFlight ? _horizonRequest : { key }
+        request.elmId = elmId
+        request.opts = opts
+        if (inFlight) return
+        _horizonRequest = request
+        SightlineTool_Horizon._setLoading(true)
 
         const useCurvature = store.vars?.hasOwnProperty('curvature') ? store.vars.curvature : true
         const horizonParams = {
@@ -242,11 +253,16 @@ const SightlineTool_Horizon = {
         if (useCurvature) {
             horizonParams.planetRadius = F_.radiusOfPlanetMajor
         }
+        const mergeDems = SightlineTool.getElementMergeDemUrls(elmId)
+        if (mergeDems.length > 0) horizonParams.mergeDems = mergeDems
 
         calls.api(
             'gethorizonprofile',
             horizonParams,
             function (data) {
+                if (_horizonRequest !== request) return
+                _horizonRequest = null
+                SightlineTool_Horizon._setLoading(false)
                 let parsed = data
                 if (typeof data === 'string') {
                     try {
@@ -264,14 +280,24 @@ const SightlineTool_Horizon = {
                     return
                 }
                 const profile = parsed.horizonProfile || []
-                _horizonCache = { demUrl, lat, lng, height, profile, minDist, maxDist }
-                SightlineTool_Horizon.draw(profile, elmId)
-                if (opts.onDone) opts.onDone()
+                _horizonCache = { demKey, lat, lng, height, profile, minDist, maxDist }
+                SightlineTool.warnHeightMismatch(elmId, parsed.warnings)
+                SightlineTool_Horizon.draw(profile, request.elmId)
+                if (request.opts.onDone) request.opts.onDone()
             },
             function () {
+                if (_horizonRequest !== request) return
+                _horizonRequest = null
+                SightlineTool_Horizon._setLoading(false)
                 Toast.error('Failed to fetch horizon profile.', 4000)
             }
         )
+    },
+
+    _setLoading(loading) {
+        document
+            .getElementById(HORIZON_CANVAS_ID)
+            ?.parentElement.classList.toggle('sightlineVisLoading', loading)
     },
 
     draw(profile, elmId) {
