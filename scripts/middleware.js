@@ -257,8 +257,19 @@ const middleware = {
           Date.now() - dirStore[relUrlSplit[0]].lastUpdated >
           DIR_STORE_MAX_AGE
         ) {
+          const resolvedMissionsRoot = path.resolve(rootDirMissions);
+          const resolvedDir = path.resolve(
+            resolvedMissionsRoot,
+            relUrlSplit[0].replace(/^\/+/, "")
+          );
+          if (
+            resolvedDir !== resolvedMissionsRoot &&
+            !resolvedDir.startsWith(resolvedMissionsRoot + path.sep)
+          ) {
+            return res.sendStatus(404);
+          }
           fs.readdir(
-            path.join(rootDirMissions, relUrlSplit[0]),
+            resolvedDir,
             { withFileTypes: true },
             (error, files) => {
               if (!error) {

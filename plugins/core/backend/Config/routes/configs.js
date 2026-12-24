@@ -299,8 +299,10 @@ function resolveRealMissionFolder(absPath) {
     } catch (_err) {
       // Fail closed on dangling symlinks (e.g. symlink targeting /Missions/Private/x.tif
       // which is ENOENT in mmgis's /usr/src/app/Missions mount but resolves in titiler's /Missions mount)
+      const resolvedCur = path.resolve(cur);
+      if (!resolvedCur.startsWith(MISSIONS_ROOT_DIR + path.sep)) return null;
       try {
-        if (fs.lstatSync(cur).isSymbolicLink()) return null;
+        if (fs.lstatSync(resolvedCur).isSymbolicLink()) return null;
       } catch (_lstatErr) {
         // genuinely does not exist
       }
