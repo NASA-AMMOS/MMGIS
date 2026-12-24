@@ -6,6 +6,15 @@ import math
 from datetime import datetime, timedelta
 
 
+def _clear_spice_kernels():
+    try:
+        import spiceypy
+
+        spiceypy.kclear()
+    except Exception:
+        pass
+
+
 def _parse_sightmap_args(payload):
     dem_path = payload["dem"]
     obs_lat = float(payload["lat"])
@@ -74,23 +83,27 @@ def handle_sightmap(payload):
         shadow_reach,
     ) = _parse_sightmap_args(payload)
 
-    return sm.compute_sightmap(
-        dem_path,
-        obs_lat,
-        obs_lng,
-        obs_height,
-        target,
-        payload["time"],
-        obs_ref_frame,
-        obs_body,
-        planet_radius,
-        max_output_dim,
-        is_custom,
-        custom_az,
-        custom_el,
-        viewport_bounds=viewport_bounds,
-        shadow_reach=shadow_reach,
-    )
+    _clear_spice_kernels()
+    try:
+        return sm.compute_sightmap(
+            dem_path,
+            obs_lat,
+            obs_lng,
+            obs_height,
+            target,
+            payload["time"],
+            obs_ref_frame,
+            obs_body,
+            planet_radius,
+            max_output_dim,
+            is_custom,
+            custom_az,
+            custom_el,
+            viewport_bounds=viewport_bounds,
+            shadow_reach=shadow_reach,
+        )
+    finally:
+        _clear_spice_kernels()
 
 
 def handle_sightmap_batch(payload):
@@ -155,6 +168,7 @@ def handle_sightmap_batch(payload):
 
     def _run_batch():
         stream = _StreamingStdout()
+        _clear_spice_kernels()
         try:
             with contextlib.redirect_stdout(stream):
                 sm.compute_sightmap_batch(
@@ -181,6 +195,7 @@ def handle_sightmap_batch(payload):
         except Exception as exc:
             err_box[0] = exc
         finally:
+            _clear_spice_kernels()
             line_q.put(None)
 
     t = threading.Thread(target=_run_batch, daemon=True)
@@ -221,23 +236,27 @@ def handle_visibility(payload):
             times_iso.append(base_iso + "Z")
         dt += step_td
 
-    return vis.compute_visibility_batch(
-        payload["dem"],
-        float(payload["lat"]),
-        float(payload["lng"]),
-        float(payload.get("height", 0)),
-        payload["target"],
-        times_spice,
-        times_iso,
-        payload.get("obsRefFrame", "IAU_MOON"),
-        payload.get("obsBody", "MOON"),
-        float(payload.get("planetRadius", 0)),
-        float(payload.get("maxRadius", 500000)),
-        float(payload.get("minSkipRadius", 0)),
-        payload.get("isCustom", "false"),
-        float(payload.get("customAz", 0)),
-        float(payload.get("customEl", 0)),
-    )
+    _clear_spice_kernels()
+    try:
+        return vis.compute_visibility_batch(
+            payload["dem"],
+            float(payload["lat"]),
+            float(payload["lng"]),
+            float(payload.get("height", 0)),
+            payload["target"],
+            times_spice,
+            times_iso,
+            payload.get("obsRefFrame", "IAU_MOON"),
+            payload.get("obsBody", "MOON"),
+            float(payload.get("planetRadius", 0)),
+            float(payload.get("maxRadius", 500000)),
+            float(payload.get("minSkipRadius", 0)),
+            payload.get("isCustom", "false"),
+            float(payload.get("customAz", 0)),
+            float(payload.get("customEl", 0)),
+        )
+    finally:
+        _clear_spice_kernels()
 
 
 def handle_horizonprofile(payload):
