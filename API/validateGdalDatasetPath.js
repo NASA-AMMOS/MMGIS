@@ -1,6 +1,67 @@
+const fs = require("fs");
+const path = require("path");
 const validateMissionsPath = require("./validateMissionsPath");
 const { fullyDecodePath, decodePathOnce } = validateMissionsPath;
 const logger = require("./logger");
+
+const MISSIONS_ROOT_DIR = path.resolve(__dirname, "..", "Missions");
+const UNSAFE_GDAL_EXT_RE = /\.(vrt|xml|json|geojson)($|[?#])/i;
+const UNSAFE_GDAL_XML_RE = /<vrtdataset\b|<gdal_wms\b|<gdal_wmts\b|<wcs_gdal\b/i;
+
+/**
+ * Checks whether a GDAL dataset path (remote or local) is an indirect XML/VRT
+ * or JSON (STACIT/STACTA) descriptor that can reference arbitrary local files
+ * via <SourceFilename>, <ServerUrl>, or STAC asset hrefs. Checks both extension
+ * (.vrt/.xml/.json/.geojson) and, for existing local files, the first 1024 bytes
+ * for XML/JSON magic headers (blocking renamed indirect descriptors).
+ */
+function isUnsafeGdalIndirectFile(pathOrUrl, localFsPath) {
+  if (typeof pathOrUrl === "string") {
+    let decoded = pathOrUrl;
+    try {
+      decoded = decodeURIComponent(pathOrUrl);
+    } catch (_err) {
+      return true;
+    }
+    if (UNSAFE_GDAL_EXT_RE.test(decoded)) {
+      return true;
+    }
+  }
+  if (typeof localFsPath === "string" && localFsPath) {
+    const resolved = path.resolve(localFsPath);
+    if (!resolved.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+      return true;
+    }
+    let fd;
+    try {
+      fd = fs.openSync(resolved, "r");
+      if (fs.fstatSync(fd).isFile()) {
+        const buf = Buffer.alloc(1024);
+        const bytesRead = fs.readSync(fd, buf, 0, 1024, 0);
+        const head = buf.slice(0, bytesRead).toString("utf8").replace(/^\uFEFF/, "");
+        const trimmedHead = head.trimStart();
+        if (
+          trimmedHead.startsWith("<") ||
+          trimmedHead.startsWith("{") ||
+          UNSAFE_GDAL_XML_RE.test(head)
+        ) {
+          return true;
+        }
+      }
+    } catch (_err) {
+      // Non-existent or unreadable file will fail downstream in GDAL/path checks
+    } finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd);
+        } catch (_err) {
+          // ignore close error
+        }
+      }
+    }
+  }
+  return false;
+}
 
 // Network-backed GDAL dataset prefixes. Local /vsi* wrappers (/vsizip/, /vsitar/,
 // /vsisubfile/, …) are deliberately absent: they read from disk, so they must
@@ -134,7 +195,18 @@ function validateGdalDatasetPath(rawPath) {
     return { error: "Invalid path: access denied." };
   }
 
-  if (!remote) return validateMissionsPath(rawPath);
+  if (!remote) {
+    const localResult = validateMissionsPath(rawPath);
+    if (localResult.error) return localResult;
+    if (isUnsafeGdalIndirectFile(localResult.decoded, localResult.resolved)) {
+      return { error: "Invalid path: VRT and XML GDAL descriptors are not permitted." };
+    }
+    return localResult;
+  }
+
+  if (isUnsafeGdalIndirectFile(decoded, null) || isUnsafeGdalIndirectFile(raw, null)) {
+    return { error: "Invalid path: VRT and XML GDAL descriptors are not permitted." };
+  }
 
   const allowed = allowedRemotePrefixes();
   const permitted = (value) =>
@@ -145,7 +217,8 @@ function validateGdalDatasetPath(rawPath) {
         "Remote dataset paths are not allowed. Ask a site administrator to allowlist the prefix via GDAL_ALLOWED_REMOTE_PREFIXES.",
     };
   }
-  return { decoded, resolved: raw };
+  return { decoded, resolved: raw, isRemote: true };
 }
 
+validateGdalDatasetPath.isUnsafeGdalIndirectFile = isUnsafeGdalIndirectFile;
 module.exports = validateGdalDatasetPath;

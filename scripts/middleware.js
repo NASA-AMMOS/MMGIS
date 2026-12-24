@@ -103,6 +103,9 @@ function getTimePath(prepath, suffixPath, time, starttime, returnUrls) {
 }
 
 async function sendImage(req, res, next, relUrlSplit) {
+  const { canReadMissionPath } = require("../plugins/core/backend/Config/routes/configs");
+  const toMissionPath = (rel) => "/Missions" + (rel.startsWith("/") ? rel : "/" + rel);
+
   if (req.query.composite === "true") {
     let compositeUrls = getTimePath(
       relUrlSplit[0],
@@ -115,6 +118,13 @@ async function sendImage(req, res, next, relUrlSplit) {
     compositeUrls = await onlyExistingFilepaths(compositeUrls);
     // Never composite more than 100 images
     compositeUrls = compositeUrls.slice(-100);
+
+    // Re-check resolved realpath permissions on every concrete timestamped path
+    for (const u of compositeUrls) {
+      if (!(await canReadMissionPath(req, toMissionPath(u)))) {
+        return res.sendStatus(403);
+      }
+    }
 
     if (compositeUrls.length > 1) {
       const outputImage = await compositeImageUrls(compositeUrls);
@@ -138,6 +148,9 @@ async function sendImage(req, res, next, relUrlSplit) {
     );
     if (!newUrl) res.sendStatus(404);
     else {
+      if (!(await canReadMissionPath(req, toMissionPath(newUrl)))) {
+        return res.sendStatus(403);
+      }
       req.url = newUrl;
       next();
     }
@@ -202,6 +215,21 @@ const middleware = {
         return res.sendStatus(404);
       }
 
+      // Reject encoded path separators or traversal segments before any _time_ rewrite
+      let decodedOriginal;
+      try {
+        decodedOriginal = decodeURIComponent(originalUrl);
+      } catch (_err) {
+        return res.sendStatus(400);
+      }
+      if (
+        /%2f|%5c/i.test(originalUrl) ||
+        decodedOriginal.includes("\\") ||
+        decodedOriginal.split("/").includes("..")
+      ) {
+        return res.sendStatus(404);
+      }
+
       if (req.query.time != null && originalUrl.indexOf("_time_") > -1) {
         if (
           typeof req.query.time !== "string" ||
@@ -211,6 +239,12 @@ const middleware = {
           return res.sendStatus(400);
         const urlSplit = originalUrl.split("_time_");
         const relUrlSplit = relUrl.split("_time_");
+        if (urlSplit.length !== 2 || relUrlSplit.length !== 2) {
+          return res.sendStatus(404);
+        }
+        if (!isPathInsideRoot("Missions", urlSplit[0], ROOT_PATH)) {
+          return res.sendStatus(404);
+        }
 
         if (dirStore[relUrlSplit[0]] == null) {
           dirStore[relUrlSplit[0]] = {
@@ -223,8 +257,16 @@ const middleware = {
           Date.now() - dirStore[relUrlSplit[0]].lastUpdated >
           DIR_STORE_MAX_AGE
         ) {
+          const resolvedMissionsRoot = path.resolve(rootDirMissions);
+          const resolvedDir = path.resolve(
+            resolvedMissionsRoot,
+            relUrlSplit[0].replace(/^\/+/, "")
+          );
+          if (!resolvedDir.startsWith(resolvedMissionsRoot + path.sep)) {
+            return res.sendStatus(404);
+          }
           fs.readdir(
-            path.join(rootDir, urlSplit[0]),
+            resolvedDir,
             { withFileTypes: true },
             (error, files) => {
               if (!error) {

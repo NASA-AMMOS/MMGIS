@@ -183,6 +183,10 @@ export default async function globalSetup() {
       'ALTER TABLE IF EXISTS geodatasets ADD COLUMN IF NOT EXISTS end_time_field varchar(255) NULL',
       'ALTER TABLE IF EXISTS geodatasets ADD COLUMN IF NOT EXISTS group_id_field varchar(255) NULL',
       'ALTER TABLE IF EXISTS geodatasets ADD COLUMN IF NOT EXISTS feature_id_field varchar(255) NULL',
+      'ALTER TABLE IF EXISTS geodatasets ADD COLUMN IF NOT EXISTS field_stats JSON NULL',
+      'ALTER TABLE IF EXISTS geodatasets ADD COLUMN IF NOT EXISTS missions JSONB NULL',
+      // datasets (Datasets/models/datasets.js)
+      'ALTER TABLE IF EXISTS datasets ADD COLUMN IF NOT EXISTS missions JSONB NULL',
       // long_term_tokens (LongTermToken/models/longtermtokens.js)
       'ALTER TABLE IF EXISTS long_term_tokens ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER NULL',
     ];

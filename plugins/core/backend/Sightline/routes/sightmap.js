@@ -8,11 +8,19 @@ const zlib = require("zlib");
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 
 const rootDir = `${__dirname}/../../../../..`;
+const resolvedRootDir = path.resolve(rootDir);
 const scriptsDir = path.join(__dirname, "..", "scripts");
 
-router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, res) {
+function scrubServerPath(msg) {
+  if (typeof msg !== "string") return msg;
+  return msg.split(resolvedRootDir).join("");
+}
+
+router.post("/sightmap", authorize("site.view"), computeLimiter, async function (req, res) {
   const isBatch = req.body.startTime != null && req.body.endTime != null && req.body.stepSeconds != null;
   if (req.body.dem == null || req.body.lat == null || req.body.lng == null || req.body.target == null) {
     return res.status(400).json({ error: true, message: "dem, lat, lng, and target are required" });
@@ -51,6 +59,12 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
   const pathResult = validateMissionsPath(req.body.dem);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
+  }
+  if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
+    return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
   }
 
   const lat = Number(req.body.lat);
@@ -153,7 +167,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
       }
       if (code !== 0 && res.headersSent) {
         // Error mid-stream — try to write an error line
-        try { writer.write(JSON.stringify({ error: true, message: stderr.substring(0, 500) }) + "\n"); } catch (_) { }
+        try { writer.write(JSON.stringify({ error: true, message: scrubServerPath(stderr.substring(0, 500)) }) + "\n"); } catch (_) { }
       }
       try { if (gzStream) gzStream.end(); else res.end(); } catch (_) { }
     });
@@ -187,6 +201,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
         try {
           const parsed = JSON.parse(stdout);
           if (parsed.error) {
+            if (typeof parsed.message === "string") parsed.message = scrubServerPath(parsed.message);
             if (!res.headersSent) return res.status(400).json(parsed);
             return;
           }
@@ -198,6 +213,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
         const parsed = JSON.parse(stdout);
         if (parsed.error) {
           logger("error", "sightmap error:", "server", null, parsed.message);
+          if (typeof parsed.message === "string") parsed.message = scrubServerPath(parsed.message);
           if (!res.headersSent) return res.status(400).json(parsed);
           return;
         }

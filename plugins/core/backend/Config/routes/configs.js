@@ -227,7 +227,7 @@ function principalCacheKey(req) {
   if (p.kind === "user")
     return `user:${p.userId}:${(p.groupIds || []).join(",")}`;
   if (p.kind === "external")
-    return `${p.provider}:${p.username}:${(p.groupIds || []).join(",")}`;
+    return `${p.provider}:${p.username}:${p.userId ?? ""}:${(p.groupIds || []).join(",")}`;
   return p.kind || "anonymous";
 }
 
@@ -270,34 +270,134 @@ function getViewableMissionFolders(req) {
   });
 }
 
+const MISSIONS_ROOT_DIR = path.resolve(__dirname, "../../../../..", "Missions");
+
+// Resolves symlinks on the target path (or its nearest existing ancestor) and returns
+// the real top-level folder under MISSIONS_ROOT_DIR, or null if it escapes MISSIONS_ROOT_DIR.
+function resolveRealMissionFolder(absPath) {
+  let realMissionsRoot;
+  try {
+    realMissionsRoot = fs.realpathSync(MISSIONS_ROOT_DIR);
+  } catch (_err) {
+    realMissionsRoot = MISSIONS_ROOT_DIR;
+  }
+
+  let cur = path.resolve(absPath);
+  const tail = [];
+  while (true) {
+    try {
+      const realCur = fs.realpathSync(cur);
+      const realTarget = tail.length ? path.join(realCur, ...tail.reverse()) : realCur;
+      if (
+        realTarget !== realMissionsRoot &&
+        !realTarget.startsWith(realMissionsRoot + path.sep)
+      ) {
+        return null;
+      }
+      const rel = path.relative(realMissionsRoot, realTarget);
+      return rel.split(path.sep).filter((s) => s.length > 0)[0] || null;
+    } catch (_err) {
+      // Fail closed on dangling symlinks (e.g. symlink targeting /Missions/Private/x.tif
+      // which is ENOENT in mmgis's /usr/src/app/Missions mount but resolves in titiler's /Missions mount)
+      const resolvedCur = path.resolve(cur);
+      if (!resolvedCur.startsWith(MISSIONS_ROOT_DIR + path.sep)) return null;
+      try {
+        if (fs.lstatSync(resolvedCur).isSymbolicLink()) return null;
+      } catch (_lstatErr) {
+        // genuinely does not exist
+      }
+      const parent = path.dirname(cur);
+      if (parent === cur) return null;
+      tail.push(path.basename(cur));
+      cur = parent;
+    }
+  }
+}
+
+async function canReadMissionFolder(req, folder) {
+  if (!folder) return false;
+  if (folder === SHARED_MISSION_FOLDER_NAME) {
+    const p = await ensurePrincipal(req);
+    return policy.canReadSharedFolder(p);
+  }
+  const folders = await getViewableMissionFolders(req);
+  return folders == null || folders.has(folder);
+}
+
+// Checks whether req may read a local /Missions/<folder>/... path (decoded or resolved).
+async function canReadMissionPath(req, pathStr) {
+  if (siteAccess.bypassMissionAccessRestrictions()) return true;
+  if (typeof pathStr !== "string" || !pathStr.trim()) return false;
+
+  let folder = null;
+  let absPath = null;
+  if (pathStr === MISSIONS_ROOT_DIR || pathStr.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+    absPath = path.resolve(pathStr);
+    if (absPath !== MISSIONS_ROOT_DIR && !absPath.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+      return false;
+    }
+    const rel = path.relative(MISSIONS_ROOT_DIR, absPath);
+    folder = rel.split(path.sep).filter((s) => s.length > 0)[0] || null;
+  } else {
+    try {
+      const normalized = path.posix.normalize(
+        "/" + decodeURIComponent(pathStr.split("?")[0]).replace(/\\/g, "/")
+      );
+      const parts = normalized.split("/").filter((s) => s.length > 0);
+      const relParts = parts[0] === "Missions" ? parts.slice(1) : parts;
+      folder = relParts[0] || null;
+      absPath = path.resolve(MISSIONS_ROOT_DIR, ...relParts);
+      if (absPath !== MISSIONS_ROOT_DIR && !absPath.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+        return false;
+      }
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  if (!folder) return false;
+  if (!(await canReadMissionFolder(req, folder))) return false;
+
+  // Also verify where symlinks actually point so a symlink inside an allowed folder
+  // cannot expose files from a restricted mission or outside /Missions.
+  const realFolder = resolveRealMissionFolder(absPath);
+  if (!realFolder) return false;
+  if (realFolder !== folder && !(await canReadMissionFolder(req, realFolder))) {
+    return false;
+  }
+  return true;
+}
+
 // Guards /Missions/<folder>/... static files by mission.view
 // forbid(req, res) sends the 403 response
 function checkMissionFileViewingPermission(forbid) {
   return function (req, res, next) {
-    let folder = null;
+    if (siteAccess.bypassMissionAccessRestrictions()) return next();
+    const rawPath = req.path.split("?")[0];
+    let decodedPath;
     try {
-      // Normalize so "<folder>/%2e%2e/<other>" resolves to <other>, as the
-      // static file server would
-      folder = path.posix
-        .normalize(
-          "/" + decodeURIComponent(req.path.split("?")[0]).replace(/\\/g, "/")
-        )
-        .split("/")
-        .filter((s) => s.length > 0)[0];
-    } catch (err) {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch (_err) {
       return res.sendStatus(404);
     }
-    if (folder === SHARED_MISSION_FOLDER_NAME) {
-      ensurePrincipal(req)
-        .then((p) =>
-          policy.canReadSharedFolder(p) ? next() : forbid(req, res)
-        )
-        .catch(() => res.sendStatus(500));
-      return;
+    // Reject traversal segments, encoded slashes, and multiple _time_ markers before static/rewrite handling
+    if (
+      /%2f|%5c/i.test(rawPath) ||
+      decodedPath.includes("\\") ||
+      decodedPath.split("/").includes("..") ||
+      decodedPath.split("_time_").length > 2
+    ) {
+      return res.sendStatus(404);
     }
-    getViewableMissionFolders(req)
-      .then((folders) => {
-        if (folders == null || folder == null || folders.has(folder)) next();
+    const normalized = path.posix.normalize("/" + decodedPath.replace(/\\/g, "/"));
+    const parts = normalized.split("/").filter((s) => s.length > 0);
+    const folder = parts[0] || null;
+    if (folder == null) return next();
+
+    const absPath = path.resolve(MISSIONS_ROOT_DIR, ...parts);
+    canReadMissionPath(req, absPath)
+      .then((allowed) => {
+        if (allowed) next();
         else forbid(req, res);
       })
       .catch((err) => {
@@ -611,7 +711,7 @@ async function createReferenceMission(req, res, cb) {
   }
 }
 
-function add(req, res, next, cb) {
+async function add(req, res, next, cb) {
   // Check for Reference Mission mode (boolean or string variant key)
   if (req.body.setupReferenceMission === true || (typeof req.body.setupReferenceMission === 'string' && req.body.setupReferenceMission !== '')) {
     return createReferenceMission(req, res, cb);
@@ -638,6 +738,7 @@ function add(req, res, next, cb) {
         ""
       ) ||
     req.body.mission.length === 0 ||
+    /[\x00-\x1f\x7f]/.test(req.body.mission) ||
     !isNaN(req.body.mission[0]) ||
     req.body.mission.includes("../") ||
     req.body.mission.includes("..\\")
@@ -649,6 +750,38 @@ function add(req, res, next, cb) {
   if (isReservedMissionName(req.body.mission)) {
     logger("error", "Attempted to add reserved mission name.", req.originalUrl, req);
     res.send({ status: "failure", message: reservedMissionNameMessage() });
+    return;
+  }
+
+  // Prevent recreating a mission name whose folder is still claimed by another mission
+  // (e.g. after rename with followFolder: false)
+  let existingFolderClaim = null;
+  try {
+    existingFolderClaim = await Config.findOne({
+      attributes: ["mission"],
+      where: {
+        [Sequelize.Op.and]: [
+          { mission: { [Sequelize.Op.ne]: req.body.mission } },
+          sequelize.where(
+            sequelize.fn("LOWER", sequelize.json("config.msv.missionFolderName")),
+            req.body.mission.toLowerCase()
+          ),
+        ],
+      },
+    });
+  } catch (err) {
+    logger("error", "Failed checking mission folder claim.", req.originalUrl, req, err);
+    res.status(500).send({
+      status: "failure",
+      message: "Failed to verify mission folder availability.",
+    });
+    return;
+  }
+  if (existingFolderClaim) {
+    res.status(409).send({
+      status: "failure",
+      message: `Mission folder '${req.body.mission}' is already in use by mission '${existingFolderClaim.mission}'.`,
+    });
     return;
   }
 
@@ -809,8 +942,12 @@ if (fullAccess)
 async function missionFolderNameError(req, mission, configJSON) {
   const folder = configJSON && configJSON.msv && configJSON.msv.missionFolderName;
   if (typeof folder !== "string" || folder === "" || folder === mission) return null;
+  if (/[\x00-\x1f\x7f]/.test(folder))
+    return "msv.missionFolderName contains invalid characters.";
   if (/[\\/]/.test(folder) || folder === "." || folder === "..")
     return "msv.missionFolderName must be a single folder name.";
+  if (folder.toLowerCase().includes("_deleted_"))
+    return "msv.missionFolderName cannot reference a deleted mission folder.";
   const latest = await Config.findOne({
     where: { mission },
     order: [["version", "DESC"]],
@@ -818,6 +955,7 @@ async function missionFolderNameError(req, mission, configJSON) {
   });
   const previous = latest && latest.config && latest.config.msv && latest.config.msv.missionFolderName;
   if (previous === folder) return null;
+  const folderLower = folder.toLowerCase();
   const claimers = await Config.findAll({
     attributes: ["mission"],
     where: {
@@ -825,8 +963,11 @@ async function missionFolderNameError(req, mission, configJSON) {
         { mission: { [Sequelize.Op.ne]: mission } },
         {
           [Sequelize.Op.or]: [
-            { mission: folder },
-            sequelize.where(sequelize.json("config.msv.missionFolderName"), folder),
+            sequelize.where(sequelize.fn("LOWER", sequelize.col("mission")), folderLower),
+            sequelize.where(
+              sequelize.fn("LOWER", sequelize.json("config.msv.missionFolderName")),
+              folderLower
+            ),
           ],
         },
       ],
@@ -836,7 +977,21 @@ async function missionFolderNameError(req, mission, configJSON) {
   for (const c of claimers) {
     const resource = await resolvers.mission(() => c.mission)(req);
     if (!resource || !(await can(req, "mission.config.edit", resource)))
-      return `msv.missionFolderName '${folder}' belongs to another mission.`;
+      return "msv.missionFolderName is unavailable.";
+  }
+  if (claimers.length === 0) {
+    let existingFolders = [];
+    try {
+      existingFolders = fs.readdirSync(MISSIONS_ROOT_DIR);
+    } catch (_err) {
+      existingFolders = [];
+    }
+    if (
+      existingFolders.some((f) => f.toLowerCase() === folderLower) &&
+      !(await can(req, "mission.config.edit"))
+    ) {
+      return "msv.missionFolderName is unavailable.";
+    }
   }
   return null;
 }
@@ -2764,5 +2919,6 @@ module.exports = router;
 module.exports.checkMissionPermission = checkMissionPermission;
 module.exports.checkMissionFileViewingPermission =
   checkMissionFileViewingPermission;
+module.exports.canReadMissionPath = canReadMissionPath;
 module.exports.clearViewableFoldersCache = clearViewableFoldersCache;
 module.exports.upsert = upsert;

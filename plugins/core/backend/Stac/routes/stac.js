@@ -515,6 +515,19 @@ function requireTitilerPgstacEnabled(req, res, next) {
   next();
 }
 
+function extractTitilerMissionArg(args) {
+  if (!args || typeof args.url !== "string" || !args.url.trim()) return null;
+  const info = validateTitilerUrl.classifyUrl(args.url);
+  if (!info) return "__unknown_mission__";
+  if (info.kind === "remote") return null;
+  if (info.kind !== "local" || !info.path) return "__unknown_mission__";
+  const normalized = info.path.replace(/\\/g, "/");
+  const idx = normalized.indexOf("/Missions/");
+  const rel = idx >= 0 ? normalized.slice(idx + "/Missions/".length) : "";
+  const seg = rel.split("/").filter(Boolean)[0];
+  return seg || "__unknown_mission__";
+}
+
 // Read-only TiTiler COG endpoints (gated on WITH_TITILER=true)
 defineRoute(router, {
   method: "get",
@@ -528,6 +541,7 @@ defineRoute(router, {
       description:
         "Inspect metadata for a Cloud Optimized GeoTIFF (COG) via MMGIS's adjacent TiTiler server (bounds, zoom range, band descriptions, dtype, nodata, dimensions). Read-only; requires WITH_TITILER=true and respects TITILER_ALLOWED_URL_PATTERNS.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler (must match TITILER_ALLOWED_URL_PATTERNS when configured)"),
       }),
@@ -564,6 +578,7 @@ defineRoute(router, {
       description:
         "Compute per-band statistics and histograms for a COG via MMGIS's adjacent TiTiler server (min, max, mean, std, percentiles, valid_percent, histogram). Read-only; requires WITH_TITILER=true.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler"),
         bidx: z.array(z.number().int().min(1)).optional().describe("Optional 1-based band indexes (e.g. [1, 2, 3])"),
@@ -606,6 +621,7 @@ defineRoute(router, {
       description:
         "Sample pixel values at a single [lon, lat] coordinate from a COG via MMGIS's adjacent TiTiler server. Read-only; requires WITH_TITILER=true.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler"),
         lon: z.number().describe("Longitude (or X in coord_crs)"),
@@ -655,6 +671,7 @@ defineRoute(router, {
       description:
         "Fetch TileJSON metadata (tile URL template, bounds, minzoom, maxzoom, center) for a COG via MMGIS's adjacent TiTiler server. Supports WebMercatorQuad and Planetcantile planetary TileMatrixSet IDs. Read-only; requires WITH_TITILER=true.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler"),
         tileMatrixSetId: z.string().min(1).optional().describe("TileMatrixSet ID (default 'WebMercatorQuad')"),

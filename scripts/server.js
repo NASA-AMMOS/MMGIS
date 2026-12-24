@@ -594,6 +594,9 @@ const useSwaggerSchema =
     swaggerUi.setup(schema, swaggerOptions)(...args);
 
 ///
+// Ensure identity and principal resolution run before adjacent-server proxies (e.g. proxy auth on /titiler)
+app.use(identityHandler);
+app.use(principalMiddleware);
 adjacentServers();
 initAdjacentServersProxy(
   app,
@@ -726,10 +729,6 @@ app.use((req, res, next) => {
   })(req, res, next);
 });
 
-// Ensure the identity handler runs on every request.
-app.use(identityHandler);
-app.use(principalMiddleware);
-
 //app.use(logger('dev'));
 //app.use(express.json());
 
@@ -837,8 +836,22 @@ setups.getBackendSetups(function (setups) {
     `${ROOT_PATH}/Missions`,
     ensureUser({ forbid: true }),
     checkMissionFileViewingPermission(sendForbidden),
+    (req, res, next) => {
+      if (!siteAccess.bypassMissionAccessRestrictions()) {
+        res.set("Cache-Control", "private, no-store");
+        res.vary("Cookie, Authorization");
+      }
+      next();
+    },
     middleware.missions(ROOT_PATH),
-    express.static(path.join(rootDir, "/Missions")),
+    express.static(path.join(rootDir, "/Missions"), {
+      setHeaders: (res) => {
+        if (!siteAccess.bypassMissionAccessRestrictions()) {
+          res.set("Cache-Control", "private, no-store");
+          res.vary("Cookie, Authorization");
+        }
+      },
+    }),
   );
   app.get(s.ROOT_PATH + "/resetPassword", (req, res) => {
     const user = req.proxyAuthenticated ? req.user : req.user || "";

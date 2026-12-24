@@ -7,10 +7,12 @@ const path = require("path");
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 
 const scriptsDir = path.join(__dirname, "..", "scripts");
 
-router.post("/horizonprofile", authorize("site.view"), computeLimiter, function (req, res) {
+router.post("/horizonprofile", authorize("site.view"), computeLimiter, async function (req, res) {
   // Validate required fields
   if (req.body.path == null || req.body.lat == null || req.body.lng == null) {
     return res.status(400).json({ error: true, message: "path, lat, and lng are required" });
@@ -20,6 +22,12 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
   const pathResult = validateMissionsPath(req.body.path);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
+  }
+  if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
+    return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
   }
 
   // Validate and cap numeric parameters
