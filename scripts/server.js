@@ -685,7 +685,9 @@ function ensureUser(options = {}) {
 }
 
 // Site gate for adjacent server proxies. Reads follow the site gate; other methods
-// need an admin. Tokens also need the capability for that server and method.
+// need an admin + same-origin check (CSRF guard when THIRD_PARTY_COOKIES=true).
+// Tokens also need the capability for that server and method.
+const { sameOriginOnly: adjacentSameOriginOnly } = require("../API/connections/routes");
 function ensureUserForAdjacentServers(server) {
   const gate = ensureUser({ forbid: true });
   const admin = ensureAdmin();
@@ -700,7 +702,7 @@ function ensureUserForAdjacentServers(server) {
   return (req, res, next) => {
     const then = () => tokenAllowed(req, res, next);
     if (req.method === "GET" || req.method === "HEAD") return gate(req, res, then);
-    return admin(req, res, then);
+    return adjacentSameOriginOnly(req, res, () => admin(req, res, then));
   };
 }
 
@@ -788,6 +790,7 @@ app.disable("Origin");
 
 app.use(
   `${ROOT_PATH}/api/docs`,
+  ensureUser({ forbid: true }),
   swaggerUi.serve,
   useSwaggerSchema(swaggerDocumentMain),
 );

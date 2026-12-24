@@ -68,6 +68,26 @@ router.post(
     return res.status(400).json({ error: true, message: pathResult.error });
   }
 
+  const lat = Number(req.body.lat);
+  const lng = Number(req.body.lng);
+  const height = Number(req.body.height ?? 0);
+  const planetRadius = Number(req.body.planetRadius ?? 0);
+  const rawMaxOutputDim = Number(req.body.maxOutputDim ?? 400);
+
+  if (
+    [lat, lng, height, planetRadius, rawMaxOutputDim].some((v) => !isFinite(v)) ||
+    rawMaxOutputDim <= 0 ||
+    planetRadius < 0
+  ) {
+    return res.status(400).json({ error: true, message: "All numeric parameters must be finite numbers" });
+  }
+  const maxOutputDim = Math.min(rawMaxOutputDim, 4096);
+
+  const shadowReach = Math.max(0, Number(req.body.shadowReach ?? 0));
+  if (!isFinite(shadowReach)) {
+    return res.status(400).json({ error: true, message: "shadowReach must be a finite number" });
+  }
+
   const missionName = validateMissionsPath.extractMissionFromPath(pathResult.decoded);
   const missionRes =
     missionName && missionName !== "__invalid_path__"
@@ -77,23 +97,11 @@ router.post(
     if (!(await can(req, "mission.view", missionRes))) {
       return res.status(403).json({ error: true, message: "Forbidden" });
     }
-  } else if (!(await can(req, "site.admin"))) {
+  } else if (
+    !require("../../../../../API/permissions/siteAccess").guestsAllowed() &&
+    !(await can(req, "site.admin"))
+  ) {
     return res.status(403).json({ error: true, message: "Forbidden" });
-  }
-
-  const lat = Number(req.body.lat);
-  const lng = Number(req.body.lng);
-  const height = Number(req.body.height || 0);
-  const planetRadius = Number(req.body.planetRadius || 0);
-  const maxOutputDim = Math.min(Number(req.body.maxOutputDim || 400), 4096);
-
-  if ([lat, lng, height, planetRadius, maxOutputDim].some(v => !isFinite(v))) {
-    return res.status(400).json({ error: true, message: "All numeric parameters must be finite numbers" });
-  }
-
-  const shadowReach = Math.max(0, Number(req.body.shadowReach || 0));
-  if (!isFinite(shadowReach)) {
-    return res.status(400).json({ error: true, message: "shadowReach must be a finite number" });
   }
 
   const payloadObj = {
