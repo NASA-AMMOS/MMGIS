@@ -29,6 +29,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const semver = require("semver");
 
 const REPO_ROOT = path.resolve(__dirname, "..");
 const MANIFEST = path.join(REPO_ROOT, "plugin-package.json");
@@ -72,7 +73,7 @@ if (entries.length === 0) {
 // places.
 const ROOT_PKG = path.join(REPO_ROOT, "package.json");
 let rootDeps = {};
-let rootOverriddenNames = new Set();
+let rootOverrides = [];
 try {
     const rootPkg = JSON.parse(fs.readFileSync(ROOT_PKG, "utf8"));
     rootDeps = Object.assign(
@@ -81,24 +82,66 @@ try {
         rootPkg.devDependencies || {},
         rootPkg.optionalDependencies || {}
     );
-    // Collect package names covered by root overrides (keys may be bare names
-    // like "ajv" or versioned selectors like "ajv@^8" — extract the name part).
-    for (const key of Object.keys(rootPkg.overrides || {})) {
-        rootOverriddenNames.add(key.split("@")[0] || key);
+    // Collect root overrides. Keys may be bare names like "ajv" or versioned
+    // selectors like "ajv@^8" / "@scope/pkg@^1" — split at the last "@" so
+    // the range (if any) is kept and scoped names stay intact.
+    for (const [key, value] of Object.entries(rootPkg.overrides || {})) {
+        const at = key.lastIndexOf("@");
+        const range = at > 0 ? key.slice(at + 1) : "*";
+        rootOverrides.push({
+            key,
+            name: at > 0 ? key.slice(0, at) : key,
+            range,
+            value:
+                typeof value === "string" ? value : (value && value["."]) || range,
+        });
     }
 } catch {
     // Fall through with empty rootDeps — we'll install everything.
 }
 
+// Find the root override npm would apply to `name@version` as a direct dep.
+// A bare-name override applies to every request; a versioned one only when
+// its range intersects the requested range (same rule npm uses). Specifiers
+// that are not semver ranges (tags, git, file) can't be compared, so the
+// override is assumed to apply.
+function findOverride(name, version) {
+    return rootOverrides.find((o) => {
+        if (o.name !== name) return false;
+        if (o.range === "*") return true;
+        if (!semver.validRange(version) || !semver.validRange(o.range))
+            return true;
+        return semver.intersects(version, o.range);
+    });
+}
+
+const overridden = [];
 const filtered = entries.filter(([name, version]) => {
     // Skip if already a direct dep with the same specifier.
     if (rootDeps[name] === version) return false;
-    // Skip if the root package.json already has an override for this package —
-    // installing it as a direct dep would conflict with that override.
-    if (rootOverriddenNames.has(name)) return false;
+    // Skip if a root override applies to this request and would change it —
+    // npm refuses to install a direct dep that conflicts with an override
+    // (EOVERRIDE). An override whose value is the requested specifier is fine.
+    const override = findOverride(name, version);
+    if (override && override.value !== version) {
+        overridden.push({ name, version, override });
+        return false;
+    }
     return true;
 });
-const skipped = entries.length - filtered.length;
+for (const { name, version, override } of overridden) {
+    console.warn(
+        `[install-plugin-deps] WARNING: not installing plugin npm dependency ` +
+            `${name}@${version} — the root package.json override ` +
+            `"${override.key}": "${override.value}" applies to it. ` +
+            `Declare "${override.value}" in the plugin to have it installed.`
+    );
+}
+const skipped = entries.length - filtered.length - overridden.length;
+
+if (filtered.length === 0 && overridden.length > 0) {
+    done("[install-plugin-deps] No other plugin npm dependencies to install.");
+}
 
 if (filtered.length === 0) {
     done(
