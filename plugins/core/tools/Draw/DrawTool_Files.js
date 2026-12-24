@@ -914,6 +914,13 @@ var Files = {
             const isLead = DrawTool.userGroups.indexOf('mmgis-group') != -1
             const leadIsEdit =
                 isLead && DrawTool.vars.leadsCanEditFileInfo === true
+            // Same rule as /api/files/change. DrawTool.vars are the open mission's
+            const canEditInfo =
+                ownedByUser ||
+                (leadIsEdit &&
+                    file.public == '1' &&
+                    !file.is_master &&
+                    file.mission === L_.mission)
 
             const existingTagFol = DrawTool.getTagsFoldersFromFileDescription(
                 file,
@@ -951,7 +958,7 @@ var Files = {
                 existingTagFol.efolders.length > 0
                     ? existingTagFol.efolders
                           .map((tag) =>
-                              buildTagItemHtml(tag, 'efolders', 'drawToolFileEditOnEFolder', leadIsEdit)
+                              buildTagItemHtml(tag, 'efolders', 'drawToolFileEditOnEFolder', leadIsEdit && canEditInfo)
                           )
                           .join('\n')
                     : null
@@ -959,13 +966,13 @@ var Files = {
                 existingTagFol.folders.length > 0
                     ? existingTagFol.folders
                           .map((tag) =>
-                              buildTagItemHtml(tag, 'folders', 'drawToolFileEditOnFolder', ownedByUser || leadIsEdit)
+                              buildTagItemHtml(tag, 'folders', 'drawToolFileEditOnFolder', canEditInfo)
                           )
                           .join('\n')
                     : null
             let tagsHtml = existingTagFol.tags
                 .map((tag) =>
-                    buildTagItemHtml(tag, 'tags', 'drawToolFileEditOnTag', ownedByUser || leadIsEdit)
+                    buildTagItemHtml(tag, 'tags', 'drawToolFileEditOnTag', canEditInfo)
                 )
                 .join('\n')
 
@@ -1119,11 +1126,7 @@ var Files = {
                 ].join('\n')
 
             Modal.set(
-                ownedByUser ||
-                    (DrawTool.userGroups.indexOf('mmgis-group') != -1 &&
-                        DrawTool.vars.leadsCanEditFileInfo)
-                    ? modalContentEditable
-                    : modalContent,
+                canEditInfo ? modalContentEditable : modalContent,
                 function () {
                     if (isLead) {
                         calls.api(
@@ -1449,16 +1452,7 @@ var Files = {
                     //save
                     $('.drawToolFileSave').on('click', function () {
                         const elm = $(this).parent().parent().parent()
-                        //Only select files you own
-                        if (
-                            !(
-                                mmgisglobal.user === elm.attr('file_owner') ||
-                                (DrawTool.userGroups.indexOf('mmgis-group') !=
-                                    -1 &&
-                                    DrawTool.vars.leadsCanEditFileInfo)
-                            )
-                        )
-                            return
+                        if (!canEditInfo) return
 
                         var fileid = elm.attr('file_id')
                         var filename = elm.find('.drawToolFileNameInput').val()

@@ -132,9 +132,26 @@ test.describe('POST /api/files/change', () => {
     expect(file(2)).toMatchObject({ file_name: 'on-private', public: '0' });
   });
 
-  test('leads can still reassign the mission, and only the mission, of files they cannot edit', async () => {
-    await post('lead', true, { id: 4, mission: 'B', file_name: 'renamed', public: 1 });
+  test('leads can still reassign the mission of files they cannot edit', async () => {
+    const r = await post('lead', true, { id: 4, mission: 'B' });
+    expect(r.status).toBe('success');
     expect(file(4)).toEqual({ id: 4, file_owner: 'owner', file_name: 'off-private', public: '0', is_master: false, mission: 'B' });
+  });
+
+  test('a denied edit is reported as a failure and changes nothing, with or without a mission', async () => {
+    const before = JSON.parse(JSON.stringify(rows));
+    for (const id of [2, 4, 5, 7, 99]) {
+      expect((await post('lead', true, { id, file_name: 'renamed' })).status).toBe('failure');
+      expect((await post('lead', true, { id, file_name: 'renamed', mission: 'B' })).status).toBe('failure');
+    }
+    expect((await post('other', false, { id: 1, file_name: 'renamed' })).status).toBe('failure');
+    expect(rows).toEqual(before);
+  });
+
+  test('an allowed edit is reported as a success', async () => {
+    expect((await post('owner', false, { id: 4, file_name: 'renamed' })).status).toBe('success');
+    expect((await post('lead', true, { id: 1, file_name: 'renamed', mission: 'B' })).status).toBe('success');
+    expect(file(1)).toMatchObject({ file_name: 'renamed', mission: 'B' });
   });
 
   test('master files stay read-only', async () => {

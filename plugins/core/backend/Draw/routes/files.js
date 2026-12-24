@@ -582,7 +582,8 @@ router.post("/change", authorize("draw.use"), async function (req, res, next) {
 
   // Leads may reassign the mission of any file. They may edit the info of
   // another user's file only if it is public and its mission's DrawTool sets
-  // leadsCanEditFileInfo
+  // leadsCanEditFileInfo. A request that also carries info they may not edit
+  // changes nothing
   if (isLead) {
     let file = null;
     let fileVars = null;
@@ -603,19 +604,29 @@ router.post("/change", authorize("draw.use"), async function (req, res, next) {
             is_master: false, //No editing these
           },
         };
-      else if (toUpdateTo.mission != null) {
-        toUpdateTo = { mission: toUpdateTo.mission };
+      else if (
+        toUpdateTo.mission != null &&
+        Object.keys(toUpdateTo).length === 1
+      )
         updateObj = {
           where: {
             id: req.body.id,
             is_master: false, //No editing these
           },
         };
-      }
     }
   }
   Table.update(toUpdateTo, updateObj)
-    .then(() => {
+    .then(([count]) => {
+      // No such file, or not one the user may edit
+      if (count === 0) {
+        res.send({
+          status: "failure",
+          message: "Failed to edit file. Not found or not permitted.",
+          body: {},
+        });
+        return null;
+      }
       res.send({
         status: "success",
         message: "File edited.",
