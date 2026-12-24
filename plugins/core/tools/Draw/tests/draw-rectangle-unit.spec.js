@@ -53,10 +53,10 @@ async function openMap(page) {
     })
 }
 
-async function click(page, { x, y }) {
+async function click(page, { x, y }, button = 'left') {
     await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.up()
+    await page.mouse.down({ button })
+    await page.mouse.up({ button })
 }
 
 const state = (page) =>
@@ -112,4 +112,31 @@ test.describe('Draw rectangle second click', { tag: '@unit' }, () => {
             enabled: true,
         })
     })
+
+    test('keeps drawing when the mouse is back on the first corner', async ({
+        page,
+    }) => {
+        await click(page, START)
+        await page.mouse.move(260, 260)
+        await click(page, { x: 200.9, y: 200.9 })
+        expect(await state(page)).toEqual({
+            created: [],
+            onContainer: true,
+            enabled: true,
+        })
+    })
+
+    for (const button of ['middle', 'right']) {
+        test(`does not finish on a ${button} click just past the corner`, async ({
+            page,
+        }) => {
+            await click(page, START)
+            await click(page, { x: 300.9, y: 260.9 }, button)
+            expect(await state(page)).toEqual({
+                created: [],
+                onContainer: true,
+                enabled: true,
+            })
+        })
+    }
 })

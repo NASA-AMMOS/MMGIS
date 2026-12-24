@@ -17,7 +17,7 @@ If you update one of these files, update its row here as well.
 
 | File | Upstream | Local divergence |
 | --- | --- | --- |
-| `leaflet.draw.js` | `leaflet-draw@1.0.4` (`dist/leaflet.draw.js`) | Identical except middle-vertex marker opacity `.6` → `.4`, and the second click of a rectangle also finishes it when it lands on the map container itself, just past the rectangle's edge (#1112). |
+| `leaflet.draw.js` | `leaflet-draw@1.0.4` (`dist/leaflet.draw.js`) | Identical except middle-vertex marker opacity `.6` → `.4`, and the second click of a rectangle also finishes it when it lands on the map container itself, just past the rectangle's edge (#1112). That only applies to the primary mouse button and a rectangle with an area. |
 | `leaflet.draw.css` | `leaflet-draw@1.0.4` | All `background-image: url('images/spritesheet.*')` rules commented out — MMGIS supplies its own toolbar icons and does not ship Leaflet.draw's sprite images. |
 | `leaflet-editable.js` | `leaflet-editable@1.1.0` (`src/Leaflet.Editable.js`) | Vertex icon sizes forced to 12×12 (upstream 8×8 / 20×20 touch), middle-marker opacity `0.5` → `0.4`, two early `return`s dropped in the vertex drag handlers, `connect(e)` → `connect()`, comment typo fixes. |
 | `leaflet.snap.js` | `makinacorpus/Leaflet.Snap` (GitHub; npm `leaflet-snap@0.0.4` is an unrelated plugin) | Pinned to a pre-2020 snapshot: upstream later added point-layer snapping preference (`pointsWithinTolerance`) that this copy does not have. Adopting it would change Draw snapping behavior. |
