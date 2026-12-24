@@ -1,0 +1,9 @@
+{
+    "id": "tree",
+    "label": "Tree / Radial Phylogenetic Tree",
+    "description": "Radial or orthogonal hierarchical tree with root-to-leaf ancestor path highlighting and clade-to-map matching.",
+    "supportedSources": ["tree"],
+    "supportedScopes": ["layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["treeUrl", "nodeIdField", "nodeKey", "layout", "highlightMode"]
+}

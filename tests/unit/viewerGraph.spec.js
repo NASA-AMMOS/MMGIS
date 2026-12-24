@@ -8,7 +8,7 @@ import {
     buildGeodatasetUrl,
     acquireGraphData,
 } from '../../src/essence/Basics/Viewer_/graph/GraphDataAdapters.js'
-import {
+import defaultGraphRegistry, {
     createGraphRegistry,
     findAncestorPath,
     collectDescendantIds,
@@ -378,5 +378,261 @@ test.describe('Viewer GraphConfig', () => {
         expect(items[1].config.scope).toBe('layer')
 
         expect(normalizeGraphSpec(null, 0, 'Samples')).toBeNull()
+    })
+
+    test('layerGraphsToItems auto-inherits time-enabled layer properties for line charts', () => {
+        const layerData = {
+            time: {
+                enabled: true,
+                startProp: 'timestamp',
+                endProp: 'end_timestamp',
+            },
+            variables: {
+                graphs: [{ title: 'Sensor Trend', chartType: 'line', yField: 'temp' }],
+            },
+        }
+        const items = layerGraphsToItems(layerData, 'Weather')
+        expect(items).toHaveLength(1)
+        expect(items[0].config.timeField).toBe('timestamp')
+        expect(items[0].config.endTimeField).toBe('end_timestamp')
+        expect(items[0].config.xField).toBe('timestamp')
+        expect(items[0].config.temporalMode).toBe('over-time')
+        expect(items[0].config.layerTimeEnabled).toBe(true)
+    })
+})
+
+test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => {
+    test('registers all 13 standalone graph types with metadata and builds valid options', () => {
+        const types = defaultGraphRegistry.listGraphTypes()
+        const ids = types.map((t) => t.id)
+        expect(ids).toEqual(
+            expect.arrayContaining([
+                'line',
+                'scatter',
+                'bar',
+                'tree',
+                'histogram',
+                'boxplot',
+                'heatmap',
+                'pie',
+                'treemap',
+                'polar',
+                'radar',
+                'parallel',
+                'image-overlay',
+            ])
+        )
+        for (const t of types) {
+            expect(typeof t.label).toBe('string')
+            expect(Array.isArray(t.supportedSources)).toBe(true)
+            expect(Array.isArray(t.fields)).toBe(true)
+        }
+
+        const richRows = [
+            {
+                featureId: 'S1',
+                values: {
+                    site_id: 'S1',
+                    cat: 'Basalt',
+                    sub: 'Dark',
+                    sol: 100,
+                    temp: -40,
+                    pressure: 720,
+                    angle: 15,
+                    x: 0.2,
+                    y: 0.8,
+                },
+            },
+            {
+                featureId: 'S2',
+                values: {
+                    site_id: 'S2',
+                    cat: 'Basalt',
+                    sub: 'Light',
+                    sol: 105,
+                    temp: -25,
+                    pressure: 735,
+                    angle: 90,
+                    x: 0.5,
+                    y: 0.4,
+                },
+            },
+            {
+                featureId: 'S3',
+                values: {
+                    site_id: 'S3',
+                    cat: 'Sandstone',
+                    sub: 'Fine',
+                    sol: 110,
+                    temp: -10,
+                    pressure: 750,
+                    angle: 270,
+                    x: 0.8,
+                    y: 0.6,
+                },
+            },
+        ]
+        const data = { kind: 'table', rows: richRows }
+        const sel = { activeFeature: SAMPLE_FEATURES[0] }
+
+        const hist = defaultGraphRegistry.buildOption('histogram', data, sel, {
+            valueField: 'temp',
+            idField: 'site_id',
+            bins: 3,
+        })
+        expect(hist.series[0].type).toBe('bar')
+        expect(hist.xAxis.data).toHaveLength(3)
+        expect(
+            defaultGraphRegistry.resolveMatchIds(
+                'histogram',
+                { data: hist.series[0].data[0] },
+                data,
+                {}
+            ).size
+        ).toBeGreaterThan(0)
+
+        const box = defaultGraphRegistry.buildOption('boxplot', data, sel, {
+            categoryField: 'cat',
+            valueField: 'temp',
+            idField: 'site_id',
+        })
+        expect(box.series[0].type).toBe('boxplot')
+        expect(box.xAxis.data).toEqual(['Basalt', 'Sandstone'])
+
+        const heat = defaultGraphRegistry.buildOption('heatmap', data, sel, {
+            xField: 'cat',
+            yField: 'sub',
+            valueField: 'temp',
+        })
+        expect(heat.series[0].type).toBe('heatmap')
+        expect(heat.series[0].data).toHaveLength(3)
+
+        const pie = defaultGraphRegistry.buildOption('pie', data, sel, {
+            categoryField: 'cat',
+            idField: 'site_id',
+        })
+        expect(pie.series[0].type).toBe('pie')
+        expect(pie.series[0].data).toHaveLength(2)
+
+        const treemap = defaultGraphRegistry.buildOption('treemap', data, sel, {
+            categoryField: 'cat',
+            seriesField: 'sub',
+        })
+        expect(treemap.series[0].type).toBe('treemap')
+        expect(treemap.series[0].data).toHaveLength(2)
+
+        const polar = defaultGraphRegistry.buildOption('polar', data, sel, {
+            angleField: 'angle',
+            sectors: 8,
+        })
+        expect(polar.series[0].coordinateSystem).toBe('polar')
+        expect(polar.angleAxis.data).toHaveLength(8)
+
+        const radar = defaultGraphRegistry.buildOption('radar', data, sel, {
+            yFields: ['sol', 'temp', 'pressure'],
+            idField: 'site_id',
+        })
+        expect(radar.series[0].type).toBe('radar')
+        expect(radar.radar.indicator).toHaveLength(3)
+
+        const parallel = defaultGraphRegistry.buildOption('parallel', data, sel, {
+            dimensions: ['sol', 'temp', 'pressure'],
+            idField: 'site_id',
+        })
+        expect(parallel.series[0].type).toBe('parallel')
+        expect(parallel.parallelAxis).toHaveLength(3)
+
+        const overlay = defaultGraphRegistry.buildOption('image-overlay', data, sel, {
+            imageUrl: 'Data/backbone.png',
+            xField: 'x',
+            yField: 'y',
+            idField: 'site_id',
+            nodePaths: { S1: [[0.5, 0.5], [0.2, 0.8]] },
+        })
+        expect(overlay.graphic[0].style.image).toBe('Data/backbone.png')
+        expect(overlay.series[0].type).toBe('scatter')
+        expect(overlay.series).toHaveLength(2)
+    })
+
+    test('line chart builds continuous time axis, sorts chronologically, and renders TimeControl markLine/markArea', () => {
+        const unsortedRows = [
+            { featureId: 'S3', values: { timestamp: '2026-01-03T00:00:00Z', temp: -15 } },
+            { featureId: 'S1', values: { timestamp: '2026-01-01T00:00:00Z', temp: -40 } },
+            { featureId: 'S2', values: { timestamp: '2026-01-02T00:00:00Z', temp: -28 } },
+        ]
+        const opt = defaultGraphRegistry.buildOption(
+            'line',
+            { kind: 'table', rows: unsortedRows },
+            {
+                timeState: {
+                    startTime: '2026-01-01T12:00:00Z',
+                    endTime: '2026-01-02T12:00:00Z',
+                    currentTime: '2026-01-02T00:00:00Z',
+                },
+            },
+            {
+                xField: 'timestamp',
+                timeField: 'timestamp',
+                yField: 'temp',
+                temporalMode: 'over-time',
+            }
+        )
+        expect(opt.xAxis.type).toBe('time')
+        const xs = opt.series[0].data.map((pt) => pt.value[0])
+        expect(xs[0]).toBeLessThan(xs[1])
+        expect(xs[1]).toBeLessThan(xs[2])
+        expect(opt.series[0].markLine.data[0].xAxis).toBe(Date.parse('2026-01-02T00:00:00Z'))
+        expect(opt.series[0].markArea.data[0][0].xAxis).toBe(Date.parse('2026-01-01T12:00:00Z'))
+    })
+
+    test('comparisonGroups enables multi-selection comparisons across histogram, scatter, line, boxplot, radar, and parallel', () => {
+        const groupA = [
+            { featureId: 'A1', values: { sol: 100, temp: -40, pressure: 710 } },
+            { featureId: 'A2', values: { sol: 105, temp: -35, pressure: 720 } },
+        ]
+        const groupB = [
+            { featureId: 'B1', values: { sol: 100, temp: -10, pressure: 750 } },
+            { featureId: 'B2', values: { sol: 105, temp: -5, pressure: 760 } },
+        ]
+        const sel = {
+            comparisonGroups: [{ id: 'pin-1', label: 'Site A', rows: groupA }],
+            currentLabel: 'Site B',
+        }
+        const data = { kind: 'table', rows: groupB }
+
+        const hist = defaultGraphRegistry.buildOption('histogram', data, sel, {
+            valueField: 'temp',
+            bins: 4,
+        })
+        expect(hist.series).toHaveLength(2)
+        expect(hist.series.map((s) => s.name)).toEqual(['Site A', 'Site B'])
+
+        const scatter = defaultGraphRegistry.buildOption('scatter', data, sel, {
+            xField: 'sol',
+            yField: 'temp',
+        })
+        expect(scatter.series).toHaveLength(2)
+
+        const line = defaultGraphRegistry.buildOption('line', data, sel, {
+            xField: 'sol',
+            yField: 'temp',
+        })
+        expect(line.series).toHaveLength(2)
+
+        const box = defaultGraphRegistry.buildOption('boxplot', data, sel, {
+            valueField: 'temp',
+        })
+        expect(box.xAxis.data).toEqual(['Site A', 'Site B'])
+
+        const radar = defaultGraphRegistry.buildOption('radar', data, sel, {
+            yFields: ['sol', 'temp', 'pressure'],
+        })
+        expect(radar.series[0].data).toHaveLength(2)
+        expect(radar.series[0].data.map((d) => d.name)).toEqual(['Site A', 'Site B'])
+
+        const parallel = defaultGraphRegistry.buildOption('parallel', data, sel, {
+            dimensions: ['sol', 'temp', 'pressure'],
+        })
+        expect(parallel.series).toHaveLength(2)
     })
 })

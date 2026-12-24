@@ -8,11 +8,17 @@ import {
     getFeatureId,
     getProp,
 } from '../graph/GraphDataAdapters'
-import defaultGraphRegistry, {
-    collectDescendantIds,
-} from '../graph/GraphRegistry'
+import defaultGraphRegistry from '../graph/GraphRegistry'
 
 const TIME_SUBSCRIPTION_ID = 'viewer_graph_renderer'
+const COMPARABLE_CHART_TYPES = new Set([
+    'line',
+    'scatter',
+    'histogram',
+    'boxplot',
+    'radar',
+    'parallel',
+])
 
 function getLeafletLayerFeatures(layerName) {
     const group = layerName ? L_.layers?.layer?.[layerName] : null
@@ -55,6 +61,7 @@ function resolveMissionUrl(url) {
 export function createGraphRenderer(registry = defaultGraphRegistry) {
     let container = null
     let chartEl = null
+    let compareBarEl = null
     let statusEl = null
     let chart = null
     let hostApi = null
@@ -64,6 +71,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let currentData = null
     let activeFeature = null
     let hoverHighlightActive = false
+    let comparisonGroups = []
     let requestToken = 0
     let moveEndHandler = null
     const treeCache = new Map()
@@ -91,6 +99,19 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 bottom: '0',
             })
         container.append(chartEl)
+
+        compareBarEl = $('<div>')
+            .attr('id', 'viewerGraphCompareBar')
+            .css({
+                position: 'absolute',
+                top: '44px',
+                right: '10px',
+                'z-index': 15,
+                display: 'none',
+                gap: '4px',
+                'align-items': 'center',
+            })
+        container.append(compareBarEl)
 
         statusEl = $('<div>')
             .attr('id', 'viewerGraphStatus')
@@ -162,23 +183,15 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const group = L_.layers?.layer?.[layerName]
         if (!group || typeof group.eachLayer !== 'function') return
 
-        const matchedIds = new Set()
-        if (config.chartType === 'tree') {
-            const nodeId = params?.data?.nodeId ?? params?.data?.id ?? params?.name
-            if (nodeId != null && currentData?.root) {
-                const ids = collectDescendantIds(
-                    currentData.root,
-                    nodeId,
-                    config.nodeKey || 'id'
-                )
-                for (const id of ids) matchedIds.add(id)
-                matchedIds.add(String(nodeId))
-            }
-        } else if (params?.data?.featureId != null) {
-            matchedIds.add(String(params.data.featureId))
-        }
+        const chartType = config.chartType || 'line'
+        const matchedIds = registry.resolveMatchIds(
+            chartType,
+            params,
+            currentData,
+            config
+        )
 
-        if (matchedIds.size === 0) return
+        if (!matchedIds || matchedIds.size === 0) return
 
         const idField = config.nodeIdField || config.idField || null
         const matchedLayers = []
@@ -209,6 +222,65 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
     }
 
+    function updateCompareBar() {
+        if (!compareBarEl) return
+        const chartType = currentItem?.config?.chartType || 'line'
+        const canCompare =
+            currentData?.kind === 'table' && COMPARABLE_CHART_TYPES.has(chartType)
+        if (!canCompare) {
+            compareBarEl.css('display', 'none').empty()
+            return
+        }
+
+        compareBarEl.css('display', 'flex').empty()
+        const btnStyle = {
+            background: 'rgba(30, 30, 30, 0.88)',
+            color: '#ddd',
+            border: '1px solid #555',
+            'border-radius': '3px',
+            padding: '2px 7px',
+            'font-size': '11px',
+            cursor: 'pointer',
+        }
+
+        const pinBtn = $('<button>')
+            .attr('type', 'button')
+            .attr('title', 'Pin current selection to compare against another selection')
+            .css(btnStyle)
+            .text('+ Pin')
+            .on('click', () => {
+                if (!currentData?.rows?.length) return
+                const idx = comparisonGroups.length + 1
+                const featName =
+                    currentItem?.config?.scope === 'feature' && activeFeature?.properties?.name
+                        ? String(activeFeature.properties.name)
+                        : null
+                const label = featName
+                    ? `${featName}`
+                    : `Pin ${idx} (${currentData.rows.length})`
+                comparisonGroups.push({
+                    id: `pin-${Date.now()}-${idx}`,
+                    label,
+                    rows: currentData.rows.slice(),
+                })
+                renderOption()
+            })
+        compareBarEl.append(pinBtn)
+
+        if (comparisonGroups.length > 0) {
+            const clearBtn = $('<button>')
+                .attr('type', 'button')
+                .attr('title', 'Clear pinned comparison selections')
+                .css({ ...btnStyle, color: '#ff8a8a', 'border-color': '#664' })
+                .text(`Clear (${comparisonGroups.length})`)
+                .on('click', () => {
+                    comparisonGroups = []
+                    renderOption()
+                })
+            compareBarEl.append(clearBtn)
+        }
+    }
+
     function renderOption() {
         if (!currentItem || !currentData) return
         const instance = ensureChart()
@@ -217,8 +289,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const config = currentItem.config || {}
         const chartType = config.chartType || 'line'
 
+        updateCompareBar()
+
         if (
-            (currentData.kind === 'table' && currentData.rows.length === 0) ||
+            (currentData.kind === 'table' &&
+                currentData.rows.length === 0 &&
+                comparisonGroups.length === 0) ||
             (currentData.kind === 'tree' && !currentData.root)
         ) {
             instance.clear()
@@ -227,11 +303,18 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
 
         setStatus(null)
+        const resolvedConfig = config.imageUrl
+            ? { ...config, imageUrl: resolveMissionUrl(config.imageUrl) }
+            : config
         const option = registry.buildOption(
             chartType,
             currentData,
-            { activeFeature },
-            config
+            {
+                activeFeature,
+                timeState: getCurrentTimeState(),
+                comparisonGroups,
+            },
+            resolvedConfig
         )
         instance.setOption(option, { notMerge: true })
         instance.resize()
@@ -284,7 +367,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         teardownListeners()
 
         const temporalMode = config.temporalMode || 'none'
-        if (temporalMode !== 'none' && TimeControl?.subscribe) {
+        if ((temporalMode !== 'none' || config.layerTimeEnabled) && TimeControl?.subscribe) {
             TimeControl.subscribe(TIME_SUBSCRIPTION_ID, () => {
                 loadAndRender()
             })
@@ -305,6 +388,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         hostApi?.setBaseToolbarVisible(false)
         hostApi?.setIntroVisible(false)
 
+        if (currentItem?.graphId !== item?.graphId) {
+            comparisonGroups = []
+        }
         currentItem = item
         currentCtx = ctx
         activeFeature = ctx.feature || null

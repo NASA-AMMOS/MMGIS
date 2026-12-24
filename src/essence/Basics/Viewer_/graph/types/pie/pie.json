@@ -1,0 +1,9 @@
+{
+    "id": "pie",
+    "label": "Pie / Donut",
+    "description": "Categorical composition chart (counts or summed values) with slice-to-map highlighting.",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["categoryField", "xField", "valueField", "yField", "donut"]
+}

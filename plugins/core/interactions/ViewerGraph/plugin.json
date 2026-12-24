@@ -34,9 +34,23 @@
                     {
                         "field": "variables.interactions.viewerGraph.chartType",
                         "name": "Chart Type",
-                        "description": "ECharts chart type: 'line', 'scatter', 'bar', or 'tree' (radial/orthogonal hierarchy).",
+                        "description": "ECharts chart type: line, scatter, bar, tree, histogram, boxplot, heatmap, pie, treemap, polar, radar, parallel, or image-overlay.",
                         "type": "dropdown",
-                        "options": ["line", "scatter", "bar", "tree"],
+                        "options": [
+                            "line",
+                            "scatter",
+                            "bar",
+                            "tree",
+                            "histogram",
+                            "boxplot",
+                            "heatmap",
+                            "pie",
+                            "treemap",
+                            "polar",
+                            "radar",
+                            "parallel",
+                            "image-overlay"
+                        ],
                         "default": "line",
                         "width": 4
                     },
@@ -139,8 +153,33 @@
                     },
                     {
                         "field": "variables.interactions.viewerGraph.treeUrl",
-                        "name": "Tree JSON URL",
-                        "description": "Relative mission path or URL to a JSON hierarchy file when chartType is 'tree'.",
+                        "name": "Tree / Backbone Image URL",
+                        "description": "Relative mission path or URL to a JSON hierarchy file (for 'tree') or backbone image (for 'image-overlay').",
+                        "type": "text",
+                        "width": 4
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.valueField",
+                        "name": "Value Field",
+                        "description": "Numeric property for histogram, boxplot, heatmap color, pie/treemap weighting, or polar radius.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.yFields",
+                        "name": "Multi-Fields (comma-separated)",
+                        "description": "Comma-separated property names for multi-line, radar indicators, or parallel coordinates dimensions.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.imageUrl",
+                        "name": "Overlay Image URL",
+                        "description": "Relative mission path or URL for the background diagram when chartType is 'image-overlay'.",
                         "type": "text",
                         "width": 4
                     }

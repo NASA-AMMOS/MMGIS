@@ -1,0 +1,9 @@
+{
+    "id": "parallel",
+    "label": "Parallel Coordinates",
+    "description": "Multi-attribute parallel coordinates comparing numeric properties across layer or viewport features.",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["dimensions", "yFields"]
+}

@@ -1,0 +1,207 @@
+import meta from './line.json'
+import { getProp, parseTimestamp } from '../../GraphDataAdapters.js'
+import {
+    HIGHLIGHT_COLOR,
+    baseThemeOption,
+    cartesianAxes,
+    getActiveFeatureIdSet,
+    resolveYFields,
+    inferXType,
+    defaultResolveMatchIds,
+    resolveComparisonGroups,
+} from '../../GraphHelpers.js'
+
+function formatPointValue(rawX, xType) {
+    if (xType === 'time') {
+        const ms = parseTimestamp(rawX)
+        return ms != null ? ms : rawX
+    }
+    return rawX
+}
+
+function sortRowsForAxis(rows, xField, xType) {
+    if (xType !== 'time' || !xField) return rows
+    return [...rows].sort((a, b) => {
+        const ta = parseTimestamp(getProp(a.values, xField)) ?? 0
+        const tb = parseTimestamp(getProp(b.values, xField)) ?? 0
+        return ta - tb
+    })
+}
+
+function buildTimeMarkers(selection = {}, xType) {
+    if (xType !== 'time') return { markLine: undefined, markArea: undefined }
+    const timeState = selection.timeState || null
+    if (!timeState) return { markLine: undefined, markArea: undefined }
+
+    const startMs = parseTimestamp(timeState.startTime)
+    const endMs = parseTimestamp(timeState.endTime)
+    const currentMs = parseTimestamp(timeState.currentTime) ?? endMs
+
+    const markLine =
+        currentMs != null
+            ? {
+                  silent: true,
+                  symbol: ['none', 'none'],
+                  lineStyle: {
+                      color: '#f6c85f',
+                      width: 1.5,
+                      type: 'dashed',
+                  },
+                  label: {
+                      show: true,
+                      formatter: 'Time',
+                      color: '#f6c85f',
+                      fontSize: 10,
+                  },
+                  data: [{ xAxis: currentMs }],
+              }
+            : undefined
+
+    const markArea =
+        startMs != null && endMs != null && startMs < endMs
+            ? {
+                  silent: true,
+                  itemStyle: {
+                      color: 'rgba(8, 174, 234, 0.12)',
+                  },
+                  data: [[{ xAxis: startMs }, { xAxis: endMs }]],
+              }
+            : undefined
+
+    return { markLine, markArea }
+}
+
+/**
+ * Built-in Line / Time-Series builder.
+ */
+export function buildLineOption(data, selection = {}, config = {}) {
+    const rows = data?.rows || []
+    const xField = config.xField || config.timeField
+    const yFields = resolveYFields(config)
+    const seriesField = config.seriesField || null
+    const xType = inferXType(rows, config)
+    const activeIds = getActiveFeatureIdSet(selection, config)
+    const { markLine, markArea } = buildTimeMarkers(selection, xType)
+    const compGroups = resolveComparisonGroups(data, selection)
+    const seriesList = []
+
+    const toPoint = (row, yKey) => {
+        const rawX = getProp(row.values, xField)
+        const x = formatPointValue(rawX, xType)
+        const y = getProp(row.values, yKey)
+        const isActive = activeIds.has(row.featureId)
+        return {
+            value: [x, y],
+            featureId: row.featureId,
+            symbolSize: isActive ? 11 : 5,
+            itemStyle: isActive
+                ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 2 }
+                : undefined,
+        }
+    }
+
+    if (compGroups && yFields.length > 0) {
+        const yKey = yFields[0]
+        compGroups.forEach((g, idx) => {
+            const ordered = sortRowsForAxis(g.rows, xField, xType)
+            seriesList.push({
+                name: g.label,
+                type: 'line',
+                smooth: Boolean(config.smooth),
+                areaStyle: config.area ? { opacity: 0.14 } : undefined,
+                lineStyle: g.color ? { color: g.color } : undefined,
+                itemStyle: g.color ? { color: g.color } : undefined,
+                showSymbol: ordered.length <= 80,
+                markLine: idx === 0 ? markLine : undefined,
+                markArea: idx === 0 ? markArea : undefined,
+                data: ordered.map((row) => toPoint(row, yKey)),
+            })
+        })
+    } else if (seriesField && yFields.length > 0) {
+        const yKey = yFields[0]
+        const groups = new Map()
+        for (const row of rows) {
+            const g = String(getProp(row.values, seriesField) ?? 'Series')
+            if (!groups.has(g)) groups.set(g, [])
+            groups.get(g).push(row)
+        }
+        let first = true
+        for (const [groupName, groupRows] of groups.entries()) {
+            const ordered = sortRowsForAxis(groupRows, xField, xType)
+            seriesList.push({
+                name: groupName,
+                type: 'line',
+                smooth: Boolean(config.smooth),
+                areaStyle: config.area ? { opacity: 0.18 } : undefined,
+                showSymbol: ordered.length <= 80,
+                markLine: first ? markLine : undefined,
+                markArea: first ? markArea : undefined,
+                data: ordered.map((row) => toPoint(row, yKey)),
+            })
+            first = false
+        }
+    } else {
+        const ordered = sortRowsForAxis(rows, xField, xType)
+        yFields.forEach((yKey, idx) => {
+            seriesList.push({
+                name: yKey,
+                type: 'line',
+                smooth: Boolean(config.smooth),
+                areaStyle: config.area ? { opacity: 0.18 } : undefined,
+                showSymbol: ordered.length <= 80,
+                markLine: idx === 0 ? markLine : undefined,
+                markArea: idx === 0 ? markArea : undefined,
+                data: ordered.map((row) => toPoint(row, yKey)),
+            })
+        })
+    }
+
+    const axes = cartesianAxes(config, xType)
+    return {
+        ...baseThemeOption(config),
+        tooltip: {
+            ...baseThemeOption(config).tooltip,
+            trigger: 'axis',
+        },
+        legend:
+            seriesList.length > 1
+                ? {
+                      top: config.title ? 30 : 8,
+                      textStyle: { color: '#ccc', fontSize: 11 },
+                  }
+                : undefined,
+        grid: {
+            left: 56,
+            right: 20,
+            top: config.title
+                ? seriesList.length > 1
+                    ? 58
+                    : 40
+                : seriesList.length > 1
+                ? 38
+                : 20,
+            bottom: 48,
+        },
+        dataZoom: [
+            { type: 'inside', xAxisIndex: 0 },
+            {
+                type: 'slider',
+                xAxisIndex: 0,
+                height: 16,
+                bottom: 6,
+                borderColor: '#444',
+                textStyle: { color: '#aaa' },
+            },
+        ],
+        ...axes,
+        series: seriesList,
+    }
+}
+
+const graphType = {
+    ...meta,
+    buildOption: buildLineOption,
+    resolveMatchIds: defaultResolveMatchIds,
+}
+
+export default graphType

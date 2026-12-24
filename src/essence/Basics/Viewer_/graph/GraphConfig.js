@@ -3,7 +3,7 @@
  * into Viewer items compatible with ViewerHost & GraphRenderer.
  */
 
-export function normalizeGraphSpec(spec, index, layerName) {
+export function normalizeGraphSpec(spec, index, layerName, layerTime = null) {
     if (!spec || typeof spec !== 'object') return null
     const chartType = spec.chartType || spec.type || 'line'
     const name = spec.name || spec.title || `Graph ${index + 1}`
@@ -17,6 +17,21 @@ export function normalizeGraphSpec(spec, index, layerName) {
     const scope =
         spec.scope || (chartType === 'tree' ? 'layer' : 'feature')
 
+    const isTimeEnabledLayer = Boolean(layerTime && layerTime.enabled === true)
+    const timeField =
+        spec.timeField ||
+        (isTimeEnabledLayer ? layerTime.startProp || layerTime.endProp || undefined : undefined)
+    const endTimeField =
+        spec.endTimeField ||
+        (isTimeEnabledLayer ? layerTime.endProp || undefined : undefined)
+
+    let xField = spec.xField
+    let temporalMode = spec.temporalMode
+    if (isTimeEnabledLayer && chartType === 'line') {
+        if (!xField && timeField) xField = timeField
+        if (!temporalMode || temporalMode === 'none') temporalMode = 'over-time'
+    }
+
     return {
         type: 'graph',
         graphId,
@@ -27,6 +42,11 @@ export function normalizeGraphSpec(spec, index, layerName) {
             chartType,
             source,
             scope,
+            xField,
+            timeField,
+            endTimeField,
+            temporalMode: temporalMode || 'none',
+            layerTimeEnabled: isTimeEnabledLayer,
             title: spec.title || name,
         },
     }
@@ -41,11 +61,12 @@ export function normalizeGraphSpec(spec, index, layerName) {
 export function layerGraphsToItems(layerData, layerName) {
     if (!layerData || typeof layerData !== 'object') return []
     const vars = layerData.variables || {}
+    const layerTime = layerData.time || null
     const items = []
 
     if (Array.isArray(vars.graphs)) {
         vars.graphs.forEach((spec, i) => {
-            const item = normalizeGraphSpec(spec, i, layerName)
+            const item = normalizeGraphSpec(spec, i, layerName, layerTime)
             if (item) items.push(item)
         })
     }
@@ -54,7 +75,12 @@ export function layerGraphsToItems(layerData, layerName) {
     if (vg && typeof vg === 'object') {
         if (Array.isArray(vg.graphs)) {
             vg.graphs.forEach((spec, i) => {
-                const item = normalizeGraphSpec(spec, items.length + i, layerName)
+                const item = normalizeGraphSpec(
+                    spec,
+                    items.length + i,
+                    layerName,
+                    layerTime
+                )
                 if (item) items.push(item)
             })
         } else if (typeof vg.graphs === 'string' && vg.graphs.trim()) {
@@ -65,7 +91,8 @@ export function layerGraphsToItems(layerData, layerName) {
                         const item = normalizeGraphSpec(
                             spec,
                             items.length + i,
-                            layerName
+                            layerName,
+                            layerTime
                         )
                         if (item) items.push(item)
                     })
@@ -74,7 +101,7 @@ export function layerGraphsToItems(layerData, layerName) {
                 // Ignore malformed JSON in partial Configure edits
             }
         } else if (vg.chartType) {
-            const item = normalizeGraphSpec(vg, items.length, layerName)
+            const item = normalizeGraphSpec(vg, items.length, layerName, layerTime)
             if (item) items.push(item)
         }
     }

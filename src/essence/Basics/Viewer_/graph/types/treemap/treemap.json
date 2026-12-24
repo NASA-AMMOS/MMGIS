@@ -1,0 +1,9 @@
+{
+    "id": "treemap",
+    "label": "Treemap",
+    "description": "Hierarchical or categorical area breakdown supporting flat rows or tree JSON.",
+    "supportedSources": ["geojson", "dataset", "geodataset", "tree"],
+    "supportedScopes": ["layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["categoryField", "xField", "seriesField", "valueField", "yField", "treeUrl"]
+}
