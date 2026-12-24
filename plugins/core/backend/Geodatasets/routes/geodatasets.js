@@ -3124,5 +3124,206 @@ defineRoute(router, {
   },
 });
 
+async function getTimes(req, res, options) {
+  const layer = (options && options.layer) || req.query.layer;
+  if (!layer || typeof layer !== "string") {
+    return res.send({
+      status: "failure",
+      message: "Missing required 'layer' parameter.",
+    });
+  }
+
+  const rawStart = req.query.starttime;
+  const rawEnd = req.query.endtime;
+  const parseTs = (v) => {
+    if (v == null || v === "") return NaN;
+    const asNum = Number(v);
+    if (Number.isFinite(asNum)) return asNum;
+    const parsed = new Date(String(v)).getTime();
+    return Number.isFinite(parsed) ? parsed : NaN;
+  };
+
+  const start_time = parseTs(rawStart);
+  const end_time = parseTs(rawEnd);
+  if (
+    !Number.isFinite(start_time) ||
+    !Number.isFinite(end_time) ||
+    start_time > end_time
+  ) {
+    return res.send({
+      status: "failure",
+      message: "Missing or malformed 'starttime' / 'endtime' parameters.",
+    });
+  }
+
+  const parsedBins = parseInt(req.query.bins, 10);
+  const bins = Number.isFinite(parsedBins)
+    ? Math.min(Math.max(parsedBins, 8), 240)
+    : 60;
+
+  const parsedMax = parseInt(req.query.maxFeatures, 10);
+  const maxFeatures = Number.isFinite(parsedMax)
+    ? Math.min(Math.max(parsedMax, 0), 500)
+    : 200;
+
+  const hasBounds =
+    req.query.minx != null &&
+    req.query.miny != null &&
+    req.query.maxx != null &&
+    req.query.maxy != null;
+  let minx, miny, maxx, maxy;
+  if (hasBounds) {
+    minx = parseFloat(req.query.minx);
+    miny = parseFloat(req.query.miny);
+    maxx = parseFloat(req.query.maxx);
+    maxy = parseFloat(req.query.maxy);
+    if (
+      !Number.isFinite(minx) ||
+      !Number.isFinite(miny) ||
+      !Number.isFinite(maxx) ||
+      !Number.isFinite(maxy)
+    ) {
+      return res.send({
+        status: "failure",
+        message: "Malformed bounding box parameters.",
+      });
+    }
+  }
+
+  try {
+    const result = await Geodatasets.findOne({ where: { name: layer } });
+    if (!result) {
+      return res.send({
+        status: "failure",
+        message: `Geodataset '${layer}' not found.`,
+      });
+    }
+
+    const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
+    const hasFeatureId = result.dataValues.feature_id_field != null;
+
+    const whereClauses = [
+      `(` +
+        `(start_time IS NOT NULL AND end_time IS NOT NULL AND start_time <= :end_time AND end_time >= :start_time)` +
+        ` OR (start_time IS NULL AND end_time IS NOT NULL AND end_time >= :start_time AND end_time <= :end_time)` +
+        ` OR (start_time IS NOT NULL AND end_time IS NULL AND start_time >= :start_time AND start_time <= :end_time)` +
+        `)`,
+    ];
+    const replacements = { start_time, end_time };
+
+    if (hasBounds) {
+      whereClauses.push(
+        `ST_Intersects(ST_MakeEnvelope(:minx, :miny, :maxx, :maxy, 4326), geom)`
+      );
+      replacements.minx = minx;
+      replacements.miny = miny;
+      replacements.maxx = maxx;
+      replacements.maxy = maxy;
+    }
+
+    const whereSql = `WHERE ${whereClauses.join(" AND ")}`;
+
+    const [countRows] = await sequelize.query(
+      `SELECT COUNT(*)::int AS total FROM ${safeTable} ${whereSql}`,
+      { replacements }
+    );
+    const total = countRows?.[0]?.total || 0;
+
+    if (total === 0) {
+      return res.send({
+        status: "success",
+        body: { mode: "features", total: 0, times: [], features: [] },
+      });
+    }
+
+    const span = Math.max(1, end_time - start_time);
+    const binWidth = span / bins;
+
+    // Always compute lightweight histogram bins using indexed start_time / end_time (no geom serialized)
+    const [binRows] = await sequelize.query(
+      `SELECT ` +
+        `LEAST(:bins - 1, GREATEST(0, FLOOR((COALESCE(start_time, end_time) - :start_time) / :binWidth)))::int AS b, ` +
+        `COUNT(*)::int AS n ` +
+        `FROM ${safeTable} ${whereSql} ` +
+        `GROUP BY 1 ORDER BY 1`,
+      { replacements: { ...replacements, bins, binWidth } }
+    );
+    const times = (binRows || []).map((r) => ({
+      t: Math.round(start_time + (r.b + 0.5) * binWidth),
+      n: r.n,
+    }));
+
+    if (total > maxFeatures || maxFeatures === 0) {
+      return res.send({
+        status: "success",
+        body: { mode: "bins", total, times, features: [] },
+      });
+    }
+
+    // Small enough for Tier 2/3 Gantt bars & points: return lightweight metadata without geometry
+    let nameExpr = `COALESCE(properties->>'name', properties->>'Name', properties->>'title', properties->>'id')`;
+    const featReplacements = { ...replacements, maxFeatures };
+    const rawNameProp =
+      typeof req.query.nameProp === "string" && req.query.nameProp.trim() !== ""
+        ? req.query.nameProp.trim()
+        : null;
+    if (rawNameProp && /^[A-Za-z0-9_.\- ]+$/.test(rawNameProp)) {
+      const nameAcc = jsonbAccessor(rawNameProp, "name_prop");
+      nameExpr = nameAcc.text;
+      Object.assign(featReplacements, nameAcc.replacements);
+    }
+
+    const idCols = hasFeatureId ? "id, feature_id" : "id, NULL AS feature_id";
+    const [featRows] = await sequelize.query(
+      `SELECT ${idCols}, ${nameExpr} AS name, start_time, end_time ` +
+        `FROM ${safeTable} ${whereSql} ` +
+        `ORDER BY COALESCE(start_time, end_time) ASC LIMIT :maxFeatures`,
+      { replacements: featReplacements }
+    );
+
+    const features = (featRows || []).map((r) => ({
+      id: r.id,
+      feature_id: r.feature_id != null ? String(r.feature_id) : null,
+      name: r.name != null ? String(r.name) : null,
+      start_time: r.start_time != null ? Number(r.start_time) : null,
+      end_time: r.end_time != null ? Number(r.end_time) : null,
+    }));
+
+    return res.send({
+      status: "success",
+      body: { mode: "features", total, times, features },
+    });
+  } catch (err) {
+    logger(
+      "error",
+      `Failed to query geodataset times for '${layer}'.`,
+      "geodatasets",
+      null,
+      err
+    );
+    return res.send({
+      status: "failure",
+      message: `Failed to query geodataset times for '${layer}'.`,
+    });
+  }
+}
+
+router.get(
+  "/times/:layer",
+  authorize("data.geodatasets.read"),
+  computeLimiter,
+  function (req, res) {
+    getTimes(req, res, { layer: req.params.layer });
+  }
+);
+router.get(
+  "/times",
+  authorize("data.geodatasets.read"),
+  computeLimiter,
+  function (req, res) {
+    getTimes(req, res);
+  }
+);
+
 module.exports = router;
 module.exports.populateGeodatasetTable = populateGeodatasetTable;

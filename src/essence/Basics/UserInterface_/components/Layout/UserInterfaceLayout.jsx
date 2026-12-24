@@ -59,31 +59,40 @@ function UserInterfaceLayout() {
     // and _repositionBottomElements() is called automatically via the subscription.
     useEffect(() => {
         let observer = null
+        let resizeObserver = null
         // Use a short poll to wait for #timeUI to appear in the DOM
         // (it's created by TimeUI.init() which runs after layout is ready)
         const intervalId = setInterval(() => {
             const timeUIEl = document.getElementById('timeUI')
             if (timeUIEl) {
                 clearInterval(intervalId)
-                // Sync initial state
-                useUIStore.getState().setTimeUIActive(timeUIEl.classList.contains('active'))
-                useUIStore.getState().setTimeUIExpanded(
-                    timeUIEl.classList.contains('expanded') || timeUIEl.classList.contains('defaultExpanded')
-                )
+                const syncTimeUI = () => {
+                    const active = timeUIEl.classList.contains('active')
+                    const expanded =
+                        timeUIEl.classList.contains('expanded') ||
+                        timeUIEl.classList.contains('defaultExpanded')
+                    const h = active ? Math.round(timeUIEl.getBoundingClientRect().height) : 0
+                    const store = useUIStore.getState()
+                    store.setTimeUIActive(active)
+                    store.setTimeUIExpanded(expanded)
+                    if (h > 0 || !active) store.setTimeUIHeight(h)
+                }
+                syncTimeUI()
                 // Watch for class attribute changes
-                observer = new MutationObserver(() => {
-                    useUIStore.getState().setTimeUIActive(timeUIEl.classList.contains('active'))
-                    useUIStore.getState().setTimeUIExpanded(
-                        timeUIEl.classList.contains('expanded') || timeUIEl.classList.contains('defaultExpanded')
-                    )
-                })
+                observer = new MutationObserver(syncTimeUI)
                 observer.observe(timeUIEl, { attributes: true, attributeFilter: ['class'] })
+                // Watch for dynamic height changes (variable-height Tracks drawer & drag-resize)
+                if (typeof ResizeObserver !== 'undefined') {
+                    resizeObserver = new ResizeObserver(syncTimeUI)
+                    resizeObserver.observe(timeUIEl)
+                }
             }
         }, 500)
 
         return () => {
             clearInterval(intervalId)
             if (observer) observer.disconnect()
+            if (resizeObserver) resizeObserver.disconnect()
         }
     }, [])
 

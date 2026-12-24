@@ -16,6 +16,7 @@ function BottomElementPositioner() {
     const isMobile = useUIStore((s) => s.isMobile)
     const timeUIActive = useUIStore((s) => s.timeUIActive)
     const timeUIExpanded = useUIStore((s) => s.timeUIExpanded)
+    const timeUIHeight = useUIStore((s) => s.timeUIHeight)
     const toolPanelWidth = useUIStore((s) => s.toolPanelWidth)
     const topSize = useUIStore((s) => s.topSize)
     const isDragging = useUIStore((s) => s.isDraggingSplitter)
@@ -80,7 +81,8 @@ function BottomElementPositioner() {
         } else {
             // Calculate target bar height from known state
             const toolsH = pxIsTools || 0
-            const timeUIDockH = timeUIActive ? (timeUIExpanded ? 177 : 40) : 0
+            const fallbackTimeH = timeUIExpanded ? 290 : 50
+            const timeUIDockH = timeUIActive ? (timeUIHeight > 0 ? timeUIHeight : fallbackTimeH) : 0
             const barBorderH = (toolsH > 0 || timeUIDockH > 0) ? 2 : 0
             const targetBarHeight = toolsH + timeUIDockH + barBorderH
 
@@ -183,7 +185,7 @@ function BottomElementPositioner() {
                 )
             }
         }
-    }, [pxIsTools, isMobile, timeUIActive, timeUIExpanded, toolPanelWidth, topSize, isDragging, activeSeparatedTools, toolDetentFractions, toolbarVisible])
+    }, [pxIsTools, isMobile, timeUIActive, timeUIExpanded, timeUIHeight, toolPanelWidth, topSize, isDragging, activeSeparatedTools, toolDetentFractions, toolbarVisible])
 
     return null
 }
