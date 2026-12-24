@@ -309,6 +309,7 @@ async function pushToRemote(url, type, header, body) {
     method: type,
     headers: header,
     body: JSON.stringify(body),
+    redirect: "manual",
   })
     .then((res) => {
       if (!res.ok) {

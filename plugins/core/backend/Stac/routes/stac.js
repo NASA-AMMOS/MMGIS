@@ -886,50 +886,70 @@ defineRoute(router, {
 });
 
 // Export collection with all items
-router.get("/collections/:collection/export", authorize("data.stac.read"), async function (req, res, next) {
-  const { collection } = req.params;
-
-  const stacUrl = `http://${
-    process.env.IS_DOCKER === "true" ? "stac-fastapi" : "localhost"
-  }:${process.env.STAC_PORT || 8881}`;
-
-  try {
-    // Fetch collection metadata
-    const collectionResponse = await fetch(
-      `${stacUrl}/collections/${collection}`,
-      {
-        method: "GET",
-        headers: { "content-type": "application/json" },
-      }
-    );
-
-    if (!collectionResponse.ok) {
-      throw new Error("Collection not found");
-    }
-
-    const collectionData = await collectionResponse.json();
-
-    // Fetch all items with pagination
-    let allItems = [];
-    let nextUrl = `${stacUrl}/collections/${collection}/items?limit=10000`;
-
-    while (nextUrl) {
-      const itemsResponse = await fetch(nextUrl, {
-        method: "GET",
-        headers: { "content-type": "application/json" },
+router.get(
+  "/collections/:collection/export",
+  authorize("data.stac.read"),
+  requireStacEnabled,
+  async function (req, res, next) {
+    const { collection } = req.params;
+    if (!isValidStacId(collection)) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Invalid collection identifier.",
       });
+    }
 
-      if (!itemsResponse.ok) {
-        throw new Error("Failed to fetch items");
+    const stacUrl = `http://${
+      process.env.IS_DOCKER === "true" ? "stac-fastapi" : "localhost"
+    }:${process.env.STAC_PORT || 8881}`;
+    const stacOrigin = new URL(stacUrl).origin;
+    const encodedCollection = encodeURIComponent(collection);
+
+    try {
+      // Fetch collection metadata
+      const collectionResponse = await fetch(
+        `${stacUrl}/collections/${encodedCollection}`,
+        {
+          method: "GET",
+          headers: { "content-type": "application/json" },
+        }
+      );
+
+      if (!collectionResponse.ok) {
+        throw new Error("Collection not found");
       }
 
-      const itemsData = await itemsResponse.json();
-      allItems = allItems.concat(itemsData.features || []);
+      const collectionData = await collectionResponse.json();
 
-      // Check for next page link
-      const nextLink = itemsData.links?.find((link) => link.rel === "next");
-      nextUrl = nextLink ? nextLink.href : null;
-    }
+      // Fetch all items with pagination
+      let allItems = [];
+      let nextUrl = `${stacUrl}/collections/${encodedCollection}/items?limit=10000`;
+
+      while (nextUrl) {
+        const itemsResponse = await fetch(nextUrl, {
+          method: "GET",
+          headers: { "content-type": "application/json" },
+        });
+
+        if (!itemsResponse.ok) {
+          throw new Error("Failed to fetch items");
+        }
+
+        const itemsData = await itemsResponse.json();
+        allItems = allItems.concat(itemsData.features || []);
+
+        // Check for next page link and ensure it stays on the internal STAC origin
+        const nextLink = itemsData.links?.find((link) => link.rel === "next");
+        if (nextLink && typeof nextLink.href === "string") {
+          const resolved = new URL(nextLink.href, stacUrl);
+          if (resolved.origin !== stacOrigin) {
+            throw new Error("Disallowed pagination URL");
+          }
+          nextUrl = resolved.toString();
+        } else {
+          nextUrl = null;
+        }
+      }
 
     // Combine into export format
     const exportData = {
