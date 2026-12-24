@@ -3,10 +3,10 @@ title: Adjacent Servers
 slug: adjacent-servers
 sidebar:
   order: 0
-description: "Overview, proxy security model, and installation for MMGIS adjacent geospatial microservices (STAC, TiTiler, TiTiler-pgSTAC, TiPG, Veloserver, and custom proxies)."
+description: "Overview, proxy security model, and installation for MMGIS adjacent geospatial microservices (STAC, TiTiler, TiTiler-pgSTAC, Veloserver, and custom proxies)."
 ---
 
-MMGIS v4.0.0+ supports proxying packaged geospatial microservices alongside the main Express server so raster tiling, STAC catalogs, vector tile serving, and dynamic mosaics share MMGIS's authentication and RBAC layer.
+MMGIS v4.0.0+ supports proxying packaged geospatial microservices alongside the main Express server so raster tiling, STAC catalogs, and dynamic mosaics share MMGIS's authentication and RBAC layer.
 
 ## Packaged Adjacent Services
 
@@ -15,12 +15,11 @@ MMGIS v4.0.0+ supports proxying packaged geospatial microservices alongside the 
 | [STAC (`stac-fastapi`)](/MMGIS/adjacent-servers/stac/) | `https://{mmgis-domain}/stac` | `WITH_STAC=true` | [stac-utils/stac-fastapi](https://github.com/stac-utils/stac-fastapi) |
 | [TiTiler](/MMGIS/adjacent-servers/titiler/) | `https://{mmgis-domain}/titiler` | `WITH_TITILER=true` | [developmentseed/titiler](https://github.com/developmentseed/titiler) |
 | [TiTiler-pgSTAC](/MMGIS/adjacent-servers/titiler-pgstac/) | `https://{mmgis-domain}/titilerpgstac` | `WITH_TITILER_PGSTAC=true` | [stac-utils/titiler-pgstac](https://github.com/stac-utils/titiler-pgstac) |
-| [TiPG](/MMGIS/adjacent-servers/tipg/) | `https://{mmgis-domain}/tipg` | `WITH_TIPG=true` | [developmentseed/tipg](https://github.com/developmentseed/tipg) |
 | [Veloserver](/MMGIS/adjacent-servers/veloserver/) | `https://{mmgis-domain}/veloserver` | `WITH_VELOSERVER=true` | [NASA-AMMOS/Veloserver](https://github.com/NASA-AMMOS/Veloserver) |
 | [Custom Adjacent Servers](/MMGIS/adjacent-servers/custom/) | `https://{mmgis-domain}/{custom-route}` | `ADJACENT_SERVER_CUSTOM_*` | User-defined upstream service |
 
 :::danger[Network Isolation Requirement]
-Adjacent services must **only** be reachable through MMGIS's proxy routes. Do **not** publish their container or host ports externally. MMGIS enforces RBAC capabilities (`data.stac.read` / `data.stac.write`, `data.geodatasets.read` / `data.geodatasets.write`, and site-access / admin gates) on the proxy routes, whereas the upstream microservices themselves have no knowledge of MMGIS site access or roles.
+Adjacent services must **only** be reachable through MMGIS's proxy routes. Do **not** publish their container or host ports externally. MMGIS enforces RBAC capabilities (`data.stac.read` / `data.stac.write` and site-access / admin gates) on the proxy routes, whereas the upstream microservices themselves have no knowledge of MMGIS site access or roles.
 :::
 
 ## Installation

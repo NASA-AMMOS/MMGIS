@@ -261,8 +261,6 @@ Enable flags, ports, and security allowlists for proxied microservices. See [Adj
 | --- | --- | --- | --- |
 | `WITH_STAC` | boolean | `false` | STAC Catalogs - https://github.com/stac-utils/stac-fastapi-pgstac |
 | `STAC_PORT` | integer | `8881` | Port to proxy stac on |
-| `WITH_TIPG` | boolean | `false` | TiTiler PG Vectors - https://github.com/developmentseed/tipg |
-| `TIPG_PORT` | integer | `8882` | Port to proxy tipg on |
 | `WITH_TITILER` | boolean | `false` | TiTiler - https://developmentseed.org/titiler |
 | `TITILER_PORT` | integer | `8883` | Port to proxy titiler on |
 | [`TITILER_ALLOWED_URL_PATTERNS`](#titiler_allowed_url_patterns) | string[] | `[]` | **Security Feature**: URL validation for TiTiler proxy to prevent Server-Side Request Forgery (SSRF) attacks. |
@@ -365,4 +363,4 @@ Custom servers will be accessible at `{ROOT_PATH}/{routeName}` where `ROOT_PATH`
 
 **Note:**
 
-- Enforces adjacent-server authentication (`GET` and `HEAD` follow `SITE_ACCESS`, requiring `site.view` for API tokens; all other methods including `OPTIONS` require an admin session or an unrestricted API token). Unlike `stac`, `titiler-pgstac`, and `tipg`, custom adjacent servers do not have a dedicated `*.read`/`*.write` capability family. Unauthenticated `GET` requests are rejected when `SITE_ACCESS=required`.
+- Enforces adjacent-server authentication (`GET` and `HEAD` follow `SITE_ACCESS`, requiring `site.view` for API tokens; all other methods including `OPTIONS` require an admin session or an unrestricted API token). Unlike `stac` and `titiler-pgstac`, custom adjacent servers do not have a dedicated `*.read`/`*.write` capability family. Unauthenticated `GET` requests are rejected when `SITE_ACCESS=required`.

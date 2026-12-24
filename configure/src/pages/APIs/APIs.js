@@ -58,16 +58,6 @@ const apiCards = {
       .replace(/^\//g, "")}/titilerpgstac/api.html`,
     active: window.mmgisglobal.WITH_TITILER_PGSTAC === "true",
   },
-  TiPg: {
-    title: "TiPg",
-    subtitle:
-      "Simple and Fast Geospatial OGC Features and Tiles API for PostGIS.",
-    description: "",
-    link: `${window.location.pathname
-      .replace(`/configure`, "")
-      .replace(/^\//g, "")}/tipg/api.html`,
-    active: window.mmgisglobal.WITH_TIPG === "true",
-  },
 };
 
 const useStyles = makeStyles((theme) => ({

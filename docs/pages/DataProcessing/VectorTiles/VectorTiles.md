@@ -3,14 +3,14 @@ title: Vector Tiles
 slug: data-processing/vector-tiles
 sidebar:
   order: 5
-description: "Serve PostGIS MVT tiles natively via geodatasets:, generate static Mapbox Vector Tiles with tippecanoe, resolve TileJSON endpoints, or connect TiPG."
+description: "Serve PostGIS MVT tiles natively via geodatasets:, generate static Mapbox Vector Tiles with tippecanoe, or resolve TileJSON endpoints."
 ---
 
 Use [Vector Tile Layers](/MMGIS/configure/layers/vector-tile/) when rendering large vector datasets (hundreds of thousands to millions of features) that would be too heavy as raw GeoJSON.
 
 ## 1. Native PostGIS MVT via GeoDatasets (Easiest — Zero Extra Services)
 
-MMGIS natively serves Mapbox Vector Tiles (`ST_AsMVTGeom`) directly from any uploaded GeoDataset without requiring TiPG or `tippecanoe`:
+MMGIS natively serves Mapbox Vector Tiles (`ST_AsMVTGeom`) directly from any uploaded GeoDataset without requiring `tippecanoe`:
 1. Upload your `.geojson` or `.ndgeojson` in [Configure → Managers → GeoDatasets](/MMGIS/configure/managers/geodatasets/).
 2. Create a **Vector Tile** layer and set its **URL** to `geodatasets:<name>` (rewritten internally to `/api/geodatasets/get?layer=<name>&type=mvt&x={x}&y={y}&z={z}`).
 
@@ -51,11 +51,7 @@ tippecanoe \
 - **3D Extrusion:** Set `extrudeHeightProperty` on the layer to extrude polygon features by a numeric height attribute on the 3D Globe.
 - **Point Geometry Caveat:** For dense point MVT tilesets that trigger renderer issues, buffer points into tiny polygons or serve via a GeoDataset.
 
-## 3. External PostGIS Vector Tiles via TiPG
-
-With `WITH_TIPG=true` ([Adjacent Servers → TiPG](/MMGIS/adjacent-servers/tipg/)), TiPG exposes PostGIS tables in its configured database as OGC Features and MVT vector tiles. Note that by default `docker-compose.sample.yml` sets TiPG's `POSTGRES_DBNAME=mmgis-stac` (not MMGIS's main `DB_NAME` where GeoDatasets live); point `POSTGRES_DBNAME` at your target PostGIS database if serving custom tables via TiPG.
-
-## 4. External TileJSON Providers
+## 3. External TileJSON Providers
 
 For third-party vector tile providers with versioned or rotating TileJSON URLs (such as OpenFreeMap), resolve the concrete `{z}/{x}/{y}` template with [`resolve-tile-url.js`](/MMGIS/scripts/resolve-tile-url/):
 

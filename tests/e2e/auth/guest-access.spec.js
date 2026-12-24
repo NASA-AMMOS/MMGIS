@@ -55,7 +55,7 @@ test.describe('Guests on open sites', () => {
     }
   });
 
-  for (const path of ['/stac/collections', '/tipg/collections', '/titiler/cog/info', '/titilerpgstac/collections']) {
+  for (const path of ['/stac/collections', '/titiler/cog/info', '/titilerpgstac/collections']) {
     test(`guests cannot write through ${path}`, async ({ request }) => {
       const read = await request.get(`${baseURL}${path}`, { maxRedirects: 0 });
       test.skip(read.status() === 404, `${path} is not proxied in this run`);

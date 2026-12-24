@@ -120,7 +120,6 @@ async function initializeDatabase() {
 
     if (
       process.env.WITH_STAC === "true" ||
-      process.env.WITH_TIPG === "true" ||
       process.env.WITH_TITILER_PGSTAC === "true"
     ) {
       // mmgis-stac
