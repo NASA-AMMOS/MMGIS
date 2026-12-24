@@ -174,6 +174,13 @@ class _WorkerSlot:
             daemon=True,
         )
         self._proc.start()
+        # Close parent's write end of the result pipe so if the worker crashes mid-transfer
+        # (e.g. SIGKILL/OOM while streaming a large result), parent reads get EOFError immediately.
+        try:
+            if hasattr(self._res_q, "_writer") and self._res_q._writer is not None:
+                self._res_q._writer.close()
+        except Exception:
+            pass
         self._tasks_done = 0
         self.last_used = time.monotonic()
 
@@ -227,6 +234,9 @@ class _WorkerSlot:
                     self.terminate()
                     raise RuntimeError("Compute worker exited unexpectedly")
                 continue
+            except (EOFError, OSError):
+                self.terminate()
+                raise RuntimeError("Compute worker exited unexpectedly")
         self._tasks_done += 1
         self.last_used = time.monotonic()
         if self._max_tasks > 0 and self._tasks_done >= self._max_tasks:
@@ -253,6 +263,8 @@ class _WorkerSlot:
                     if not self.is_alive():
                         raise RuntimeError("Compute worker exited unexpectedly")
                     continue
+                except (EOFError, OSError):
+                    raise RuntimeError("Compute worker exited unexpectedly")
                 if kind == "chunk":
                     on_chunk(data)
                 elif kind == "end":
@@ -549,6 +561,15 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
         do_OPTIONS = _method_not_allowed
 
         def _reject_bad_framing(self, allow_body):
+            for header_name in self.headers.keys():
+                if any(ch.isspace() for ch in header_name):
+                    self._send_json(
+                        400,
+                        {"error": True, "message": "Invalid header name"},
+                        {"Connection": "close"},
+                    )
+                    self.close_connection = True
+                    return True
             if self.headers.get("Transfer-Encoding") is not None:
                 self._send_json(
                     400,
@@ -566,12 +587,17 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                 )
                 self.close_connection = True
                 return True
-            if not allow_body and cl_values:
-                try:
-                    cl_int = int(cl_values[0])
-                except (TypeError, ValueError):
-                    cl_int = -1
-                if cl_int != 0:
+            if cl_values:
+                raw_cl = cl_values[0].strip()
+                if not raw_cl.isdigit() or not raw_cl.isascii():
+                    self._send_json(
+                        400,
+                        {"error": True, "message": "Invalid Content-Length header"},
+                        {"Connection": "close"},
+                    )
+                    self.close_connection = True
+                    return True
+                if not allow_body and int(raw_cl) != 0:
                     self._send_json(
                         400,
                         {"error": True, "message": "GET requests must not include a body"},
@@ -588,19 +614,17 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
             if path == "/health":
                 self._send_json(200, pool.health())
                 return
-            self._send_json(404, {"error": True, "message": "Not found"})
+            self._send_json(404, {"error": True, "message": "Not found"}, {"Connection": "close"})
+            self.close_connection = True
 
         def _read_json_body(self):
             cl_values = self.headers.get_all("Content-Length") or []
             if len(cl_values) > 1:
                 raise BadRequestError("Duplicate Content-Length headers")
-            raw_len = cl_values[0] if cl_values else "0"
-            try:
-                length = int(raw_len)
-            except (TypeError, ValueError):
+            raw_len = cl_values[0].strip() if cl_values else "0"
+            if not raw_len.isdigit() or not raw_len.isascii():
                 raise BadRequestError("Invalid Content-Length header")
-            if length < 0:
-                raise BadRequestError("Negative Content-Length header")
+            length = int(raw_len)
             if length > max_body_bytes:
                 raise PayloadTooLargeError(
                     f"Request body exceeds maximum size of {max_body_bytes} bytes"
