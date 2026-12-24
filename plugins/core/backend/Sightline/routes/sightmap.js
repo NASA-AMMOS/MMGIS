@@ -273,6 +273,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
         }
         const acceptGzip = (req.headers["accept-encoding"] || "").includes("gzip");
         res.setHeader("Content-Type", "application/x-ndjson");
+        res.setHeader("X-Accel-Buffering", "no");
         res.setHeader("Transfer-Encoding", "chunked");
         res.setHeader("Cache-Control", "no-cache");
         if (acceptGzip) {
