@@ -594,6 +594,9 @@ const useSwaggerSchema =
     swaggerUi.setup(schema, swaggerOptions)(...args);
 
 ///
+// Ensure identity and principal resolution run before adjacent-server proxies (e.g. proxy auth on /titiler)
+app.use(identityHandler);
+app.use(principalMiddleware);
 adjacentServers();
 initAdjacentServersProxy(
   app,
@@ -725,10 +728,6 @@ app.use((req, res, next) => {
     },
   })(req, res, next);
 });
-
-// Ensure the identity handler runs on every request.
-app.use(identityHandler);
-app.use(principalMiddleware);
 
 //app.use(logger('dev'));
 //app.use(express.json());

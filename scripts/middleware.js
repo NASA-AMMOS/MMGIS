@@ -258,7 +258,7 @@ const middleware = {
           DIR_STORE_MAX_AGE
         ) {
           fs.readdir(
-            path.join(rootDir, urlSplit[0]),
+            path.join(rootDirMissions, relUrlSplit[0]),
             { withFileTypes: true },
             (error, files) => {
               if (!error) {

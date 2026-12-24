@@ -8,6 +8,7 @@ const zlib = require("zlib");
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
 const { canReadMissionPath } = require("../../Config/routes/configs");
 
 const resolvedRootDir = path.resolve(`${__dirname}/../../../../..`);
@@ -76,6 +77,9 @@ router.post("/visibility", authorize("site.view"), computeLimiter, async functio
   }
   if (!(await canReadMissionPath(req, pathResult.resolved))) {
     return res.status(403).json({ error: true, message: "Unauthorized" });
+  }
+  if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
+    return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
   }
 
   const lat = Number(req.body.lat);

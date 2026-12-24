@@ -297,6 +297,13 @@ function resolveRealMissionFolder(absPath) {
       const rel = path.relative(realMissionsRoot, realTarget);
       return rel.split(path.sep).filter((s) => s.length > 0)[0] || null;
     } catch (_err) {
+      // Fail closed on dangling symlinks (e.g. symlink targeting /Missions/Private/x.tif
+      // which is ENOENT in mmgis's /usr/src/app/Missions mount but resolves in titiler's /Missions mount)
+      try {
+        if (fs.lstatSync(cur).isSymbolicLink()) return null;
+      } catch (_lstatErr) {
+        // genuinely does not exist
+      }
       const parent = path.dirname(cur);
       if (parent === cur) return null;
       tail.push(path.basename(cur));

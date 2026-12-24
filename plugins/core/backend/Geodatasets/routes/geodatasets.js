@@ -4,11 +4,15 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
+const { sameOriginOnly } = require("../../../../../API/connections/routes");
 router.use((req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   res.vary("Cookie, Authorization");
   next();
 });
+router.use((req, res, next) =>
+  req.method === "GET" || req.method === "HEAD" ? next() : sameOriginOnly(req, res, next)
+);
 const { authorize, resolvers, missionNamesWith, ensurePrincipal } = require("../../../../../API/permissions/authorize");
 const dataAccess = require("../../../../../API/permissions/dataAccess");
 const missionIdentity = require("../../../../../API/permissions/missions");

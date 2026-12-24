@@ -144,8 +144,9 @@ function createTitilerUrlValidator() {
     ) {
       return { kind: "local", path: normalized };
     }
-    // App-relative /Missions/... or Missions/... (including normalized //Missions/, /./Missions/, ./Missions/)
-    const withoutLeadingDot = normalized.replace(/^\.\//, "");
+    // App-relative /Missions/..., Missions/..., or non-Docker ../../Missions/... (from missionTemplates.js)
+    const strippedRelative = normalized.replace(/^(\.\.\/)+Missions\//, "/Missions/");
+    const withoutLeadingDot = strippedRelative.replace(/^\.\//, "");
     const withLeadingSlash = withoutLeadingDot.startsWith("/")
       ? withoutLeadingDot
       : "/" + withoutLeadingDot;
