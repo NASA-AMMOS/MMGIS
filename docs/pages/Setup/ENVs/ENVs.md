@@ -113,6 +113,7 @@ HTTP/HTTPS binding, URL prefixes, cookies, CORS, and Content Security Policy set
 | `MMGIS_COMPUTE_WORKERS` | integer | `max(2, CPUs - 1)` (`4` in Compose) | Number of warm single-threaded Python worker processes managed by `mmgis-compute` (~300–500 MB RAM per worker when warm) |
 | `MMGIS_COMPUTE_MAX_QUEUE` | integer | `max(16, workers * 4)` | Maximum queued jobs inside `mmgis-compute` before returning HTTP `503` with `Retry-After: 5` |
 | `MMGIS_COMPUTE_MAX_TASKS_PER_WORKER` | integer | `200` | Recycle each `mmgis-compute` worker after N tasks to bound native GDAL/C-extension memory growth (`0` disables recycling) |
+| `MMGIS_COMPUTE_IDLE_TIMEOUT` | integer | `1800` (30 min) | Terminate idle `mmgis-compute` workers after N seconds to release RAM (workers start lazily on demand and scale to `0` when unused; set `0` to keep all workers warm indefinitely) |
 | `MMGIS_COMPUTE_CACHE_TTL` | integer | `30` | Result cache TTL in seconds for identical `/run/<op>` calls inside `mmgis-compute` (`0` disables caching) |
 | `MMGIS_COMPUTE_CACHE_MAX_ENTRIES` | integer | `256` | Maximum LRU entries kept in `mmgis-compute`'s in-memory result cache |
 | `MMGIS_COMPUTE_VERBOSE` | boolean | `false` | Set `true` to enable per-request HTTP access logs inside `mmgis-compute` |

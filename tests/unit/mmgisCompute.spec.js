@@ -106,11 +106,14 @@ test.describe("mmgis-compute server & computeClient", () => {
     const proc = await startComputeServer(tmpRoot, port, {
       MMGIS_COMPUTE_CACHE_TTL: "30",
       MMGIS_COMPUTE_MAX_QUEUE: "1",
+      MMGIS_COMPUTE_IDLE_TIMEOUT: "2",
     });
 
     try {
       const health = await computeClient.health({ baseUrl });
       expect(health.status).toBe("ok");
+      expect(health.aliveWorkers).toBe(0);
+      expect(health.idleTimeoutSeconds).toBe(2);
       expect(health.operations).toEqual([
         "core-echo:err_echo",
         "core-echo:slow_echo",
@@ -127,10 +130,14 @@ test.describe("mmgis-compute server & computeClient", () => {
       const parsed1 = JSON.parse(r1.body.toString("utf8"));
       expect(parsed1.echo).toBe("mars");
       expect(parsed1.omp).toBe("1");
+      expect((await computeClient.health({ baseUrl })).aliveWorkers).toBe(1);
 
-      // Subsequent identical call hits TTL cache
+      // Subsequent identical call hits TTL cache quickly (TCP_NODELAY avoids 40 ms delayed-ACK)
+      const hitStart = Date.now();
       const r3 = await computeClient.call("core-echo:slow_echo", { v: "mars" }, { baseUrl });
+      const hitMs = Date.now() - hitStart;
       expect(r3.headers["x-compute-cache"]).toBe("HIT");
+      expect(hitMs).toBeLessThan(30);
 
       // Streaming NDJSON
       const streamRes = await computeClient.stream("core-echo:stream_lines", { count: 3 }, { baseUrl });
@@ -193,6 +200,13 @@ test.describe("mmgis-compute server & computeClient", () => {
       expect(caught).not.toBeNull();
       expect(caught.status).toBe(404);
       expect(computeClient.isFallbackError(caught)).toBe(true);
+
+      // Idle scale-to-zero: after MMGIS_COMPUTE_IDLE_TIMEOUT (2s), workers exit and respawn on next call
+      await new Promise((r) => setTimeout(r, 3200));
+      expect((await computeClient.health({ baseUrl })).aliveWorkers).toBe(0);
+      const afterIdle = await computeClient.call("core-echo:slow_echo", { v: "woke", sleep: 0.01 }, { baseUrl });
+      expect(JSON.parse(afterIdle.body.toString("utf8")).echo).toBe("woke");
+      expect((await computeClient.health({ baseUrl })).aliveWorkers).toBe(1);
     } finally {
       proc.kill("SIGTERM");
       fs.rmSync(tmpRoot, { recursive: true, force: true });

@@ -11,6 +11,7 @@ Endpoints:
 """
 
 import argparse
+import collections
 import hashlib
 import inspect
 import json
@@ -102,9 +103,9 @@ class ClientDisconnectedError(Exception):
 
 
 class _WorkerSlot:
-    """One persistent child process with task-count recycling and kill-on-cancel."""
+    """One persistent child process with lazy start, task-count recycling, and kill-on-cancel."""
 
-    def __init__(self, root_dir, max_tasks):
+    def __init__(self, root_dir, max_tasks, lazy=True):
         self._ctx = multiprocessing.get_context("spawn")
         self._root_dir = root_dir
         self._max_tasks = max_tasks
@@ -112,7 +113,12 @@ class _WorkerSlot:
         self._proc = None
         self._req_q = None
         self._res_q = None
-        self._start()
+        self.last_used = 0.0
+        if not lazy:
+            self._start()
+
+    def is_alive(self):
+        return self._proc is not None and self._proc.is_alive()
 
     def _start(self):
         self._req_q = self._ctx.Queue()
@@ -124,9 +130,10 @@ class _WorkerSlot:
         )
         self._proc.start()
         self._tasks_done = 0
+        self.last_used = time.monotonic()
 
     def ensure_alive(self):
-        if self._proc is None or not self._proc.is_alive():
+        if not self.is_alive():
             self.restart()
 
     def restart(self):
@@ -153,6 +160,7 @@ class _WorkerSlot:
         self._proc = None
         self._req_q = None
         self._res_q = None
+        self._tasks_done = 0
 
     def run(self, entry, payload, timeout_s=180.0, is_disconnected=None):
         self.ensure_alive()
@@ -160,11 +168,11 @@ class _WorkerSlot:
         deadline = time.monotonic() + timeout_s
         while True:
             if is_disconnected is not None and is_disconnected():
-                self.restart()
+                self.terminate()
                 raise ClientDisconnectedError("Client disconnected")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                self.restart()
+                self.terminate()
                 raise TimeoutError(f"Compute job timed out after {timeout_s:.1f}s")
             try:
                 kind, data = self._res_q.get(timeout=min(0.15, remaining))
@@ -172,8 +180,9 @@ class _WorkerSlot:
             except queue.Empty:
                 continue
         self._tasks_done += 1
+        self.last_used = time.monotonic()
         if self._max_tasks > 0 and self._tasks_done >= self._max_tasks:
-            self.restart()
+            self.terminate()
         if kind == "error":
             msg, _tb = data
             raise RuntimeError(msg)
@@ -202,30 +211,42 @@ class _WorkerSlot:
                     msg, _tb = data
                     raise RuntimeError(msg)
         except Exception:
-            # If client disconnected mid-stream or timed out, recycle worker so no stale chunks remain
-            self.restart()
+            # If client disconnected mid-stream or timed out, terminate worker so no stale chunks remain
+            self.terminate()
             raise
         self._tasks_done += 1
+        self.last_used = time.monotonic()
         if self._max_tasks > 0 and self._tasks_done >= self._max_tasks:
-            self.restart()
+            self.terminate()
 
 
 class ComputePool:
-    """Bounded pool of warm _WorkerSlot processes with in-flight coalescing and TTL result cache."""
+    """Bounded pool of _WorkerSlot processes with on-demand scaling, idle scale-to-zero, coalescing, and TTL cache."""
 
-    def __init__(self, root_dir, workers, max_queue, max_tasks_per_worker, cache_ttl_s, cache_max_entries):
+    def __init__(
+        self,
+        root_dir,
+        workers,
+        max_queue,
+        max_tasks_per_worker,
+        cache_ttl_s,
+        cache_max_entries,
+        idle_timeout_s=1800,
+    ):
         self.root_dir = root_dir
         self.workers_count = workers
         self.max_queue = max_queue
         self.cache_ttl_s = cache_ttl_s
         self.cache_max_entries = cache_max_entries
+        self.idle_timeout_s = max(0, int(idle_timeout_s))
         self.operations = discover_operations(root_dir)
 
-        self._slots = queue.Queue()
-        for _ in range(workers):
-            self._slots.put(_WorkerSlot(root_dir, max_tasks_per_worker))
+        lazy = self.idle_timeout_s > 0
+        self._all_slots = [_WorkerSlot(root_dir, max_tasks_per_worker, lazy=lazy) for _ in range(workers)]
+        self._idle_slots = collections.deque(self._all_slots)
 
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._cond = threading.Condition(self._lock)
         self._active = 0
         self._queued = 0
         self._cache = {}       # key -> (ts, bytes)
@@ -233,35 +254,62 @@ class ComputePool:
         self._cache_hits = 0
         self._cache_misses = 0
         self._coalesced = 0
+        self._stop_event = threading.Event()
+        self._reaper_thread = None
+
+        if self.idle_timeout_s > 0:
+            self._reaper_thread = threading.Thread(target=self._reap_idle_loop, daemon=True)
+            self._reaper_thread.start()
+
+    def _reap_idle_loop(self):
+        interval = min(30.0, max(0.2, self.idle_timeout_s / 2.0))
+        while not self._stop_event.wait(interval):
+            now = time.monotonic()
+            to_reap = []
+            with self._cond:
+                remaining = collections.deque()
+                while self._idle_slots:
+                    slot = self._idle_slots.popleft()
+                    if slot.is_alive() and (now - slot.last_used) >= self.idle_timeout_s:
+                        to_reap.append(slot)
+                    else:
+                        remaining.append(slot)
+                self._idle_slots = remaining
+            for slot in to_reap:
+                slot.terminate()
+                with self._cond:
+                    self._idle_slots.appendleft(slot)
+                    self._cond.notify()
 
     def _cache_key(self, op_key, payload):
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return op_key + ":" + hashlib.sha256(canonical).hexdigest()
 
     def _acquire_slot(self, is_disconnected=None):
-        with self._lock:
-            if self._queued >= self.max_queue and self._slots.empty():
+        with self._cond:
+            if self._queued >= self.max_queue and not self._idle_slots:
                 return None
             self._queued += 1
-        while True:
-            if is_disconnected is not None and is_disconnected():
-                with self._lock:
-                    self._queued = max(0, self._queued - 1)
-                raise ClientDisconnectedError("Client disconnected while queued")
             try:
-                slot = self._slots.get(timeout=0.1)
-                break
-            except queue.Empty:
-                continue
-        with self._lock:
-            self._queued = max(0, self._queued - 1)
-            self._active += 1
-        return slot
+                while not self._idle_slots:
+                    if is_disconnected is not None and is_disconnected():
+                        raise ClientDisconnectedError("Client disconnected while queued")
+                    self._cond.wait(timeout=0.1)
+                # LIFO (pop right) reuses warm workers first so extra workers stay idle and scale down
+                slot = self._idle_slots.pop()
+                self._active += 1
+                return slot
+            finally:
+                self._queued = max(0, self._queued - 1)
 
     def _release_slot(self, slot):
-        with self._lock:
+        with self._cond:
             self._active = max(0, self._active - 1)
-        self._slots.put(slot)
+            if slot.is_alive():
+                self._idle_slots.append(slot)
+            else:
+                self._idle_slots.appendleft(slot)
+            self._cond.notify()
 
     def execute(self, op_key, payload, timeout_s=180.0, use_cache=True, is_disconnected=None):
         entry = self.operations.get(op_key)
@@ -382,6 +430,8 @@ class ComputePool:
             return {
                 "status": "ok",
                 "workers": self.workers_count,
+                "aliveWorkers": sum(1 for s in self._all_slots if s.is_alive()),
+                "idleTimeoutSeconds": self.idle_timeout_s,
                 "active": self._active,
                 "queued": self._queued,
                 "maxQueue": self.max_queue,
@@ -396,17 +446,18 @@ class ComputePool:
             }
 
     def shutdown(self):
-        while not self._slots.empty():
+        self._stop_event.set()
+        for slot in self._all_slots:
             try:
-                slot = self._slots.get_nowait()
                 slot.terminate()
             except Exception:
-                break
+                pass
 
 
 def make_handler(pool):
     class ComputeRequestHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True
 
         def log_message(self, format, *args):
             if os.environ.get("MMGIS_COMPUTE_VERBOSE") == "true":
@@ -579,6 +630,7 @@ def main():
     max_tasks = _parse_int("MMGIS_COMPUTE_MAX_TASKS_PER_WORKER", 200, 0)
     cache_ttl = _parse_int("MMGIS_COMPUTE_CACHE_TTL", 30, 0)
     cache_max = _parse_int("MMGIS_COMPUTE_CACHE_MAX_ENTRIES", 256, 1)
+    idle_timeout = _parse_int("MMGIS_COMPUTE_IDLE_TIMEOUT", 1800, 0)
 
     pool = ComputePool(
         root_dir=os.path.abspath(args.root),
@@ -587,6 +639,7 @@ def main():
         max_tasks_per_worker=max_tasks,
         cache_ttl_s=cache_ttl,
         cache_max_entries=cache_max,
+        idle_timeout_s=idle_timeout,
     )
     server = ThreadingHTTPServer((args.host, args.port), make_handler(pool))
     server.daemon_threads = True
