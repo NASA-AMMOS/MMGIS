@@ -176,6 +176,37 @@
     background: #5a1f1f;
     color: #fff;
 }
+.viewerActBtn.overlayChip {
+    border-color: var(--color-c, #08aeea);
+    color: var(--color-c, #08aeea);
+    background: rgba(8, 174, 234, 0.1);
+}
+.viewerActBtn.overlayChip:hover {
+    background: rgba(8, 174, 234, 0.22);
+    color: #fff;
+}
+.viewerActSelect {
+    height: 22px;
+    background: var(--color-a-5);
+    border: 1px solid var(--color-a1);
+    color: var(--color-a6);
+    font-size: 11px;
+    font-family: 'roboto', sans-serif;
+    padding: 0 6px;
+    max-width: 170px;
+    border-radius: 0;
+    cursor: pointer;
+}
+.viewerActSelect:hover {
+    border-color: var(--color-c, #08aeea);
+}
+.viewerTabItem.dragging {
+    opacity: 0.45;
+}
+.viewerTabItem.dragOver {
+    box-shadow: inset 2px 0 0 var(--color-h, #dbb658);
+    background: var(--color-a1);
+}
 
 .viewerSegGroup {
     display: inline-flex;

@@ -780,6 +780,41 @@ function renderSplitPane() {
     })
 }
 
+let dragTabIndex = -1
+
+function moveItemTab(fromIdx, toIdx) {
+    const items = Viewer_.items
+    if (
+        !Array.isArray(items) ||
+        fromIdx === toIdx ||
+        fromIdx < 0 ||
+        toIdx < 0 ||
+        fromIdx >= items.length ||
+        toIdx >= items.length
+    ) {
+        return
+    }
+    const activeItem = items[Viewer_.lastImageId]
+    const splitItem =
+        splitGraphIndex >= 0 ? items[splitGraphIndex] : null
+
+    const [moved] = items.splice(fromIdx, 1)
+    items.splice(toIdx, 0, moved)
+    Viewer_.images = items
+
+    const nextActive = Math.max(0, items.indexOf(activeItem))
+    Viewer_.lastImageId = nextActive
+    if (splitItem) {
+        splitGraphIndex = items.indexOf(splitItem)
+    }
+    if (host) {
+        host.items = items
+        host.activeIndex = nextActive
+    }
+    updateDropdown(items, nextActive)
+    refreshSplitControls(items, nextActive)
+}
+
 function updateDropdown(items, selectedIndex) {
     items = items || []
 
@@ -798,21 +833,60 @@ function updateDropdown(items, selectedIndex) {
         selectedIndex = 0
     }
 
-    // Render VSCode-style Band 1 item tabs
+    // Render VSCode-style Band 1 item tabs (drag-and-drop reorderable)
     if (Viewer_.tabStrip) {
         Viewer_.tabStrip.empty()
         if (hasItems) {
             items.forEach((elm, idx) => {
                 const btn = $('<button>')
                     .attr('type', 'button')
+                    .attr('draggable', items.length > 1 ? 'true' : 'false')
                     .attr(
                         'class',
                         'viewerTabItem' + (idx === selectedIndex ? ' active' : '')
                     )
-                    .attr('title', elm.name || `Item ${idx + 1}`)
+                    .attr(
+                        'title',
+                        (elm.name || `Item ${idx + 1}`) +
+                            (items.length > 1 ? ' (drag to reorder)' : '')
+                    )
                     .on('click', () => {
                         if (idx !== Viewer_.lastImageId) {
                             Viewer_.changeImage(idx)
+                        }
+                    })
+                    .on('dragstart', (e) => {
+                        dragTabIndex = idx
+                        btn.addClass('dragging')
+                        if (e.originalEvent?.dataTransfer) {
+                            e.originalEvent.dataTransfer.effectAllowed = 'move'
+                            e.originalEvent.dataTransfer.setData(
+                                'text/plain',
+                                String(idx)
+                            )
+                        }
+                    })
+                    .on('dragend', () => {
+                        dragTabIndex = -1
+                        Viewer_.tabStrip
+                            .find('.viewerTabItem')
+                            .removeClass('dragging dragOver')
+                    })
+                    .on('dragover', (e) => {
+                        if (dragTabIndex < 0 || dragTabIndex === idx) return
+                        e.preventDefault()
+                        btn.addClass('dragOver')
+                    })
+                    .on('dragleave', () => {
+                        btn.removeClass('dragOver')
+                    })
+                    .on('drop', (e) => {
+                        e.preventDefault()
+                        btn.removeClass('dragOver')
+                        if (dragTabIndex >= 0 && dragTabIndex !== idx) {
+                            const from = dragTabIndex
+                            dragTabIndex = -1
+                            moveItemTab(from, idx)
                         }
                     })
                 btn.append(

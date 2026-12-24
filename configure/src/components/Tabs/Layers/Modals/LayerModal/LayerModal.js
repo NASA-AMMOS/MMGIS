@@ -44,7 +44,7 @@ import Maker from "../../../../../core/Maker";
 
 const useStyles = makeStyles((theme) => ({
   Modal: {
-    margin: theme.headHeights[1],
+    margin: "16px",
     [theme.breakpoints.down("xs")]: {
       margin: "6px",
     },
@@ -54,14 +54,13 @@ const useStyles = makeStyles((theme) => ({
       left: "50%",
       top: "50%",
       position: "absolute",
-      marginLeft: "111px",
     },
   },
   contents: {
     height: "100%",
     width: "100%",
-    maxWidth: "80% !important",
-    maxHeight: "calc(100% - 32px) !important",
+    maxWidth: "96% !important",
+    maxHeight: "calc(100% - 24px) !important",
   },
   heading: {
     height: theme.headHeights[2],

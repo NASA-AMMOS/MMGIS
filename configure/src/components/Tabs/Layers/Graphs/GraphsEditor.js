@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useSelector } from "react-redux";
 import { makeStyles } from "@mui/styles";
 import {
   Accordion,
@@ -7,10 +8,12 @@ import {
   Alert,
   Button,
   Checkbox,
+  Chip,
   FormControl,
   FormControlLabel,
   IconButton,
   InputLabel,
+  ListItemText,
   MenuItem,
   Select,
   TextField,
@@ -196,8 +199,40 @@ function parseCsvValue(str) {
   return parts.length > 0 ? parts : undefined;
 }
 
+function collectOtherFeatureLayers(layers, currentUuid, currentName, out = []) {
+  if (!Array.isArray(layers)) return out;
+  for (const l of layers) {
+    if (!l || typeof l !== "object") continue;
+    if (
+      ["vector", "vectortile", "query"].includes(l.type) &&
+      l.uuid !== currentUuid &&
+      l.name !== currentName
+    ) {
+      out.push({
+        name: l.name,
+        displayName: l.display_name || l.name,
+      });
+    }
+    if (Array.isArray(l.sublayers) && l.sublayers.length > 0) {
+      collectOtherFeatureLayers(l.sublayers, currentUuid, currentName, out);
+    }
+  }
+  return out;
+}
+
 export default function GraphsEditor({ layer, updateConfiguration }) {
   const c = useStyles();
+  const configuration = useSelector((state) => state.core.configuration);
+
+  const otherFeatureLayers = useMemo(
+    () =>
+      collectOtherFeatureLayers(
+        configuration?.layers,
+        layer?.uuid,
+        layer?.name
+      ),
+    [configuration?.layers, layer?.uuid, layer?.name]
+  );
 
   const graphs = useMemo(() => {
     const raw = layer?.variables?.graphs;
@@ -411,10 +446,10 @@ export default function GraphsEditor({ layer, updateConfiguration }) {
         )}
 
         <Alert severity="info" variant="outlined" style={{ fontSize: "11.5px" }}>
-          Graphs configured here load automatically in the Viewer panel on
-          feature click (and auto-load for <strong>Layer</strong> /{" "}
-          <strong>Viewport</strong> scopes) without needing manual Interactions
-          wiring.
+          List order sets the default Viewer tab order (and default 2-Pane
+          split pair); users can also drag-reorder tabs in the Viewer. Graphs
+          auto-load for <strong>Layer</strong> / <strong>Viewport</strong>{" "}
+          scopes without manual Interactions wiring.
         </Alert>
       </div>
 
@@ -655,6 +690,70 @@ export default function GraphsEditor({ layer, updateConfiguration }) {
               );
             })}
           </div>
+
+          {schema.supportsComparison && (
+            <>
+              <div className={c.sectionLabel}>
+                <span>Overlay Datasets / Multi-Layer Comparison</span>
+                <span style={{ textTransform: "none", fontWeight: 400 }}>
+                  Plotted in distinct colors on the same chart
+                </span>
+              </div>
+              <FormControl size="small" variant="filled" fullWidth>
+                <InputLabel>Overlay Layers (optional)</InputLabel>
+                <Select
+                  multiple
+                  value={
+                    Array.isArray(selected.overlayLayers)
+                      ? selected.overlayLayers
+                      : []
+                  }
+                  onChange={(e) => {
+                    const next = Array.isArray(e.target.value)
+                      ? e.target.value.filter(Boolean)
+                      : [];
+                    patchSelected({
+                      overlayLayers: next.length > 0 ? next : undefined,
+                    });
+                  }}
+                  renderValue={(vals) => (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                      {vals.map((v) => {
+                        const match = otherFeatureLayers.find(
+                          (l) => l.name === v
+                        );
+                        return (
+                          <Chip
+                            key={v}
+                            size="small"
+                            label={match ? match.displayName : v}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+                >
+                  {otherFeatureLayers.length === 0 ? (
+                    <MenuItem disabled value="">
+                      No other vector/query layers in this mission
+                    </MenuItem>
+                  ) : (
+                    otherFeatureLayers.map((l) => {
+                      const checked = Array.isArray(selected.overlayLayers)
+                        ? selected.overlayLayers.includes(l.name)
+                        : false;
+                      return (
+                        <MenuItem key={l.name} value={l.name}>
+                          <Checkbox size="small" checked={checked} />
+                          <ListItemText primary={l.displayName} />
+                        </MenuItem>
+                      );
+                    })
+                  )}
+                </Select>
+              </FormControl>
+            </>
+          )}
 
           <div className={c.switchesRow}>
             <FormControlLabel

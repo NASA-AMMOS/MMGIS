@@ -71,6 +71,48 @@ function getLeafletLayerFeatures(layerName) {
     return features
 }
 
+function getLayerDisplayName(layerName) {
+    if (!layerName) return 'Current'
+    const data =
+        L_.layers?.data?.[layerName] ||
+        (typeof L_.asLayerUUID === 'function'
+            ? L_.layers?.data?.[L_.asLayerUUID(layerName)]
+            : null)
+    return data?.display_name || data?.name || layerName
+}
+
+function listOverlayableLayers(excludeLayerName) {
+    const allData = L_.layers?.data || {}
+    const excludeUuid =
+        excludeLayerName && typeof L_.asLayerUUID === 'function'
+            ? L_.asLayerUUID(excludeLayerName)
+            : null
+    const seen = new Set()
+    const results = []
+    Object.entries(allData).forEach(([key, layerData]) => {
+        if (!layerData || typeof layerData !== 'object') return
+        if (!['vector', 'vectortile', 'query'].includes(layerData.type)) return
+        const id = layerData.name || key
+        if (!id || seen.has(id)) return
+        if (
+            id === excludeLayerName ||
+            key === excludeLayerName ||
+            (excludeUuid && (id === excludeUuid || key === excludeUuid))
+        ) {
+            return
+        }
+        const feats = getLeafletLayerFeatures(id)
+        if (feats.length === 0) return
+        seen.add(id)
+        results.push({
+            name: id,
+            displayName: layerData.display_name || id,
+            count: feats.length,
+        })
+    })
+    return results
+}
+
 function getMapBoundsObject(map_) {
     const b = map_?.map?.getBounds?.()
     if (!b) return null
@@ -170,6 +212,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let hoverHighlightActive = false
     let mapFocusActive = false
     let comparisonGroups = []
+    let overlayLayerNames = []
+    let overlayGroups = []
     let requestToken = 0
     let moveEndHandler = null
     const treeCache = new Map()
@@ -630,6 +674,54 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                         .text('+ Pin')
                         .on('click', pinCurrentSelection)
                 )
+
+                const availableOverlays = listOverlayableLayers(
+                    getCurrentLayerName()
+                ).filter((l) => !overlayLayerNames.includes(l.name))
+                if (availableOverlays.length > 0) {
+                    const overlaySel = $('<select>')
+                        .attr('class', 'viewerActSelect')
+                        .attr(
+                            'title',
+                            'Overlay another loaded layer as a second colored dataset on this chart'
+                        )
+                    overlaySel.append(
+                        $('<option>').attr('value', '').text('+ Overlay layer')
+                    )
+                    availableOverlays.forEach((l) => {
+                        overlaySel.append(
+                            $('<option>')
+                                .attr('value', l.name)
+                                .text(`${l.displayName} (${l.count})`)
+                        )
+                    })
+                    overlaySel.on('change', function () {
+                        const chosen = $(this).val()
+                        if (!chosen) return
+                        if (!overlayLayerNames.includes(chosen)) {
+                            overlayLayerNames = [...overlayLayerNames, chosen]
+                            loadAndRender()
+                        }
+                    })
+                    leftGroup.append(overlaySel)
+                }
+
+                overlayLayerNames.forEach((ovName) => {
+                    leftGroup.append(
+                        $('<button>')
+                            .attr('type', 'button')
+                            .attr('class', 'viewerActBtn overlayChip')
+                            .attr('title', `Remove overlaid dataset: ${getLayerDisplayName(ovName)}`)
+                            .text(`× ${getLayerDisplayName(ovName)}`)
+                            .on('click', () => {
+                                overlayLayerNames = overlayLayerNames.filter(
+                                    (n) => n !== ovName
+                                )
+                                loadAndRender()
+                            })
+                    )
+                })
+
                 if (comparisonGroups.length > 0) {
                     leftGroup.append(
                         $('<button>')
@@ -748,10 +840,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         updateCompareBar()
         updateSelectionBar()
 
+        const allComparisonGroups = [...overlayGroups, ...comparisonGroups]
+
         if (
             (currentData.kind === 'table' &&
                 currentData.rows.length === 0 &&
-                comparisonGroups.length === 0) ||
+                allComparisonGroups.length === 0) ||
             (currentData.kind === 'tree' && !currentData.root)
         ) {
             instance.clear()
@@ -770,7 +864,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 activeFeature,
                 hoveredFeature,
                 timeState: getCurrentTimeState(),
-                comparisonGroups,
+                comparisonGroups: allComparisonGroups,
+                currentLabel: getLayerDisplayName(getCurrentLayerName()),
             },
             resolvedConfig
         )
@@ -784,20 +879,64 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const config = currentItem.config || {}
         const layerName = getCurrentLayerName()
         const rootPath = window.mmgisglobal?.ROOT_PATH || ''
+        const bounds = getMapBoundsObject(hostApi?.getMap())
+        const timeState = getCurrentTimeState()
 
         hostApi?.setLoading('Loading', true)
         try {
             const data = await acquireGraphData(config, {
                 activeFeature,
                 layerFeatures: getLeafletLayerFeatures(layerName),
-                bounds: getMapBoundsObject(hostApi?.getMap()),
-                timeState: getCurrentTimeState(),
+                bounds,
+                timeState,
                 rootPath,
                 treeCache,
                 resolveUrl: resolveMissionUrl,
             })
             if (token !== requestToken) return
+
+            const nextOverlayGroups = []
+            if (data?.kind === 'table' && overlayLayerNames.length > 0) {
+                for (const ovName of overlayLayerNames) {
+                    const ovFeatures = getLeafletLayerFeatures(ovName)
+                    if (ovFeatures.length === 0) continue
+                    try {
+                        const ovConfig = {
+                            ...config,
+                            scope:
+                                config.scope === 'viewport'
+                                    ? 'viewport'
+                                    : 'layer',
+                        }
+                        const ovData = await acquireGraphData(ovConfig, {
+                            activeFeature: null,
+                            layerFeatures: ovFeatures,
+                            bounds,
+                            timeState,
+                            rootPath,
+                            treeCache,
+                            resolveUrl: resolveMissionUrl,
+                        })
+                        if (token !== requestToken) return
+                        if (
+                            ovData?.kind === 'table' &&
+                            Array.isArray(ovData.rows) &&
+                            ovData.rows.length > 0
+                        ) {
+                            nextOverlayGroups.push({
+                                id: `overlay-${ovName}`,
+                                label: getLayerDisplayName(ovName),
+                                rows: ovData.rows,
+                            })
+                        }
+                    } catch {
+                        // Skip overlay layers that fail to adapt
+                    }
+                }
+            }
+
             currentData = data
+            overlayGroups = nextOverlayGroups
             hostApi?.setLoading('Loading', false)
             renderOption()
         } catch (err) {
@@ -848,6 +987,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         if (currentItem?.graphId !== item?.graphId) {
             comparisonGroups = []
             brushedIds = new Set()
+            overlayLayerNames = Array.isArray(item?.config?.overlayLayers)
+                ? item.config.overlayLayers.filter(Boolean)
+                : []
+            overlayGroups = []
         }
         currentItem = item
         currentCtx = ctx
