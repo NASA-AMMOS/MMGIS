@@ -73,6 +73,25 @@ router.post(
     return res.status(400).json({ error: true, message: pathResult.error });
   }
 
+  const lat = Number(req.body.lat);
+  const lng = Number(req.body.lng);
+  const height = Number(req.body.height ?? 0);
+  const planetRadius = Number(req.body.planetRadius ?? 0);
+  const rawMaxRadius = Number(req.body.maxRadius ?? 500000);
+  const minSkipRadius = Number(req.body.minSkipRadius ?? 0);
+  const customAz = req.body.customAz != null ? Number(req.body.customAz) : 0;
+  const customEl = req.body.customEl != null ? Number(req.body.customEl) : 0;
+
+  if (
+    [lat, lng, height, planetRadius, rawMaxRadius, minSkipRadius, customAz, customEl].some((v) => !isFinite(v)) ||
+    rawMaxRadius <= 0 ||
+    minSkipRadius < 0 ||
+    planetRadius < 0
+  ) {
+    return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
+  }
+  const maxRadius = Math.min(rawMaxRadius, 500000);
+
   const missionName = validateMissionsPath.extractMissionFromPath(pathResult.decoded);
   const missionRes =
     missionName && missionName !== "__invalid_path__"
@@ -82,26 +101,11 @@ router.post(
     if (!(await can(req, "mission.view", missionRes))) {
       return res.status(403).json({ error: true, message: "Forbidden" });
     }
-  } else if (!(await can(req, "site.admin"))) {
-    return res.status(403).json({ error: true, message: "Forbidden" });
-  }
-
-  const lat = Number(req.body.lat);
-  const lng = Number(req.body.lng);
-  const height = Number(req.body.height ?? 0);
-  const planetRadius = Number(req.body.planetRadius ?? 0);
-  const maxRadius = Math.min(Number(req.body.maxRadius ?? 500000), 500000);
-  const minSkipRadius = Number(req.body.minSkipRadius ?? 0);
-  const customAz = req.body.customAz != null ? Number(req.body.customAz) : 0;
-  const customEl = req.body.customEl != null ? Number(req.body.customEl) : 0;
-
-  if (
-    [lat, lng, height, planetRadius, maxRadius, minSkipRadius, customAz, customEl].some((v) => !isFinite(v)) ||
-    maxRadius <= 0 ||
-    minSkipRadius < 0 ||
-    planetRadius < 0
+  } else if (
+    !require("../../../../../API/permissions/siteAccess").guestsAllowed() &&
+    !(await can(req, "site.admin"))
   ) {
-    return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
+    return res.status(403).json({ error: true, message: "Forbidden" });
   }
 
   const payloadObj = {

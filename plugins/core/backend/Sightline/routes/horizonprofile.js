@@ -31,6 +31,27 @@ router.post(
     return res.status(400).json({ error: true, message: pathResult.error });
   }
 
+  // Validate and cap numeric parameters before DB/RBAC lookups (check finiteness before clamping)
+  const lat = Number(req.body.lat);
+  const lng = Number(req.body.lng);
+  const observerHeight = Number(req.body.observerHeight ?? 0);
+  const rawNumAzimuths = Number(req.body.numAzimuths ?? 360);
+  const rawMaxRadius = Number(req.body.maxRadius ?? 5000);
+  const minSkipRadius = Number(req.body.minSkipRadius ?? 0);
+  const planetRadius = Number(req.body.planetRadius ?? 0);
+
+  if (
+    [lat, lng, observerHeight, rawNumAzimuths, rawMaxRadius, minSkipRadius, planetRadius].some((v) => !isFinite(v)) ||
+    rawNumAzimuths <= 0 ||
+    rawMaxRadius <= 0 ||
+    minSkipRadius < 0 ||
+    planetRadius < 0
+  ) {
+    return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
+  }
+  const numAzimuths = Math.min(rawNumAzimuths, 3600);
+  const maxRadius = Math.min(rawMaxRadius, 500000);
+
   const missionName = validateMissionsPath.extractMissionFromPath(pathResult.decoded);
   const missionRes =
     missionName && missionName !== "__invalid_path__"
@@ -40,27 +61,11 @@ router.post(
     if (!(await can(req, "mission.view", missionRes))) {
       return res.status(403).json({ error: true, message: "Forbidden" });
     }
-  } else if (!(await can(req, "site.admin"))) {
-    return res.status(403).json({ error: true, message: "Forbidden" });
-  }
-
-  // Validate and cap numeric parameters
-  const lat = Number(req.body.lat);
-  const lng = Number(req.body.lng);
-  const observerHeight = Number(req.body.observerHeight ?? 0);
-  const numAzimuths = Math.min(Number(req.body.numAzimuths ?? 360), 3600);
-  const maxRadius = Math.min(Number(req.body.maxRadius ?? 5000), 500000);
-  const minSkipRadius = Number(req.body.minSkipRadius ?? 0);
-  const planetRadius = Number(req.body.planetRadius ?? 0);
-
-  if (
-    [lat, lng, observerHeight, numAzimuths, maxRadius, minSkipRadius, planetRadius].some((v) => !isFinite(v)) ||
-    numAzimuths <= 0 ||
-    maxRadius <= 0 ||
-    minSkipRadius < 0 ||
-    planetRadius < 0
+  } else if (
+    !require("../../../../../API/permissions/siteAccess").guestsAllowed() &&
+    !(await can(req, "site.admin"))
   ) {
-    return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
+    return res.status(403).json({ error: true, message: "Forbidden" });
   }
 
   runWithSlot(req, res, (release) => {
