@@ -45,6 +45,9 @@ def discover_operations(root_dir):
             except Exception:
                 continue
 
+            if not isinstance(manifest, dict):
+                continue
+
             py_cfg = manifest.get("python")
             if not isinstance(py_cfg, dict):
                 continue
