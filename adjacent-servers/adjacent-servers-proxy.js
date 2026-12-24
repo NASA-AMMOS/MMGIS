@@ -78,8 +78,13 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
           return;
         }
 
-        // /cog/stac is always admin-only regardless of SITE_ACCESS
-        if (url.includes('/cog/stac')) {
+        // /cog/stac, /stac/*, and /mosaicjson/* are admin-only to prevent indirect local-file
+        // reads via STAC Item hrefs or MosaicJSON tiles bypassing mission-scoped URL validation
+        if (
+          url.includes("/cog/stac") ||
+          url.includes("/titiler/stac/") ||
+          url.includes("/titiler/mosaicjson/")
+        ) {
           ensureAdmin()(req, res, next);
           return;
         }

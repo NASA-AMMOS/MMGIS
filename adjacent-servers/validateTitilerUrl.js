@@ -85,6 +85,17 @@ function createTitilerUrlValidator() {
     const trimmed = u.trim();
     if (!trimmed) return { kind: "reject" };
 
+    // Reject GDAL VRT files (which can reference arbitrary local paths via <SourceFilename>)
+    let decodedForExt = trimmed;
+    try {
+      decodedForExt = decodeURIComponent(trimmed);
+    } catch (_err) {
+      return { kind: "reject" };
+    }
+    if (/\.vrt($|[?#])/i.test(decodedForExt)) {
+      return { kind: "reject" };
+    }
+
     const lower = trimmed.toLowerCase();
     // Remote HTTP(S) URLs
     if (/^https?:\/\//i.test(trimmed)) {

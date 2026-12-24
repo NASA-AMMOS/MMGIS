@@ -227,7 +227,7 @@ function principalCacheKey(req) {
   if (p.kind === "user")
     return `user:${p.userId}:${(p.groupIds || []).join(",")}`;
   if (p.kind === "external")
-    return `${p.provider}:${p.username}:${(p.groupIds || []).join(",")}`;
+    return `${p.provider}:${p.username}:${p.userId ?? ""}:${(p.groupIds || []).join(",")}`;
   return p.kind || "anonymous";
 }
 
@@ -702,7 +702,7 @@ async function createReferenceMission(req, res, cb) {
   }
 }
 
-function add(req, res, next, cb) {
+async function add(req, res, next, cb) {
   // Check for Reference Mission mode (boolean or string variant key)
   if (req.body.setupReferenceMission === true || (typeof req.body.setupReferenceMission === 'string' && req.body.setupReferenceMission !== '')) {
     return createReferenceMission(req, res, cb);
@@ -740,6 +740,28 @@ function add(req, res, next, cb) {
   if (isReservedMissionName(req.body.mission)) {
     logger("error", "Attempted to add reserved mission name.", req.originalUrl, req);
     res.send({ status: "failure", message: reservedMissionNameMessage() });
+    return;
+  }
+
+  // Prevent recreating a mission name whose folder is still claimed by another mission
+  // (e.g. after rename with followFolder: false)
+  const existingFolderClaim = await Config.findOne({
+    attributes: ["mission"],
+    where: {
+      [Sequelize.Op.and]: [
+        { mission: { [Sequelize.Op.ne]: req.body.mission } },
+        sequelize.where(
+          sequelize.fn("LOWER", sequelize.json("config.msv.missionFolderName")),
+          req.body.mission.toLowerCase()
+        ),
+      ],
+    },
+  });
+  if (existingFolderClaim) {
+    res.status(409).send({
+      status: "failure",
+      message: `Mission folder '${req.body.mission}' is already in use by mission '${existingFolderClaim.mission}'.`,
+    });
     return;
   }
 
@@ -902,7 +924,7 @@ async function missionFolderNameError(req, mission, configJSON) {
   if (typeof folder !== "string" || folder === "" || folder === mission) return null;
   if (/[\\/]/.test(folder) || folder === "." || folder === "..")
     return "msv.missionFolderName must be a single folder name.";
-  if (folder.startsWith("_deleted_"))
+  if (folder.toLowerCase().includes("_deleted_"))
     return "msv.missionFolderName cannot reference a deleted mission folder.";
   const latest = await Config.findOne({
     where: { mission },
@@ -911,6 +933,7 @@ async function missionFolderNameError(req, mission, configJSON) {
   });
   const previous = latest && latest.config && latest.config.msv && latest.config.msv.missionFolderName;
   if (previous === folder) return null;
+  const folderLower = folder.toLowerCase();
   const claimers = await Config.findAll({
     attributes: ["mission"],
     where: {
@@ -918,8 +941,11 @@ async function missionFolderNameError(req, mission, configJSON) {
         { mission: { [Sequelize.Op.ne]: mission } },
         {
           [Sequelize.Op.or]: [
-            { mission: folder },
-            sequelize.where(sequelize.json("config.msv.missionFolderName"), folder),
+            sequelize.where(sequelize.fn("LOWER", sequelize.col("mission")), folderLower),
+            sequelize.where(
+              sequelize.fn("LOWER", sequelize.json("config.msv.missionFolderName")),
+              folderLower
+            ),
           ],
         },
       ],
@@ -938,7 +964,10 @@ async function missionFolderNameError(req, mission, configJSON) {
     } catch (_err) {
       existingFolders = [];
     }
-    if (existingFolders.includes(folder) && !(await can(req, "mission.config.edit"))) {
+    if (
+      existingFolders.some((f) => f.toLowerCase() === folderLower) &&
+      !(await can(req, "mission.config.edit"))
+    ) {
       return `msv.missionFolderName '${folder}' references an existing unclaimed folder and requires global admin access.`;
     }
   }

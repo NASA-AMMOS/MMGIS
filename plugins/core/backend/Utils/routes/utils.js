@@ -1113,10 +1113,13 @@ defineRoute(router, {
       }),
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ status: "failure", message: "Unauthorized" });
     }
     const points = req.body?.points;
     if (
@@ -1579,10 +1582,13 @@ defineRoute(router, {
       toRequest: (args) => ({ body: args }),
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ status: "failure", message: "Unauthorized" });
     }
     const band = req.body?.band != null ? Number.parseInt(req.body.band, 10) : 1;
     const bins = req.body?.bins != null ? Number.parseInt(req.body.bins, 10) : 20;
@@ -1635,10 +1641,13 @@ defineRoute(router, {
       toRequest: (args) => ({ body: args }),
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ status: "failure", message: "Unauthorized" });
     }
     const points = req.body?.points;
     if (

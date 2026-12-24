@@ -566,6 +566,7 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
       });
     }
     busboy.on("file", function (fieldname, file) {
+      file.on("error", function () {});
       file.on("data", function (data) {
         uploaded += data.toString("utf8");
         populateNext();
