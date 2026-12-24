@@ -574,6 +574,21 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                 raise BadRequestError(f"Invalid JSON body: {exc}")
             if not isinstance(data, dict):
                 raise BadRequestError("Request body must be a JSON object")
+            # Enforce iterative nesting depth limit so deeply nested payloads cannot
+            # trigger RecursionError during multiprocessing pickling.
+            stack = [(data, 1)]
+            while stack:
+                node, depth = stack.pop()
+                if depth > 64:
+                    raise BadRequestError("JSON nesting depth exceeds maximum of 64")
+                if isinstance(node, dict):
+                    for v in node.values():
+                        if isinstance(v, (dict, list)):
+                            stack.append((v, depth + 1))
+                elif isinstance(node, list):
+                    for v in node:
+                        if isinstance(v, (dict, list)):
+                            stack.append((v, depth + 1))
             return data
 
         def do_POST(self):
