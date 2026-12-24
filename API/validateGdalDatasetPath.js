@@ -1,8 +1,10 @@
 const fs = require("fs");
+const path = require("path");
 const validateMissionsPath = require("./validateMissionsPath");
 const { fullyDecodePath, decodePathOnce } = validateMissionsPath;
 const logger = require("./logger");
 
+const MISSIONS_ROOT_DIR = path.resolve(__dirname, "..", "Missions");
 const UNSAFE_GDAL_EXT_RE = /\.(vrt|xml)($|[?#])/i;
 const UNSAFE_GDAL_XML_RE = /<vrtdataset\b|<gdal_wms\b|<gdal_wmts\b|<wcs_gdal\b/i;
 
@@ -25,11 +27,14 @@ function isUnsafeGdalIndirectFile(pathOrUrl, localFsPath) {
     }
   }
   if (typeof localFsPath === "string" && localFsPath) {
+    const resolved = path.resolve(localFsPath);
+    if (!resolved.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+      return true;
+    }
     let fd;
     try {
-      const stat = fs.statSync(localFsPath);
-      if (stat.isFile()) {
-        fd = fs.openSync(localFsPath, "r");
+      fd = fs.openSync(resolved, "r");
+      if (fs.fstatSync(fd).isFile()) {
         const buf = Buffer.alloc(1024);
         const bytesRead = fs.readSync(fd, buf, 0, 1024, 0);
         const head = buf.slice(0, bytesRead).toString("utf8").replace(/^\uFEFF/, "");
