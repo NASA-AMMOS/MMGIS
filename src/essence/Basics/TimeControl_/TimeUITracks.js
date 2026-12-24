@@ -165,6 +165,7 @@ const TimeUITracks = {
             ) {
                 list.push({
                     name,
+                    displayName: layerObj.display_name || layerObj.name || name,
                     layerObj,
                     color: _layerColor(layerObj, idx++),
                     pinned: this._pinnedLayers.has(name),
@@ -367,8 +368,32 @@ const TimeUITracks = {
         return null
     },
 
+    _indexLoadedLeafletLayers(name, layerObj) {
+        const byId = new Map()
+        const byName = new Map()
+        const leafletGroup = L_?.layers?.layer?.[name]
+        if (!leafletGroup || typeof leafletGroup.eachLayer !== 'function') {
+            return { byId, byName }
+        }
+        let idx = 0
+        const visit = (sub) => {
+            const feat = sub?.feature
+            if (feat) {
+                const props = feat.properties || {}
+                const fid = feat.id ?? props.feature_id ?? props.id
+                if (fid != null) byId.set(String(fid), { leafletLayer: sub, feature: feat })
+                const dName = _featureDisplayName(feat, layerObj, idx++)
+                if (dName) byName.set(dName, { leafletLayer: sub, feature: feat })
+            } else if (typeof sub?.eachLayer === 'function') {
+                sub.eachLayer(visit)
+            }
+        }
+        leafletGroup.eachLayer(visit)
+        return { byId, byName }
+    },
+
     _buildTrackData(layerEntry, winStart, winEnd, bounds) {
-        const { name, layerObj, color, pinned } = layerEntry
+        const { name, displayName, layerObj, color, pinned } = layerEntry
         const hasLocalFeatureProps =
             Boolean(layerObj.time?.startProp || layerObj.time?.endProp) &&
             (layerObj.time?.type === 'local' || !_isGeodatasetLayer(layerObj))
@@ -386,22 +411,31 @@ const TimeUITracks = {
                 bounds
             )
             if (remote) {
+                const loaded = this._indexLoadedLeafletLayers(name, layerObj)
                 const items = (remote.features || []).map((f, idx) => {
                     const s = f.start_time ?? f.end_time
                     const e = f.end_time ?? f.start_time
+                    const itemName = f.name || `Feature #${f.id ?? idx + 1}`
+                    const match =
+                        (f.feature_id != null &&
+                            loaded.byId.get(String(f.feature_id))) ||
+                        (f.id != null && loaded.byId.get(String(f.id))) ||
+                        loaded.byName.get(itemName) ||
+                        null
                     return {
                         key: `${name}::${f.feature_id ?? f.id ?? idx}`,
                         id: f.feature_id ?? f.id ?? idx,
-                        name: f.name || `Feature #${f.id ?? idx + 1}`,
+                        name: itemName,
                         start: s,
                         end: e,
                         isPoint: Math.abs(e - s) < 1000,
-                        leafletLayer: null,
-                        feature: null,
+                        leafletLayer: match?.leafletLayer || null,
+                        feature: match?.feature || null,
                     }
                 })
                 return {
                     name,
+                    displayName,
                     layerObj,
                     color,
                     pinned,
@@ -451,6 +485,7 @@ const TimeUITracks = {
 
         return {
             name,
+            displayName,
             layerObj,
             color,
             pinned,
@@ -541,22 +576,38 @@ const TimeUITracks = {
     },
 
     syncRailWidths() {
-        const leftEl = document.getElementById('mmgisTimeUILeftGroup')
-        const rightEl = document.getElementById('mmgisTimeUIRightGroup')
-        if (!leftEl || !rightEl) return
-        const lw = Math.round(leftEl.getBoundingClientRect().width)
-        const rw = Math.round(rightEl.getBoundingClientRect().width)
-        if (lw > 0) {
-            document
-                .querySelectorAll('#mmgisTimeUITracksRoot .mmgisTrackLeft')
-                .forEach((el) => {
-                    el.style.width = `${lw}px`
-                })
-        }
-        if (rw > 0) {
-            const insp = document.getElementById('mmgisTimeUITracksInspector')
-            if (insp) insp.style.width = `${rw}px`
-        }
+        const tlEl = document.getElementById('mmgisTimeUITimeline')
+        const splitEl = document.querySelector(
+            '#mmgisTimeUITracksRoot .mmgisTracksSplit'
+        )
+        const scrollEl = document.querySelector(
+            '#mmgisTimeUITracksRoot .mmgisTracksScroll'
+        )
+        const insp = document.getElementById('mmgisTimeUITracksInspector')
+        if (!tlEl || !splitEl) return
+
+        const tlRect = tlEl.getBoundingClientRect()
+        const splitRect = splitEl.getBoundingClientRect()
+        if (tlRect.width <= 0 || splitRect.width <= 0) return
+
+        // Match left rail exactly to the timeline's left edge
+        const lw = Math.max(0, Math.round(tlRect.left - splitRect.left))
+        // Compensate Inspector width for vertical scrollbar width so .mmgisTrackCanvas
+        // aligns 1:1 pixel-for-pixel with #mmgisTimeUITimeline on BOTH left & right edges
+        const sbW = scrollEl
+            ? Math.max(0, scrollEl.offsetWidth - scrollEl.clientWidth)
+            : 0
+        const rw = Math.max(
+            120,
+            Math.round(splitRect.right - tlRect.right - sbW)
+        )
+
+        document
+            .querySelectorAll('#mmgisTimeUITracksRoot .mmgisTrackLeft')
+            .forEach((el) => {
+                el.style.width = `${lw}px`
+            })
+        if (insp) insp.style.width = `${rw}px`
     },
 
     setCrosshair(pct) {
@@ -616,7 +667,12 @@ const TimeUITracks = {
 
         this._itemIndex.clear()
         const trackModels = allActive
-            .filter((l) => !q || l.name.toLowerCase().includes(q))
+            .filter(
+                (l) =>
+                    !q ||
+                    l.displayName.toLowerCase().includes(q) ||
+                    l.name.toLowerCase().includes(q)
+            )
             .map((l) => this._buildTrackData(l, winStart, winEnd, bounds))
             .filter((t) => !this._hasDataOnly || t.total > 0 || t.loading)
 
@@ -649,7 +705,7 @@ const TimeUITracks = {
 
                 t.items.forEach((it) => {
                     this._itemIndex.set(it.key, {
-                        layerName: t.name,
+                        layerName: t.displayName,
                         layerColor: t.color,
                         item: it,
                     })
@@ -729,7 +785,7 @@ const TimeUITracks = {
                                 <i class="mdi mdi-pin${t.pinned ? '' : '-outline'} mdi-14px"></i>
                             </button>
                             <span class="mmgisTrackDot" style="background:${t.color}"></span>
-                            <span class="mmgisTrackName" title="${_escapeHtml(t.name)}">${_escapeHtml(t.name)}</span>
+                            <span class="mmgisTrackName" title="${_escapeHtml(t.displayName)}">${_escapeHtml(t.displayName)}</span>
                             <span class="mmgisTrackBadge ${t.mode === 'bins' ? 'lod' : ''}">${badgeText}</span>
                         </div>
                         <div class="mmgisTrackCanvas">
@@ -819,6 +875,7 @@ const TimeUITracks = {
         `
 
         this.syncRailWidths()
+        requestAnimationFrame(() => this.syncRailWidths())
         this._bindRenderedEvents(root, activeEntry)
     },
 
