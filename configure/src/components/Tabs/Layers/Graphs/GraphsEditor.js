@@ -217,9 +217,9 @@ export default function GraphsEditor({ layer, updateConfiguration }) {
 
   const commitGraphs = (nextGraphs) => {
     updateConfiguration(
-      ["variables", "graphs"],
-      nextGraphs.length > 0 ? nextGraphs : undefined,
-      "layer"
+      "variables.graphs",
+      nextGraphs.length > 0 ? nextGraphs : [],
+      layer
     );
   };
 
