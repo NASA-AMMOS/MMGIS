@@ -932,8 +932,13 @@ async function missionFolderNameError(req, mission, configJSON) {
       return `msv.missionFolderName '${folder}' belongs to another mission.`;
   }
   if (claimers.length === 0) {
-    const candidateDir = path.join(MISSIONS_ROOT_DIR, folder);
-    if (fs.existsSync(candidateDir) && !(await can(req, "mission.config.edit"))) {
+    let existingFolders = [];
+    try {
+      existingFolders = fs.readdirSync(MISSIONS_ROOT_DIR);
+    } catch (_err) {
+      existingFolders = [];
+    }
+    if (existingFolders.includes(folder) && !(await can(req, "mission.config.edit"))) {
       return `msv.missionFolderName '${folder}' references an existing unclaimed folder and requires global admin access.`;
     }
   }

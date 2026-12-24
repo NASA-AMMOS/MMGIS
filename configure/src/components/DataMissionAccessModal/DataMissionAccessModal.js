@@ -68,25 +68,27 @@ const useStyles = makeStyles((theme) => ({
 export function MissionAccessPicker({ writeCap, value, onChange }) {
   const c = useStyles();
   const allMissions = useSelector((state) => state.core.missions) || [];
-  const [writableMissions, setWritableMissions] = useState(null);
+  const [writableMissions, setWritableMissions] = useState(undefined);
 
   useEffect(() => {
+    setWritableMissions(undefined);
     calls.api(
       "access_me",
       {},
       (res) => {
         const wm = res?.body?.missions?.[writeCap];
-        const resolved = wm === undefined ? null : wm;
+        const resolved = wm === undefined ? [] : wm;
         setWritableMissions(resolved);
         if (Array.isArray(resolved) && (value === null || value === undefined)) {
           onChange([...resolved]);
         }
       },
-      () => setWritableMissions(null)
+      () => setWritableMissions([])
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writeCap]);
 
+  const loading = writableMissions === undefined;
   const isGlobal = writableMissions === null;
   const available = isGlobal ? allMissions : writableMissions || [];
   const mode = isGlobal && value === null ? "all" : "restricted";
@@ -98,6 +100,19 @@ export function MissionAccessPicker({ writeCap, value, onChange }) {
       : [...selected, name];
     onChange(next);
   };
+
+  if (loading) {
+    return (
+      <Box sx={{ mt: 2 }}>
+        <Typography sx={{ fontSize: "13px", fontWeight: "bold", mb: 0.5 }}>
+          Mission Access
+        </Typography>
+        <Typography sx={{ fontSize: "12px", opacity: 0.7 }}>
+          Loading mission permissions...
+        </Typography>
+      </Box>
+    );
+  }
 
   return (
     <Box sx={{ mt: 2 }}>
@@ -204,25 +219,27 @@ export default function DataMissionAccessModal({
   const modal = useSelector((state) => state.core.modal[modalName]);
   const allMissions = useSelector((state) => state.core.missions) || [];
 
-  const [writableMissions, setWritableMissions] = useState(null); // null = global
+  const [writableMissions, setWritableMissions] = useState(undefined); // undefined = loading, null = global
   const [mode, setMode] = useState("all"); // "all" | "restricted"
   const [selected, setSelected] = useState([]);
   const [saving, setSaving] = useState(false);
 
   const entry = modal?.entry || null;
   const open = Boolean(modal && entry);
+  const loadingPermissions = writableMissions === undefined;
   const isGlobal = writableMissions === null;
 
   useEffect(() => {
     if (!open) return;
+    setWritableMissions(undefined);
     calls.api(
       "access_me",
       {},
       (res) => {
         const wm = res?.body?.missions?.[writeCap];
-        setWritableMissions(wm === undefined ? null : wm);
+        setWritableMissions(wm === undefined ? [] : wm);
       },
-      () => setWritableMissions(null)
+      () => setWritableMissions([])
     );
   }, [open, writeCap]);
 
@@ -310,7 +327,9 @@ export default function DataMissionAccessModal({
         </IconButton>
       </DialogTitle>
       <DialogContent className={c.content}>
-        {readOnlyAll ? (
+        {loadingPermissions ? (
+          <Typography className={c.note}>Loading mission permissions...</Typography>
+        ) : readOnlyAll ? (
           <Typography className={c.note}>
             This {kindLabel} is currently accessible to <strong>all missions</strong>. Only a
             site-wide Data Admin or SuperAdmin can restrict it.
@@ -371,7 +390,7 @@ export default function DataMissionAccessModal({
         <Button onClick={handleClose} variant="outlined" size="small">
           Cancel
         </Button>
-        {!readOnlyAll && (
+        {!loadingPermissions && !readOnlyAll && (
           <Button
             onClick={handleSave}
             variant="contained"

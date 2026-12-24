@@ -581,13 +581,14 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
     );
     busboy.on("close", function () {
       uploadFinished = true;
+      if (res.headersSent) return;
       if (
         fields.name != null &&
         fields.header != null &&
         fields.upsert != null
       ) {
         begin();
-      } else if (!res.headersSent) {
+      } else {
         res.status(400).send({
           status: "failure",
           message: "Missing required upload fields ('name', 'header', 'upsert').",
@@ -715,7 +716,7 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
 
   let beginCalled = false;
   async function begin() {
-    if (beginCalled) return;
+    if (beginCalled || res.headersSent) return;
     beginCalled = true;
     try {
       fields.header = JSON.parse(fields.header);
@@ -924,6 +925,13 @@ defineRoute(router, {
         message: "Dataset 'header' (columns) must be a non-empty array of column names.",
       });
       return;
+    }
+
+    if (req.body.mode !== "full" && req.body.mode !== "append") {
+      return res.status(400).send({
+        status: "failure",
+        message: "The field 'mode' must be 'full' or 'append'.",
+      });
     }
 
     const principal = await ensurePrincipal(req);

@@ -90,10 +90,21 @@ function createTitilerUrlValidator() {
     if (/^https?:\/\//i.test(trimmed)) {
       return { kind: "remote" };
     }
-    // Remote GDAL VSI prefixes (s3, gs, az, vsicurl, etc.) — still reject local VSI wrappers or traversal
-    if (REMOTE_VSI_PREFIXES.some((p) => lower.startsWith(p))) {
-      if (/\/vsi(zip|tar|gzip|7z|rar|subfile|mem|stdin|stdout|sparse|crypt)/i.test(lower) || lower.includes("..")) {
+    // Remote GDAL VSI prefixes (s3, gs, az, vsicurl, etc.) — still reject local VSI wrappers,
+    // non-HTTP(S) nested schemes (e.g. /vsicurl_streaming/file://...), or traversal
+    const matchedVsi = REMOTE_VSI_PREFIXES.find((p) => lower.startsWith(p));
+    if (matchedVsi) {
+      if (
+        /\/vsi(zip|tar|gzip|7z|rar|subfile|mem|stdin|stdout|sparse|crypt)/i.test(lower) ||
+        lower.includes("..")
+      ) {
         return { kind: "reject" };
+      }
+      if (matchedVsi === "/vsicurl/" || matchedVsi === "/vsicurl_streaming/") {
+        const inner = trimmed.slice(matchedVsi.length).trim();
+        if (!/^https?:\/\//i.test(inner)) {
+          return { kind: "reject" };
+        }
       }
       return { kind: "remote" };
     }
@@ -141,16 +152,28 @@ function createTitilerUrlValidator() {
 
   // Return middleware function
   return async function validateTitilerUrl(req, res, next) {
-    // Reject repeated url= parameters (query or body arrays) to prevent parameter pollution bypasses
-    if (Array.isArray(req.query.url) || (req.method !== "GET" && Array.isArray(req.body?.url))) {
+    // Parse raw query string directly (URLSearchParams has no 1000-param truncation limit like Express qs)
+    const rawUrl = typeof req.originalUrl === "string" ? req.originalUrl : "";
+    const qIdx = rawUrl.indexOf("?");
+    const rawQueryUrlParams =
+      qIdx >= 0 ? new URLSearchParams(rawUrl.slice(qIdx + 1)).getAll("url") : [];
+
+    // Reject repeated url= parameters (raw query, parsed query, or body arrays) to prevent
+    // parameter-limit desync or parameter pollution bypasses
+    if (
+      rawQueryUrlParams.length > 1 ||
+      Array.isArray(req.query.url) ||
+      (req.method !== "GET" && Array.isArray(req.body?.url))
+    ) {
       return res.status(403).json({
         error: "Forbidden",
         message: "Multiple url parameters are not allowed",
       });
     }
 
-    // URLs from the query string, and from the body for other methods
-    const urls = [req.query.url, req.method !== "GET" ? req.body?.url : undefined]
+    // URLs from the raw query string (fallback to req.query.url), and from the body for other methods
+    const queryUrl = rawQueryUrlParams.length === 1 ? rawQueryUrlParams[0] : req.query.url;
+    const urls = [queryUrl, req.method !== "GET" ? req.body?.url : undefined]
       .filter((v) => v !== undefined && v !== null);
 
     // Enforce mission.view on local /Missions/... URLs and reject ambiguous local/VSI paths

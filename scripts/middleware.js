@@ -103,6 +103,9 @@ function getTimePath(prepath, suffixPath, time, starttime, returnUrls) {
 }
 
 async function sendImage(req, res, next, relUrlSplit) {
+  const { canReadMissionPath } = require("../plugins/core/backend/Config/routes/configs");
+  const toMissionPath = (rel) => "/Missions" + (rel.startsWith("/") ? rel : "/" + rel);
+
   if (req.query.composite === "true") {
     let compositeUrls = getTimePath(
       relUrlSplit[0],
@@ -115,6 +118,13 @@ async function sendImage(req, res, next, relUrlSplit) {
     compositeUrls = await onlyExistingFilepaths(compositeUrls);
     // Never composite more than 100 images
     compositeUrls = compositeUrls.slice(-100);
+
+    // Re-check resolved realpath permissions on every concrete timestamped path
+    for (const u of compositeUrls) {
+      if (!(await canReadMissionPath(req, toMissionPath(u)))) {
+        return res.sendStatus(403);
+      }
+    }
 
     if (compositeUrls.length > 1) {
       const outputImage = await compositeImageUrls(compositeUrls);
@@ -138,6 +148,9 @@ async function sendImage(req, res, next, relUrlSplit) {
     );
     if (!newUrl) res.sendStatus(404);
     else {
+      if (!(await canReadMissionPath(req, toMissionPath(newUrl)))) {
+        return res.sendStatus(403);
+      }
       req.url = newUrl;
       next();
     }

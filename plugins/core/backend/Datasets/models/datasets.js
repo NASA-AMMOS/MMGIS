@@ -131,7 +131,7 @@ function makeNewDatasetTable(name, columns, success, failure, extra = {}) {
                       null,
                       err
                     );
-                    failure({
+                    onFailure({
                       status: "failure",
                       message: "Failed to sync",
                     });
@@ -140,6 +140,18 @@ function makeNewDatasetTable(name, columns, success, failure, extra = {}) {
                 return null;
               })
               .catch((err) => {
+                if (
+                  err &&
+                  (err.name === "SequelizeUniqueConstraintError" ||
+                    (err.original && err.original.code === "23505"))
+                ) {
+                  onFailure({
+                    status: "failure",
+                    httpStatus: 409,
+                    message: `Dataset '${name}' already exists.`,
+                  });
+                  return;
+                }
                 logger(
                   "error",
                   "Failed to create dataset table.",
@@ -147,7 +159,7 @@ function makeNewDatasetTable(name, columns, success, failure, extra = {}) {
                   null,
                   err
                 );
-                failure({
+                onFailure({
                   status: "failure",
                   message: "Failed to create",
                 });
