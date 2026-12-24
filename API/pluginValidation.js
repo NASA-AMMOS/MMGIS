@@ -1576,21 +1576,28 @@ function validatePluginConfig(config, pluginName, pluginType) {
       } else {
         if (
           typeof config.python.module !== "string" ||
-          !config.python.module.trim()
+          !config.python.module.trim() ||
+          config.python.module.includes("\0") ||
+          config.python.module.startsWith("/") ||
+          config.python.module.startsWith("\\") ||
+          config.python.module.split(/[\\/]/).includes("..") ||
+          !config.python.module.endsWith(".py")
         ) {
           errors.push(
-            `Plugin '${pluginName}' (backend): 'python.module' must be a non-empty string`
+            `Plugin '${pluginName}' (backend): 'python.module' must be a relative .py path within the plugin directory`
           );
         }
         if (
           !Array.isArray(config.python.operations) ||
           config.python.operations.length === 0 ||
           config.python.operations.some(
-            (op) => typeof op !== "string" || !op.trim()
+            (op) =>
+              typeof op !== "string" ||
+              !/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(op)
           )
         ) {
           errors.push(
-            `Plugin '${pluginName}' (backend): 'python.operations' must be a non-empty array of strings`
+            `Plugin '${pluginName}' (backend): 'python.operations' must be a non-empty array of valid operation names`
           );
         }
       }

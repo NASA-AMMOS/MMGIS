@@ -398,7 +398,7 @@ class ComputePool:
         try:
             body = slot.run(entry, payload, timeout_s=timeout_s, is_disconnected=leader_should_cancel)
             is_error_payload = False
-            if len(body) < 4096 and b'"error"' in body:
+            if b'"error"' in body:
                 try:
                     parsed = json.loads(body.decode("utf-8"))
                     is_error_payload = isinstance(parsed, dict) and bool(parsed.get("error"))
@@ -497,13 +497,55 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
             )
             self.close_connection = True
 
+        def do_HEAD(self):
+            self.send_response(405)
+            self.send_header("Allow", "GET, POST")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
         do_PUT = _method_not_allowed
         do_DELETE = _method_not_allowed
         do_PATCH = _method_not_allowed
         do_OPTIONS = _method_not_allowed
-        do_HEAD = _method_not_allowed
+
+        def _reject_bad_framing(self, allow_body):
+            if self.headers.get("Transfer-Encoding") is not None:
+                self._send_json(
+                    400,
+                    {"error": True, "message": "Transfer-Encoding is not supported"},
+                    {"Connection": "close"},
+                )
+                self.close_connection = True
+                return True
+            cl_values = self.headers.get_all("Content-Length") or []
+            if len(cl_values) > 1:
+                self._send_json(
+                    400,
+                    {"error": True, "message": "Duplicate Content-Length headers"},
+                    {"Connection": "close"},
+                )
+                self.close_connection = True
+                return True
+            if not allow_body and cl_values:
+                try:
+                    cl_int = int(cl_values[0])
+                except (TypeError, ValueError):
+                    cl_int = -1
+                if cl_int != 0:
+                    self._send_json(
+                        400,
+                        {"error": True, "message": "GET requests must not include a body"},
+                        {"Connection": "close"},
+                    )
+                    self.close_connection = True
+                    return True
+            return False
 
         def do_GET(self):
+            if self._reject_bad_framing(allow_body=False):
+                return
             path = self.path.split("?", 1)[0]
             if path == "/health":
                 self._send_json(200, pool.health())
@@ -511,7 +553,10 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
             self._send_json(404, {"error": True, "message": "Not found"})
 
         def _read_json_body(self):
-            raw_len = self.headers.get("Content-Length", "0")
+            cl_values = self.headers.get_all("Content-Length") or []
+            if len(cl_values) > 1:
+                raise BadRequestError("Duplicate Content-Length headers")
+            raw_len = cl_values[0] if cl_values else "0"
             try:
                 length = int(raw_len)
             except (TypeError, ValueError):
@@ -532,6 +577,8 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
             return data
 
         def do_POST(self):
+            if self._reject_bad_framing(allow_body=True):
+                return
             path = self.path.split("?", 1)[0]
             timeout_hdr = self.headers.get("X-Compute-Timeout-Ms")
             try:
@@ -571,7 +618,8 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                     self.close_connection = True
                     return
                 except BadRequestError as exc:
-                    self._send_json(400, {"error": True, "message": str(exc)})
+                    self._send_json(400, {"error": True, "message": str(exc)}, {"Connection": "close"})
+                    self.close_connection = True
                     return
                 no_cache = self.headers.get("X-Compute-No-Cache") == "1"
                 try:
@@ -617,7 +665,8 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                     self.close_connection = True
                     return
                 except BadRequestError as exc:
-                    self._send_json(400, {"error": True, "message": str(exc)})
+                    self._send_json(400, {"error": True, "message": str(exc)}, {"Connection": "close"})
+                    self.close_connection = True
                     return
 
                 headers_sent = False
@@ -675,7 +724,8 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                             pass
                 return
 
-            self._send_json(404, {"error": True, "message": "Not found"})
+            self._send_json(404, {"error": True, "message": "Not found"}, {"Connection": "close"})
+            self.close_connection = True
 
     return ComputeRequestHandler
 
