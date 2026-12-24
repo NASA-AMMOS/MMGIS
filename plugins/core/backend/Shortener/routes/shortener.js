@@ -5,6 +5,10 @@
 const crypto = require("crypto");
 const express = require("express");
 const router = express.Router();
+const { sameOriginOnly } = require("../../../../../API/connections/routes");
+router.use((req, res, next) =>
+  req.method !== "GET" && req.method !== "HEAD" ? sameOriginOnly(req, res, next) : next(),
+);
 const { defineRoute } = require("../../../../../API/routeBuilder");
 const { apilimiter } = require("../../../../../scripts/rateLimiters");
 

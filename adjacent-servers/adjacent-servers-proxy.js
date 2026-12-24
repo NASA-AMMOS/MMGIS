@@ -361,9 +361,12 @@ const createSwaggerInterceptor = (path, target) => {
         /^\[[0-9a-fA-F:]+\](:\d{1,5})?$/.test(rawHost)
           ? rawHost
           : "";
-      const replacement = safeHost
-        ? `${req.protocol}://${safeHost}${rootPrefix}/${path}`
-        : `${rootPrefix}/${path}`;
+      const safeProto =
+        req.protocol === "http" || req.protocol === "https" ? req.protocol : "";
+      const replacement =
+        safeProto && safeHost
+          ? `${safeProto}://${safeHost}${rootPrefix}/${path}`
+          : `${rootPrefix}/${path}`;
       newResponse = newResponse.replaceAll(target, replacement);
     }
 

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { authorize, resolvers, can } = require("../../../../../API/permissions/authorize");
 const { spawn } = require("child_process");
 const path = require("path");
 const zlib = require("zlib");
@@ -21,16 +21,9 @@ const scriptsDir = path.join(__dirname, "..", "scripts");
 // grid, and supports a denser temporal sampling than the sweep itself.
 router.post(
   "/visibility",
-  authorize(
-    "mission.view",
-    resolvers.mission(
-      (req) =>
-        validateMissionsPath.extractMissionFromPath(req.body?.dem) ||
-        "__unknown_mission__",
-    ),
-  ),
+  authorize.inHandler("site.view", "mission.view on DEM path"),
   computeLimiter,
-  function (req, res) {
+  async function (req, res) {
   if (
     req.body.dem == null ||
     req.body.lat == null ||
@@ -81,15 +74,35 @@ router.post(
     return res.status(400).json({ error: true, message: pathResult.error });
   }
 
+  const missionName = validateMissionsPath.extractMissionFromPath(pathResult.decoded);
+  const missionRes =
+    missionName && missionName !== "__invalid_path__"
+      ? await resolvers.mission(() => missionName)(req)
+      : null;
+  if (missionRes) {
+    if (!(await can(req, "mission.view", missionRes))) {
+      return res.status(403).json({ error: true, message: "Forbidden" });
+    }
+  } else if (!(await can(req, "site.admin"))) {
+    return res.status(403).json({ error: true, message: "Forbidden" });
+  }
+
   const lat = Number(req.body.lat);
   const lng = Number(req.body.lng);
-  const height = Number(req.body.height || 0);
-  const planetRadius = Number(req.body.planetRadius || 0);
-  const maxRadius = Math.min(Number(req.body.maxRadius || 500000), 500000);
-  const minSkipRadius = Number(req.body.minSkipRadius || 0);
+  const height = Number(req.body.height ?? 0);
+  const planetRadius = Number(req.body.planetRadius ?? 0);
+  const maxRadius = Math.min(Number(req.body.maxRadius ?? 500000), 500000);
+  const minSkipRadius = Number(req.body.minSkipRadius ?? 0);
+  const customAz = req.body.customAz != null ? Number(req.body.customAz) : 0;
+  const customEl = req.body.customEl != null ? Number(req.body.customEl) : 0;
 
-  if ([lat, lng, height, planetRadius, maxRadius, minSkipRadius].some((v) => !isFinite(v))) {
-    return res.status(400).json({ error: true, message: "All numeric parameters must be finite numbers" });
+  if (
+    [lat, lng, height, planetRadius, maxRadius, minSkipRadius, customAz, customEl].some((v) => !isFinite(v)) ||
+    maxRadius <= 0 ||
+    minSkipRadius < 0 ||
+    planetRadius < 0
+  ) {
+    return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
   }
 
   const payloadObj = {
@@ -104,8 +117,8 @@ router.post(
     maxRadius: maxRadius,
     minSkipRadius: minSkipRadius,
     isCustom: String(req.body.isCustom || "false"),
-    customAz: Number(req.body.customAz || 0),
-    customEl: Number(req.body.customEl || 0),
+    customAz: customAz,
+    customEl: customEl,
     startTime: String(req.body.startTime),
     endTime: String(req.body.endTime),
     stepSeconds: stepSec,

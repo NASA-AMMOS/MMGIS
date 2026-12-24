@@ -63,9 +63,22 @@ function createTitilerUrlValidator() {
       return next();
     }
 
-    // URLs from the query string, and from the body for other methods
-    const urls = [req.query.url, req.method !== "GET" ? req.body?.url : undefined]
-        .filter((v) => v !== undefined && v !== null);
+    // URLs from the raw query string (avoids Express's 1000-param truncation),
+    // parsed query, and body for non-GET methods.
+    const rawUrl = req.originalUrl || req.url || "";
+    const qIdx = rawUrl.indexOf("?");
+    const rawUrls =
+      qIdx >= 0 ? new URLSearchParams(rawUrl.slice(qIdx + 1)).getAll("url") : [];
+    const parsedQueryUrls = Array.isArray(req.query?.url)
+      ? req.query.url
+      : req.query?.url !== undefined
+      ? [req.query.url]
+      : [];
+    const urls = [
+      ...rawUrls,
+      ...parsedQueryUrls,
+      req.method !== "GET" ? req.body?.url : undefined,
+    ].filter((v) => v !== undefined && v !== null);
 
     // Every URL must match at least one allowed pattern
     const url = urls.find(
