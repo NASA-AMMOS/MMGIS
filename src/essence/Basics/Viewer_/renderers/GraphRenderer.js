@@ -63,6 +63,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let currentCtx = null
     let currentData = null
     let activeFeature = null
+    let hoverHighlightActive = false
     let requestToken = 0
     let moveEndHandler = null
     const treeCache = new Map()
@@ -124,11 +125,33 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         chart.on('mouseover', (params) => {
             handleChartPointer(params, false)
         })
+        chart.on('mouseout', () => {
+            restoreMapHighlight()
+        })
+        chart.on('globalout', () => {
+            restoreMapHighlight()
+        })
         chart.on('click', (params) => {
             handleChartPointer(params, true)
         })
 
         return chart
+    }
+
+    function restoreMapHighlight() {
+        if (!hoverHighlightActive) return
+        hoverHighlightActive = false
+        const layerName =
+            currentItem?.layerName || currentCtx?.layer?.options?.layerName
+        if (!layerName) return
+        L_.resetLayerFills(layerName)
+        if (
+            L_.activeFeature?.layer &&
+            (!L_.activeFeature.layerName ||
+                L_.activeFeature.layerName === layerName)
+        ) {
+            L_.highlight(L_.activeFeature.layer)
+        }
     }
 
     function handleChartPointer(params, isClick) {
@@ -172,8 +195,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         if (matchedLayers.length === 0) return
 
         if (isClick && matchedLayers.length === 1) {
+            hoverHighlightActive = false
             L_.setActiveFeature(matchedLayers[0])
+            if (hostApi?.selectFeature) {
+                hostApi.selectFeature(matchedLayers[0].feature, matchedLayers[0])
+            }
         } else {
+            hoverHighlightActive = !isClick
             L_.resetLayerFills(layerName)
             for (const sub of matchedLayers) {
                 L_.highlight(sub)
@@ -322,6 +350,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
     function hide() {
         requestToken += 1
+        restoreMapHighlight()
         teardownListeners()
         if (container) container.css('display', 'none')
     }

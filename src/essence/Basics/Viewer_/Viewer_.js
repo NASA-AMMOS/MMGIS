@@ -58,6 +58,11 @@ function createHostApi() {
         setModelInstance: (instance) => {
             Viewer_.modelviewer = instance
         },
+        selectFeature: (feature, layer) => {
+            if (feature && layer) {
+                Viewer_.changeImages(feature, layer)
+            }
+        },
     }
 }
 
