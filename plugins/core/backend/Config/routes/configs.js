@@ -963,6 +963,23 @@ function upsert(req, res, next, cb, info) {
         configJSON = req.body.config;
       }
 
+      // At least one of `config` or an existing `version` must supply the
+      // configuration object; otherwise populateUUIDs would throw below.
+      if (
+        configJSON == null ||
+        typeof configJSON !== "object" ||
+        Array.isArray(configJSON)
+      ) {
+        return {
+          __failure: {
+            status: "failure",
+            message:
+              "A configuration object is required. Provide 'config', or a 'version' that exists for this mission.",
+            httpStatus: 400,
+          },
+        };
+      }
+
       const { newlyAddedUUIDs, allNewUUIDs } = populateUUIDs(configJSON);
 
       // Do not update the config if there are duplicate or bad UUIDs

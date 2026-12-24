@@ -343,10 +343,12 @@
                     "type": "string"
                   },
                   "version": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "Saved configuration version to roll back to. If it matches a saved version of the mission, that version's configuration is used and 'config' is ignored."
                   },
                   "config": {
-                    "type": "object"
+                    "type": "object",
+                    "description": "Full configuration object. Used when 'version' is omitted or does not match a saved version."
                   },
                   "forceClientUpdate": {
                     "type": "boolean"
@@ -354,6 +356,19 @@
                 },
                 "required": [
                   "mission"
+                ],
+                "description": "At least one of 'config' or 'version' is required.",
+                "anyOf": [
+                  {
+                    "required": [
+                      "config"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "version"
+                    ]
+                  }
                 ]
               }
             }
@@ -394,6 +409,22 @@
                     "value": {
                       "status": "failure",
                       "message": "Failed to update mission."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neither 'config' nor a saved 'version' supplied a configuration object",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "failure_missing_config": {
+                    "summary": "Failure: Missing Config",
+                    "value": {
+                      "status": "failure",
+                      "message": "A configuration object is required. Provide 'config', or a 'version' that exists for this mission."
                     }
                   }
                 }
