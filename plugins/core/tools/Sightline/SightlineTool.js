@@ -161,6 +161,25 @@ function _getViewportProjBounds() {
     return [xmin, ymin, xmax, ymax]
 }
 
+// Request fields that merge an element's DEM with others. Merged terrain has
+// no extent of its own, so missions without a custom projection send the
+// viewport in degrees.
+function _getMergeParams(elmId, viewportBounds) {
+    const mergeDems = SightlineTool.getElementMergeDemUrls(elmId)
+    if (mergeDems.length === 0) return {}
+    const params = { mergeDems }
+    if (!viewportBounds) {
+        const b = Map_.map.getBounds()
+        params.viewportGeoBounds = [
+            b.getWest(),
+            Math.max(b.getSouth(), -90),
+            b.getEast(),
+            Math.min(b.getNorth(), 90),
+        ].join(',')
+    }
+    return params
+}
+
 // Creates an L.imageOverlay positioned via projected NW/SE corners.
 // In polar/rotated CRS, L.latLngBounds normalises by min/max lat/lng,
 // which shuffles corners and mispositions the overlay.  This helper
@@ -609,6 +628,7 @@ let SightlineTool = {
                 customEl: primaryIsCustom ? customEl : 0,
                 viewportBounds: viewportBounds ? viewportBounds.join(',') : undefined,
                 shadowReach: parseFloat(options.shadowReach) || 0,
+                ..._getMergeParams(activeElmId, viewportBounds),
             },
             function (result) {
                 if (result.error) {
@@ -627,6 +647,8 @@ let SightlineTool = {
                         })
                     return
                 }
+
+                SightlineTool.warnHeightMismatch(activeElmId, result.warnings)
 
                 const bounds = result.bounds
                 const projBounds = result.projBounds || null
@@ -1461,6 +1483,7 @@ let SightlineTool = {
             customEl: primaryIsCustom ? (el.customEl || 0) : 0,
             viewportBounds: sweepViewportBounds ? sweepViewportBounds.join(',') : undefined,
             shadowReach: parseFloat(options.shadowReach) || 0,
+            ..._getMergeParams(activeElmId, sweepViewportBounds),
         }
 
         // AbortController lets cancelSweep()/cancelSweepElement() abort the
@@ -1552,6 +1575,7 @@ let SightlineTool = {
                 if (typeof onComplete === 'function') onComplete()
                 return
             }
+            SightlineTool.warnHeightMismatch(activeElmId, frames[0].warnings)
             const data = {
                 _bounds: firstResult.bounds,
                 _projBounds: firstResult.projBounds || null,
@@ -2189,14 +2213,33 @@ let SightlineTool = {
         ].join('|')
     },
 
-    /** Return the native (dataset) resolution in meters-per-pixel of an
-     *  element's selected DEM, taken from the DEM's config `resolution`.
-     *  null when the admin hasn't specified one. */
+    /** Toast about merged DEMs of an element that disagree in height. */
+    warnHeightMismatch(elmId, warnings) {
+        if (!warnings?.length) return
+        const store = useSightlineStore.getState()
+        const { dem, mergeDems } = getElementDems(store.vars, store.elements[elmId])
+        const dems = [dem, ...mergeDems]
+        warnings.forEach((w) => {
+            if (!dems[w.dem] || !dems[w.otherDem]) return
+            Toast.warning(
+                `"${dems[w.dem].name}" and "${dems[w.otherDem].name}" differ in height by about ${Math.abs(w.medianDifference)} m. ` +
+                    'They may use different vertical references, so the merged results may be wrong.',
+                8000
+            )
+        })
+    },
+
+    /** Return the native (dataset) resolution in meters-per-pixel of the
+     *  finest DEM an element uses, taken from the DEMs' config `resolution`.
+     *  null when the admin hasn't specified one for each of them. */
     getElementNativeResolution(elmId) {
-        const dem = SightlineTool.getElementDem(elmId)
-        if (dem && Number.isFinite(dem.resolution) && dem.resolution > 0)
-            return dem.resolution
-        return null
+        const store = useSightlineStore.getState()
+        const id = elmId != null ? elmId : store.activeElmId
+        const { dem, mergeDems } = getElementDems(store.vars, store.elements[id])
+        const finest = Math.min(
+            ...[dem, ...mergeDems].map((d) => d?.resolution || 0)
+        )
+        return finest > 0 ? finest : null
     },
 
     // === Dedicated visibility timeline ===

@@ -1,6 +1,6 @@
 import F_ from '@basics/Formulae_/Formulae_'
 import Map_ from '@basics/Map_/Map_'
-import useSightlineStore, { getElementDems } from './store'
+import useSightlineStore from './store'
 import calls from '@pre/calls'
 import Toast from '@design/components/Toast/Toast'
 
@@ -253,9 +253,8 @@ const SightlineTool_Horizon = {
         if (useCurvature) {
             horizonParams.planetRadius = F_.radiusOfPlanetMajor
         }
-        const { dem, mergeDems } = getElementDems(store.vars, el)
-        if (mergeDems.length > 0)
-            horizonParams.mergeDems = SightlineTool.getElementMergeDemUrls(elmId)
+        const mergeDems = SightlineTool.getElementMergeDemUrls(elmId)
+        if (mergeDems.length > 0) horizonParams.mergeDems = mergeDems
 
         calls.api(
             'gethorizonprofile',
@@ -282,7 +281,7 @@ const SightlineTool_Horizon = {
                 }
                 const profile = parsed.horizonProfile || []
                 _horizonCache = { demKey, lat, lng, height, profile, minDist, maxDist }
-                SightlineTool_Horizon._warnHeightMismatch(parsed.warnings, [dem, ...mergeDems])
+                SightlineTool.warnHeightMismatch(elmId, parsed.warnings)
                 SightlineTool_Horizon.draw(profile, request.elmId)
                 if (request.opts.onDone) request.opts.onDone()
             },
@@ -299,16 +298,6 @@ const SightlineTool_Horizon = {
         document
             .getElementById(HORIZON_CANVAS_ID)
             ?.parentElement.classList.toggle('sightlineVisLoading', loading)
-    },
-
-    _warnHeightMismatch(warnings, dems) {
-        ;(warnings || []).forEach((w) => {
-            Toast.warning(
-                `"${dems[w.dem].name}" and "${dems[w.otherDem].name}" differ in height by about ${Math.abs(w.medianDifference)} m. ` +
-                    'They may use different vertical references, so the merged horizon may be wrong.',
-                8000
-            )
-        })
     },
 
     draw(profile, elmId) {

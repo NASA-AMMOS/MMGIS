@@ -81,6 +81,13 @@
 # "Generating Viewsheds without Using Sightlines" for *observer viewshed*
 # analysis (what terrain is visible from a point).
 #
+# Merged DEMs
+# -----------
+# With "mergeDems", rays march through the merged terrain of MergedView in
+# merged_terrain.py instead of one DEM: a sharp grid around the viewport, then
+# ever coarser grids out to the shadow reach.  A ray that leaves one grid
+# without being blocked or cleared continues in the next.
+#
 # I/O
 # ---
 # Reads JSON from stdin.  Single-frame returns one JSON object; batch mode
@@ -94,6 +101,7 @@
 #   "rows": <int>,
 #   "cols": <int>,
 #   "bounds": [west, south, east, north]   geographic degrees
+#   "warnings": [...]       only with mergeDems: DEMs that disagree in height
 # }
 #
 # Batch NDJSON — first line has "gridB64z" (full grid), subsequent lines
@@ -107,6 +115,7 @@ import math
 import os
 import zlib
 import base64
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import numba
@@ -125,6 +134,11 @@ if os.path.isdir(_proj_share) and "PROJ_DATA" not in os.environ:
 gdal.UseExceptions()
 
 NODATA_SENTINEL = -1100101
+# Cap the adaptive step so distant thin occluders aren't skipped, which
+# otherwise makes shadow edges snap between frames instead of sliding.
+MAX_STEP_MULT = 6.0
+MARCH_CHUNKS = 64
+UNRESOLVED = 2  # march result: neither blocked nor cleared by this terrain
 
 
 # ---------------------------------------------------------------------------
@@ -369,9 +383,11 @@ def open_dem_composite(dem_path, max_working_dim, viewport_bounds,
     moderately-sized array.
 
     Returns (dem, nodata, gt, srs, vp_offset_row, vp_offset_col,
-             vp_rows, vp_cols).  *gt* covers the full composite.
+             vp_rows, vp_cols, vp_bounds).  *gt* covers the full composite.
     vp_offset_row/col locate the viewport sub-window so the output grid
-    can be restricted to the viewport portion.
+    can be restricted to the viewport portion.  vp_bounds are the projected
+    bounds of that sub-window, which is smaller than the viewport where the
+    DEM ends inside it.
     """
     xmin, ymin, xmax, ymax = viewport_bounds
     pad_bounds = [
@@ -402,26 +418,22 @@ def open_dem_composite(dem_path, max_working_dim, viewport_bounds,
         dem_path, max_working_dim=composite_working_dim,
         viewport_bounds=pad_bounds)
     dem_rows, dem_cols = dem.shape
-    px_x = gt[1]
-    px_y = gt[5]
 
-    # Find the viewport sub-window within the composite
-    vp_origin_x = (viewport_bounds[0] - pad_bounds[0])
-    if px_y < 0:
-        vp_origin_y = (pad_bounds[3] - viewport_bounds[3])
-    else:
-        vp_origin_y = (viewport_bounds[1] - pad_bounds[1])
-    vp_off_col = max(0, int(round(abs(vp_origin_x / px_x))))
-    vp_off_row = max(0, int(round(abs(vp_origin_y / px_y))))
+    # The composite starts at the DEM's edge where the padding passes it, so
+    # locate the viewport from the composite's own origin.
+    win = _proj_bounds_to_pixel_window(gt, dem_cols, dem_rows, viewport_bounds)
+    if win is None:
+        win = (0, 0, dem_cols, dem_rows)
+    vp_off_col, vp_off_row, vp_cols, vp_rows = win
 
-    vp_cols = max(1, int(round(abs((xmax - xmin) / px_x))))
-    vp_rows = max(1, int(round(abs((ymax - ymin) / px_y))))
-    # Clamp to DEM extent
-    vp_cols = min(vp_cols, dem_cols - vp_off_col)
-    vp_rows = min(vp_rows, dem_rows - vp_off_row)
+    x0 = gt[0] + vp_off_col * gt[1]
+    y0 = gt[3] + vp_off_row * gt[5]
+    x1 = x0 + vp_cols * gt[1]
+    y1 = y0 + vp_rows * gt[5]
+    vp_bounds = [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
 
     return (dem, nodata, gt, srs,
-            vp_off_row, vp_off_col, vp_rows, vp_cols)
+            vp_off_row, vp_off_col, vp_rows, vp_cols, vp_bounds)
 
 
 def _read_via_overview(band, native_cols, native_rows, max_working_dim):
@@ -646,14 +658,14 @@ def _peak_el_beyond(dist_m, rel_h, planet_radius):
     return math.degrees(math.atan2(rel_h - d * d / (2.0 * planet_radius), d))
 
 
-@numba.njit(cache=True)
+@numba.njit(cache=True, nogil=True)
 def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
                         heights_flat, el_flat, nodata_flat,
                         dem_rows, dem_cols, pixel_scale,
                         planet_radius, march_step, max_march,
                         nd_lo, nd_hi, has_nd,
                         min_distance_m, max_distance_m,
-                        dem_min_h, dem_max_h):
+                        dem_min_h, dem_max_h, more_terrain, max_step_mult):
     """
     Numba-JIT compiled per-cell ray-march kernel.
     Includes adaptive stepping, elevation-based early cutoff,
@@ -661,13 +673,15 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
 
     *dem_min_h* / *dem_max_h* are the lowest / highest valid DEM heights.
     They bound which cells can see a source below their local horizontal.
+
+    With *more_terrain*, cells this DEM neither blocks nor clears are marked
+    UNRESOLVED for a following DEM to decide.
+
+    *max_step_mult* caps the adaptive step, in march steps.
     """
     DEG2RAD = 0.017453292519943295
     RAD2DEG = 57.29577951308232
     MAX_TERRAIN_H = 10000.0  # conservative max terrain relief (meters)
-    # Cap the adaptive step so distant thin occluders aren't skipped, which
-    # otherwise makes shadow edges snap between frames instead of sliding.
-    MAX_STEP_MULT = 6.0
     n = result_flat.shape[0]
 
     # Convert distance limits from meters to pixels
@@ -836,11 +850,15 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             else:
                 cur_step = log_step
 
-            max_step = march_step * MAX_STEP_MULT
+            max_step = march_step * max_step_mult
             if cur_step > max_step:
                 cur_step = max_step
 
             r += 1.0 if edge_fine else cur_step
+
+        if more_terrain and not blocked and not cleared:
+            result_flat[i] = UNRESOLVED
+            continue
 
         # A below-horizontal ray that leaves the DEM unresolved is lit only
         # if terrain as high as dem_max_h past the edge could not block it;
@@ -871,7 +889,7 @@ _numba_march_kernel(
     2, 2, 100.0, 1737400.0, 1.0, 3.0,
     0.0, 0.0, False,
     0.0, 0.0,
-    0.0, 0.0,
+    0.0, 0.0, False, MAX_STEP_MULT,
 )
 del _warmup_dem, _warmup_res
 
@@ -1257,17 +1275,136 @@ def _ray_march_grid(dem, nodata, gt, srs, pixel_scale, dem_rows, dem_cols,
         planet_radius, march_step, max_march,
         nd_lo, nd_hi, has_nd,
         0.0, 0.0,
-        dem_min_h, dem_max_h,
+        dem_min_h, dem_max_h, False, MAX_STEP_MULT,
     )
 
     return result_flat.reshape(out_rows, out_cols), obs_az, obs_el
+
+
+def _merged_marcher(dem_paths, viewport_bounds, geographic, shadow_reach,
+                    max_output_dim, obs_height, planet_radius, radii_km,
+                    flattening):
+    """Prepare the merged terrain of several DEMs for ray-marching.
+
+    Returns (march, out_rows, out_cols, info).  march(sun_vec_km, az, el)
+    gives the flat result grid for one source position; info holds the bounds
+    and height warnings to report.
+    """
+    from merged_terrain import MergedView
+
+    view = MergedView(dem_paths, viewport_bounds, geographic, shadow_reach,
+                      max(max_output_dim, 256))
+    first = view.levels[0]
+    gt = first.gt
+    step = max(1, max(view.rows, view.cols) // max_output_dim)
+    out_rows = (view.rows + step - 1) // step
+    out_cols = (view.cols + step - 1) // step
+
+    dems = [np.where(np.isfinite(level.heights), level.heights,
+                     NODATA_SENTINEL).astype(np.float64)
+            for level in view.levels]
+    ranges = [_dem_height_range(dem, 0.0, 0.0, False) for dem in dems]
+    dem_min_h = min(low for low, _ in ranges)
+    dem_max_h = max(high for _, high in ranges)
+
+    px, py, heights, nodata_mask, _, _, _ = _precompute_grid_arrays(
+        dems[0], None, gt, view.srs, first.cell_m, *dems[0].shape,
+        step, out_rows, out_cols, obs_height,
+        output_offset_row=view.off_row, output_offset_col=view.off_col)
+    heights = heights.ravel()
+    nodata_mask = nodata_mask.ravel()
+
+    # Cell centers in the grids' projection, then in each level's pixels.
+    x = gt[0] + (px + 0.5) * gt[1]
+    y = gt[3] + (py + 0.5) * gt[5]
+    pixels = [((x.ravel() - level.gt[0]) / level.gt[1] - 0.5,
+               (y.ravel() - level.gt[3]) / level.gt[5] - 0.5)
+              for level in view.levels]
+
+    # Source directions are worked out for every COARSE_AZEL_STEP-th cell.
+    coarse_rows, coarse_cols = (
+        np.unique(np.append(np.arange(0, n, COARSE_AZEL_STEP), n - 1))
+        for n in (out_rows, out_cols))
+    coarse = np.ix_(coarse_rows, coarse_cols)
+    weights = _bilinear_weights(coarse_rows, coarse_cols, out_rows, out_cols)
+    lng, lat = view.to_lng_lat(x[coarse], y[coarse])
+    axes = view.meter_steps(lng, lat)
+    all_axes = []
+    pool = ThreadPoolExecutor()
+
+    def directions(sun_vec_km, obs_az, obs_el):
+        """Source elevation, and pixels moved toward it per cell size."""
+        def step_toward(az, axes):
+            east, north = np.sin(np.radians(az)), np.cos(np.radians(az))
+            return (east * axes[0] + north * axes[2],
+                    -(east * axes[1] + north * axes[3]))
+
+        if sun_vec_km is not None:
+            az, el = _sun_azel_batch(lat, lng, sun_vec_km, radii_km,
+                                     flattening)
+            return [_bilinear_apply(v, weights)
+                    for v in (el, *step_toward(az, axes))]
+        # One azimuth everywhere: near a pole its direction on the map
+        # changes from cell to cell.
+        if not all_axes:
+            all_axes.extend(view.meter_steps(*view.to_lng_lat(x, y)))
+        return (np.full(x.shape, obs_el), *step_toward(obs_az, all_axes))
+
+    def march(sun_vec_km, obs_az, obs_el):
+        cell_el, dx, dy = (
+            v.ravel() for v in directions(sun_vec_km, obs_az, obs_el))
+        # A ray this many times faster than the grid's meters leaves each
+        # level's margin that much sooner.
+        speed = max(1.0, float(np.hypot(dx, dy).max()))
+
+        result = np.where(nodata_mask, 9, UNRESOLVED).astype(np.int8)
+        for i, (level, dem) in enumerate(zip(view.levels, dems)):
+            cells = np.flatnonzero(result == UNRESOLVED)
+            if cells.size == 0:
+                break
+            more = i + 1 < len(dems)
+            start_m = level.start_m / speed
+            stop_m = (view.levels[i + 1].start_m / speed + level.cell_m
+                      if more else 0.0)
+            # Beyond the first level, cells are already large for their
+            # distance, so the stride stays at two of them.
+            march_step = max(2.0, float(step)) if i == 0 else 2.0
+            max_step_mult = MAX_STEP_MULT if i == 0 else 1.0
+
+            def march_cells(cells):
+                part = np.zeros(cells.size, dtype=np.int8)
+                _numba_march_kernel(
+                    part, dem, pixels[i][0][cells], pixels[i][1][cells],
+                    dx[cells], dy[cells], heights[cells], cell_el[cells],
+                    np.zeros(cells.size, dtype=bool),
+                    *dem.shape, level.cell_m,
+                    planet_radius, march_step, max(dem.shape) * 1.5,
+                    0.0, 0.0, False,
+                    start_m, stop_m,
+                    dem_min_h, dem_max_h, more, max_step_mult,
+                )
+                return part
+
+            chunks = np.array_split(cells, MARCH_CHUNKS)
+            result[cells] = np.concatenate(list(pool.map(march_cells, chunks)))
+        return result
+
+    x0 = gt[0] + view.off_col * gt[1]
+    y1 = gt[3] + view.off_row * gt[5]
+    box = [x0, y1 + out_rows * step * gt[5], x0 + out_cols * step * gt[1], y1]
+    degrees = view.lng_lat_bounds(*box)
+    info = ({"bounds": degrees, "projBounds": None, "isProjected": False}
+            if degrees else _compute_bounds_from_viewport(box, view.srs))
+    info["warnings"] = view.height_warnings()
+    return march, out_rows, out_cols, info
 
 
 def compute_sightmap(dem_path, obs_lat, obs_lng, obs_height,
                      target, time_str, obs_ref_frame, obs_body,
                      planet_radius, max_output_dim=400,
                      is_custom='false', custom_az=0, custom_el=0,
-                     viewport_bounds=None, shadow_reach=0.0):
+                     viewport_bounds=None, shadow_reach=0.0,
+                     merge_paths=(), viewport_is_geographic=False):
     """
     Compute the sightmap grid for a single timestamp.
 
@@ -1278,6 +1415,9 @@ def compute_sightmap(dem_path, obs_lat, obs_lng, obs_height,
     If *shadow_reach* > 0 (meters), the DEM is read as a composite:
     viewport at full resolution with a low-res border extending
     shadow_reach meters in all directions for distant shadow casting.
+
+    With *merge_paths*, those DEMs are merged with *dem_path*, and
+    *viewport_bounds* may instead be longitudes and latitudes.
     """
     package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
     kernels = load_kernels(package_dir, obs_body, target, is_custom)
@@ -1295,6 +1435,21 @@ def compute_sightmap(dem_path, obs_lat, obs_lng, obs_height,
                 obs_ref_frame, obs_body
             )
 
+    if merge_paths:
+        march, out_rows, out_cols, info = _merged_marcher(
+            [dem_path, *merge_paths], viewport_bounds, viewport_is_geographic,
+            shadow_reach, max_output_dim, obs_height, planet_radius,
+            radii_km, flattening)
+        result = march(sun_vec_km, obs_az, obs_el)
+        return {
+            "gridB64z": _encode_grid(result),
+            "az": round(obs_az, 4),
+            "el": round(obs_el, 4),
+            "rows": out_rows,
+            "cols": out_cols,
+            **info,
+        }
+
     # Working DEM: match output resolution — rays march through this array,
     # so smaller = fewer samples per ray.  The output grid step becomes 1.
     working_dim = max(max_output_dim, 256)
@@ -1302,7 +1457,7 @@ def compute_sightmap(dem_path, obs_lat, obs_lng, obs_height,
     vp_off_col = 0
     if shadow_reach > 0 and viewport_bounds is not None:
         (dem, nodata, gt, srs,
-         vp_off_row, vp_off_col, vp_rows, vp_cols) = open_dem_composite(
+         vp_off_row, vp_off_col, vp_rows, vp_cols, vp_bounds) = open_dem_composite(
             dem_path, working_dim, viewport_bounds, shadow_reach)
     else:
         dem, nodata, gt, srs = open_dem(dem_path,
@@ -1332,7 +1487,7 @@ def compute_sightmap(dem_path, obs_lat, obs_lng, obs_height,
     bounds_info = _compute_bounds(gt, srs, dem_rows, dem_cols)
     # When using composite, report viewport bounds instead
     if shadow_reach > 0 and viewport_bounds is not None:
-        bounds_info = _compute_bounds_from_viewport(viewport_bounds, srs)
+        bounds_info = _compute_bounds_from_viewport(vp_bounds, srs)
 
     return {
         "gridB64z": _encode_grid(result),
@@ -1344,46 +1499,16 @@ def compute_sightmap(dem_path, obs_lat, obs_lng, obs_height,
     }
 
 
-def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
-                           target, times, obs_ref_frame, obs_body,
-                           planet_radius, max_output_dim=400,
-                           is_custom='false', custom_az=0, custom_el=0,
-                           viewport_bounds=None, shadow_reach=0.0):
-    """
-    Compute sightmap grids for multiple timestamps in one call.
-    DEM and SPICE kernels loaded once; timestamps processed sequentially.
-    """
-    package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
-    kernels = load_kernels(package_dir, obs_body, target, is_custom)
-
-    radii_km = spiceypy.bodvrd(obs_body, "RADII", 3)[1]
-    flattening = (radii_km[0] - radii_km[2]) / radii_km[0]
-
-    time_positions = []
-    for t_str in times:
-        if is_custom == 'true':
-            time_positions.append({
-                'sun_vec_km': None,
-                'obs_az': float(custom_az),
-                'obs_el': float(custom_el),
-            })
-        else:
-            sun_vec_km, obs_az, obs_el, _, _ = get_sun_vector_and_azel(
-                obs_lng, obs_lat, obs_height, target, t_str,
-                obs_ref_frame, obs_body
-            )
-            time_positions.append({
-                'sun_vec_km': sun_vec_km,
-                'obs_az': obs_az,
-                'obs_el': obs_el,
-            })
-
+def _single_dem_marcher(dem_path, viewport_bounds, shadow_reach,
+                        max_output_dim, obs_height, planet_radius, radii_km,
+                        flattening):
+    """Like _merged_marcher, for one DEM."""
     working_dim = max(max_output_dim, 256)
     vp_off_row = 0
     vp_off_col = 0
     if shadow_reach > 0 and viewport_bounds is not None:
         (dem, nodata, gt, srs,
-         vp_off_row, vp_off_col, vp_rows, vp_cols) = open_dem_composite(
+         vp_off_row, vp_off_col, vp_rows, vp_cols, vp_bounds) = open_dem_composite(
             dem_path, working_dim, viewport_bounds, shadow_reach)
     else:
         dem, nodata, gt, srs = open_dem(dem_path,
@@ -1397,7 +1522,7 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
         step = max(1, max(vp_rows, vp_cols) // max_output_dim)
         out_rows = (vp_rows + step - 1) // step
         out_cols = (vp_cols + step - 1) // step
-        bounds_info = _compute_bounds_from_viewport(viewport_bounds, srs)
+        bounds_info = _compute_bounds_from_viewport(vp_bounds, srs)
     else:
         step = max(1, max(dem_rows, dem_cols) // max_output_dim)
         out_rows = (dem_rows + step - 1) // step
@@ -1427,12 +1552,9 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
         radii_km, flattening, px_grid, py_grid,
         output_offset_row=vp_off_row, output_offset_col=vp_off_col)
 
-    # Stream each frame as a separate NDJSON line to stdout.
-    # First frame: full grid.  Subsequent frames: XOR delta vs previous.
-    prev_flat = None
-    for i, tp in enumerate(time_positions):
+    def march(sun_vec_km, obs_az, obs_el):
         cell_el, dx, dy = _fast_source_grid(
-            tp['sun_vec_km'], tp['obs_az'], tp['obs_el'], batch_ctx)
+            sun_vec_km, obs_az, obs_el, batch_ctx)
 
         result_flat = np.zeros(n_cells, dtype=np.int8)
         _numba_march_kernel(
@@ -1447,18 +1569,75 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
             planet_radius, march_step, max_march,
             nd_lo, nd_hi, has_nd,
             0.0, 0.0,
-            dem_min_h, dem_max_h,
+            dem_min_h, dem_max_h, False, MAX_STEP_MULT,
         )
+        return result_flat
 
-        cur_u8 = result_flat.astype(np.uint8)
+    return march, out_rows, out_cols, bounds_info
+
+
+def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
+                           target, times, obs_ref_frame, obs_body,
+                           planet_radius, max_output_dim=400,
+                           is_custom='false', custom_az=0, custom_el=0,
+                           viewport_bounds=None, shadow_reach=0.0,
+                           merge_paths=(), viewport_is_geographic=False):
+    """
+    Compute sightmap grids for multiple timestamps in one call.
+    DEM and SPICE kernels loaded once; timestamps processed sequentially.
+    """
+    package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
+    kernels = load_kernels(package_dir, obs_body, target, is_custom)
+
+    radii_km = spiceypy.bodvrd(obs_body, "RADII", 3)[1]
+    flattening = (radii_km[0] - radii_km[2]) / radii_km[0]
+
+    time_positions = []
+    for t_str in times:
+        if is_custom == 'true':
+            time_positions.append({
+                'sun_vec_km': None,
+                'obs_az': float(custom_az),
+                'obs_el': float(custom_el),
+            })
+        else:
+            sun_vec_km, obs_az, obs_el, _, _ = get_sun_vector_and_azel(
+                obs_lng, obs_lat, obs_height, target, t_str,
+                obs_ref_frame, obs_body
+            )
+            time_positions.append({
+                'sun_vec_km': sun_vec_km,
+                'obs_az': obs_az,
+                'obs_el': obs_el,
+            })
+
+    if merge_paths:
+        march, out_rows, out_cols, info = _merged_marcher(
+            [dem_path, *merge_paths], viewport_bounds, viewport_is_geographic,
+            shadow_reach, max_output_dim, obs_height, planet_radius,
+            radii_km, flattening)
+    else:
+        march, out_rows, out_cols, info = _single_dem_marcher(
+            dem_path, viewport_bounds, shadow_reach, max_output_dim,
+            obs_height, planet_radius, radii_km, flattening)
+    warnings = info.pop("warnings", None)
+
+    # Stream each frame as a separate NDJSON line to stdout.
+    # First frame: full grid.  Subsequent frames: XOR delta vs previous.
+    prev_flat = None
+    for i, tp in enumerate(time_positions):
+        cur_u8 = march(tp['sun_vec_km'], tp['obs_az'],
+                       tp['obs_el']).astype(np.uint8)
         frame = {
             "az": round(tp['obs_az'], 4),
             "el": round(tp['obs_el'], 4),
             "rows": out_rows,
             "cols": out_cols,
-            **bounds_info,
+            **info,
         }
         if prev_flat is None:
+            if warnings:
+                frame["warnings"] = warnings
             frame["gridB64z"] = _encode_grid(cur_u8.reshape(out_rows, out_cols))
         else:
             frame["deltaB64z"] = _encode_grid_delta(prev_flat, cur_u8)
@@ -1566,8 +1745,14 @@ if __name__ == '__main__':
             curvature_limit = math.sqrt(2.0 * planet_radius * max_terrain_height)
             shadow_reach = min(shadow_reach, curvature_limit)
 
-        # Parse optional viewport bounds (projected coords: xmin,ymin,xmax,ymax)
+        # Parse optional viewport bounds (projected coords: xmin,ymin,xmax,ymax).
+        # Merged DEMs also accept them as west,south,east,north degrees.
+        merge_paths = input_data.get('mergeDems') or []
         vp_raw = input_data.get('viewportBounds', None)
+        viewport_is_geographic = bool(
+            merge_paths and not vp_raw and input_data.get('viewportGeoBounds'))
+        if viewport_is_geographic:
+            vp_raw = input_data['viewportGeoBounds']
         viewport_bounds = None
         if vp_raw:
             try:
@@ -1601,6 +1786,8 @@ if __name__ == '__main__':
                 is_custom, custom_az, custom_el,
                 viewport_bounds=viewport_bounds,
                 shadow_reach=shadow_reach,
+                merge_paths=merge_paths,
+                viewport_is_geographic=viewport_is_geographic,
             )
         else:
             time_str = input_data['time']
@@ -1611,6 +1798,8 @@ if __name__ == '__main__':
                 is_custom, custom_az, custom_el,
                 viewport_bounds=viewport_bounds,
                 shadow_reach=shadow_reach,
+                merge_paths=merge_paths,
+                viewport_is_geographic=viewport_is_geographic,
             )
         # Single-frame result is printed here; batch already streamed NDJSON
         if result is not None:

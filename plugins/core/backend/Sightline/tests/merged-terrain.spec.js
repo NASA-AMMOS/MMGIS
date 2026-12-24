@@ -53,6 +53,56 @@ test.describe('Merged terrain', { tag: '@unit' }, () => {
   });
 });
 
+test.describe('Merged sightmap', { tag: '@unit' }, () => {
+  let r;
+
+  test.beforeAll(() => {
+    const probe = spawnSync('python', ['-c', 'import numpy, numba, spiceypy; from osgeo import gdal']);
+    test.skip(probe.status !== 0, 'SKIP: python with GDAL, NumPy, Numba and SpiceyPy is not available');
+    r = JSON.parse(execFileSync('python', [cases], { encoding: 'utf8' })).sightmap;
+  });
+
+  test('terrain of the coarse DEM shadows cells of the fine one', () => {
+    // The ridge stands about 5.5 degrees above the horizon; the source, 3.
+    expect(r.fineOnly.lit).toBe(1);
+    expect(r.towardRidge.lit).toBe(0);
+    expect(r.awayFromRidge.lit).toBe(1);
+  });
+
+  test('only terrain within the shadow reach counts', () => {
+    expect(r.noReach.lit).toBe(1);
+  });
+
+  test('the map continues past the fine DEM', () => {
+    expect(r.overEdge.nodata).toBe(0);
+    expect(r.overEdge.lit).toBe(1);
+    r.overEdge.bounds.forEach((v, i) => expect(v).toBeCloseTo([500, -500, 1500, 500][i], 0));
+  });
+
+  test('viewports in degrees work, whatever the longitude range', () => {
+    for (const c of [r.degrees, r.coarseFirst, r.otherWrap]) {
+      expect(c.lit).toBe(0);
+      expect(c.nodata).toBe(0);
+    }
+    expect(r.degrees.bounds[0]).toBeCloseTo(200 - 500 / 59275, 3);
+    expect(r.otherWrap.bounds[0]).toBeCloseTo(-160 - 500 / 59275, 3);
+  });
+
+  test('height mismatches and empty views are reported', () => {
+    expect(r.towardRidge.warnings).toEqual([]);
+    expect(r.datum.warnings.length).toBe(1);
+    expect(r.noOverlap).toBe('None of the selected DEMs covers the map view.');
+  });
+
+  test('one DEM: a shadow reach past its edge does not move the viewport', () => {
+    expect(r.pastEdge.bounds).toEqual([-900, -200, -500, 200]);
+    expect(r.pastEdge.west).toBeCloseTo(-897.5, 1);
+    expect(r.pastEdge.east).toBeCloseTo(-502.5, 1);
+    expect(r.viewPastEdge.bounds).toEqual([-1000, -200, -800, 200]);
+    expect(r.viewPastEdge.west).toBeCloseTo(-997.5, 1);
+  });
+});
+
 test.describe('validateMergeDems', { tag: '@unit' }, () => {
   test('is optional', () => {
     expect(validateMergeDems(undefined)).toEqual({ resolved: [] });

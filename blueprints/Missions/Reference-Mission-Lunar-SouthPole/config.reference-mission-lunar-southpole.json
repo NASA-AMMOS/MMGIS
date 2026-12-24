@@ -160,7 +160,7 @@
           "initialOpacity": 1,
           "minZoom": 0,
           "maxNativeZoom": 2,
-          "maxZoom": 6,
+          "maxZoom": 14,
           "demparser": "",
           "throughTileServer": false,
           "cogResampling": "nearest",

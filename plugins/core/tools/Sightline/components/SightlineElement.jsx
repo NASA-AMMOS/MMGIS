@@ -133,11 +133,11 @@ export default function SightlineElement({ elmId, onDragStart, onDragOver, onDra
 
     // Effective working resolution (meters-per-pixel) for the current selection
     // and viewport: viewport ground extent / output grid dimension.
-    // el.resolution, nativeMpp and viewportTick are intentional recompute triggers.
+    // el.resolution, mergeDem, nativeMpp and viewportTick are intentional recompute triggers.
     const effectiveMpp = useMemo(
         () => SightlineTool.getEffectiveResolutionMpp(elmId),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [elmId, el?.resolution, nativeMpp, viewportTick]
+        [elmId, el?.resolution, mergeDem, nativeMpp, viewportTick]
     )
 
     const observerOptions = useMemo(
@@ -610,13 +610,13 @@ export default function SightlineElement({ elmId, onDragStart, onDragOver, onDra
                                     )}
                                     {mergeOptions.length > 0 && (
                                         <div className="vstOptionRow">
-                                            <Tooltip content="Combines this DEM with others for the horizon profile and visibility timeline. Where DEMs overlap, the finest one with data is used. The sightline map itself uses only the DEM above.">
+                                            <Tooltip content="Combines this DEM with others for the sightline map, sweeps, horizon profile and visibility timeline. Where DEMs overlap, the finest one with data is used. Set Shadow Reach so terrain outside the map view can cast shadows into it.">
                                                 <div className="vstOptionLabel" style={{ cursor: 'help' }}>Merge with</div>
                                             </Tooltip>
                                             <Select
                                                 value={mergeDem}
                                                 onValueChange={(v) => {
-                                                    updateElement(elmId, { mergeDem: v })
+                                                    handleChange('mergeDem', v)
                                                     SightlineTool_Graphs.invalidateAndRefetch()
                                                 }}
                                                 options={mergeOptions}

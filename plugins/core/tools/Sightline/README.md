@@ -128,7 +128,7 @@ _**utcTimeFormat**_ - Display format for UTC timestamps using [d3 time syntax](h
 - _DEM_
   - A dropdown that selects which terrain dataset this sightline item uses (via `dems`). It is always shown, even with a single configured DEM. When the selected DEM's config sets a `resolution`, the tool displays that **native (dataset) resolution** in meters-per-pixel (`Native: … m/px`) directly beneath the dropdown.
 - _Merge with_
-  - Shown when more than one DEM is configured. Combines the item's DEM with one other DEM, or with **All DEMs**, for the horizon profile and visibility timeline. Wherever DEMs overlap, the finest one with data is used. For example, a 1 m DEM covering a small site can be merged with a 10 m and a 100 m DEM so that distant ridges still form the horizon. Defaults to **None**. The sightline map itself uses only the DEM selected above.
+  - Shown when more than one DEM is configured. Combines the item's DEM with one other DEM, or with **All DEMs**, for the sightline map, sweeps, horizon profile and visibility timeline. Wherever DEMs overlap, the finest one with data is used. For example, a 1 m DEM covering a small site can be merged with a 10 m and a 100 m DEM so that distant ridges still form the horizon. Defaults to **None**. For the map and sweeps, set _Shadow Reach_ as well, so that terrain outside the map view can cast shadows into it.
   - The DEMs may differ in projection, extent, resolution and nodata value, but should share a vertical reference. A warning appears if two of them differ in height by much more than their resolution explains.
 - _Resolution_
   - A relative scale (1×, 0.5×, 0.25× default, 0.125×) applied to the viewport's longest pixel dimension to size the output grid (minimum 50px). Lower scales compute faster and coarser. Directly below the selector the tool displays the **effective working ground resolution** in meters-per-pixel (≈ viewport ground extent ÷ output grid dimension); this readout updates as you pan/zoom so the real detail of the current setting is always visible. When a DEM's native `resolution` is configured, the output grid — and therefore the effective resolution — is capped so it never goes finer than that native resolution (no oversampling beyond the data).
@@ -249,10 +249,18 @@ The sightmap computes a 2D visibility grid showing which terrain cells have dire
 | `obsBody` | string | `MOON` | SPICE observer body name |
 | `planetRadius` | number | 0 | Planet radius in meters (for curvature correction) |
 | `maxOutputDim` | number | 400 | Max grid dimension (capped at 4096) |
-| `shadowReach` | number | 0 | Extra DEM padding in meters for off-screen shadow casting |
+| `shadowReach` | number | 0 | Extra terrain in kilometers around the viewport for off-screen shadow casting |
+| `mergeDems` | string[] | — | Further DEMs (at most 8, under `/Missions/`) to merge with `dem` |
+| `viewportBounds` | string | — | `xmin,ymin,xmax,ymax` of the map view in the DEM's projection |
+| `viewportGeoBounds` | string | — | `west,south,east,north` in degrees; used with `mergeDems` when `viewportBounds` is absent |
 | `isCustom` | string | `'false'` | If `'true'`, use `customAz`/`customEl` instead of SPICE |
 | `customAz`, `customEl` | number | 0 | Custom source azimuth/elevation (degrees) |
-| `viewportBounds` | string | — | Optional viewport bounds for clipping |
+
+**Merged DEMs:**
+
+When `mergeDems` is given, the DEMs are resampled onto a stack of grids in the projection of `dem`. The first covers the viewport and a margin of half its size at the output resolution; each following grid doubles the margin and the cell size until `shadowReach` is covered. The finest DEM with data wins and its edges are blended, as for the horizon profile. A ray that leaves one grid without a result continues in the next, so distant ridges cast shadows without lowering the viewport's detail. The output covers every part of the viewport that any of the DEMs covers.
+
+The selected DEM should use the map's projection; the others may use any. Missions without a custom projection send `viewportGeoBounds` instead, and the grids are then even in longitude and latitude. Rays keep a constant azimuth there, so use a custom polar projection for sites near a pole. The response (the first frame of a batch) also has `warnings`, as for the horizon profile.
 
 **Adaptive stepping:**
 

@@ -59,7 +59,7 @@
                     {
                         "field": "variables.dems",
                         "name": "DEMs",
-                        "description": "An array of selectable DEMs. Each has a 'name' (shown in the per-item DEM dropdown), a 'path' (a Cloud Optimized GeoTIFF relative to the mission directory), and an optional 'resolution' (the DEM's native ground sample distance in meters-per-pixel). Large DEMs must be COGs for acceptable performance. With two or more DEMs, users can also merge a DEM with one other or with all of them for the horizon profile and visibility timeline; the finest DEM with data wins, so list DEMs that share a vertical reference. Mirrors the MeasureTool 'layerDems' precedent.",
+                        "description": "An array of selectable DEMs. Each has a 'name' (shown in the per-item DEM dropdown), a 'path' (a Cloud Optimized GeoTIFF relative to the mission directory), and an optional 'resolution' (the DEM's native ground sample distance in meters-per-pixel). Large DEMs must be COGs for acceptable performance. With two or more DEMs, users can also merge a DEM with one other or with all of them; the finest DEM with data wins, so list DEMs that share a vertical reference. Mirrors the MeasureTool 'layerDems' precedent.",
                         "type": "objectarray",
                         "width": 12,
                         "object": [

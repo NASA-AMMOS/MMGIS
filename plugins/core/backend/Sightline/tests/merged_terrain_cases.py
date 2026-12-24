@@ -1,4 +1,4 @@
-"""Synthetic-DEM cases for merged_terrain.py. Prints one JSON object of results."""
+"""Synthetic-DEM cases for merged_terrain.py and sightmap.py. Prints one JSON object of results."""
 import json
 import math
 import os
@@ -82,5 +82,65 @@ try:
     results['noData'] = None
 except RuntimeError as e:
     results['noData'] = str(e)
+
+
+
+def sightmap_cases():
+    """Fraction of the viewport lit by a source 3 degrees high."""
+    from sightmap import _merged_marcher, open_dem_composite
+
+    def lit(paths, bounds, geographic=False, reach=40000.0, az=90.0):
+        march, rows, cols, info = _merged_marcher(
+            paths, bounds, geographic, reach, 100, 2.0, 0.0,
+            [R / 1000.0] * 3, 0.0)
+        grid = march(None, az, 3.0)
+        return {'lit': float((grid == 1).mean()),
+                'nodata': float((grid == 9).mean()), 'shape': [rows, cols],
+                'bounds': info['projBounds'] or info['bounds'],
+                'warnings': info['warnings']}
+
+    view = [-500.0, -500.0, 500.0, 500.0]
+    half = 500.0 / M_PER_DEG
+    degrees = [LNG - half, LAT - half, LNG + half, LAT + half]
+    west = [LNG - 360 - half, LAT - half, LNG - 360 + half, LAT + half]
+    found = {
+        'fineOnly': lit([level], view),
+        'towardRidge': lit([level, coarse], view),
+        'awayFromRidge': lit([level, coarse], view, az=270.0),
+        'noReach': lit([level, coarse], view, reach=0.0),
+        'overEdge': lit([level, coarse], [500.0, -500.0, 1500.0, 500.0],
+                        az=270.0),
+        'degrees': lit([level, coarse], degrees, geographic=True),
+        'coarseFirst': lit([coarse, level], degrees, geographic=True),
+        'otherWrap': lit([coarse, level], west, geographic=True),
+        'datum': lit([level, other_datum], view),
+    }
+    try:
+        lit([level, coarse], [9e5, 9e5, 9.1e5, 9.1e5])
+    except RuntimeError as e:
+        found['noOverlap'] = str(e)
+
+    # Heights equal to the easting show where a composite really is.
+    n = 400
+    eastings = np.tile(-1000 + (np.arange(n) + 0.5) * 5.0, (n, 1))
+    slope = write('slope.tif', eastings.astype(np.float32), LOCAL,
+                  -1000, 1000, 5.0, -9999)
+    for name, box in (('pastEdge', [-900, -200, -500, 200]),
+                      ('viewPastEdge', [-1200, -200, -800, 200])):
+        dem, _, _, _, row, col, rows, cols, bounds = open_dem_composite(
+            slope, 256, box, 300.0)
+        part = dem[row:row + rows, col:col + cols]
+        found[name] = {'bounds': bounds, 'west': float(part[0, 0]),
+                       'east': float(part[0, -1])}
+    return found
+
+
+try:
+    import numba  # noqa: F401
+    import spiceypy  # noqa: F401
+except ImportError:
+    results['sightmap'] = None
+else:
+    results['sightmap'] = sightmap_cases()
 
 print(json.dumps(results))
