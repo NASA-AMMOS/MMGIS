@@ -18,7 +18,7 @@ server {
   ssl_session_timeout 10m;
 
   add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-  client_max_body_size 100m;
+  client_max_body_size 500m;
 
   # Never expose internal auth subrequest routes to external clients
   location ~* /_internal/ {
