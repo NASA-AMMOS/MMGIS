@@ -10,6 +10,7 @@
  * is plate carree [0,2]x[0,1]. Rendering happens in those units so the shader
  * can invert them back to lon/lat per fragment, which is what keeps
  * EPSG:4326 data correctly registered under a Mercator map at every zoom.
+ * For a grid in projected units they are inverted to the map's own x and y.
  */
 
 export const MERCATOR = 0
@@ -18,24 +19,25 @@ export const LINEAR = 1
 const EPSG3857_CODES = ['EPSG:3857', 'EPSG:900913']
 
 /**
- * Describe how normalized CRS units map to lon/lat for a Leaflet map.
+ * Describe how normalized CRS units map to a grid's lon/lat, or to its x/y when
+ * `geographic` is false, for a Leaflet map.
  *
  * Returns the coefficients the shaders need:
  *   lon  = lonA * nx + lonB
  *   lat  = degrees(atan(sinh(mercA * ny + mercB)))   // mode === MERCATOR
  *   lat  = latA * ny + latB                          // mode === LINEAR
  */
-export function projectionInfo(crs) {
+export function projectionInfo(crs, geographic = true) {
   const code = crs?.code
-  if (!code || EPSG3857_CODES.includes(code)) {
+  if (geographic && (!code || EPSG3857_CODES.includes(code))) {
     return { mode: MERCATOR, lonA: 360, lonB: -180, mercA: -2 * Math.PI, mercB: Math.PI }
   }
-  if (code === 'EPSG:4326') {
+  if (geographic && code === 'EPSG:4326') {
     return { mode: LINEAR, lonA: 180, lonB: -180, latA: -180, latB: 90 }
   }
-  // Derive coefficients from the CRS transformation for other linear CRSs
-  // (MMGIS planetary maps use custom EPSG:4326-like CRSs).
-  const t = crs.transformation
+  // Undoing the CRS transformation gives projected coordinates. These are
+  // degrees on the EPSG:4326-like CRSs that MMGIS planetary maps can use.
+  const t = crs?.transformation
   if (!t) throw new Error(`Unsupported CRS for the zarr layer: ${code}`)
   return {
     mode: LINEAR,

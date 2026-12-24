@@ -15,6 +15,7 @@
 import L from 'leaflet'
 
 import { normToLat, projectionInfo } from './projection.js'
+import { worldRows } from './window.js'
 import { MAX_TEXELS, ZarrSource } from './zarr-source.js'
 import {
   createProgram,
@@ -235,11 +236,13 @@ export const ZarrLayer = L.Layer.extend({
 
     const gl = canvas.getContext('webgl2', {
       antialias: false,
-      premultipliedAlpha: false,
+      // The blending below leaves colours multiplied by their alpha.
+      premultipliedAlpha: true,
       preserveDrawingBuffer: false,
     })
     if (!gl) throw new Error('WebGL2 is required by the zarr layer')
     this._gl = gl
+    this._maxTexels = Math.min(MAX_TEXELS, gl.getParameter(gl.MAX_TEXTURE_SIZE))
     this._vao = gl.createVertexArray()
     this._buffer = gl.createBuffer()
     gl.bindVertexArray(this._vao)
@@ -380,20 +383,15 @@ export const ZarrLayer = L.Layer.extend({
     const origin = this._origin
     const min = this._bounds.min.add(origin).multiplyBy(scale)
     const max = this._bounds.max.add(origin).multiplyBy(scale)
-    // Rows in the world vertically at this zoom. `crs.scale(z)` is pixels-per-
-    // world only for Web Mercator, where the transformation maps the world onto
-    // [0,1]; for an `L.Proj.CRS` (scale = 1/resolution) that assumption gives ~0
-    // rows and no tiles. `getProjectedBounds` is the pixel size of the CRS's
-    // world at this zoom for both -- identical to the old value for EPSG:3857.
-    const worldPx = map.options.crs.getProjectedBounds(tileZoom)
-    const worldSizeY = worldPx ? worldPx.getSize().y : map.options.crs.scale(tileZoom)
-    const rows = Math.round(worldSizeY / tileSize)
+    // The world's rows at this zoom. `crs.scale(z)` is pixels-per-world only for
+    // Web Mercator; `getProjectedBounds` is right for an `L.Proj.CRS` too.
+    const [firstRow, endRow] = worldRows(map.options.crs.getProjectedBounds(tileZoom), tileSize)
 
     const tiles = []
     const xStart = Math.floor(min.x / tileSize)
     const xEnd = Math.ceil(max.x / tileSize)
-    const yStart = Math.max(0, Math.floor(min.y / tileSize))
-    const yEnd = Math.min(rows, Math.ceil(max.y / tileSize))
+    const yStart = Math.max(firstRow, Math.floor(min.y / tileSize))
+    const yEnd = Math.min(endRow, Math.ceil(max.y / tileSize))
     for (let x = xStart; x < xEnd; x++) {
       for (let y = yStart; y < yEnd; y++) {
         tiles.push({ z: tileZoom, x, y })
@@ -537,10 +535,12 @@ export const ZarrLayer = L.Layer.extend({
       const geometry = this._tileGeometry(tile)
       const degPerPixel = Math.abs(geometry.lonEast - geometry.lonWest) / this.options.tileSize
       let level = this.source.chooseLevel(degPerPixel)
-      // Step coarser rather than upload an oversized texture.
+      // Step coarser rather than upload an oversized texture. With no coarser
+      // level left, `readWindow` skips cells to stay within the limit.
+      const maxTexels = this._maxTexels
       for (;;) {
         const { cols, rows } = this.source.windowTexels(level, geometry)
-        if (cols <= MAX_TEXELS && rows <= MAX_TEXELS) break
+        if (cols <= maxTexels && rows <= maxTexels) break
         const coarser = this.source.coarser(level)
         if (!coarser) break
         level = coarser
@@ -551,6 +551,7 @@ export const ZarrLayer = L.Layer.extend({
         lonEast: geometry.lonEast,
         latSouth: geometry.latSouth,
         latNorth: geometry.latNorth,
+        maxTexels,
         signal: controller.signal,
       })
       if (version !== this._version || !this._gl) return
@@ -739,7 +740,7 @@ export const ZarrLayer = L.Layer.extend({
   },
 
   _getProjection() {
-    this._projectionInfo ??= projectionInfo(this._map.options.crs)
+    this._projectionInfo ??= projectionInfo(this._map.options.crs, this.options.geographic)
     return this._projectionInfo
   },
 })

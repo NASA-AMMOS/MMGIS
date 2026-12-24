@@ -19,6 +19,7 @@ import * as zarr from 'zarrita'
 
 import { CachingStore } from './caching-store.js'
 import { readPacking } from './packing.js'
+import { columnWindow, rowWindow, storedColumns } from './window.js'
 
 const LON_NAMES = ['lon', 'longitude', 'x', 'Longitude', 'X', 'lng']
 const LAT_NAMES = ['lat', 'latitude', 'y', 'Latitude', 'Y']
@@ -267,106 +268,52 @@ export class ZarrSource {
    *
    * `lonWest`/`lonEast` may run past +/-180: a window crossing the
    * antimeridian is read as two column ranges and stitched, so the seam is
-   * covered by data instead of falling in a gap.
+   * covered by data instead of falling in a gap. The window comes back west to
+   * east whichever way the store runs, and with no axis over `maxTexels`.
    */
-  async readWindow({ level, lonWest, lonEast, latSouth, latNorth, signal }) {
+  async readWindow({ level, lonWest, lonEast, latSouth, latNorth, maxTexels = MAX_TEXELS, signal }) {
     const { lon, lat } = level
-    // A projected (metre) grid never wraps: its axis is a bounded span, not a
-    // 360-degree circle, so `fullWidth` and the antimeridian split below are
-    // gated off and columns are simply clamped to the data instead.
-    //
-    // Nor does a *regional* lon/lat grid -- an EMIT scene is 1.28 degrees wide,
-    // and taking its columns modulo `lon.size` would answer a window 5 degrees
-    // away with the scene's own pixels, painting copies of it across the map.
-    // Only a grid that actually closes on itself gets the wrap.
-    const wraps = this.geographic && lon.size * Math.abs(lon.step) >= 360 - Math.abs(lon.step)
-    const fullWidth = wraps && lonEast - lonWest >= 360 - lon.step
+    const columns = columnWindow(lon, { lonWest, lonEast, geographic: this.geographic, maxTexels })
+    const rows = rowWindow(lat, { latSouth, latNorth, maxTexels })
+    if (!columns || !rows) return null
 
-    const colOf = (value) => (value - lon.min) / lon.step
-    const rowOf = (value) =>
-      lat.ascending ? (value - lat.min) / lat.step : (lat.max - value) / lat.step
-
-    const startCol = fullWidth ? 0 : Math.floor(colOf(lonWest))
-    const endCol = fullWidth ? lon.size : Math.ceil(colOf(lonEast))
-    const latLow = lat.ascending ? latSouth : latNorth
-    const latHigh = lat.ascending ? latNorth : latSouth
-    const startRow = Math.max(0, Math.floor(rowOf(latLow)))
-    const endRow = Math.min(lat.size, Math.ceil(rowOf(latHigh)))
-    if (endRow <= startRow) return null
-
-    // Column ranges. A global geographic grid wraps across the antimeridian;
-    // anything else clamps to [0, size) with no wrap (the window may fall
-    // partly, or wholly, outside the data).
-    const ranges = []
-    let firstCol
-    if (fullWidth) {
-      ranges.push([0, lon.size])
-      firstCol = 0
-    } else if (!wraps) {
-      const a = Math.max(0, Math.min(lon.size, startCol))
-      const b = Math.max(0, Math.min(lon.size, endCol))
-      if (b <= a) return null
-      ranges.push([a, b])
-      firstCol = a
-    } else {
-      if (endCol <= startCol) return null
-      const wrap = (c) => ((c % lon.size) + lon.size) % lon.size
-      const width = endCol - startCol
-      const first = wrap(startCol)
-      firstCol = first
-      if (first + width <= lon.size) {
-        ranges.push([first, first + width])
-      } else {
-        ranges.push([first, lon.size], [0, first + width - lon.size])
-      }
-    }
-
-    const height = endRow - startRow
-    const width = ranges.reduce((sum, [a, b]) => sum + (b - a), 0)
+    const { width } = columns
+    const { height } = rows
     const data = new this.texture.ArrayType(width * height)
     const lonFirst = level.lonIndex < level.latIndex
 
     let xOffset = 0
-    for (const [colStart, colEnd] of ranges) {
+    for (const run of columns.runs) {
       const args = new Array(level.dims.length).fill(0)
       for (let i = 0; i < level.dims.length; i++) {
         const name = level.dims[i]
-        if (i === level.lonIndex) args[i] = zarr.slice(colStart, colEnd)
-        else if (i === level.latIndex) args[i] = zarr.slice(startRow, endRow)
+        if (i === level.lonIndex) args[i] = zarr.slice(...storedColumns(lon, run, columns.stride))
+        else if (i === level.latIndex) args[i] = zarr.slice(rows.start, rows.start + (height - 1) * rows.stride + 1, rows.stride)
         else args[i] = this.selectors[name] ?? 0
       }
       const chunk = await zarr.get(level.array, args, { opts: { signal } })
       const source = chunk.data
-      const cols = colEnd - colStart
+      const cols = run.count
       for (let row = 0; row < height; row++) {
         for (let col = 0; col < cols; col++) {
           // `chunk` is lat-major unless the array stores lon first.
           const from = lonFirst ? col * height + row : row * cols + col
-          data[row * width + xOffset + col] = Number(source[from])
+          const to = lon.ascending ? col : cols - 1 - col
+          data[row * width + xOffset + to] = Number(source[from])
         }
       }
       xOffset += cols
     }
-
-    const stepLon = lon.step
-    const stepLat = lat.step
-    // A wrapped window anchors on the unclamped `startCol`, since the shader
-    // folds longitude back into it; a clamped window anchors on `firstCol` so
-    // the texture lands where the data actually starts.
-    const windowWest = fullWidth
-      ? lon.min
-      : lon.min + (wraps ? startCol : firstCol) * lon.step
-    const rowTop = lat.ascending ? lat.min + startRow * lat.step : lat.max - startRow * lat.step
 
     return {
       data,
       width,
       height,
       level,
-      lonWest: windowWest,
-      lonEast: windowWest + width * stepLon,
-      latSouth: lat.ascending ? rowTop : rowTop - height * stepLat,
-      latNorth: lat.ascending ? rowTop + height * stepLat : rowTop,
+      lonWest: columns.west,
+      lonEast: columns.east,
+      latSouth: rows.south,
+      latNorth: rows.north,
       latAscending: lat.ascending,
     }
   }

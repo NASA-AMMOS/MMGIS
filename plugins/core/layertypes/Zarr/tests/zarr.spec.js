@@ -19,6 +19,13 @@ import {
 } from '../lib/slices.js'
 import { absoluteUrl } from '../lib/url.js'
 import { readPacking } from '../lib/packing.js'
+import { MERCATOR, normToLon, projectionInfo } from '../lib/projection.js'
+import {
+    columnWindow,
+    rowWindow,
+    storedColumns,
+    worldRows,
+} from '../lib/window.js'
 
 const validate = require('../../../backend/Config/validate')
 
@@ -73,6 +80,82 @@ test.describe('no-data and packing @unit', () => {
         expect([range.noDataMin, range.noDataMax]).toEqual([-5, 5])
         const limits = readPacking({ valid_min: 0, valid_max: 9 })
         expect([limits.noDataMin, limits.noDataMax]).toEqual([0, 9])
+    })
+})
+
+test.describe('windows @unit', () => {
+    const axis = (min, step, size, ascending = true) => ({
+        min,
+        max: min + step * size,
+        step,
+        size,
+        ascending,
+    })
+    const columns = (lon, lonWest, lonEast, options) =>
+        columnWindow(lon, {
+            lonWest,
+            lonEast,
+            geographic: true,
+            maxTexels: 4096,
+            ...options,
+        })
+
+    test('a descending x axis is read from its far end', () => {
+        // Stored as 3, 2, 1 degrees: the cell at 1 degree is the last.
+        const lon = axis(0.5, 1, 3, false)
+        const { runs, stride } = columns(lon, 0.6, 1.4)
+        expect(storedColumns(lon, runs[0], stride)).toEqual([2, 3, 1])
+        expect(storedColumns({ ...lon, ascending: true }, runs[0], stride)).toEqual([0, 1, 1])
+    })
+
+    test('a global grid is read across the antimeridian in two runs', () => {
+        const window = columns(axis(-180, 1, 360), 170, 190)
+        expect(window.runs).toEqual([
+            { start: 350, count: 10 },
+            { start: 0, count: 10 },
+        ])
+        expect([window.west, window.east]).toEqual([170, 190])
+    })
+
+    test('a regional grid stored at 350E is found at 10W, once', () => {
+        const lon = axis(349.5, 0.5, 6)
+        expect(columns(lon, -11, -9).runs).toEqual([{ start: 0, count: 3 }])
+        expect(columns(lon, 9, 11)).toBe(null)
+        expect(columns(lon, -360, 360).width).toBe(6)
+        // Projected units do not repeat every 360.
+        expect(columns(lon, -11, -9, { geographic: false })).toBe(null)
+    })
+
+    test('a span over the texture limit is thinned, keeping its extent', () => {
+        const window = columns(axis(-180, 0.02, 18000), -180, 180)
+        expect(window.width).toBeLessThanOrEqual(4096)
+        expect(window.stride).toBe(5)
+        expect([window.west, window.east]).toEqual([-180, 180])
+        const lat = axis(-90, 0.02, 9000, false)
+        const rows = rowWindow(lat, { latSouth: -90, latNorth: 90, maxTexels: 4096 })
+        expect(rows).toEqual({ start: 1, stride: 3, height: 3000, south: -90, north: 90 })
+        // Thinned across the antimeridian, the runs stay evenly spaced.
+        const { runs, stride } = columns(axis(-180, 1, 360), 90, 270, { maxTexels: 26 })
+        const last = runs[0].start + (runs[0].count - 1) * stride
+        expect(runs[1].start).toBe(last + stride - 360)
+    })
+
+    test("tile rows follow the map's origin", () => {
+        const world = (min, max) => ({ min: { y: min }, max: { y: max } })
+        expect(worldRows(world(0, 1024.0000001), 512)).toEqual([0, 2])
+        expect(worldRows(world(-684.8, 0.03), 512)).toEqual([-2, 1])
+        expect(worldRows(null, 512)).toEqual([-Infinity, Infinity])
+    })
+
+    test('a projected grid on a Web Mercator map is placed in meters', () => {
+        const half = Math.PI * 6378137
+        const crs = {
+            code: 'EPSG:3857',
+            transformation: { _a: 0.5 / half, _b: 0.5, _c: -0.5 / half, _d: 0.5 },
+        }
+        expect(projectionInfo(crs).mode).toBe(MERCATOR)
+        expect(normToLon(projectionInfo(crs), 0)).toBe(-180)
+        expect(normToLon(projectionInfo(crs, false), 0)).toBeCloseTo(-half, 3)
     })
 })
 
