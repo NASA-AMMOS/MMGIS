@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers, can } = require("../../../../../API/permissions/authorize");
+const { authorize } = require("../../../../../API/permissions/authorize");
 const { spawn } = require("child_process");
 const path = require("path");
 const zlib = require("zlib");
@@ -87,19 +87,7 @@ router.post(
     return res.status(400).json({ error: true, message: "shadowReach must be a finite number" });
   }
 
-  const missionName = validateMissionsPath.extractMissionFromPath(pathResult.decoded);
-  const missionRes =
-    missionName && missionName !== "__invalid_path__"
-      ? await resolvers.mission(() => missionName)(req)
-      : null;
-  if (missionRes) {
-    if (!(await can(req, "mission.view", missionRes))) {
-      return res.status(403).json({ error: true, message: "Forbidden" });
-    }
-  } else if (
-    !require("../../../../../API/permissions/siteAccess").guestsAllowed() &&
-    !(await can(req, "site.admin"))
-  ) {
+  if (!(await validateMissionsPath.canViewMissionsPath(req, pathResult))) {
     return res.status(403).json({ error: true, message: "Forbidden" });
   }
 
