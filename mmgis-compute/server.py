@@ -14,6 +14,7 @@ import argparse
 import collections
 import hashlib
 import inspect
+import io
 import json
 import multiprocessing
 import os
@@ -516,6 +517,67 @@ class ComputePool:
                 pass
 
 
+class _DeadlineRawIO(io.RawIOBase):
+    """Raw socket reader that enforces an absolute per-request read deadline."""
+
+    def __init__(self, sock, timeout_s):
+        self._sock = sock
+        self._timeout_s = timeout_s
+        self.deadline = time.monotonic() + timeout_s
+
+    def readable(self):
+        return True
+
+    def reset_deadline(self):
+        self.deadline = time.monotonic() + self._timeout_s
+
+    def readinto(self, b):
+        rem = self.deadline - time.monotonic()
+        if rem <= 0:
+            raise socket.timeout("Request read deadline exceeded")
+        self._sock.settimeout(rem)
+        return self._sock.recv_into(b)
+
+
+class _HeaderInspectingReader:
+    """Wraps a BufferedReader to detect bare CR in HTTP header lines."""
+
+    def __init__(self, buf):
+        self._buf = buf
+        self.in_headers = True
+        self.saw_bare_cr = False
+
+    def reset(self):
+        self.in_headers = True
+        self.saw_bare_cr = False
+
+    def readline(self, size=-1):
+        line = self._buf.readline(size)
+        if self.in_headers and line:
+            if line in (b"\r\n", b"\n"):
+                self.in_headers = False
+            else:
+                body = (
+                    line[:-2]
+                    if line.endswith(b"\r\n")
+                    else line[:-1]
+                    if line.endswith(b"\n")
+                    else line
+                )
+                if b"\r" in body:
+                    self.saw_bare_cr = True
+        return line
+
+    def read(self, size=-1):
+        return self._buf.read(size)
+
+    def close(self):
+        return self._buf.close()
+
+    def __getattr__(self, name):
+        return getattr(self._buf, name)
+
+
 def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
     class ComputeRequestHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -523,6 +585,23 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
         timeout = 30
         server_version = "mmgis-compute"
         sys_version = ""
+
+        def setup(self):
+            super().setup()
+            try:
+                self.rfile.close()
+            except Exception:
+                pass
+            self._raw_io = _DeadlineRawIO(self.connection, self.timeout)
+            self._header_reader = _HeaderInspectingReader(
+                io.BufferedReader(self._raw_io, buffer_size=8192)
+            )
+            self.rfile = self._header_reader
+
+        def handle_one_request(self):
+            self._raw_io.reset_deadline()
+            self._header_reader.reset()
+            return super().handle_one_request()
 
         def log_message(self, format, *args):
             if os.environ.get("MMGIS_COMPUTE_VERBOSE") == "true":
@@ -563,8 +642,12 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
         def _reject_bad_framing(self, allow_body):
             # Reject malformed header blocks (e.g. "Transfer-Encoding : chunked" where
             # email.parser stops parsing headers, records a defect, and dumps trailing
-            # headers into get_payload()).
-            if getattr(self.headers, "defects", None) or self.headers.get_payload():
+            # headers into get_payload(), or bare CR inside header lines).
+            if (
+                getattr(self._header_reader, "saw_bare_cr", False)
+                or getattr(self.headers, "defects", None)
+                or self.headers.get_payload()
+            ):
                 self._send_json(
                     400,
                     {"error": True, "message": "Malformed HTTP headers"},
@@ -572,11 +655,11 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                 )
                 self.close_connection = True
                 return True
-            for header_name in self.headers.keys():
-                if any(ch.isspace() for ch in header_name):
+            for header_name, header_val in self.headers.items():
+                if any(ch.isspace() for ch in header_name) or "\r" in header_val or "\n" in header_val:
                     self._send_json(
                         400,
-                        {"error": True, "message": "Invalid header name"},
+                        {"error": True, "message": "Invalid header"},
                         {"Connection": "close"},
                     )
                     self.close_connection = True
@@ -599,7 +682,7 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                 self.close_connection = True
                 return True
             if cl_values:
-                raw_cl = cl_values[0].strip()
+                raw_cl = cl_values[0].strip(" \t")
                 if not raw_cl.isdigit() or not raw_cl.isascii():
                     self._send_json(
                         400,
@@ -632,7 +715,7 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
             cl_values = self.headers.get_all("Content-Length") or []
             if len(cl_values) > 1:
                 raise BadRequestError("Duplicate Content-Length headers")
-            raw_len = cl_values[0].strip() if cl_values else "0"
+            raw_len = cl_values[0].strip(" \t") if cl_values else "0"
             if not raw_len.isdigit() or not raw_len.isascii():
                 raise BadRequestError("Invalid Content-Length header")
             length = int(raw_len)
