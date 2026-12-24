@@ -44,8 +44,16 @@ function isBinaryTilePath(reqPath) {
   );
 }
 
-function enforcePrivateCacheIfProtected(proxyRes) {
-  if (siteAccess.guestsAllowed()) return;
+function enforcePrivateCacheIfProtected(proxyRes, req) {
+  const isPublicSite = siteAccess.guestsAllowed();
+  const hasAuth =
+    req &&
+    Boolean(
+      req.headers?.cookie ||
+        req.headers?.authorization ||
+        (req.principal && req.principal.kind !== "anonymous")
+    );
+  if (isPublicSite && !hasAuth) return;
   const cc = proxyRes.headers["cache-control"];
   if (cc && /\bpublic\b/i.test(cc)) {
     proxyRes.headers["cache-control"] = cc.replace(/\bpublic\b/gi, "private");
