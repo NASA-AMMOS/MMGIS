@@ -123,6 +123,45 @@ test.describe('Config API', () => {
     if (idx > -1) testMissionsCreated.splice(idx, 1);
   });
 
+  // POST /api/configure/upsert — neither config nor a saved version given
+  test('POST /api/configure/upsert without config or version returns 400', async ({ request }) => {
+    const testMission = `UpsertNoConfig-${Date.now()}`;
+
+    const addRes = await request.post(`${baseURL}/api/configure/add`, {
+      data: { mission: testMission },
+    });
+    const addBody = await addRes.json();
+
+    if (addBody.status !== 'success') {
+      test.skip(true, 'Config add requires SuperAdmin — skipping upsert test');
+      return;
+    }
+    testMissionsCreated.push(testMission);
+
+    // No config and no version
+    const noneRes = await request.post(`${baseURL}/api/configure/upsert`, {
+      data: { mission: testMission },
+    });
+    expect(noneRes.status()).toBe(400);
+    const noneBody = await noneRes.json();
+    expect(noneBody.status).toBe('failure');
+
+    // A version that does not exist and no config
+    const missingVersionRes = await request.post(`${baseURL}/api/configure/upsert`, {
+      data: { mission: testMission, version: 999999 },
+    });
+    expect(missingVersionRes.status()).toBe(400);
+    const missingVersionBody = await missingVersionRes.json();
+    expect(missingVersionBody.status).toBe('failure');
+
+    // Clean up
+    await request.post(`${baseURL}/api/configure/destroy`, {
+      data: { mission: testMission },
+    });
+    const idx = testMissionsCreated.indexOf(testMission);
+    if (idx > -1) testMissionsCreated.splice(idx, 1);
+  });
+
   // POST /api/configure/destroy — delete test mission, verify gone
   test('POST /api/configure/destroy deletes a mission', async ({ request }) => {
     const testMission = `DestroyMission-${Date.now()}`;
