@@ -21,15 +21,53 @@ const COMPARABLE_CHART_TYPES = new Set([
     'parallel',
 ])
 
-function getLeafletLayerFeatures(layerName) {
-    const group = layerName ? L_.layers?.layer?.[layerName] : null
-    if (!group || typeof group.eachLayer !== 'function') return []
-    const features = []
-    group.eachLayer((sub) => {
-        if (sub?.feature) {
-            features.push(sub.feature)
+function getLeafletLayerGroup(layerName) {
+    if (!layerName || !L_.layers?.layer) return null
+    if (L_.layers.layer[layerName]) return L_.layers.layer[layerName]
+    if (typeof L_.asLayerUUID === 'function') {
+        const uuid = L_.asLayerUUID(layerName)
+        if (uuid && L_.layers.layer[uuid]) return L_.layers.layer[uuid]
+    }
+    return null
+}
+
+function walkFeatureSublayers(group, visitor, visited = new Set()) {
+    if (!group || visited.has(group)) return
+    visited.add(group)
+    if (typeof group.eachLayer === 'function') {
+        group.eachLayer((sub) => {
+            if (!sub) return
+            if (sub.feature) {
+                visitor(sub)
+            } else if (typeof sub.eachLayer === 'function') {
+                walkFeatureSublayers(sub, visitor, visited)
+            }
+        })
+    } else if (Array.isArray(group)) {
+        for (const sub of group) {
+            if (!sub) continue
+            if (sub.feature) {
+                visitor(sub)
+            } else if (typeof sub.eachLayer === 'function') {
+                walkFeatureSublayers(sub, visitor, visited)
+            }
         }
+    }
+}
+
+function getLeafletLayerFeatures(layerName) {
+    const group = getLeafletLayerGroup(layerName)
+    if (!group) return []
+    const features = []
+    walkFeatureSublayers(group, (sub) => {
+        features.push(sub.feature)
     })
+    if (
+        features.length === 0 &&
+        Array.isArray(group._sourceGeoJSON?.features)
+    ) {
+        return group._sourceGeoJSON.features
+    }
     return features
 }
 
@@ -187,14 +225,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     }
 
     function findLayersByIds(layerName, idSet) {
-        const group = layerName ? L_.layers?.layer?.[layerName] : null
-        if (!group || typeof group.eachLayer !== 'function') return { matched: [], all: [] }
+        const group = getLeafletLayerGroup(layerName)
+        if (!group) return { matched: [], all: [] }
         const config = currentItem?.config || {}
         const idField = config.nodeIdField || config.idField || null
         const matched = []
         const all = []
-        group.eachLayer((sub) => {
-            if (!sub?.feature) return
+        walkFeatureSublayers(group, (sub) => {
             all.push(sub)
             if (!idSet || idSet.size === 0) return
             const val = idField
@@ -683,7 +720,11 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         currentCtx = ctx
         activeFeature = ctx.feature || null
         hoveredFeature = null
-        if (currentData) {
+        const hasLoadedData =
+            currentData &&
+            ((currentData.kind === 'table' && currentData.rows.length > 0) ||
+                (currentData.kind === 'tree' && Boolean(currentData.root)))
+        if (hasLoadedData) {
             renderOption()
         } else {
             loadAndRender()
