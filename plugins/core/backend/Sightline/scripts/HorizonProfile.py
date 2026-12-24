@@ -107,7 +107,7 @@ def getPixelScale(ds):
         return ((pixelWidth + pixelHeight) / 2.0) * linear_unit
     else:
         mid_lat = transform[3] + (ds.RasterYSize / 2.0) * transform[5]
-        deg2m = 111320.0 * math.cos(math.radians(mid_lat))
+        deg2m = math.radians(srs.GetSemiMajor()) * math.cos(math.radians(mid_lat))
         return ((pixelWidth + pixelHeight) / 2.0) * deg2m
 
 
@@ -155,8 +155,8 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
         px_scale_y = abs(gt[5]) * lu
     else:
         obs_lat = gt[3] + obs_py * gt[5]
-        px_scale_x = abs(gt[1]) * 111320.0 * math.cos(math.radians(obs_lat))
-        px_scale_y = abs(gt[5]) * 111320.0
+        px_scale_x = abs(gt[1]) * math.radians(srs.GetSemiMajor()) * math.cos(math.radians(obs_lat))
+        px_scale_y = abs(gt[5]) * math.radians(srs.GetSemiMajor())
 
     xSize = ds.RasterXSize
     ySize = ds.RasterYSize

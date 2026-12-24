@@ -484,7 +484,7 @@ def get_pixel_scale(dem_rows, gt, srs):
         return ((pw + ph) / 2.0) * linear_unit
     else:
         mid_lat = gt[3] + (dem_rows / 2.0) * gt[5]
-        deg2m = 111320.0 * math.cos(math.radians(mid_lat))
+        deg2m = math.radians(srs.GetSemiMajor()) * math.cos(math.radians(mid_lat))
         return ((pw + ph) / 2.0) * deg2m
 
 
