@@ -133,4 +133,85 @@ test.describe("API/computeQueue", () => {
     expect(env.NUMBA_NUM_THREADS).toBe("1");
     expect(env.CUSTOM_VAR).toBe("ok");
   });
+
+  test("Utils routes wire runWithSlot with (req, res, release), release slots, and return 503 when full", async () => {
+    const express = require("express");
+    const http = require("http");
+    const cq = require("../../API/computeQueue");
+    const utilsRouter = require("../../plugins/core/backend/Utils/routes/utils.js");
+
+    const projLayer = utilsRouter.stack.find(
+      (l) => l.route && l.route.path === "/proj42wkt"
+    );
+    const bulkLayer = utilsRouter.stack.find(
+      (l) => l.route && l.route.path === "/ll2aerll_bulk"
+    );
+    expect(projLayer).toBeTruthy();
+    expect(bulkLayer).toBeTruthy();
+
+    const app = express();
+    app.use(express.json());
+    app.get(
+      "/proj42wkt",
+      projLayer.route.stack[projLayer.route.stack.length - 1].handle
+    );
+    app.post(
+      "/ll2aerll_bulk",
+      bulkLayer.route.stack[bulkLayer.route.stack.length - 1].handle
+    );
+
+    const server = http.createServer(app);
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address();
+
+    try {
+      // 1. Normal execution: must invoke Python via runWithSlot and release slot
+      const res1 = await fetch(
+        `http://127.0.0.1:${port}/proj42wkt?proj4=${encodeURIComponent("+proj=longlat +datum=WGS84 +no_defs")}`
+      );
+      const body1 = await res1.text();
+      expect(body1).not.toContain("res.on is not a function");
+      expect(cq.stats()).toMatchObject({ active: 0, queued: 0 });
+
+      const res2 = await fetch(`http://127.0.0.1:${port}/ll2aerll_bulk`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lng: 0,
+          lat: 0,
+          height: 0,
+          target: "SUN",
+          times: ["2026-01-01T00:00:00"],
+        }),
+      });
+      const body2 = await res2.text();
+      expect(body2).not.toContain("res.on is not a function");
+      expect(cq.stats()).toMatchObject({ active: 0, queued: 0 });
+
+      // 2. Queue saturation: must return 503 with Retry-After: 5
+      const { maxConcurrency, maxQueue } = cq.stats();
+      const releases = [];
+      const queuedPromises = [];
+      for (let i = 0; i < maxConcurrency; i++) {
+        releases.push(await cq.acquire());
+      }
+      const ac = new AbortController();
+      for (let i = 0; i < maxQueue; i++) {
+        queuedPromises.push(cq.acquire(ac.signal).catch(() => {}));
+      }
+
+      const overflowRes = await fetch(
+        `http://127.0.0.1:${port}/proj42wkt?proj4=${encodeURIComponent("+proj=longlat +datum=WGS84 +no_defs")}`
+      );
+      expect(overflowRes.status).toBe(503);
+      expect(overflowRes.headers.get("retry-after")).toBe("5");
+
+      ac.abort();
+      await Promise.all(queuedPromises);
+      for (const rel of releases) rel();
+      expect(cq.stats()).toMatchObject({ active: 0, queued: 0 });
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
 });
