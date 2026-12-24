@@ -132,9 +132,12 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
           return;
         }
 
-        // /cog/stac is always admin-only regardless of SITE_ACCESS
+        // /cog/stac is always admin-only regardless of SITE_ACCESS, and still
+        // enforces same-origin CSRF protection and adjacent-server policy.
         if (url.includes('/cog/stac')) {
-          ensureAdmin()(req, res, next);
+          ensureAdmin()(req, res, () =>
+            ensureUserForAdjacentServers("titiler")(req, res, next)
+          );
           return;
         }
 
