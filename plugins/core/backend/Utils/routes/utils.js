@@ -423,7 +423,10 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getprofile",
-  capability: "site.view",
+  capability: "mission.view",
+  resolver: resolvers.mission(
+    (req) => extractMissionFromPath(req.body?.path) || "__unknown_mission__",
+  ),
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -513,7 +516,10 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getbands",
-  capability: "site.view",
+  capability: "mission.view",
+  resolver: resolvers.mission(
+    (req) => extractMissionFromPath(req.body?.path) || "__unknown_mission__",
+  ),
   middleware: [computeLimiter],
   surfaces: {
     mcp: {
@@ -587,7 +593,10 @@ defineRoute(router, {
 defineRoute(router, {
   method: "post",
   path: "/getminmax",
-  capability: "site.view",
+  capability: "mission.view",
+  resolver: resolvers.mission(
+    (req) => extractMissionFromPath(req.body?.path) || "__unknown_mission__",
+  ),
   middleware: [computeLimiter],
   surfaces: {
     mcp: {

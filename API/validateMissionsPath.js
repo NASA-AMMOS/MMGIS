@@ -92,6 +92,18 @@ function validateMissionsPath(rawPath) {
   return resolveInMissions(once.decoded);
 }
 
+function extractMissionFromPath(rawPath) {
+  if (typeof rawPath !== "string" || !rawPath.trim()) return null;
+  if (rawPath.includes("\0") || /%00/i.test(rawPath)) return "__invalid_path__";
+  const deep = fullyDecodePath(rawPath.trim()).decoded;
+  if (deep.includes("\0") || deep.includes("\\")) return "__invalid_path__";
+  if (deep.split("/").some((seg) => seg === "..")) return "__invalid_path__";
+  const normalized = path.posix.normalize(deep);
+  const m = normalized.match(/^\/?Missions\/([^/]+)(?:\/|$)/i);
+  return m ? m[1] : null;
+}
+
 module.exports = validateMissionsPath;
 module.exports.fullyDecodePath = fullyDecodePath;
 module.exports.decodePathOnce = decodePathOnce;
+module.exports.extractMissionFromPath = extractMissionFromPath;

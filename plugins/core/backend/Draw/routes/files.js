@@ -27,7 +27,12 @@ const Utils = require("../../../../../API/utils");
 
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { sameOriginOnly } = require("../../../../../API/connections/routes");
 const db = database.db;
+
+router.use((req, res, next) =>
+  req.method !== "GET" && req.method !== "HEAD" ? sameOriginOnly(req, res, next) : next(),
+);
 
 const historyKey = {
   0: "Add",

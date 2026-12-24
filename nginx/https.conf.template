@@ -62,7 +62,7 @@ server {
     proxy_cache mmgis_tiles;
     proxy_cache_methods GET HEAD;
     proxy_cache_key "$scheme$http_host$uri";
-    proxy_ignore_headers Cache-Control Set-Cookie;
+    proxy_ignore_headers Cache-Control;
     proxy_hide_header Set-Cookie;
     proxy_cache_valid 200 1h;
     proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
@@ -89,7 +89,7 @@ server {
     proxy_cache mmgis_tiles;
     proxy_cache_methods GET HEAD;
     proxy_cache_key "$scheme$http_host$request_uri";
-    proxy_ignore_headers Cache-Control Set-Cookie;
+    proxy_ignore_headers Cache-Control;
     proxy_hide_header Set-Cookie;
     proxy_cache_valid 200 5m;
     proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
