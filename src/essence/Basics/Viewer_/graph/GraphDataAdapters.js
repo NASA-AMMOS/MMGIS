@@ -1,0 +1,433 @@
+/**
+ * Pure data adapters, scope filters, and temporal filters for Viewer graphs.
+ *
+ * Keeps all vector/dataset/geodataset/tree acquisition and normalization logic
+ * free of DOM/jQuery globals so it can be unit-tested directly in Node.
+ */
+
+export function getProp(obj, path) {
+    if (obj == null || typeof path !== 'string' || path.length === 0) {
+        return undefined
+    }
+    if (Object.prototype.hasOwnProperty.call(obj, path)) {
+        return obj[path]
+    }
+    const parts = path.split('.')
+    let cur = obj
+    for (let i = 0; i < parts.length; i++) {
+        if (cur == null || typeof cur !== 'object') return undefined
+        cur = cur[parts[i]]
+    }
+    return cur
+}
+
+export function getFeatureId(feature, idField) {
+    if (!feature) return null
+    const props = feature.properties || {}
+    if (idField) {
+        const val = getProp(props, idField)
+        if (val != null) return String(val)
+    }
+    if (feature.id != null) return String(feature.id)
+    if (props.id != null) return String(props.id)
+    if (props.name != null) return String(props.name)
+    return null
+}
+
+/**
+ * Extracts a representative [lng, lat] or bounding box for any GeoJSON geometry
+ * and checks whether it intersects a Leaflet-like bounds object:
+ * { south, west, north, east }.
+ */
+export function geometryIntersectsBounds(geometry, bounds) {
+    if (!geometry || !bounds) return false
+    const { south, west, north, east } = bounds
+    if (
+        !Number.isFinite(south) ||
+        !Number.isFinite(west) ||
+        !Number.isFinite(north) ||
+        !Number.isFinite(east)
+    ) {
+        return true
+    }
+
+    let minLng = Infinity
+    let maxLng = -Infinity
+    let minLat = Infinity
+    let maxLat = -Infinity
+
+    function walkCoords(coords) {
+        if (!Array.isArray(coords) || coords.length === 0) return
+        if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+            const lng = coords[0]
+            const lat = coords[1]
+            if (lng < minLng) minLng = lng
+            if (lng > maxLng) maxLng = lng
+            if (lat < minLat) minLat = lat
+            if (lat > maxLat) maxLat = lat
+            return
+        }
+        for (let i = 0; i < coords.length; i++) {
+            walkCoords(coords[i])
+        }
+    }
+
+    if (geometry.type === 'GeometryCollection' && Array.isArray(geometry.geometries)) {
+        for (const g of geometry.geometries) {
+            if (geometryIntersectsBounds(g, bounds)) return true
+        }
+        return false
+    }
+
+    walkCoords(geometry.coordinates)
+    if (!Number.isFinite(minLng)) return false
+
+    return maxLng >= west && minLng <= east && maxLat >= south && minLat <= north
+}
+
+/**
+ * Resolves the active feature list according to selection scope:
+ * - 'feature'  -> [activeFeature] (or [] if none)
+ * - 'layer'    -> all features in layerFeatures
+ * - 'viewport' -> layerFeatures intersecting bounds
+ */
+export function selectScopedFeatures({
+    scope = 'feature',
+    activeFeature = null,
+    layerFeatures = [],
+    bounds = null,
+} = {}) {
+    if (scope === 'feature') {
+        return activeFeature ? [activeFeature] : []
+    }
+    const all = Array.isArray(layerFeatures) ? layerFeatures : []
+    if (scope === 'viewport' && bounds) {
+        return all.filter((f) => geometryIntersectsBounds(f?.geometry, bounds))
+    }
+    return all
+}
+
+export function parseTimestamp(value) {
+    if (value == null || value === '') return null
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : null
+    }
+    if (value instanceof Date) {
+        const ms = value.getTime()
+        return Number.isFinite(ms) ? ms : null
+    }
+    if (typeof value === 'string') {
+        const ms = Date.parse(value)
+        return Number.isFinite(ms) ? ms : null
+    }
+    return null
+}
+
+/**
+ * Applies temporal filtering/sorting to normalized rows:
+ * - 'none'      -> pass through
+ * - 'snapshot'  -> active at currentTime (or endTime); if endTimeField exists,
+ *                  start <= t <= end, else <= t (keeping latest per entity if idField set)
+ * - 'range'     -> rows whose time overlaps [startTime, endTime]
+ * - 'over-time' -> sorted chronologically by timeField (optionally constrained to [startTime, endTime])
+ */
+export function applyTemporalFilter(rows, config = {}, timeState = null) {
+    const mode = config.temporalMode || 'none'
+    if (!Array.isArray(rows) || rows.length === 0 || mode === 'none') {
+        return Array.isArray(rows) ? rows : []
+    }
+
+    const timeField = config.timeField || config.xField
+    const endTimeField = config.endTimeField || null
+    const startMs = parseTimestamp(timeState?.startTime)
+    const endMs = parseTimestamp(timeState?.endTime)
+    const currentMs = parseTimestamp(timeState?.currentTime) ?? endMs
+
+    if (mode === 'over-time') {
+        let filtered = rows
+        if (config.constrainToTimeWindow && startMs != null && endMs != null && timeField) {
+            filtered = rows.filter((row) => {
+                const t = parseTimestamp(getProp(row.values, timeField))
+                return t != null && t >= startMs && t <= endMs
+            })
+        }
+        if (!timeField) return filtered
+        return [...filtered].sort((a, b) => {
+            const ta = parseTimestamp(getProp(a.values, timeField)) ?? 0
+            const tb = parseTimestamp(getProp(b.values, timeField)) ?? 0
+            return ta - tb
+        })
+    }
+
+    if (!timeField) return rows
+
+    if (mode === 'range') {
+        if (startMs == null && endMs == null) return rows
+        return rows.filter((row) => {
+            const rowStart = parseTimestamp(getProp(row.values, timeField))
+            if (rowStart == null) return false
+            const rowEnd = endTimeField
+                ? parseTimestamp(getProp(row.values, endTimeField)) ?? rowStart
+                : rowStart
+            if (startMs != null && rowEnd < startMs) return false
+            if (endMs != null && rowStart > endMs) return false
+            return true
+        })
+    }
+
+    if (mode === 'snapshot') {
+        if (currentMs == null) return rows
+        const matching = rows.filter((row) => {
+            const rowStart = parseTimestamp(getProp(row.values, timeField))
+            if (rowStart == null) return false
+            if (endTimeField) {
+                const rowEnd =
+                    parseTimestamp(getProp(row.values, endTimeField)) ?? rowStart
+                return rowStart <= currentMs && currentMs <= rowEnd
+            }
+            return rowStart <= currentMs
+        })
+        if (!endTimeField && config.idField) {
+            // Keep the most recent reading at or before currentMs per entity
+            const latestById = new Map()
+            for (const row of matching) {
+                const key = String(getProp(row.values, config.idField) ?? row.featureId ?? '')
+                const t = parseTimestamp(getProp(row.values, timeField)) ?? -Infinity
+                const prev = latestById.get(key)
+                if (!prev || t > prev.t) {
+                    latestById.set(key, { t, row })
+                }
+            }
+            return Array.from(latestById.values()).map((entry) => entry.row)
+        }
+        return matching
+    }
+
+    return rows
+}
+
+/**
+ * Converts GeoJSON features into normalized table rows.
+ * Supports either one row per feature, or expanding an array property
+ * (e.g. `feature.properties.measurements`) into multiple rows per feature.
+ */
+export function featuresToRows(features, config = {}) {
+    const rows = []
+    const list = Array.isArray(features) ? features : []
+    const arrayProp = config.arrayProperty || null
+    const idField = config.idField || config.nodeIdField || null
+
+    for (let i = 0; i < list.length; i++) {
+        const feature = list[i]
+        if (!feature) continue
+        const props = feature.properties || {}
+        const featureId = getFeatureId(feature, idField) ?? String(i)
+
+        if (arrayProp) {
+            const arr = getProp(props, arrayProp)
+            if (Array.isArray(arr)) {
+                for (let j = 0; j < arr.length; j++) {
+                    const elem = arr[j]
+                    const values =
+                        elem && typeof elem === 'object' && !Array.isArray(elem)
+                            ? { ...props, ...elem }
+                            : { ...props, index: j, value: elem }
+                    rows.push({ values, feature, featureId })
+                }
+            }
+        } else {
+            rows.push({ values: props, feature, featureId })
+        }
+    }
+    return rows
+}
+
+/**
+ * Builds the query URL for GET /api/geodatasets/get.
+ */
+export function buildGeodatasetUrl(config = {}, ctx = {}) {
+    const rootPath = ctx.rootPath || ''
+    const layer = config.geodataset || config.sourceLayer || ''
+    const params = new URLSearchParams()
+    params.set('layer', layer)
+    params.set('type', 'geojson')
+
+    const scope = config.scope || 'feature'
+    const temporalMode = config.temporalMode || 'none'
+
+    if (scope === 'viewport' && ctx.bounds) {
+        const { south, west, north, east } = ctx.bounds
+        if (
+            Number.isFinite(west) &&
+            Number.isFinite(south) &&
+            Number.isFinite(east) &&
+            Number.isFinite(north)
+        ) {
+            params.set('minx', String(west))
+            params.set('miny', String(south))
+            params.set('maxx', String(east))
+            params.set('maxy', String(north))
+        }
+    }
+
+    if (
+        (temporalMode === 'range' ||
+            (temporalMode === 'over-time' && config.constrainToTimeWindow)) &&
+        ctx.timeState
+    ) {
+        if (ctx.timeState.startTime) {
+            params.set('starttime', String(ctx.timeState.startTime))
+        }
+        if (ctx.timeState.endTime) {
+            params.set('endtime', String(ctx.timeState.endTime))
+        }
+        if (config.timeField) {
+            params.set('startProp', config.timeField)
+        }
+        if (config.endTimeField) {
+            params.set('endProp', config.endTimeField)
+        }
+    }
+
+    if (scope === 'feature' && ctx.activeFeature && config.idField) {
+        const idVal = getProp(ctx.activeFeature.properties, config.idField)
+        if (idVal != null) {
+            const valType = typeof idVal === 'number' ? 'number' : 'string'
+            params.set('filters', `${config.idField}+eq+${valType}+${idVal}`)
+        }
+    }
+
+    if (config.limit != null) {
+        params.set('limit', String(config.limit))
+    }
+
+    return `${rootPath}/api/geodatasets/get?${params.toString()}`
+}
+
+/**
+ * Main data acquisition entry point. Resolves the configured source, scope,
+ * and temporal mode into a normalized `{ kind: 'table', rows }` or
+ * `{ kind: 'tree', root, rows }` payload.
+ */
+export async function acquireGraphData(config = {}, ctx = {}) {
+    const source = config.source || (config.chartType === 'tree' ? 'tree' : 'geojson')
+    const scope = config.scope || (source === 'tree' ? 'layer' : 'feature')
+    const fetchFn = ctx.fetchFn || (typeof fetch === 'function' ? fetch : null)
+    const rootPath = ctx.rootPath || ''
+
+    const scopedFeatures = selectScopedFeatures({
+        scope,
+        activeFeature: ctx.activeFeature,
+        layerFeatures: ctx.layerFeatures,
+        bounds: ctx.bounds,
+    })
+
+    if (source === 'tree') {
+        let root = config.treeData || null
+        if (!root && config.treeProperty && ctx.activeFeature?.properties) {
+            root = getProp(ctx.activeFeature.properties, config.treeProperty)
+        }
+        if (!root && config.treeUrl) {
+            const cache = ctx.treeCache
+            const resolvedUrl = ctx.resolveUrl
+                ? ctx.resolveUrl(config.treeUrl)
+                : config.treeUrl
+            if (cache && cache.has(resolvedUrl)) {
+                root = cache.get(resolvedUrl)
+            } else if (fetchFn) {
+                const res = await fetchFn(resolvedUrl, { credentials: 'include' })
+                if (!res.ok) {
+                    throw new Error(`Failed to fetch tree data (${res.status})`)
+                }
+                root = await res.json()
+                if (cache) cache.set(resolvedUrl, root)
+            }
+        }
+        const rows = featuresToRows(scopedFeatures, config)
+        return { kind: 'tree', root, rows }
+    }
+
+    if (source === 'geojson') {
+        const rawRows = featuresToRows(scopedFeatures, config)
+        const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
+        return { kind: 'table', rows }
+    }
+
+    if (source === 'dataset') {
+        if (!fetchFn) {
+            throw new Error('fetch is not available for dataset acquisition')
+        }
+        const datasetName = config.dataset || config.sourceLayer
+        if (!datasetName) {
+            return { kind: 'table', rows: [] }
+        }
+
+        let payload
+        if (scope === 'feature' && ctx.activeFeature && config.joinKey) {
+            const featureKey = config.featureJoinKey || config.joinKey
+            const value = getProp(ctx.activeFeature.properties, featureKey)
+            if (value == null) {
+                return { kind: 'table', rows: [] }
+            }
+            const res = await fetchFn(`${rootPath}/api/datasets/search`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                    layer: datasetName,
+                    key: config.joinKey,
+                    value: String(value),
+                }),
+            })
+            if (!res.ok) {
+                throw new Error(`Dataset search failed (${res.status})`)
+            }
+            payload = await res.json()
+        } else {
+            const url = `${rootPath}/api/datasets/download?layer=${encodeURIComponent(
+                datasetName
+            )}`
+            const res = await fetchFn(url, { credentials: 'include' })
+            if (!res.ok) {
+                throw new Error(`Dataset download failed (${res.status})`)
+            }
+            payload = await res.json()
+        }
+
+        if (payload?.status !== 'success' || !Array.isArray(payload.body)) {
+            return { kind: 'table', rows: [] }
+        }
+
+        const rawRows = payload.body.map((item, idx) => {
+            const values = item?.properties ? item.properties : item || {}
+            return {
+                values,
+                feature: item?.type === 'Feature' ? item : ctx.activeFeature || null,
+                featureId:
+                    getProp(values, config.idField) != null
+                        ? String(getProp(values, config.idField))
+                        : String(idx),
+            }
+        })
+        const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
+        return { kind: 'table', rows }
+    }
+
+    if (source === 'geodataset') {
+        if (!fetchFn) {
+            throw new Error('fetch is not available for geodataset acquisition')
+        }
+        const url = buildGeodatasetUrl(config, { ...ctx, rootPath })
+        const res = await fetchFn(url, { credentials: 'include' })
+        if (!res.ok) {
+            throw new Error(`Geodataset query failed (${res.status})`)
+        }
+        const geojson = await res.json()
+        const features = Array.isArray(geojson?.features) ? geojson.features : []
+        const rawRows = featuresToRows(features, config)
+        const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
+        return { kind: 'table', rows }
+    }
+
+    return { kind: 'table', rows: [] }
+}

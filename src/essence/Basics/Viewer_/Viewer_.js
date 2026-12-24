@@ -11,6 +11,9 @@ import { createModelRenderer } from './renderers/ModelRenderer'
 import { createPDFRenderer } from './renderers/PDFRenderer'
 import { createVideoRenderer } from './renderers/VideoRenderer'
 import { createGifRenderer } from './renderers/GifRenderer'
+import { createGraphRenderer } from './renderers/GraphRenderer'
+import defaultGraphRegistry from './graph/GraphRegistry'
+import { layerGraphsToItems } from './graph/GraphConfig'
 
 import './Viewer_.css'
 
@@ -115,7 +118,7 @@ var Viewer_ = {
                 width: '200px',
                 'text-align': 'center',
             })
-            .html('To begin, select any imagery-enabled feature.')
+            .html('To begin, select any imagery- or graph-enabled feature.')
         this.imageIntro.append(introMessage)
 
         this.lookupPath = L_.missionPath + 'Data/mosaic_parameters.csv'
@@ -152,6 +155,7 @@ var Viewer_ = {
         })
 
         // Register built-in renderers.
+        host.registerRenderer(createGraphRenderer(defaultGraphRegistry))
         host.registerRenderer(createModelRenderer())
         host.registerRenderer(createPhotosphereRenderer())
         host.registerRenderer(createPDFRenderer())
@@ -206,6 +210,14 @@ var Viewer_ = {
         return this._pendingRenderers.find((r) => r.id === id) || null
     },
 
+    registerGraphType: function (typeDef) {
+        return defaultGraphRegistry.registerGraphType(typeDef)
+    },
+
+    getGraphType: function (id) {
+        return defaultGraphRegistry.getGraphType(id)
+    },
+
     clearImage: function () {
         this.images = []
         this.items = []
@@ -257,12 +269,16 @@ var Viewer_ = {
     },
 
     // images is [ { 'url': '', 'name': '', 'isPanoramic': false }, ... ]
-    // Shows the first image too.
+    // Combines feature imagery with any graphs configured on the layer.
     changeImages: function (feature, layer) {
+        const layerName = layer?.options?.layerName || null
+        const layerData = layerName ? L_.layers?.data?.[layerName] : null
         let images = L_.propertiesToImages(
             feature.properties,
-            layer.options.metadata ? layer.options.metadata.base_url || '' : ''
+            layer?.options?.metadata ? layer.options.metadata.base_url || '' : ''
         )
+        const graphItems = layerGraphsToItems(layerData, layerName)
+        const combined = [...(images || []), ...graphItems]
 
         // Don't refresh if the same exact point is clicked,
         // that's just annoying. So skip over it.
@@ -270,13 +286,30 @@ var Viewer_ = {
             Viewer_.feature &&
             JSON.stringify(Viewer_.feature) === JSON.stringify(feature) &&
             Viewer_.layer &&
-            Viewer_.layer?.options?.layerName === layer?.options?.layerName
+            Viewer_.layer?.options?.layerName === layerName
         ) {
             return
         }
 
-        images = images || []
-        Viewer_.setItems(images, { feature, layer })
+        // If the user is currently viewing a graph from the same layer, keep
+        // that graph selected across feature clicks so canReuse updates
+        // highlight/selection smoothly instead of jumping back to index 0.
+        let initialIndex = 0
+        const currentItem =
+            Viewer_.lastImageId != null
+                ? Viewer_.items?.[Viewer_.lastImageId]
+                : null
+        if (currentItem?.type === 'graph' && currentItem.graphId) {
+            const matchingIdx = combined.findIndex(
+                (it) =>
+                    it.type === 'graph' && it.graphId === currentItem.graphId
+            )
+            if (matchingIdx >= 0) {
+                initialIndex = matchingIdx
+            }
+        }
+
+        Viewer_.setItems(combined, { feature, layer, initialIndex })
     },
 
     changeImage: function (imageId, setLocAfter) {

@@ -1,0 +1,382 @@
+import { test, expect } from '@playwright/test'
+import {
+    getProp,
+    geometryIntersectsBounds,
+    selectScopedFeatures,
+    applyTemporalFilter,
+    featuresToRows,
+    buildGeodatasetUrl,
+    acquireGraphData,
+} from '../../src/essence/Basics/Viewer_/graph/GraphDataAdapters.js'
+import {
+    createGraphRegistry,
+    findAncestorPath,
+    collectDescendantIds,
+    styleTreeForHighlight,
+} from '../../src/essence/Basics/Viewer_/graph/GraphRegistry.js'
+import {
+    normalizeGraphSpec,
+    layerGraphsToItems,
+} from '../../src/essence/Basics/Viewer_/graph/GraphConfig.js'
+
+const SAMPLE_FEATURES = [
+    {
+        type: 'Feature',
+        id: 's1',
+        geometry: { type: 'Point', coordinates: [-118.2, 34.1] },
+        properties: {
+            site_id: 'S1',
+            taxon_id: 'bac_a',
+            sol: 100,
+            temp: 12.5,
+            humidity: 40,
+            time: '2026-01-01T00:00:00Z',
+            end_time: '2026-01-02T00:00:00Z',
+            metrics: { ph: 7.2 },
+            spectra: [
+                { wavelength: 400, reflectance: 0.1 },
+                { wavelength: 500, reflectance: 0.4 },
+            ],
+        },
+    },
+    {
+        type: 'Feature',
+        id: 's2',
+        geometry: { type: 'Point', coordinates: [-117.0, 35.0] },
+        properties: {
+            site_id: 'S2',
+            taxon_id: 'arch_b',
+            sol: 105,
+            temp: 18.0,
+            humidity: 25,
+            time: '2026-01-05T00:00:00Z',
+            end_time: '2026-01-06T00:00:00Z',
+            metrics: { ph: 6.1 },
+        },
+    },
+    {
+        type: 'Feature',
+        id: 's3',
+        geometry: {
+            type: 'LineString',
+            coordinates: [
+                [-120.0, 36.0],
+                [-119.5, 36.5],
+            ],
+        },
+        properties: {
+            site_id: 'S3',
+            taxon_id: 'bac_b',
+            sol: 110,
+            temp: 9.0,
+            humidity: 60,
+            time: '2026-01-10T00:00:00Z',
+            end_time: '2026-01-11T00:00:00Z',
+            metrics: { ph: 8.0 },
+        },
+    },
+]
+
+const SAMPLE_TREE = {
+    id: 'root',
+    name: 'LUCA',
+    children: [
+        {
+            id: 'bacteria',
+            name: 'Bacteria',
+            children: [
+                { id: 'bac_a', name: 'Bacillus A' },
+                { id: 'bac_b', name: 'Bacillus B' },
+            ],
+        },
+        {
+            id: 'archaea',
+            name: 'Archaea',
+            children: [{ id: 'arch_b', name: 'Halobacterium B' }],
+        },
+    ],
+}
+
+test.describe('Viewer GraphDataAdapters', () => {
+    test('getProp supports direct and nested dotted paths', () => {
+        expect(getProp(SAMPLE_FEATURES[0].properties, 'temp')).toBe(12.5)
+        expect(getProp(SAMPLE_FEATURES[0].properties, 'metrics.ph')).toBe(7.2)
+        expect(getProp(SAMPLE_FEATURES[0].properties, 'missing.path')).toBeUndefined()
+    })
+
+    test('selectScopedFeatures handles feature, layer, and viewport scopes', () => {
+        expect(
+            selectScopedFeatures({
+                scope: 'feature',
+                activeFeature: SAMPLE_FEATURES[1],
+                layerFeatures: SAMPLE_FEATURES,
+            })
+        ).toEqual([SAMPLE_FEATURES[1]])
+
+        expect(
+            selectScopedFeatures({
+                scope: 'layer',
+                activeFeature: SAMPLE_FEATURES[1],
+                layerFeatures: SAMPLE_FEATURES,
+            })
+        ).toHaveLength(3)
+
+        const bounds = { south: 33.5, west: -119.0, north: 34.5, east: -117.5 }
+        const inView = selectScopedFeatures({
+            scope: 'viewport',
+            layerFeatures: SAMPLE_FEATURES,
+            bounds,
+        })
+        expect(inView.map((f) => f.id)).toEqual(['s1'])
+        expect(geometryIntersectsBounds(SAMPLE_FEATURES[2].geometry, {
+            south: 35.8,
+            west: -120.2,
+            north: 36.2,
+            east: -119.8,
+        })).toBe(true)
+    })
+
+    test('applyTemporalFilter supports snapshot, range, and over-time modes', () => {
+        const rows = featuresToRows(SAMPLE_FEATURES, { idField: 'site_id' })
+
+        const snap = applyTemporalFilter(
+            rows,
+            { temporalMode: 'snapshot', timeField: 'time', endTimeField: 'end_time' },
+            { currentTime: '2026-01-05T12:00:00Z' }
+        )
+        expect(snap.map((r) => r.featureId)).toEqual(['S2'])
+
+        const range = applyTemporalFilter(
+            rows,
+            { temporalMode: 'range', timeField: 'time' },
+            { startTime: '2026-01-01T00:00:00Z', endTime: '2026-01-06T00:00:00Z' }
+        )
+        expect(range.map((r) => r.featureId)).toEqual(['S1', 'S2'])
+
+        const reversed = [...rows].reverse()
+        const overTime = applyTemporalFilter(
+            reversed,
+            { temporalMode: 'over-time', timeField: 'time' },
+            null
+        )
+        expect(overTime.map((r) => r.featureId)).toEqual(['S1', 'S2', 'S3'])
+    })
+
+    test('featuresToRows expands arrayProperty for per-feature spectra/profiles', () => {
+        const rows = featuresToRows([SAMPLE_FEATURES[0]], {
+            idField: 'site_id',
+            arrayProperty: 'spectra',
+        })
+        expect(rows).toHaveLength(2)
+        expect(rows[0].values.wavelength).toBe(400)
+        expect(rows[1].values.reflectance).toBe(0.4)
+        expect(rows[0].featureId).toBe('S1')
+    })
+
+    test('buildGeodatasetUrl encodes viewport, time range, and entity filter', () => {
+        const url = buildGeodatasetUrl(
+            {
+                geodataset: 'rover_obs',
+                scope: 'viewport',
+                temporalMode: 'range',
+                timeField: 'acq_time',
+                limit: 500,
+            },
+            {
+                rootPath: '/mmgis',
+                bounds: { south: 1, west: 2, north: 3, east: 4 },
+                timeState: {
+                    startTime: '2026-01-01T00:00:00Z',
+                    endTime: '2026-01-10T00:00:00Z',
+                },
+            }
+        )
+        expect(url).toContain('/mmgis/api/geodatasets/get?')
+        expect(url).toContain('layer=rover_obs')
+        expect(url).toContain('minx=2')
+        expect(url).toContain('maxy=3')
+        expect(url).toContain('starttime=2026-01-01T00%3A00%3A00Z')
+        expect(url).toContain('startProp=acq_time')
+        expect(url).toContain('limit=500')
+    })
+
+    test('acquireGraphData queries dataset search, geodataset, and caches tree JSON', async () => {
+        const calls = []
+        const mockFetch = async (url, init) => {
+            calls.push({ url, init })
+            if (url.includes('/api/datasets/search')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        status: 'success',
+                        body: [{ properties: { site_id: 'S1', sol: 100, val: 42 } }],
+                    }),
+                }
+            }
+            if (url.includes('/api/geodatasets/get')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        type: 'FeatureCollection',
+                        features: SAMPLE_FEATURES,
+                    }),
+                }
+            }
+            if (url.includes('phylo.json')) {
+                return {
+                    ok: true,
+                    json: async () => SAMPLE_TREE,
+                }
+            }
+            return { ok: false, status: 404 }
+        }
+
+        const dsResult = await acquireGraphData(
+            {
+                source: 'dataset',
+                sourceLayer: 'chem_table',
+                scope: 'feature',
+                joinKey: 'site_id',
+                idField: 'site_id',
+            },
+            { activeFeature: SAMPLE_FEATURES[0], fetchFn: mockFetch }
+        )
+        expect(dsResult.kind).toBe('table')
+        expect(dsResult.rows).toHaveLength(1)
+        expect(dsResult.rows[0].values.val).toBe(42)
+
+        const geoResult = await acquireGraphData(
+            { source: 'geodataset', geodataset: 'stations', scope: 'layer' },
+            { fetchFn: mockFetch }
+        )
+        expect(geoResult.rows).toHaveLength(3)
+
+        const cache = new Map()
+        const tree1 = await acquireGraphData(
+            { source: 'tree', treeUrl: 'Data/phylo.json', scope: 'layer' },
+            { layerFeatures: SAMPLE_FEATURES, fetchFn: mockFetch, treeCache: cache }
+        )
+        const tree2 = await acquireGraphData(
+            { source: 'tree', treeUrl: 'Data/phylo.json', scope: 'layer' },
+            { layerFeatures: SAMPLE_FEATURES, fetchFn: mockFetch, treeCache: cache }
+        )
+        expect(tree1.kind).toBe('tree')
+        expect(tree1.root.id).toBe('root')
+        expect(tree2.root).toBe(tree1.root)
+        expect(calls.filter((c) => c.url.includes('phylo.json'))).toHaveLength(1)
+    })
+})
+
+test.describe('Viewer GraphRegistry & Radial Phylogenetic Tree', () => {
+    test('findAncestorPath and collectDescendantIds walk phylogenetic tree accurately', () => {
+        const { pathIds, matchedTargets } = findAncestorPath(
+            SAMPLE_TREE,
+            ['bac_a'],
+            'id'
+        )
+        expect(Array.from(matchedTargets)).toEqual(['bac_a'])
+        expect(pathIds.has('root')).toBe(true)
+        expect(pathIds.has('bacteria')).toBe(true)
+        expect(pathIds.has('bac_a')).toBe(true)
+        expect(pathIds.has('bac_b')).toBe(false)
+        expect(pathIds.has('archaea')).toBe(false)
+
+        const clade = collectDescendantIds(SAMPLE_TREE, 'bacteria', 'id')
+        expect(Array.from(clade).sort()).toEqual(['bac_a', 'bac_b', 'bacteria'])
+    })
+
+    test('styleTreeForHighlight highlights active root-to-leaf path and dims sibling branches', () => {
+        const styled = styleTreeForHighlight(SAMPLE_TREE, ['arch_b'], { nodeKey: 'id' })
+        expect(styled.lineStyle.width).toBe(3)
+        const bacteria = styled.children.find((c) => c.id === 'bacteria')
+        const archaea = styled.children.find((c) => c.id === 'archaea')
+        const archLeaf = archaea.children[0]
+
+        expect(bacteria.lineStyle.opacity).toBeLessThan(0.5)
+        expect(archaea.lineStyle.width).toBe(3)
+        expect(archLeaf.symbolSize).toBe(12)
+    })
+
+    test('builds valid ECharts options for line, scatter, bar, tree, and custom registered types', () => {
+        const registry = createGraphRegistry()
+        const rows = featuresToRows(SAMPLE_FEATURES, { idField: 'site_id' })
+
+        const lineOpt = registry.buildOption(
+            'line',
+            { kind: 'table', rows },
+            { activeFeature: SAMPLE_FEATURES[0] },
+            { xField: 'sol', yField: 'temp', idField: 'site_id', title: 'Temperature' }
+        )
+        expect(lineOpt.series[0].type).toBe('line')
+        expect(lineOpt.series[0].data[0].symbolSize).toBe(11)
+        expect(lineOpt.series[0].data[1].symbolSize).toBe(5)
+
+        const scatterOpt = registry.buildOption(
+            'scatter',
+            { kind: 'table', rows },
+            { activeFeature: SAMPLE_FEATURES[1] },
+            { xField: 'temp', yField: 'humidity', idField: 'site_id' }
+        )
+        expect(scatterOpt.series[0].type).toBe('scatter')
+        expect(scatterOpt.series[0].data[1].symbolSize).toBeGreaterThanOrEqual(14)
+
+        const barOpt = registry.buildOption(
+            'bar',
+            { kind: 'table', rows },
+            {},
+            { xField: 'site_id', yFields: ['temp', 'humidity'], echartsOverrides: { animationDuration: 0 } }
+        )
+        expect(barOpt.series).toHaveLength(2)
+        expect(barOpt.animationDuration).toBe(0)
+
+        const treeOpt = registry.buildOption(
+            'tree',
+            { kind: 'tree', root: SAMPLE_TREE, rows },
+            { activeFeature: SAMPLE_FEATURES[0] },
+            { layout: 'radial', nodeIdField: 'taxon_id', nodeKey: 'id' }
+        )
+        expect(treeOpt.series[0].type).toBe('tree')
+        expect(treeOpt.series[0].layout).toBe('radial')
+        expect(treeOpt.series[0].emphasis.focus).toBe('ancestor')
+        const bacNode = treeOpt.series[0].data[0].children[0]
+        expect(bacNode.lineStyle.width).toBe(3)
+
+        // Custom type registration
+        registry.registerGraphType({
+            id: 'radar-custom',
+            buildOption: () => ({ series: [{ type: 'radar', data: [] }] }),
+        })
+        expect(registry.buildOption('radar-custom', {}, {}, {}).series[0].type).toBe(
+            'radar'
+        )
+    })
+})
+
+test.describe('Viewer GraphConfig', () => {
+    test('layerGraphsToItems combines variables.graphs and viewerGraph interaction config', () => {
+        const layerData = {
+            variables: {
+                graphs: [
+                    { title: 'Temp Trend', chartType: 'line', xField: 'sol', yField: 'temp' },
+                ],
+                interactions: {
+                    viewerGraph: {
+                        title: 'Phylogeny',
+                        chartType: 'tree',
+                        treeUrl: 'Data/phylo.json',
+                    },
+                },
+            },
+        }
+        const items = layerGraphsToItems(layerData, 'Samples')
+        expect(items).toHaveLength(2)
+        expect(items[0].type).toBe('graph')
+        expect(items[0].name).toBe('Temp Trend [Graph]')
+        expect(items[0].config.scope).toBe('feature')
+        expect(items[1].name).toBe('Phylogeny [Graph]')
+        expect(items[1].config.source).toBe('tree')
+        expect(items[1].config.scope).toBe('layer')
+
+        expect(normalizeGraphSpec(null, 0, 'Samples')).toBeNull()
+    })
+})
