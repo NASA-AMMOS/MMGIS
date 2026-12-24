@@ -6,6 +6,7 @@ const express = require("express");
 const { Op } = require("sequelize");
 const router = express.Router();
 const { authorize } = require("../../../../../API/permissions/authorize");
+const principal = require("../../../../../API/permissions/principal");
 const logger = require("../../../../../API/logger");
 const { apilimiter } = require("../../../../../scripts/rateLimiters");
 const { sameOriginOnly } = require("../../../../../API/connections/routes");
@@ -32,6 +33,7 @@ router.post("/logout", sameOriginOnly, apilimiter, authorize.public("login and a
   const bySession = uid != null && tokens.length > 0;
 
   clearLoginSession(req);
+  principal.invalidate();
 
   if (!bySession && !MMGISUser) {
     res.send({ status: "failure", message: "No user." });

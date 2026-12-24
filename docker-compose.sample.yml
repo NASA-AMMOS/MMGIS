@@ -291,6 +291,7 @@ services:
       # - "443:443"
     environment:
       - MMGIS_PORT=${PORT:-8888}
+      - ROOT_PATH=${ROOT_PATH:-}
       # Set to https if MMGIS itself is running with HTTPS=true in .env
       - MMGIS_UPSTREAM_SCHEME=${MMGIS_UPSTREAM_SCHEME:-http}
       - NGINX_SSL_CERT=${NGINX_SSL_CERT:-server.crt}
