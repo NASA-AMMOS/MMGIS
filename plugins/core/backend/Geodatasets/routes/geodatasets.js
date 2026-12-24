@@ -4,6 +4,11 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
+router.use((req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  res.vary("Cookie, Authorization");
+  next();
+});
 const { authorize, resolvers, missionNamesWith, ensurePrincipal } = require("../../../../../API/permissions/authorize");
 const dataAccess = require("../../../../../API/permissions/dataAccess");
 const missionIdentity = require("../../../../../API/permissions/missions");
@@ -2813,7 +2818,7 @@ defineRoute(router, {
     },
   },
   handler: function (req, res, next) {
-    recreate(req, res, next);
+    Promise.resolve(recreate(req, res, next)).catch(next);
   },
 });
 
@@ -2824,11 +2829,18 @@ async function recreate(req, res, next) {
   let featureIdProp = req.body.featureIdProp;
   let filename = req.body.filename;
 
+  if (typeof req.body.name !== "string" || !req.body.name.trim()) {
+    return res.status(400).send({ status: "failure", message: "The field 'name' must be a non-empty string." });
+  }
+
   const principal = await ensurePrincipal(req);
-  const cleanName = String(req.body.name || "").replace(
+  const cleanName = req.body.name.replace(
     /[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi,
     ""
   );
+  if (!cleanName) {
+    return res.status(400).send({ status: "failure", message: "The field 'name' must contain valid characters." });
+  }
   const existing = await Geodatasets.findOne({ where: { name: cleanName } });
   let targetMissions = undefined;
   if (existing) {
@@ -2908,8 +2920,23 @@ async function recreate(req, res, next) {
       ? "createOnly"
       : req?.body?.action || null;
 
+  // Re-verify existing row permissions right before mutating (mitigates concurrent setMissions TOCTOU)
+  if (existing) {
+    const fresh = await Geodatasets.findOne({ where: { name: cleanName } });
+    if (
+      !fresh ||
+      !dataAccess.canWriteExistingData(principal, fresh.missions, "data.geodatasets.write") ||
+      JSON.stringify(fresh.missions) !== JSON.stringify(existing.missions)
+    ) {
+      return res.status(409).send({
+        status: "failure",
+        message: "Geodataset mission access changed concurrently. Please retry.",
+      });
+    }
+  }
+
   makeNewGeodatasetTable(
-    req.body.name,
+    cleanName,
     filename,
     features.length,
     startProp,
@@ -2921,7 +2948,7 @@ async function recreate(req, res, next) {
       if (existing && targetMissions !== undefined) {
         await Geodatasets.update(
           { missions: targetMissions },
-          { where: { name: result.name }, silent: true }
+          { where: { name: result.name, missions: existing.missions }, silent: true }
         );
       }
       let checkEnding = result.table.split("_");

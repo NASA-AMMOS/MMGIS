@@ -86,7 +86,10 @@ async function resolveMissionInputToUUIDs(raw, opts = {}) {
   let parsed = raw;
   if (typeof parsed === "string") {
     const trimmed = parsed.trim();
-    if (trimmed === "" || trimmed === "null") {
+    if (trimmed === "") {
+      return { ok: false, status: 400, message: "'missions' must be null or an array of mission names or UUIDs." };
+    }
+    if (trimmed === "null") {
       return { ok: true, specified: true, uuids: null };
     }
     try {

@@ -1,5 +1,6 @@
 const path = require("path");
 const logger = require("../API/logger");
+const { isUnsafeGdalIndirectFile } = require("../API/validateGdalDatasetPath");
 
 const MISSIONS_ROOT_DIR = path.resolve(__dirname, "..", "Missions");
 const REMOTE_VSI_PREFIXES = [
@@ -85,14 +86,8 @@ function createTitilerUrlValidator() {
     const trimmed = u.trim();
     if (!trimmed) return { kind: "reject" };
 
-    // Reject GDAL VRT files (which can reference arbitrary local paths via <SourceFilename>)
-    let decodedForExt = trimmed;
-    try {
-      decodedForExt = decodeURIComponent(trimmed);
-    } catch (_err) {
-      return { kind: "reject" };
-    }
-    if (/\.vrt($|[?#])/i.test(decodedForExt)) {
+    // Reject GDAL VRT / XML descriptors (which can reference arbitrary local paths via <SourceFilename>)
+    if (isUnsafeGdalIndirectFile(trimmed, null)) {
       return { kind: "reject" };
     }
 
@@ -199,6 +194,17 @@ function createTitilerUrlValidator() {
         });
       }
       if (classified.kind === "local") {
+        // Also sniff local file bytes to reject VRT/XML descriptors renamed to another extension
+        const localFsPath = classified.path.startsWith(MISSIONS_ROOT_DIR)
+          ? classified.path
+          : path.resolve(MISSIONS_ROOT_DIR, classified.path.replace(/^\/Missions\/?/, ""));
+        if (isUnsafeGdalIndirectFile(classified.path, localFsPath)) {
+          logger("warn", `Blocked TiTiler request for indirect GDAL XML/VRT file: ${u}`, "validateTitilerUrl", req);
+          return res.status(403).json({
+            error: "Forbidden",
+            message: "Unauthorized",
+          });
+        }
         try {
           const { canReadMissionPath } = require("../plugins/core/backend/Config/routes/configs");
           if (!(await canReadMissionPath(req, classified.path))) {

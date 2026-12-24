@@ -4,6 +4,11 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
+router.use((req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  res.vary("Cookie, Authorization");
+  next();
+});
 const { authorize, resolvers, missionNamesWith, ensurePrincipal } = require("../../../../../API/permissions/authorize");
 const dataAccess = require("../../../../../API/permissions/dataAccess");
 const missionIdentity = require("../../../../../API/permissions/missions");
@@ -549,6 +554,13 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
   let tableObj = null;
   let populateInterval = null;
   let startPopulateInterval = null;
+
+  if (!req.isLongTermToken) {
+    return res.status(403).send({
+      status: "failure",
+      message: "Long-term token required for dataset upload.",
+    });
+  }
 
   if (req.isLongTermToken) {
     let internalHeader = [];

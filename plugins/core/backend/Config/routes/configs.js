@@ -729,6 +729,7 @@ async function add(req, res, next, cb) {
         ""
       ) ||
     req.body.mission.length === 0 ||
+    /[\x00-\x1f\x7f]/.test(req.body.mission) ||
     !isNaN(req.body.mission[0]) ||
     req.body.mission.includes("../") ||
     req.body.mission.includes("..\\")
@@ -745,18 +746,28 @@ async function add(req, res, next, cb) {
 
   // Prevent recreating a mission name whose folder is still claimed by another mission
   // (e.g. after rename with followFolder: false)
-  const existingFolderClaim = await Config.findOne({
-    attributes: ["mission"],
-    where: {
-      [Sequelize.Op.and]: [
-        { mission: { [Sequelize.Op.ne]: req.body.mission } },
-        sequelize.where(
-          sequelize.fn("LOWER", sequelize.json("config.msv.missionFolderName")),
-          req.body.mission.toLowerCase()
-        ),
-      ],
-    },
-  });
+  let existingFolderClaim = null;
+  try {
+    existingFolderClaim = await Config.findOne({
+      attributes: ["mission"],
+      where: {
+        [Sequelize.Op.and]: [
+          { mission: { [Sequelize.Op.ne]: req.body.mission } },
+          sequelize.where(
+            sequelize.fn("LOWER", sequelize.json("config.msv.missionFolderName")),
+            req.body.mission.toLowerCase()
+          ),
+        ],
+      },
+    });
+  } catch (err) {
+    logger("error", "Failed checking mission folder claim.", req.originalUrl, req, err);
+    res.status(500).send({
+      status: "failure",
+      message: "Failed to verify mission folder availability.",
+    });
+    return;
+  }
   if (existingFolderClaim) {
     res.status(409).send({
       status: "failure",
@@ -922,6 +933,8 @@ if (fullAccess)
 async function missionFolderNameError(req, mission, configJSON) {
   const folder = configJSON && configJSON.msv && configJSON.msv.missionFolderName;
   if (typeof folder !== "string" || folder === "" || folder === mission) return null;
+  if (/[\x00-\x1f\x7f]/.test(folder))
+    return "msv.missionFolderName contains invalid characters.";
   if (/[\\/]/.test(folder) || folder === "." || folder === "..")
     return "msv.missionFolderName must be a single folder name.";
   if (folder.toLowerCase().includes("_deleted_"))
@@ -955,7 +968,7 @@ async function missionFolderNameError(req, mission, configJSON) {
   for (const c of claimers) {
     const resource = await resolvers.mission(() => c.mission)(req);
     if (!resource || !(await can(req, "mission.config.edit", resource)))
-      return `msv.missionFolderName '${folder}' belongs to another mission.`;
+      return "msv.missionFolderName is unavailable.";
   }
   if (claimers.length === 0) {
     let existingFolders = [];
@@ -968,7 +981,7 @@ async function missionFolderNameError(req, mission, configJSON) {
       existingFolders.some((f) => f.toLowerCase() === folderLower) &&
       !(await can(req, "mission.config.edit"))
     ) {
-      return `msv.missionFolderName '${folder}' references an existing unclaimed folder and requires global admin access.`;
+      return "msv.missionFolderName is unavailable.";
     }
   }
   return null;
