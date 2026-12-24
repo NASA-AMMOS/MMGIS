@@ -115,7 +115,44 @@ function fitMapToLayers(map_, layers) {
     }
 }
 
-export function createGraphRenderer(registry = defaultGraphRegistry) {
+function triggerDownload(filename, content, mimeType) {
+    if (typeof document === 'undefined') return
+    const blob =
+        content instanceof Blob
+            ? content
+            : new Blob([content], { type: mimeType || 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 500)
+}
+
+function rowsToCsv(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return ''
+    const keys = Array.from(
+        rows.reduce((set, r) => {
+            Object.keys(r || {}).forEach((k) => {
+                if (k !== '_feature') set.add(k)
+            })
+            return set
+        }, new Set())
+    )
+    const escapeCell = (v) => {
+        if (v == null) return ''
+        const s = String(v)
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    }
+    const header = keys.map(escapeCell).join(',')
+    const lines = rows.map((r) => keys.map((k) => escapeCell(r[k])).join(','))
+    return [header, ...lines].join('\n')
+}
+
+export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) {
+    const isSplitPane = Boolean(opts.isSplitPane)
     let container = null
     let chartEl = null
     let compareBarEl = null
@@ -139,30 +176,33 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
     function mount(viewerEl, host) {
         hostApi = host
+        const idSuffix = isSplitPane ? 'Split' : ''
+        const useHostChrome =
+            !isSplitPane && typeof host?.getActionSlot === 'function'
         container = $('<div>')
-            .attr('id', 'viewerGraph')
+            .attr('id', 'viewerGraph' + idSuffix)
             .css({
                 position: 'absolute',
                 width: '100%',
                 height: '100%',
                 display: 'none',
-                background: 'var(--color-a)',
+                background: 'var(--color-n, var(--color-a))',
             })
         viewerEl.append(container)
 
         chartEl = $('<div>')
-            .attr('id', 'viewerGraphCanvas')
+            .attr('id', 'viewerGraphCanvas' + idSuffix)
             .css({
                 position: 'absolute',
-                top: '42px',
+                top: useHostChrome || isSplitPane ? '4px' : '42px',
                 left: '0',
                 right: '0',
-                bottom: '26px',
+                bottom: useHostChrome ? '4px' : '26px',
             })
         container.append(chartEl)
 
         compareBarEl = $('<div>')
-            .attr('id', 'viewerGraphCompareBar')
+            .attr('id', 'viewerGraphCompareBar' + idSuffix)
             .css({
                 position: 'absolute',
                 top: '44px',
@@ -175,7 +215,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         container.append(compareBarEl)
 
         selectionBarEl = $('<div>')
-            .attr('id', 'viewerGraphSelectionBar')
+            .attr('id', 'viewerGraphSelectionBar' + idSuffix)
             .css({
                 position: 'absolute',
                 bottom: '0',
@@ -195,7 +235,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         container.append(selectionBarEl)
 
         statusEl = $('<div>')
-            .attr('id', 'viewerGraphStatus')
+            .attr('id', 'viewerGraphStatus' + idSuffix)
             .css({
                 position: 'absolute',
                 top: '50%',
@@ -417,9 +457,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     }
 
     function updateSelectionBar() {
-        if (!selectionBarEl) return
+        const useHostStatus = !isSplitPane && typeof hostApi?.setStatusBar === 'function'
         if (!currentData) {
-            selectionBarEl.css('display', 'none').empty()
+            if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
+            if (useHostStatus) hostApi.setStatusBar(null, null)
             return
         }
 
@@ -430,8 +471,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 : shownCount
         const selectedCount = brushedIds.size
 
-        selectionBarEl.css('display', 'flex').empty()
-
         const labelText =
             selectedCount > 0
                 ? `${selectedCount} / ${totalCount} selected`
@@ -439,29 +478,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 ? `Showing ${shownCount} / ${totalCount}`
                 : `${shownCount} feature${shownCount === 1 ? '' : 's'}`
 
-        selectionBarEl.append(
-            $('<span>').text(labelText).css({
-                color: selectedCount > 0 ? '#f6c85f' : '#aaa',
-                'font-weight': selectedCount > 0 ? '600' : '400',
-            })
-        )
-
         const actions = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center' })
-        const miniBtnStyle = {
-            background: '#2a2a2a',
-            color: '#ddd',
-            border: '1px solid #444',
-            'border-radius': '3px',
-            padding: '1px 6px',
-            'font-size': '10px',
-            cursor: 'pointer',
-        }
 
         if (selectedCount > 0) {
             const zoomBtn = $('<button>')
                 .attr('type', 'button')
-                .css(miniBtnStyle)
-                .text('Zoom')
+                .attr('class', 'viewerActBtn')
+                .text('Zoom Map')
                 .on('click', () => {
                     const layerName = getCurrentLayerName()
                     if (!layerName) return
@@ -470,7 +493,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 })
             const clearBtn = $('<button>')
                 .attr('type', 'button')
-                .css({ ...miniBtnStyle, color: '#ff8a8a' })
+                .attr('class', 'viewerActBtn danger')
                 .text('Clear')
                 .on('click', () => {
                     brushedIds = new Set()
@@ -488,7 +511,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         } else if (mapFocusActive) {
             const resetBtn = $('<button>')
                 .attr('type', 'button')
-                .css(miniBtnStyle)
+                .attr('class', 'viewerActBtn')
                 .text('Reset Map')
                 .on('click', () => {
                     restoreMapHighlight(true)
@@ -497,11 +520,67 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             actions.append(resetBtn)
         }
 
+        if (useHostStatus) {
+            if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
+            const color = selectedCount > 0 ? 'var(--color-h, #dbb658)' : 'var(--color-a5, #b4b8bb)'
+            const weight = selectedCount > 0 ? '700' : '400'
+            const leftHtml = `<span style="color:${color};font-weight:${weight};">${labelText}</span>`
+            hostApi.setStatusBar(leftHtml, actions)
+            return
+        }
+
+        if (!selectionBarEl) return
+        selectionBarEl.css('display', 'flex').empty()
+        selectionBarEl.append(
+            $('<span>').text(labelText).css({
+                color: selectedCount > 0 ? '#f6c85f' : '#aaa',
+                'font-weight': selectedCount > 0 ? '600' : '400',
+            })
+        )
         selectionBarEl.append(actions)
     }
 
+    function pinCurrentSelection() {
+        if (!currentData?.rows?.length) return
+        const config = currentItem?.config || {}
+        const idx = comparisonGroups.length + 1
+        let pinnedRows = currentData.rows.slice()
+        let label = `Pin ${idx} (${pinnedRows.length})`
+
+        if (brushedIds.size > 0) {
+            const subset = currentData.rows.filter((r) => brushedIds.has(String(r.featureId)))
+            if (subset.length > 0) {
+                pinnedRows = subset
+                label = `Selection ${idx} (${subset.length})`
+            }
+        } else if (config.scope === 'layer' && activeFeature) {
+            const idField = config.idField || config.nodeIdField || null
+            const activeId = getFeatureId(activeFeature, idField)
+            const matched = activeId != null
+                ? currentData.rows.filter((r) => String(r.featureId) === String(activeId))
+                : []
+            if (matched.length > 0) {
+                pinnedRows = matched
+                const featLabel =
+                    (config.labelField && getProp(activeFeature.properties, config.labelField)) ||
+                    activeFeature.properties?.name ||
+                    activeFeature.properties?.STN ||
+                    activeId
+                label = String(featLabel)
+            }
+        } else if (config.scope === 'feature' && activeFeature?.properties?.name) {
+            label = String(activeFeature.properties.name)
+        }
+
+        comparisonGroups.push({
+            id: `pin-${Date.now()}-${idx}`,
+            label,
+            rows: pinnedRows,
+        })
+        renderOption()
+    }
+
     function updateCompareBar() {
-        if (!compareBarEl) return
         const chartType = currentItem?.config?.chartType || 'line'
         const typeDef = registry.getGraphType(chartType)
         const supportsComparison =
@@ -510,6 +589,114 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 : COMPARABLE_CHART_TYPES.has(chartType)
         const canCompare = currentData?.kind === 'table' && supportsComparison
 
+        const actionSlot = !isSplitPane && typeof hostApi?.getActionSlot === 'function'
+            ? hostApi.getActionSlot()
+            : null
+
+        if (actionSlot) {
+            if (compareBarEl) compareBarEl.css('display', 'none').empty()
+            actionSlot.empty()
+
+            const leftGroup = $('<div>').attr('class', 'viewerActionGroup')
+            const config = currentItem?.config || {}
+            const activeScope = config.scope || 'layer'
+            const supportedScopes = Array.isArray(typeDef?.supportedScopes)
+                ? typeDef.supportedScopes
+                : ['layer', 'viewport', 'feature']
+
+            const scopeSeg = $('<div>').attr('class', 'viewerSegGroup')
+            supportedScopes.forEach((sc) => {
+                scopeSeg.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', sc === activeScope ? 'active' : '')
+                        .text(sc)
+                        .on('click', () => {
+                            if (!currentItem?.config || currentItem.config.scope === sc) return
+                            currentItem.config = { ...currentItem.config, scope: sc }
+                            brushedIds = new Set()
+                            loadAndRender()
+                        })
+                )
+            })
+            leftGroup.append(scopeSeg)
+
+            if (canCompare) {
+                leftGroup.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', 'viewerActBtn gold')
+                        .attr('title', 'Pin current selection to compare against another selection')
+                        .text('+ Pin')
+                        .on('click', pinCurrentSelection)
+                )
+                if (comparisonGroups.length > 0) {
+                    leftGroup.append(
+                        $('<button>')
+                            .attr('type', 'button')
+                            .attr('class', 'viewerActBtn danger')
+                            .text(`Clear (${comparisonGroups.length})`)
+                            .on('click', () => {
+                                comparisonGroups = []
+                                renderOption()
+                            })
+                    )
+                }
+            }
+
+            const rightGroup = $('<div>').attr('class', 'viewerActionGroup')
+            if (currentData?.kind === 'table' && currentData.rows?.length > 0) {
+                rightGroup.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', 'viewerActBtn')
+                        .attr('title', 'Export visible or selected rows as CSV')
+                        .text('CSV')
+                        .on('click', () => {
+                            const rows =
+                                brushedIds.size > 0
+                                    ? currentData.rows.filter((r) => brushedIds.has(String(r.featureId)))
+                                    : currentData.rows
+                            const csv = rowsToCsv(rows)
+                            const slug = (currentItem?.name || 'graph').replace(/[^a-z0-9_-]+/gi, '_')
+                            triggerDownload(`${slug}.csv`, csv, 'text/csv;charset=utf-8')
+                        })
+                )
+            }
+            if (chart) {
+                rightGroup.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', 'viewerActBtn')
+                        .attr('title', 'Export chart image as PNG')
+                        .text('PNG')
+                        .on('click', () => {
+                            try {
+                                const dataUrl = chart.getDataURL({
+                                    type: 'png',
+                                    pixelRatio: 2,
+                                    backgroundColor: '#1d1f20',
+                                })
+                                const a = document.createElement('a')
+                                const slug = (currentItem?.name || 'graph').replace(/[^a-z0-9_-]+/gi, '_')
+                                a.href = dataUrl
+                                a.download = `${slug}.png`
+                                document.body.appendChild(a)
+                                a.click()
+                                document.body.removeChild(a)
+                            } catch {
+                                // Ignore export errors in headless environments
+                            }
+                        })
+                )
+            }
+
+            actionSlot.append(leftGroup, rightGroup)
+            hostApi?.setActionStripVisible?.(true)
+            return
+        }
+
+        if (!compareBarEl) return
         if (!canCompare) {
             compareBarEl.css('display', 'none').empty()
             return
@@ -526,63 +713,27 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             cursor: 'pointer',
         }
 
-        const pinBtn = $('<button>')
-            .attr('type', 'button')
-            .attr('title', 'Pin current selection to compare against another selection')
-            .css(btnStyle)
-            .text('+ Pin')
-            .on('click', () => {
-                if (!currentData?.rows?.length) return
-                const config = currentItem?.config || {}
-                const idx = comparisonGroups.length + 1
-                let pinnedRows = currentData.rows.slice()
-                let label = `Pin ${idx} (${pinnedRows.length})`
-
-                if (brushedIds.size > 0) {
-                    const subset = currentData.rows.filter((r) => brushedIds.has(String(r.featureId)))
-                    if (subset.length > 0) {
-                        pinnedRows = subset
-                        label = `Selection ${idx} (${subset.length})`
-                    }
-                } else if (config.scope === 'layer' && activeFeature) {
-                    const idField = config.idField || config.nodeIdField || null
-                    const activeId = getFeatureId(activeFeature, idField)
-                    const matched = activeId != null
-                        ? currentData.rows.filter((r) => String(r.featureId) === String(activeId))
-                        : []
-                    if (matched.length > 0) {
-                        pinnedRows = matched
-                        const featLabel =
-                            (config.labelField && getProp(activeFeature.properties, config.labelField)) ||
-                            activeFeature.properties?.name ||
-                            activeFeature.properties?.STN ||
-                            activeId
-                        label = String(featLabel)
-                    }
-                } else if (config.scope === 'feature' && activeFeature?.properties?.name) {
-                    label = String(activeFeature.properties.name)
-                }
-
-                comparisonGroups.push({
-                    id: `pin-${Date.now()}-${idx}`,
-                    label,
-                    rows: pinnedRows,
-                })
-                renderOption()
-            })
-        compareBarEl.append(pinBtn)
+        compareBarEl.append(
+            $('<button>')
+                .attr('type', 'button')
+                .attr('title', 'Pin current selection to compare against another selection')
+                .css(btnStyle)
+                .text('+ Pin')
+                .on('click', pinCurrentSelection)
+        )
 
         if (comparisonGroups.length > 0) {
-            const clearBtn = $('<button>')
-                .attr('type', 'button')
-                .attr('title', 'Clear pinned comparison selections')
-                .css({ ...btnStyle, color: '#ff8a8a', 'border-color': '#664' })
-                .text(`Clear (${comparisonGroups.length})`)
-                .on('click', () => {
-                    comparisonGroups = []
-                    renderOption()
-                })
-            compareBarEl.append(clearBtn)
+            compareBarEl.append(
+                $('<button>')
+                    .attr('type', 'button')
+                    .attr('title', 'Clear pinned comparison selections')
+                    .css({ ...btnStyle, color: '#ff8a8a', 'border-color': '#664' })
+                    .text(`Clear (${comparisonGroups.length})`)
+                    .on('click', () => {
+                        comparisonGroups = []
+                        renderOption()
+                    })
+            )
         }
     }
 

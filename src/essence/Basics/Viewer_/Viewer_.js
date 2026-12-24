@@ -20,7 +20,22 @@ import './Viewer_.css'
 let L = window.L
 
 let host = null
+let splitRenderer = null
+let splitMode = false
+let splitGraphIndex = -1
 let resizeObserver = null
+
+function getItemTag(item) {
+    if (!item) return 'ITEM'
+    if (item.type === 'graph') return 'GRAPH'
+    if (item.isPanoramic) return '360'
+    if (item.isModel) return '3D'
+    const ext = item.url ? F_.getExtension(item.url).toLowerCase() : ''
+    if (ext === 'pdf') return 'PDF'
+    if (['mp4', 'webm', 'ogg', 'mov'].includes(ext)) return 'VID'
+    if (ext === 'gif') return 'GIF'
+    return 'IMG'
+}
 
 function createHostApi() {
     return {
@@ -37,6 +52,33 @@ function createHostApi() {
         setBaseToolbarVisible: (visible) => {
             if (!Viewer_.baseToolbar) return
             Viewer_.baseToolbar.css('display', visible ? 'flex' : 'none')
+            if (Viewer_.actionStrip) {
+                const hasCustom =
+                    Viewer_.rendererActions &&
+                    Viewer_.rendererActions.children().length > 0
+                Viewer_.actionStrip.css(
+                    'display',
+                    visible || hasCustom ? 'flex' : 'none'
+                )
+            }
+        },
+        getActionSlot: () => Viewer_.rendererActions,
+        setActionStripVisible: (visible) => {
+            if (!Viewer_.actionStrip) return
+            Viewer_.actionStrip.css('display', visible ? 'flex' : 'none')
+        },
+        setStatusBar: (leftHtml, rightEl) => {
+            if (!Viewer_.statusBar) return
+            if (!leftHtml && !rightEl) {
+                Viewer_.statusBar.css('display', 'none')
+                return
+            }
+            Viewer_.statusBar.css('display', 'flex')
+            if (Viewer_.statusLeft) Viewer_.statusLeft.html(leftHtml || '')
+            if (Viewer_.statusRight) {
+                Viewer_.statusRight.empty()
+                if (rightEl) Viewer_.statusRight.append(rightEl)
+            }
         },
         setIntroVisible: (visible) => {
             if (!Viewer_.imageIntro) return
@@ -93,6 +135,19 @@ var Viewer_ = {
     photosphere: null,
     modelviewer: null,
     baseToolbar: null,
+    chromeTop: null,
+    tabStrip: null,
+    splitToggleBtn: null,
+    actionStrip: null,
+    rendererActions: null,
+    canvasArea: null,
+    primaryPane: null,
+    splitPane: null,
+    splitPaneSelect: null,
+    splitPaneBody: null,
+    statusBar: null,
+    statusLeft: null,
+    statusRight: null,
     lookupPath: null,
     toolBar: null,
     toolBarSelector: null,
@@ -104,6 +159,65 @@ var Viewer_ = {
 
     init: function () {
         this.viewer = $('#viewer')
+        this.viewer.empty()
+
+        // Band 1: Unified Item Tab Strip
+        this.chromeTop = $('<div>').attr('id', 'viewerChromeTop')
+        this.tabStrip = $('<div>').attr('id', 'viewerTabStrip')
+        const chromeRight = $('<div>').attr('id', 'viewerChromeRight')
+        this.splitToggleBtn = $('<button>')
+            .attr('id', 'viewerSplitToggle')
+            .attr('type', 'button')
+            .attr('class', 'viewerActBtn')
+            .attr('title', 'Toggle 2-Pane Split Graphs')
+            .text('2-Pane')
+            .css('display', 'none')
+            .on('click', () => {
+                toggleSplitMode()
+            })
+        chromeRight.append(this.splitToggleBtn)
+        this.chromeTop.append(this.tabStrip).append(chromeRight)
+        this.viewer.append(this.chromeTop)
+
+        // Band 2: Renderer-Specific Action Strip
+        this.actionStrip = $('<div>').attr('id', 'viewerActionStrip')
+        this.rendererActions = $('<div>').attr('id', 'viewerRendererActions')
+        this.actionStrip.append(this.rendererActions)
+        this.viewer.append(this.actionStrip)
+
+        // Band 3: Unobstructed Canvas Area (1-Pane or 2-Pane Split)
+        this.canvasArea = $('<div>').attr('id', 'viewerCanvasArea')
+        this.primaryPane = $('<div>').attr('id', 'viewerPrimaryPane')
+        this.splitPane = $('<div>').attr('id', 'viewerSplitPane')
+        const splitHdr = $('<div>').attr('id', 'viewerSplitPaneHeader')
+        this.splitPaneSelect = $('<select>').attr('id', 'viewerSplitPaneSelect')
+        this.splitPaneSelect.on('change', () => {
+            const idx = Number(this.splitPaneSelect.val())
+            if (Number.isFinite(idx)) {
+                splitGraphIndex = idx
+                renderSplitPane()
+            }
+        })
+        const splitClose = $('<button>')
+            .attr('type', 'button')
+            .attr('class', 'viewerActBtn')
+            .html('&times;')
+            .attr('title', 'Close Split Pane')
+            .on('click', () => {
+                setSplitMode(false)
+            })
+        splitHdr.append(this.splitPaneSelect).append(splitClose)
+        this.splitPaneBody = $('<div>').attr('id', 'viewerSplitPaneBody')
+        this.splitPane.append(splitHdr).append(this.splitPaneBody)
+        this.canvasArea.append(this.primaryPane).append(this.splitPane)
+        this.viewer.append(this.canvasArea)
+
+        // Band 4: Shared Bottom Status Bar
+        this.statusBar = $('<div>').attr('id', 'viewerStatusBar')
+        this.statusLeft = $('<div>').attr('id', 'viewerStatusLeft')
+        this.statusRight = $('<div>').attr('id', 'viewerStatusRight')
+        this.statusBar.append(this.statusLeft).append(this.statusRight)
+        this.viewer.append(this.statusBar)
 
         this.imageIntro = $('<div>')
             .attr('id', 'imageViewerIntro')
@@ -112,7 +226,7 @@ var Viewer_ = {
                 width: '100%',
                 height: '100%',
             })
-        this.viewer.append(this.imageIntro)
+        this.primaryPane.append(this.imageIntro)
 
         const introMessage = $('<div>')
             .css({
@@ -120,7 +234,7 @@ var Viewer_ = {
                 top: '50%',
                 left: '50%',
                 transform: 'translateX(-50%) translateY(-50%)',
-                width: '200px',
+                width: '220px',
                 'text-align': 'center',
             })
             .html('To begin, select any imagery- or graph-enabled feature.')
@@ -134,12 +248,25 @@ var Viewer_ = {
         host = createViewerHost({
             onEmpty: () => {
                 hostApi.setBaseToolbarVisible(false)
+                if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
+                hostApi.setActionStripVisible(false)
+                hostApi.setStatusBar(null, null)
                 hostApi.setIntroVisible(true)
+                if (Viewer_.chromeTop) Viewer_.chromeTop.css('display', 'none')
+                setSplitMode(false)
             },
             onBeforeShow: (item) => {
                 if (Viewer_.Map_) {
                     Viewer_.Map_.rmNotNull(Viewer_.Map_.tempPhotosphereWedge)
                 }
+                if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
+                hostApi.setActionStripVisible(false)
+                hostApi.setStatusBar(
+                    item
+                        ? `<span>${item.name || 'Item'}</span>`
+                        : null,
+                    null
+                )
                 Viewer_.url = item.url || null
                 if (
                     Object.prototype.hasOwnProperty.call(item, 'master') &&
@@ -155,7 +282,7 @@ var Viewer_ = {
                 }
             },
             onMountRenderer: (renderer) => {
-                renderer.mount?.(Viewer_.viewer, hostApi)
+                renderer.mount?.(Viewer_.primaryPane, hostApi)
             },
         })
 
@@ -271,6 +398,8 @@ var Viewer_ = {
             initialIndex,
             setLocAfter,
         })
+        refreshSplitControls(list, initialIndex)
+        if (splitMode) renderSplitPane()
     },
 
     // images is [ { 'url': '', 'name': '', 'isPanoramic': false }, ... ]
@@ -320,11 +449,14 @@ var Viewer_ = {
     changeImage: function (imageId, setLocAfter) {
         if (!this.wasInitialized || !host) return
         Viewer_.lastImageId = imageId
+        updateDropdown(Viewer_.items, imageId)
         host.activateIndex(imageId, {
             feature: Viewer_.feature,
             layer: Viewer_.layer,
             setLocAfter: Boolean(setLocAfter),
         })
+        refreshSplitControls(Viewer_.items, imageId)
+        if (splitMode) renderSplitPane()
     },
 
     calculateBounds: function () {
@@ -343,6 +475,9 @@ var Viewer_ = {
         if (host) {
             host.highlight(layer)
         }
+        if (splitMode && splitRenderer) {
+            splitRenderer.highlight?.(layer)
+        }
     },
 
     invalidateSize: function () {
@@ -354,6 +489,9 @@ var Viewer_ = {
         }
         if (host) {
             host.resize()
+        }
+        if (splitMode && splitRenderer) {
+            splitRenderer.resize?.()
         }
     },
 
@@ -406,11 +544,15 @@ function buildToolBar() {
     Viewer_.baseToolbar = $('<div>')
         .attr('class', 'osd-custom-buttons')
         .css({
-            display: 'flex',
-            'flex-direction': 'column',
-            'align-items': 'flex-end',
+            display: 'none',
+            'flex-direction': 'row',
+            'align-items': 'center',
         })
-    Viewer_.toolBar.append(Viewer_.baseToolbar)
+    if (Viewer_.actionStrip) {
+        Viewer_.actionStrip.prepend(Viewer_.baseToolbar)
+    } else {
+        Viewer_.toolBar.append(Viewer_.baseToolbar)
+    }
 
     // prettier-ignore
     Viewer_.baseToolbar.append($('<div>')
@@ -528,8 +670,14 @@ function buildToolBar() {
         })
     })
 
-    Viewer_.toolBarSelector = $('<div>').attr('id', 'viewer_dropdownselector')
-    Viewer_.toolBar.prepend(Viewer_.toolBarSelector)
+    Viewer_.toolBarSelector = $('<div>')
+        .attr('id', 'viewer_dropdownselector')
+        .css('display', 'none')
+    if (Viewer_.chromeTop) {
+        Viewer_.chromeTop.find('#viewerChromeRight').prepend(Viewer_.toolBarSelector)
+    } else {
+        Viewer_.toolBar.prepend(Viewer_.toolBarSelector)
+    }
 
     Viewer_.toolBarLoading = $('<div>')
         .attr('id', 'viewer_loading')
@@ -542,29 +690,153 @@ function buildToolBar() {
     Viewer_.toolBar.append(Viewer_.toolBarhelp)
 }
 
+function getGraphItemIndices(items) {
+    const indices = []
+    ;(items || []).forEach((it, idx) => {
+        if (it && it.type === 'graph') indices.push(idx)
+    })
+    return indices
+}
+
+function refreshSplitControls(items, selectedIndex) {
+    if (!Viewer_.splitToggleBtn) return
+    const graphIndices = getGraphItemIndices(items)
+    const activeItem = items?.[selectedIndex]
+    const canSplit =
+        graphIndices.length >= 2 && activeItem && activeItem.type === 'graph'
+    Viewer_.splitToggleBtn.css('display', canSplit ? 'inline-flex' : 'none')
+    Viewer_.splitToggleBtn.toggleClass('active', splitMode && canSplit)
+    Viewer_.splitToggleBtn.text(splitMode && canSplit ? '1-Pane' : '2-Pane')
+    if (!canSplit && splitMode) {
+        setSplitMode(false)
+        return
+    }
+    if (canSplit && Viewer_.splitPaneSelect) {
+        if (
+            splitGraphIndex < 0 ||
+            splitGraphIndex === selectedIndex ||
+            !graphIndices.includes(splitGraphIndex)
+        ) {
+            splitGraphIndex =
+                graphIndices.find((idx) => idx !== selectedIndex) ??
+                graphIndices[0]
+        }
+        Viewer_.splitPaneSelect.empty()
+        graphIndices.forEach((idx) => {
+            const it = items[idx]
+            Viewer_.splitPaneSelect.append(
+                $('<option>')
+                    .attr('value', String(idx))
+                    .text(it.name || `Graph ${idx + 1}`)
+                    .prop('selected', idx === splitGraphIndex)
+            )
+        })
+    }
+}
+
+function setSplitMode(enabled) {
+    splitMode = Boolean(enabled)
+    if (Viewer_.splitPane) {
+        Viewer_.splitPane.css('display', splitMode ? 'flex' : 'none')
+    }
+    if (!splitMode && splitRenderer) {
+        splitRenderer.hide?.()
+    }
+    if (splitMode) {
+        renderSplitPane()
+    }
+    refreshSplitControls(Viewer_.items, Viewer_.lastImageId)
+    setTimeout(() => {
+        if (host) host.resize()
+        if (splitMode && splitRenderer) splitRenderer.resize?.()
+    }, 10)
+}
+
+function toggleSplitMode() {
+    setSplitMode(!splitMode)
+}
+
+function renderSplitPane() {
+    if (!splitMode || !Viewer_.splitPaneBody) return
+    const item = Viewer_.items?.[splitGraphIndex]
+    if (!item || item.type !== 'graph') return
+    if (!splitRenderer) {
+        splitRenderer = createGraphRenderer(defaultGraphRegistry, {
+            isSplitPane: true,
+        })
+        splitRenderer.mount(Viewer_.splitPaneBody, {
+            getMap: () => Viewer_.Map_,
+            setLoading: () => {},
+            setIntroVisible: () => {},
+            setBaseToolbarVisible: () => {},
+            selectFeature: (feature, layer) => {
+                if (feature && layer) Viewer_.changeImages(feature, layer)
+            },
+        })
+    }
+    splitRenderer.show(item, {
+        feature: Viewer_.feature,
+        layer: Viewer_.layer,
+    })
+}
+
 function updateDropdown(items, selectedIndex) {
     items = items || []
 
-    const noImageryName = 'No Imagery'
+    const hasItems = items.length > 0
+    if (Viewer_.chromeTop) {
+        Viewer_.chromeTop.css('display', hasItems ? 'flex' : 'none')
+    }
 
-    if (items.length === 0) {
-        items = [{ name: noImageryName }]
-        selectedIndex = 0
-    } else if (
+    const noImageryName = 'No Imagery'
+    const displayItems = hasItems ? items : [{ name: noImageryName }]
+    if (
         typeof selectedIndex !== 'number' ||
         selectedIndex < 0 ||
-        selectedIndex >= items.length
+        selectedIndex >= displayItems.length
     ) {
         selectedIndex = 0
     }
 
-    $('#viewer_dropdownselector').html(
-        Dropy.construct(
-            items.map((elm) => elm.name),
-            items[selectedIndex].name,
-            selectedIndex
+    // Render VSCode-style Band 1 item tabs
+    if (Viewer_.tabStrip) {
+        Viewer_.tabStrip.empty()
+        if (hasItems) {
+            items.forEach((elm, idx) => {
+                const btn = $('<button>')
+                    .attr('type', 'button')
+                    .attr(
+                        'class',
+                        'viewerTabItem' + (idx === selectedIndex ? ' active' : '')
+                    )
+                    .attr('title', elm.name || `Item ${idx + 1}`)
+                    .on('click', () => {
+                        if (idx !== Viewer_.lastImageId) {
+                            Viewer_.changeImage(idx)
+                        }
+                    })
+                btn.append(
+                    $('<span>')
+                        .attr('class', 'viewerTabTag')
+                        .text(getItemTag(elm))
+                )
+                btn.append($('<span>').text(elm.name || `Item ${idx + 1}`))
+                Viewer_.tabStrip.append(btn)
+            })
+        }
+    }
+
+    // Show compact Dropy overflow selector when >4 items
+    const showOverflow = items.length > 4
+    $('#viewer_dropdownselector')
+        .css('display', showOverflow ? 'block' : 'none')
+        .html(
+            Dropy.construct(
+                displayItems.map((elm) => elm.name),
+                displayItems[selectedIndex].name,
+                selectedIndex
+            )
         )
-    )
     Dropy.init($('#viewer_dropdownselector'), function (idx) {
         Viewer_.changeImage(idx)
     })

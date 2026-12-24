@@ -50,6 +50,7 @@ import VideoPreview from "../components/VideoPreview/VideoPreview";
 import ColorButton from "../components/ColorButton/ColorButton";
 import ThemePreview from "../components/ThemePreview/ThemePreview";
 import InteractionEditor from "../components/Tabs/Layers/Interactions/InteractionEditor";
+import GraphsEditor from "../components/Tabs/Layers/Graphs/GraphsEditor";
 import MDEditor from "@uiw/react-md-editor";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
@@ -2011,6 +2012,13 @@ const getComponent = (
               dispatch
             )
           }
+          updateConfiguration={updateConfiguration}
+        />
+      );
+    case "graphs":
+      return (
+        <GraphsEditor
+          layer={layer}
           updateConfiguration={updateConfiguration}
         />
       );
