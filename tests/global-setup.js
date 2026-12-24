@@ -201,7 +201,6 @@ export default async function globalSetup() {
   // ── 3b. Create the STAC test database if STAC services are enabled ──
   const stacEnabled =
     process.env.WITH_STAC === 'true' ||
-    process.env.WITH_TIPG === 'true' ||
     process.env.WITH_TITILER_PGSTAC === 'true';
 
   if (stacEnabled) {
@@ -429,7 +428,6 @@ export default async function globalSetup() {
  */
 const ADJACENT_SERVERS = [
   { env: 'WITH_STAC',           dir: 'adjacent-servers/stac',           portEnv: 'STAC_PORT',           defaultPort: 8881, healthPath: '/api.html' },
-  { env: 'WITH_TIPG',           dir: 'adjacent-servers/tipg',           portEnv: 'TIPG_PORT',           defaultPort: 8882, healthPath: '/api.html' },
   { env: 'WITH_TITILER',        dir: 'adjacent-servers/titiler',        portEnv: 'TITILER_PORT',        defaultPort: 8883, healthPath: '/api.html' },
   { env: 'WITH_TITILER_PGSTAC', dir: 'adjacent-servers/titiler-pgstac', portEnv: 'TITILER_PGSTAC_PORT', defaultPort: 8884, healthPath: '/api.html' },
 ];
@@ -468,7 +466,7 @@ function prepareAdjacentServerEnvFiles(repoRoot) {
     );
 
     // Point adjacent servers at the test STAC database
-    // (POSTGRES_DBNAME for stac/tipg, PGDATABASE for titiler-pgstac)
+    // (POSTGRES_DBNAME for stac, PGDATABASE for titiler-pgstac)
     contents = contents.replace(
       /^((?:POSTGRES_DBNAME|PGDATABASE)\s*=\s*).*$/m,
       `$1${TEST_STAC_DB_NAME}`,

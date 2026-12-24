@@ -12,7 +12,6 @@ export default defineConfig({
     "/setup/ldap": "/MMGIS/auth-providers/ldap",
     "/setup/stac": "/MMGIS/adjacent-servers/stac",
     "/setup/titiler": "/MMGIS/adjacent-servers/titiler",
-    "/setup/tipg": "/MMGIS/adjacent-servers/tipg",
     "/setup/veloserver": "/MMGIS/adjacent-servers/veloserver",
   },
   markdown: {

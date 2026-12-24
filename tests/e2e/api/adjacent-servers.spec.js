@@ -6,7 +6,6 @@ import { test, expect } from '@playwright/test';
  *
  * These proxies are conditionally enabled via environment variables:
  *   - WITH_STAC=true   -> /stac   proxy to stac-fastapi
- *   - WITH_TIPG=true   -> /tipg   proxy to tipg
  *   - WITH_TITILER=true -> /titiler proxy to titiler
  *   - WITH_TITILER_PGSTAC=true -> /titilerpgstac proxy
  *   - WITH_VELOSERVER=true -> /veloserver proxy
@@ -36,14 +35,6 @@ test.describe('Adjacent Servers API', () => {
     const response = await request.get(`${baseURL}/stac`);
     // When proxy is disabled, expect the proxy itself to not be reachable.
     // In AUTH=local the server may return the login page (200 HTML) — that is NOT the proxy.
-    expect(isProxyAccessible(response)).toBeFalsy();
-  });
-
-  test('TiPG proxy is not accessible when disabled', async ({ request }) => {
-    if (process.env.WITH_TIPG === 'true') {
-      test.skip(true, 'SKIP: TiPG is enabled, skipping disabled test');
-    }
-    const response = await request.get(`${baseURL}/tipg`);
     expect(isProxyAccessible(response)).toBeFalsy();
   });
 

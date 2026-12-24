@@ -18,12 +18,6 @@ function adjacentServers() {
       env: "WITH_STAC",
     },
     {
-      name: "tipg",
-      script: `start-tipg${EXT}`,
-      port: process.env.TIPG_PORT || 8882,
-      env: "WITH_TIPG",
-    },
-    {
       name: "titiler",
       script: `start-titiler${EXT}`,
       port: process.env.TITILER_PORT || 8883,

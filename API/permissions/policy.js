@@ -290,7 +290,6 @@ function canReadSharedFolder(principal) {
 const ADJACENT_SERVER_DATA = {
   stac: "data.stac",
   "titiler-pgstac": "data.stac",
-  tipg: "data.geodatasets",
 };
 
 // Adjacent servers. Sessions: reads follow the site gate; writes to a server with a data

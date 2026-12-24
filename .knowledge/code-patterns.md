@@ -98,7 +98,7 @@ MMGIS/
 ├── docs/                         # Jekyll documentation site (docs/pages/)
 ├── Missions/                     # Mission data storage
 ├── blueprints/                   # Mission templates and variants (see blueprints/README.md)
-├── adjacent-servers/             # TiTiler, STAC, TiPG, Veloserver proxy configs
+├── adjacent-servers/             # TiTiler, STAC, Veloserver proxy configs
 ├── auxiliary/                    # GDAL tiling and data processing scripts
 ├── build/                        # Production build output (compiled frontend)
 ├── examples/                     # Example integrations (ReactWrappedIframe, etc.)

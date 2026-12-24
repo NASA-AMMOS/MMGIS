@@ -50,7 +50,6 @@ MMGIS_GID=1000
 
 # Optional: disable adjacent servers if starting only the core stack (db + mmgis)
 WITH_STAC=false
-WITH_TIPG=false
 WITH_TITILER=false
 WITH_TITILER_PGSTAC=false
 WITH_VELOSERVER=false
@@ -76,7 +75,7 @@ docker compose up -d db mmgis
 ```
 
 :::tip[Running the Full Stack with Adjacent Servers]
-To also run STAC, TiPG, TiTiler, TiTiler-pgSTAC, and Veloserver (`docker compose up -d`), keep `WITH_*=true` in `.env`, update the placeholder `username`/`password` database credentials in `stac-fastapi`, `tipg`, and `titiler-pgstac` inside `docker-compose.yml` to match `DB_USER`/`DB_PASS`, and ensure Docker has enough memory (`titiler-pgstac` reserves 8 GiB RAM by default).
+To also run STAC, TiTiler, TiTiler-pgSTAC, and Veloserver (`docker compose up -d`), keep `WITH_*=true` in `.env`, update the placeholder `username`/`password` database credentials in `stac-fastapi` and `titiler-pgstac` inside `docker-compose.yml` to match `DB_USER`/`DB_PASS`, and ensure Docker has enough memory (`titiler-pgstac` reserves 8 GiB RAM by default).
 :::
 
 ## 5. First-Run SuperAdmin Setup
