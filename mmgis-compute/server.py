@@ -561,6 +561,17 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
         do_OPTIONS = _method_not_allowed
 
         def _reject_bad_framing(self, allow_body):
+            # Reject malformed header blocks (e.g. "Transfer-Encoding : chunked" where
+            # email.parser stops parsing headers, records a defect, and dumps trailing
+            # headers into get_payload()).
+            if getattr(self.headers, "defects", None) or self.headers.get_payload():
+                self._send_json(
+                    400,
+                    {"error": True, "message": "Malformed HTTP headers"},
+                    {"Connection": "close"},
+                )
+                self.close_connection = True
+                return True
             for header_name in self.headers.keys():
                 if any(ch.isspace() for ch in header_name):
                     self._send_json(
