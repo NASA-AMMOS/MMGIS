@@ -36,6 +36,33 @@ export function deepMerge(target, source) {
     return out
 }
 
+export function toFiniteNumber(raw) {
+    if (raw == null || raw === '' || typeof raw === 'boolean') return null
+    const num = Number(raw)
+    return Number.isFinite(num) ? num : null
+}
+
+export function getFieldUnit(field, config = {}) {
+    if (!field) return null
+    if (config.units && typeof config.units === 'object' && config.units[field]) {
+        return String(config.units[field])
+    }
+    if (field === config.xField && config.xUnit) return String(config.xUnit)
+    if (field === config.yField && config.yUnit) return String(config.yUnit)
+    if (field === config.valueField && config.valueUnit) return String(config.valueUnit)
+    return null
+}
+
+export function formatFieldLabel(field, labelOverride, config = {}) {
+    const base = labelOverride || field || ''
+    if (!base) return ''
+    const unit = getFieldUnit(field, config)
+    if (unit && !base.includes(`(${unit})`)) {
+        return `${base} (${unit})`
+    }
+    return base
+}
+
 export function baseThemeOption(config = {}) {
     return {
         backgroundColor: 'transparent',
@@ -65,9 +92,18 @@ export function baseThemeOption(config = {}) {
 
 export function cartesianAxes(config = {}, xType = 'category') {
     const isHorizontal = Boolean(config.horizontal)
+    const xKey = config.xField || config.timeField || ''
+    const yKey = Array.isArray(config.yFields)
+        ? config.yFields[0] || ''
+        : config.yField || ''
+    const yBaseLabel =
+        config.yLabel ||
+        (Array.isArray(config.yFields)
+            ? config.yFields.join(', ')
+            : config.yField || '')
     const primaryAxis = {
         type: xType,
-        name: config.xLabel || config.xField || config.timeField || '',
+        name: formatFieldLabel(xKey, config.xLabel || xKey, config),
         nameLocation: 'middle',
         nameGap: 26,
         nameTextStyle: { color: '#aaa', fontSize: 11 },
@@ -77,11 +113,8 @@ export function cartesianAxes(config = {}, xType = 'category') {
     }
     const secondaryAxis = {
         type: config.yType || 'value',
-        name:
-            config.yLabel ||
-            (Array.isArray(config.yFields)
-                ? config.yFields.join(', ')
-                : config.yField || ''),
+        inverse: Boolean(config.invertY),
+        name: formatFieldLabel(yKey, yBaseLabel, config),
         nameLocation: 'middle',
         nameGap: 40,
         nameTextStyle: { color: '#aaa', fontSize: 11 },
@@ -109,6 +142,136 @@ export function getActiveFeatureIdSet(selection = {}, config = {}) {
         if (id != null) ids.add(id)
     }
     return ids
+}
+
+export function getHoveredFeatureIdSet(selection = {}, config = {}) {
+    const idField = config.idField || config.nodeIdField || null
+    const ids = new Set()
+    if (selection.hoveredFeature) {
+        const id = getFeatureId(selection.hoveredFeature, idField)
+        if (id != null) ids.add(id)
+    }
+    return ids
+}
+
+export const SEQUENTIAL_COLORS = [
+    '#1e3a5f',
+    '#08aeea',
+    '#2af598',
+    '#f6c85f',
+    '#ff6b6b',
+]
+
+export const DIVERGING_COLORS = [
+    '#2563eb',
+    '#38bdf8',
+    '#e5e7eb',
+    '#fb923c',
+    '#dc2626',
+]
+
+/**
+ * Builds an ECharts continuous `visualMap` from numeric values, with optional
+ * symmetric diverging centering (`config.centerAt`, e.g. `0`).
+ */
+export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
+    let min = Infinity
+    let max = -Infinity
+    for (const raw of values) {
+        const v = toFiniteNumber(raw)
+        if (v == null) continue
+        if (v < min) min = v
+        if (v > max) max = v
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) {
+        min = 0
+        max = 1
+    }
+
+    const centerAt = toFiniteNumber(config.centerAt)
+    let colors = Array.isArray(config.colorRange) ? config.colorRange : SEQUENTIAL_COLORS
+    if (centerAt != null) {
+        const maxDist = Math.max(Math.abs(max - centerAt), Math.abs(min - centerAt), 0.001)
+        min = Number((centerAt - maxDist).toFixed(4))
+        max = Number((centerAt + maxDist).toFixed(4))
+        if (!Array.isArray(config.colorRange)) {
+            colors = DIVERGING_COLORS
+        }
+    } else if (max <= min) {
+        max = min + 1
+    }
+
+    const colorField = config.colorField || config.valueField || ''
+    const titleText = formatFieldLabel(colorField, config.colorLabel || colorField, config)
+
+    return {
+        type: 'continuous',
+        dimension,
+        min,
+        max,
+        calculable: true,
+        orient: config.visualMapOrient || 'vertical',
+        right: 6,
+        top: 'middle',
+        text: titleText ? [titleText, ''] : undefined,
+        textStyle: { color: '#bbb', fontSize: 10 },
+        inRange: { color: colors },
+    }
+}
+
+/**
+ * Groups tabular rows by `groupField` and aggregates `valueField` via
+ * `count` | `sum` | `mean` | `min` | `max`, preserving `featureIds[]`.
+ */
+export function groupAndAggregateRows(rows, groupField, valueField = null, aggregate = 'count') {
+    const mode = aggregate || (valueField ? 'sum' : 'count')
+    const buckets = new Map()
+    for (const row of Array.isArray(rows) ? rows : []) {
+        const rawKey = groupField ? getProp(row.values, groupField) : null
+        const key = rawKey != null && String(rawKey).trim() !== '' ? String(rawKey) : 'Other'
+        if (!buckets.has(key)) {
+            buckets.set(key, {
+                name: key,
+                count: 0,
+                sum: 0,
+                validCount: 0,
+                min: Infinity,
+                max: -Infinity,
+                featureIds: [],
+            })
+        }
+        const b = buckets.get(key)
+        b.count += 1
+        b.featureIds.push(row.featureId)
+        if (valueField) {
+            const num = toFiniteNumber(getProp(row.values, valueField))
+            if (num != null) {
+                b.sum += num
+                b.validCount += 1
+                if (num < b.min) b.min = num
+                if (num > b.max) b.max = num
+            }
+        }
+    }
+
+    return Array.from(buckets.values()).map((b) => {
+        let value = b.count
+        if (mode === 'sum' && valueField) {
+            value = b.validCount > 0 ? b.sum : 0
+        } else if (mode === 'mean' && valueField) {
+            value = b.validCount > 0 ? b.sum / b.validCount : 0
+        } else if (mode === 'min' && valueField) {
+            value = Number.isFinite(b.min) ? b.min : 0
+        } else if (mode === 'max' && valueField) {
+            value = Number.isFinite(b.max) ? b.max : 0
+        }
+        return {
+            name: b.name,
+            value: Number(value.toFixed(4)),
+            count: b.count,
+            featureIds: b.featureIds,
+        }
+    })
 }
 
 export function resolveFieldList(value) {

@@ -4,6 +4,7 @@ import {
     HIGHLIGHT_COLOR,
     PATH_HIGHLIGHT_COLOR,
     baseThemeOption,
+    toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
 } from '../../GraphHelpers.js'
@@ -23,10 +24,10 @@ export function buildImageOverlayOption(data, selection = {}, config = {}) {
     const activeIds = getActiveFeatureIdSet(selection, config)
 
     const bounds = config.imageBounds || {}
-    const xMin = Number.isFinite(Number(bounds.xMin)) ? Number(bounds.xMin) : 0
-    const xMax = Number.isFinite(Number(bounds.xMax)) ? Number(bounds.xMax) : 1
-    const yMin = Number.isFinite(Number(bounds.yMin)) ? Number(bounds.yMin) : 0
-    const yMax = Number.isFinite(Number(bounds.yMax)) ? Number(bounds.yMax) : 1
+    const xMin = toFiniteNumber(bounds.xMin) ?? 0
+    const xMax = toFiniteNumber(bounds.xMax) ?? 1
+    const yMin = toFiniteNumber(bounds.yMin) ?? 0
+    const yMax = toFiniteNumber(bounds.yMax) ?? 1
 
     const points = []
     const activePathCoords = []
@@ -35,14 +36,14 @@ export function buildImageOverlayOption(data, selection = {}, config = {}) {
         const key = nodeIdField
             ? String(getProp(row.values, nodeIdField) ?? row.featureId)
             : row.featureId
-        let x = Number(getProp(row.values, xField))
-        let y = Number(getProp(row.values, yField))
-        if ((!Number.isFinite(x) || !Number.isFinite(y)) && nodeCoords && nodeCoords[key]) {
+        let x = toFiniteNumber(getProp(row.values, xField))
+        let y = toFiniteNumber(getProp(row.values, yField))
+        if ((x == null || y == null) && nodeCoords && nodeCoords[key]) {
             const coord = nodeCoords[key]
-            x = Number(Array.isArray(coord) ? coord[0] : coord.x)
-            y = Number(Array.isArray(coord) ? coord[1] : coord.y)
+            x = toFiniteNumber(Array.isArray(coord) ? coord[0] : coord.x)
+            y = toFiniteNumber(Array.isArray(coord) ? coord[1] : coord.y)
         }
-        if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+        if (x == null || y == null) continue
 
         const isActive = activeIds.has(row.featureId) || activeIds.has(key)
         points.push({

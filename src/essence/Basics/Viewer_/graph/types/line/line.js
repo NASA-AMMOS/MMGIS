@@ -4,7 +4,9 @@ import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
+    toFiniteNumber,
     getActiveFeatureIdSet,
+    getHoveredFeatureIdSet,
     resolveYFields,
     inferXType,
     defaultResolveMatchIds,
@@ -81,6 +83,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
     const seriesField = config.seriesField || null
     const xType = inferXType(rows, config)
     const activeIds = getActiveFeatureIdSet(selection, config)
+    const hoveredIds = getHoveredFeatureIdSet(selection, config)
     const { markLine, markArea } = buildTimeMarkers(selection, xType)
     const compGroups = resolveComparisonGroups(data, selection)
     const seriesList = []
@@ -88,15 +91,23 @@ export function buildLineOption(data, selection = {}, config = {}) {
     const toPoint = (row, yKey) => {
         const rawX = getProp(row.values, xField)
         const x = formatPointValue(rawX, xType)
-        const y = getProp(row.values, yKey)
+        const rawY = getProp(row.values, yKey)
+        const numY = toFiniteNumber(rawY)
+        const y = numY != null ? numY : rawY == null || rawY === '' ? null : rawY
         const isActive = activeIds.has(row.featureId)
+        const isHovered = hoveredIds.has(row.featureId)
         return {
             value: [x, y],
             featureId: row.featureId,
-            symbolSize: isActive ? 11 : 5,
-            itemStyle: isActive
-                ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 2 }
-                : undefined,
+            symbolSize: isActive || isHovered ? 11 : 5,
+            itemStyle:
+                isActive || isHovered
+                    ? {
+                          color: isHovered && !isActive ? '#f6c85f' : HIGHLIGHT_COLOR,
+                          borderColor: '#fff',
+                          borderWidth: 2,
+                      }
+                    : undefined,
         }
     }
 

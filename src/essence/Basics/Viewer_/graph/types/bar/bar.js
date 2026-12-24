@@ -4,38 +4,70 @@ import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
+    toFiniteNumber,
     getActiveFeatureIdSet,
     resolveYFields,
     defaultResolveMatchIds,
+    groupAndAggregateRows,
 } from '../../GraphHelpers.js'
 
 /**
- * Built-in Bar builder.
+ * Built-in Bar builder with optional groupBy / aggregate ('count' | 'sum' | 'mean' | 'min' | 'max').
  */
 export function buildBarOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
-    const xField = config.xField
+    const xField = config.xField || config.groupBy || config.categoryField
     const yFields = resolveYFields(config)
     const activeIds = getActiveFeatureIdSet(selection, config)
-    const categories = rows.map((row) =>
-        String(getProp(row.values, xField) ?? row.featureId)
-    )
+    const useAggregate = Boolean(config.groupBy || config.aggregate || (xField && yFields.length === 0))
 
-    const seriesList = yFields.map((yKey) => ({
-        name: yKey,
-        type: 'bar',
-        stack: config.stack ? 'total' : undefined,
-        data: rows.map((row) => {
-            const isActive = activeIds.has(row.featureId)
-            return {
-                value: getProp(row.values, yKey),
-                featureId: row.featureId,
-                itemStyle: isActive
-                    ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
-                    : undefined,
-            }
-        }),
-    }))
+    let categories
+    let seriesList
+
+    if (useAggregate) {
+        const groupField = config.groupBy || xField
+        const valField = config.valueField || yFields[0] || null
+        const aggMode = config.aggregate || (valField ? 'sum' : 'count')
+        const aggregated = groupAndAggregateRows(rows, groupField, valField, aggMode)
+        categories = aggregated.map((b) => b.name)
+        seriesList = [
+            {
+                name: valField ? `${valField} (${aggMode})` : 'Count',
+                type: 'bar',
+                data: aggregated.map((b) => {
+                    const hasActive = b.featureIds.some((id) => activeIds.has(id))
+                    return {
+                        value: b.value,
+                        featureIds: b.featureIds,
+                        itemStyle: hasActive
+                            ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
+                            : undefined,
+                    }
+                }),
+            },
+        ]
+    } else {
+        categories = rows.map((row) =>
+            String(getProp(row.values, xField) ?? row.featureId)
+        )
+        seriesList = yFields.map((yKey) => ({
+            name: yKey,
+            type: 'bar',
+            stack: config.stack ? 'total' : undefined,
+            data: rows.map((row) => {
+                const isActive = activeIds.has(row.featureId)
+                const rawY = getProp(row.values, yKey)
+                const numY = toFiniteNumber(rawY)
+                return {
+                    value: numY != null ? numY : rawY ?? null,
+                    featureId: row.featureId,
+                    itemStyle: isActive
+                        ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
+                        : undefined,
+                }
+            }),
+        }))
+    }
 
     const axes = cartesianAxes(config, 'category')
     if (config.horizontal) {

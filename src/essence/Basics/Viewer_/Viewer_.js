@@ -346,9 +346,36 @@ var Viewer_ = {
     },
 
     invalidateSize: function () {
+        if (
+            this.wasInitialized &&
+            (!Viewer_.items || Viewer_.items.length === 0)
+        ) {
+            this.loadDefaultLayerGraphs()
+        }
         if (host) {
             host.resize()
         }
+    },
+
+    /**
+     * Auto-loads layer- or viewport-scoped graphs from currently visible layers
+     * so scientists can explore overview charts without an initial feature click.
+     */
+    loadDefaultLayerGraphs: function () {
+        if (!this.wasInitialized || !L_.layers?.data) return false
+        const items = []
+        for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
+            if (!L_.layers.on?.[layerName]) continue
+            const graphItems = layerGraphsToItems(layerData, layerName).filter(
+                (it) =>
+                    it.config?.scope === 'layer' ||
+                    it.config?.scope === 'viewport'
+            )
+            items.push(...graphItems)
+        }
+        if (items.length === 0) return false
+        Viewer_.setItems(items, { feature: null, layer: null, initialIndex: 0 })
+        return true
     },
 
     getLastImageId: function () {

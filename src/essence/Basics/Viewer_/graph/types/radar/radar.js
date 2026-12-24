@@ -3,11 +3,22 @@ import { getProp } from '../../GraphDataAdapters.js'
 import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
+    toFiniteNumber,
+    formatFieldLabel,
     getActiveFeatureIdSet,
     resolveFieldList,
     defaultResolveMatchIds,
     resolveComparisonGroups,
 } from '../../GraphHelpers.js'
+
+function computeMedian(values) {
+    if (!values.length) return null
+    const sorted = [...values].sort((a, b) => a - b)
+    const mid = Math.floor(sorted.length / 2)
+    return sorted.length % 2 === 0
+        ? (sorted[mid - 1] + sorted[mid]) / 2
+        : sorted[mid]
+}
 
 export function buildRadarOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
@@ -17,40 +28,78 @@ export function buildRadarOption(data, selection = {}, config = {}) {
     const compGroups = resolveComparisonGroups(data, selection)
 
     const allRows = compGroups ? compGroups.flatMap((g) => g.rows) : rows
+    const minByDim = new Map()
     const maxByDim = new Map()
-    for (const dim of dims) maxByDim.set(dim, 0)
+    const valsByDim = new Map()
+    for (const dim of dims) {
+        minByDim.set(dim, Infinity)
+        maxByDim.set(dim, -Infinity)
+        valsByDim.set(dim, [])
+    }
 
     for (const row of allRows) {
         for (const dim of dims) {
-            const v = Number(getProp(row.values, dim))
-            if (Number.isFinite(v) && v > maxByDim.get(dim)) {
-                maxByDim.set(dim, v)
-            }
+            const v = toFiniteNumber(getProp(row.values, dim))
+            if (v == null) continue
+            valsByDim.get(dim).push(v)
+            if (v < minByDim.get(dim)) minByDim.set(dim, v)
+            if (v > maxByDim.get(dim)) maxByDim.set(dim, v)
         }
     }
 
     const indicator = dims.map((dim) => {
+        const mn = minByDim.get(dim)
         const mx = maxByDim.get(dim)
+        if (!Number.isFinite(mn) || !Number.isFinite(mx)) {
+            return { name: formatFieldLabel(dim, dim, config), min: 0, max: 1 }
+        }
+        const span = mx - mn
+        const pad = span > 0 ? span * 0.1 : Math.abs(mx) * 0.1 || 1
+        const indMin = mn < 0 || mn > span ? Number((mn - pad).toFixed(4)) : 0
+        const indMax = Number((mx + pad).toFixed(4))
         return {
-            name: dim,
-            max: mx > 0 ? Number((mx * 1.1).toFixed(4)) : 1,
+            name: formatFieldLabel(dim, dim, config),
+            min: indMin,
+            max: indMax > indMin ? indMax : indMin + 1,
         }
     })
+
+    const baselineMode = config.baseline || null
+    const buildBaselineEntry = () => {
+        if (!baselineMode || allRows.length === 0) return null
+        const values = dims.map((dim, idx) => {
+            const arr = valsByDim.get(dim)
+            if (!arr.length) return indicator[idx].min
+            if (baselineMode === 'median') {
+                const m = computeMedian(arr)
+                return m != null ? Number(m.toFixed(4)) : indicator[idx].min
+            }
+            const sum = arr.reduce((a, b) => a + b, 0)
+            return Number((sum / arr.length).toFixed(4))
+        })
+        return {
+            name: baselineMode === 'median' ? 'Network Median' : 'Network Mean',
+            value: values,
+            lineStyle: { color: '#38bdf8', width: 1.8, type: 'dashed' },
+            areaStyle: { color: '#38bdf8', opacity: 0.08 },
+            itemStyle: { color: '#38bdf8' },
+        }
+    }
 
     let radarData
     if (compGroups) {
         radarData = compGroups.map((g) => {
-            const means = dims.map((dim) => {
+            const means = dims.map((dim, idx) => {
                 let sum = 0
                 let count = 0
                 for (const row of g.rows) {
-                    const v = Number(getProp(row.values, dim))
-                    if (Number.isFinite(v)) {
+                    const v = toFiniteNumber(getProp(row.values, dim))
+                    if (v != null) {
                         sum += v
                         count++
                     }
                 }
-                return count > 0 ? Number((sum / count).toFixed(4)) : 0
+                return count > 0 ? Number((sum / count).toFixed(4)) : indicator[idx].min
             })
             return {
                 name: g.label,
@@ -62,12 +111,13 @@ export function buildRadarOption(data, selection = {}, config = {}) {
             }
         })
     } else {
-        const maxSeriesItems = Number.isFinite(Number(config.maxItems))
-            ? Math.max(1, Number(config.maxItems))
-            : 12
+        const parsedMax = toFiniteNumber(config.maxItems)
+        const maxSeriesItems = parsedMax != null ? Math.max(1, parsedMax) : 12
         const activeRows = rows.filter((r) => activeIds.has(r.featureId))
         const otherRows = rows.filter((r) => !activeIds.has(r.featureId))
-        const plotted = [...activeRows, ...otherRows].slice(0, maxSeriesItems)
+        const plotted = baselineMode && activeRows.length > 0
+            ? activeRows
+            : [...activeRows, ...otherRows].slice(0, maxSeriesItems)
 
         radarData = plotted.map((row) => {
             const isActive = activeIds.has(row.featureId)
@@ -77,9 +127,9 @@ export function buildRadarOption(data, selection = {}, config = {}) {
             return {
                 name,
                 featureId: row.featureId,
-                value: dims.map((dim) => {
-                    const v = Number(getProp(row.values, dim))
-                    return Number.isFinite(v) ? v : 0
+                value: dims.map((dim, idx) => {
+                    const v = toFiniteNumber(getProp(row.values, dim))
+                    return v != null ? v : indicator[idx].min
                 }),
                 lineStyle: isActive
                     ? { color: HIGHLIGHT_COLOR, width: 2.5 }
@@ -90,6 +140,11 @@ export function buildRadarOption(data, selection = {}, config = {}) {
                 itemStyle: isActive ? { color: HIGHLIGHT_COLOR } : undefined,
             }
         })
+    }
+
+    const baselineEntry = buildBaselineEntry()
+    if (baselineEntry) {
+        radarData.push(baselineEntry)
     }
 
     return {

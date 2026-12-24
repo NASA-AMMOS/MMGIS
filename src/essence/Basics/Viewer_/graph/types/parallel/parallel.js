@@ -3,21 +3,29 @@ import { getProp } from '../../GraphDataAdapters.js'
 import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
+    toFiniteNumber,
+    formatFieldLabel,
     getActiveFeatureIdSet,
+    getHoveredFeatureIdSet,
     resolveFieldList,
     defaultResolveMatchIds,
     resolveComparisonGroups,
+    buildContinuousVisualMap,
 } from '../../GraphHelpers.js'
 
 export function buildParallelOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
     const dims = resolveFieldList(config.dimensions || config.yFields)
     const activeIds = getActiveFeatureIdSet(selection, config)
+    const hoveredIds = getHoveredFeatureIdSet(selection, config)
     const compGroups = resolveComparisonGroups(data, selection)
+    const colorField = config.colorField || null
+    const colorDimIndex = colorField ? dims.indexOf(colorField) : -1
 
     const parallelAxis = dims.map((dim, idx) => ({
         dim: idx,
-        name: dim,
+        name: formatFieldLabel(dim, dim, config),
+        scale: config.scale !== false,
         nameTextStyle: { color: '#ccc', fontSize: 11 },
         axisLine: { lineStyle: { color: '#555' } },
         axisLabel: { color: '#bbb', fontSize: 10 },
@@ -25,20 +33,42 @@ export function buildParallelOption(data, selection = {}, config = {}) {
 
     const mapRow = (row, colorOverride) => {
         const isActive = activeIds.has(row.featureId)
+        const isHovered = hoveredIds.has(row.featureId)
+        const vals = dims.map((dim) => {
+            const raw = getProp(row.values, dim)
+            if (raw == null || raw === '') return null
+            const num = toFiniteNumber(raw)
+            return num != null ? num : raw
+        })
+        if (colorField && colorDimIndex === -1) {
+            vals.push(toFiniteNumber(getProp(row.values, colorField)))
+        }
         return {
-            value: dims.map((dim) => {
-                const raw = getProp(row.values, dim)
-                const num = Number(raw)
-                return Number.isFinite(num) ? num : raw ?? null
-            }),
+            value: vals,
             featureId: row.featureId,
-            lineStyle: isActive
-                ? { color: HIGHLIGHT_COLOR, width: 3, opacity: 1 }
-                : {
-                      color: colorOverride || '#08aeea',
-                      width: 1.3,
-                      opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
-                  },
+            lineStyle:
+                isActive || isHovered
+                    ? {
+                          color: isHovered && !isActive ? '#f6c85f' : HIGHLIGHT_COLOR,
+                          width: isActive ? 3 : 2.5,
+                          opacity: 1,
+                      }
+                    : colorOverride
+                    ? {
+                          color: colorOverride,
+                          width: 1.3,
+                          opacity: 0.65,
+                      }
+                    : colorField
+                    ? {
+                          width: 1.3,
+                          opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
+                      }
+                    : {
+                          color: '#08aeea',
+                          width: 1.3,
+                          opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
+                      },
         }
     }
 
@@ -59,8 +89,18 @@ export function buildParallelOption(data, selection = {}, config = {}) {
               },
           ]
 
+    let visualMap
+    if (colorField && !compGroups) {
+        const colorVals = rows.map((r) => toFiniteNumber(getProp(r.values, colorField)))
+        if (colorVals.some((v) => v != null)) {
+            const dimIdx = colorDimIndex >= 0 ? colorDimIndex : dims.length
+            visualMap = buildContinuousVisualMap(colorVals, config, dimIdx)
+        }
+    }
+
     return {
         ...baseThemeOption(config),
+        visualMap,
         legend:
             seriesList.length > 1
                 ? {
@@ -70,7 +110,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                 : undefined,
         parallel: {
             left: 44,
-            right: 44,
+            right: visualMap ? 64 : 44,
             top: config.title ? (seriesList.length > 1 ? 66 : 52) : seriesList.length > 1 ? 48 : 34,
             bottom: 24,
         },

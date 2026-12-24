@@ -1,41 +1,32 @@
 import meta from './pie.json'
-import { getProp } from '../../GraphDataAdapters.js'
 import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
+    groupAndAggregateRows,
 } from '../../GraphHelpers.js'
 
 export function buildPieOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
-    const catField = config.categoryField || config.xField || config.seriesField
+    const catField = config.categoryField || config.xField || config.seriesField || config.groupBy
     const valField = config.valueField || config.yField || null
+    const aggMode = config.aggregate || (valField ? 'sum' : 'count')
     const activeIds = getActiveFeatureIdSet(selection, config)
 
-    const buckets = new Map()
-    for (const row of rows) {
-        const key = String(getProp(row.values, catField) ?? 'Other')
-        const raw = valField ? Number(getProp(row.values, valField)) : 1
-        const weight = Number.isFinite(raw) ? raw : 1
-        if (!buckets.has(key)) {
-            buckets.set(key, { name: key, value: 0, featureIds: [], hasActive: false })
+    const grouped = groupAndAggregateRows(rows, catField, valField, aggMode)
+    const slices = grouped.map((b) => {
+        const hasActive = b.featureIds.some((id) => activeIds.has(id))
+        return {
+            name: b.name,
+            value: b.value,
+            featureIds: b.featureIds,
+            selected: hasActive,
+            itemStyle: hasActive
+                ? { borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
+                : undefined,
         }
-        const b = buckets.get(key)
-        b.value += weight
-        b.featureIds.push(row.featureId)
-        if (activeIds.has(row.featureId)) b.hasActive = true
-    }
-
-    const slices = Array.from(buckets.values()).map((b) => ({
-        name: b.name,
-        value: Number(b.value.toFixed(4)),
-        featureIds: b.featureIds,
-        selected: b.hasActive,
-        itemStyle: b.hasActive
-            ? { borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
-            : undefined,
-    }))
+    })
 
     return {
         ...baseThemeOption(config),

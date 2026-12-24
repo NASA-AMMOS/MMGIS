@@ -4,6 +4,7 @@ import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
+    toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
     resolveComparisonGroups,
@@ -44,16 +45,16 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
         for (const g of compGroups) {
             const items = []
             for (const row of g.rows) {
-                const val = Number(getProp(row.values, valField))
-                if (!Number.isFinite(val)) continue
+                const val = toFiniteNumber(getProp(row.values, valField))
+                if (val == null) continue
                 items.push({ val, featureId: row.featureId })
             }
             if (items.length > 0) groups.set(g.label, items)
         }
     } else {
         for (const row of rows) {
-            const val = Number(getProp(row.values, valField))
-            if (!Number.isFinite(val)) continue
+            const val = toFiniteNumber(getProp(row.values, valField))
+            if (val == null) continue
             const cat = catField ? String(getProp(row.values, catField) ?? 'Other') : valField || 'All'
             if (!groups.has(cat)) groups.set(cat, [])
             groups.get(cat).push({ val, featureId: row.featureId })

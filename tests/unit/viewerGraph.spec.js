@@ -337,7 +337,7 @@ test.describe('Viewer GraphRegistry & Radial Phylogenetic Tree', () => {
         )
         expect(treeOpt.series[0].type).toBe('tree')
         expect(treeOpt.series[0].layout).toBe('radial')
-        expect(treeOpt.series[0].emphasis.focus).toBe('ancestor')
+        expect(treeOpt.series[0].emphasis.focus).toBe('descendant')
         const bacNode = treeOpt.series[0].data[0].children[0]
         expect(bacNode.lineStyle.width).toBe(3)
 
@@ -634,5 +634,142 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             dimensions: ['sol', 'temp', 'pressure'],
         })
         expect(parallel.series).toHaveLength(2)
+    })
+
+    test('null/missing values are never coerced to 0 across scatter, polar, parallel, radar, and histogram', () => {
+        const rows = [
+            { featureId: 'B1', values: { wdir: null, wspd: '', wvht: null, pres: 1012 } },
+            { featureId: 'B2', values: { wdir: 90, wspd: 12, wvht: 2.5, pres: 1018 } },
+            { featureId: 'B3', values: { wdir: 0, wspd: 5, wvht: 0.4, pres: null } },
+        ]
+        const data = { kind: 'table', rows }
+
+        const scatter = defaultGraphRegistry.buildOption('scatter', data, {}, {
+            xField: 'wspd',
+            yField: 'wvht',
+        })
+        expect(scatter.series[0].data).toHaveLength(2)
+
+        const polar = defaultGraphRegistry.buildOption('polar', data, {}, {
+            angleField: 'wdir',
+            sectors: 16,
+        })
+        // Only B2 (90 -> E) and B3 (0 -> N) are binned; B1 (null) is skipped
+        const totalPolar = polar.series[0].data.reduce((a, b) => a + b.value, 0)
+        expect(totalPolar).toBe(2)
+        // Compass sector 0 ('N') centered at 12 o'clock: 90 + 22.5/2 = 101.25
+        expect(polar.angleAxis.startAngle).toBeCloseTo(101.25, 2)
+
+        const parallel = defaultGraphRegistry.buildOption('parallel', data, {}, {
+            dimensions: ['wspd', 'wvht', 'pres'],
+        })
+        expect(parallel.series[0].data[0].value).toEqual([null, null, 1012])
+
+        const hist = defaultGraphRegistry.buildOption('histogram', data, {}, {
+            valueField: 'wvht',
+            binWidth: 1,
+        })
+        const histTotal = hist.series[0].data.reduce((a, b) => a + b.value, 0)
+        expect(histTotal).toBe(2)
+    })
+
+    test('featuresToRows injects $lon/$lat/$depth/$id virtual fields and buildHierarchyFromRows skips null ranks', async () => {
+        const { featuresToRows, buildHierarchyFromRows } = await import(
+            '../../src/essence/Basics/Viewer_/graph/GraphDataAdapters.js'
+        )
+        const features = [
+            {
+                type: 'Feature',
+                id: 'eq-1',
+                geometry: { type: 'Point', coordinates: [137.2, 37.5, 16.4] },
+                properties: { mag: 7.5, kingdom: 'Animalia', class: null, species: 'Sp A' },
+            },
+            {
+                type: 'Feature',
+                id: 'eq-2',
+                geometry: { type: 'Point', coordinates: [131.6, 31.8, 25.0] },
+                properties: { mag: 7.1, kingdom: 'Animalia', class: 'Reptilia', species: 'Sp B' },
+            },
+        ]
+        const rows = featuresToRows(features, { idField: '$id' })
+        expect(rows[0].featureId).toBe('eq-1')
+        expect(rows[0].values.$lon).toBe(137.2)
+        expect(rows[0].values.$lat).toBe(37.5)
+        expect(rows[0].values.$depth).toBe(16.4)
+        expect(rows[0].values.$id).toBe('eq-1')
+
+        const root = buildHierarchyFromRows(rows, {
+            hierarchyFields: ['kingdom', 'class', 'species'],
+            skipNullRanks: true,
+        })
+        expect(root.count).toBe(2)
+        const animalia = root.children[0]
+        // Sp A attaches directly under Animalia because class is null
+        expect(animalia.children.map((c) => c.name).sort()).toEqual(['Reptilia', 'Sp A'])
+    })
+
+    test('bar/pie groupBy aggregation, continuous visualMap centerAt: 0, treemap tree matching, sunburst, and sankey', () => {
+        const rows = [
+            { featureId: 'f1', values: { cat: 'CR', site: 'Isabela', val: 10, delta: -2.0, x: 1, y: 2 } },
+            { featureId: 'f2', values: { cat: 'CR', site: 'Santa Cruz', val: 20, delta: 4.0, x: 2, y: 3 } },
+            { featureId: 'f3', values: { cat: 'VU', site: 'Isabela', val: 5, delta: 0.5, x: 3, y: 4 } },
+        ]
+        const data = { kind: 'table', rows }
+
+        const bar = defaultGraphRegistry.buildOption('bar', data, {}, {
+            groupBy: 'cat',
+            valueField: 'val',
+            aggregate: 'mean',
+        })
+        expect(bar.xAxis.data).toEqual(['CR', 'VU'])
+        expect(bar.series[0].data[0].value).toBe(15)
+        expect(bar.series[0].data[0].featureIds).toEqual(['f1', 'f2'])
+
+        const scatter = defaultGraphRegistry.buildOption('scatter', data, {}, {
+            xField: 'x',
+            yField: 'y',
+            colorField: 'delta',
+            centerAt: 0,
+            units: { x: 'm/s', y: 'm', delta: '°C' },
+        })
+        expect(scatter.visualMap.min).toBe(-4)
+        expect(scatter.visualMap.max).toBe(4)
+        expect(scatter.xAxis.name).toBe('x (m/s)')
+
+        const sunburst = defaultGraphRegistry.buildOption('sunburst', data, {}, {
+            hierarchyFields: ['cat', 'site'],
+        })
+        expect(sunburst.series[0].type).toBe('sunburst')
+        expect(sunburst.series[0].data).toHaveLength(2)
+
+        const sankey = defaultGraphRegistry.buildOption('sankey', data, {}, {
+            stageFields: ['cat', 'site'],
+        })
+        expect(sankey.series[0].type).toBe('sankey')
+        expect(sankey.series[0].links).toHaveLength(3)
+
+        // treemap resolveMatchIds on tree data resolves descendant IDs
+        const treeData = {
+            kind: 'tree',
+            root: {
+                id: 'root',
+                name: 'All',
+                children: [{ id: 'cladeA', name: 'Clade A', children: [{ id: 'leaf1', name: 'L1', value: 1 }] }],
+            },
+        }
+        const matched = defaultGraphRegistry.resolveMatchIds(
+            'treemap',
+            { data: { id: 'cladeA', name: 'Clade A' } },
+            treeData,
+            {}
+        )
+        expect(matched.has('leaf1')).toBe(true)
+
+        // styleTreeForHighlight preserves per-node color
+        const styled = styleTreeForHighlight(
+            { id: 'r', name: 'R', children: [{ id: 'a', name: 'A', color: '#e11d48' }, { id: 'b', name: 'B', color: '#10b981' }] },
+            ['a']
+        )
+        expect(styled.children[1].itemStyle.color).toBe('#10b981')
     })
 })

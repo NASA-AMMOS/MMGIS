@@ -4,8 +4,10 @@ import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
+    toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
+    buildContinuousVisualMap,
 } from '../../GraphHelpers.js'
 
 export function buildHeatmapOption(data, selection = {}, config = {}) {
@@ -19,15 +21,14 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
     const yCats = []
     const xIndex = new Map()
     const yIndex = new Map()
-    let min = Infinity
-    let max = -Infinity
+    const finiteVals = []
 
     const cells = []
     for (const row of rows) {
         const xv = String(getProp(row.values, xField) ?? '')
         const yv = String(getProp(row.values, yField) ?? '')
-        const val = valueField != null ? Number(getProp(row.values, valueField)) : 1
-        if (!Number.isFinite(val)) continue
+        const val = valueField != null ? toFiniteNumber(getProp(row.values, valueField)) : 1
+        if (val == null) continue
 
         if (!xIndex.has(xv)) {
             xIndex.set(xv, xCats.length)
@@ -37,8 +38,7 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
             yIndex.set(yv, yCats.length)
             yCats.push(yv)
         }
-        if (val < min) min = val
-        if (val > max) max = val
+        finiteVals.push(val)
 
         const isActive = activeIds.has(row.featureId)
         cells.push({
@@ -64,18 +64,7 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
             bottom: 44,
         },
         ...axes,
-        visualMap: {
-            min: Number.isFinite(min) ? min : 0,
-            max: Number.isFinite(max) && max > min ? max : (Number.isFinite(min) ? min + 1 : 1),
-            calculable: true,
-            orient: 'vertical',
-            right: 6,
-            top: 'middle',
-            textStyle: { color: '#bbb', fontSize: 10 },
-            inRange: {
-                color: ['#1e3a5f', '#08aeea', '#2af598', '#f6c85f', '#ff6b6b'],
-            },
-        },
+        visualMap: buildContinuousVisualMap(finiteVals, config, 2),
         series: [
             {
                 name: valueField || 'Value',

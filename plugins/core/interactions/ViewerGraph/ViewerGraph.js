@@ -13,6 +13,13 @@ const ViewerGraph = {
             return
         }
 
+        if (ctx.eventType === 'mouseout') {
+            if (cfg.highlightOnHover !== false) {
+                Viewer_.highlight(null)
+            }
+            return
+        }
+
         if (cfg.openPanel !== false) {
             const pp = L_.UserInterface_?.getPanelPercents?.()
             if (pp && pp.viewer === 0 && L_.hasViewer) {

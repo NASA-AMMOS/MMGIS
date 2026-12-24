@@ -3,16 +3,42 @@ import { getProp } from '../../GraphDataAdapters.js'
 import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
+    toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
 } from '../../GraphHelpers.js'
+import { resolveTreeMatchIds } from '../tree/tree.js'
+
+function decorateTreeNodes(node, activeIds) {
+    if (!node || typeof node !== 'object') return node
+    const hasActive =
+        (node.id != null && activeIds.has(String(node.id))) ||
+        (Array.isArray(node.featureIds) && node.featureIds.some((fid) => activeIds.has(String(fid))))
+    const baseColor = node.color || node.itemStyle?.color || undefined
+    const out = {
+        ...node,
+        itemStyle: hasActive
+            ? { color: baseColor, borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
+            : baseColor
+            ? { color: baseColor }
+            : node.itemStyle,
+    }
+    if (Array.isArray(node.children)) {
+        out.children = node.children.map((c) => decorateTreeNodes(c, activeIds))
+    }
+    return out
+}
 
 export function buildTreemapOption(data, selection = {}, config = {}) {
     const activeIds = getActiveFeatureIdSet(selection, config)
+    const isTreeSource = data?.kind === 'tree' && Boolean(data.root)
     let nodes = []
 
-    if (data?.kind === 'tree' && data.root) {
-        nodes = Array.isArray(data.root.children) ? data.root.children : [data.root]
+    if (isTreeSource) {
+        const rawNodes = Array.isArray(data.root.children)
+            ? data.root.children
+            : [data.root]
+        nodes = rawNodes.map((n) => decorateTreeNodes(n, activeIds))
     } else {
         const rows = data?.rows || []
         const catField = config.categoryField || config.xField
@@ -22,8 +48,8 @@ export function buildTreemapOption(data, selection = {}, config = {}) {
         const groups = new Map()
         for (const row of rows) {
             const cat = String(getProp(row.values, catField) ?? 'Other')
-            const raw = valField ? Number(getProp(row.values, valField)) : 1
-            const weight = Number.isFinite(raw) && raw > 0 ? raw : 1
+            const raw = valField ? toFiniteNumber(getProp(row.values, valField)) : 1
+            const weight = raw != null && raw > 0 ? raw : 1
             if (!groups.has(cat)) {
                 groups.set(cat, {
                     name: cat,
@@ -85,11 +111,11 @@ export function buildTreemapOption(data, selection = {}, config = {}) {
                 name: config.title || 'Treemap',
                 type: 'treemap',
                 top: config.title ? 38 : 12,
-                bottom: 12,
+                bottom: isTreeSource ? 28 : 12,
                 left: 12,
                 right: 12,
                 roam: false,
-                breadcrumb: { show: false },
+                breadcrumb: { show: isTreeSource },
                 label: { color: '#fff', fontSize: 11 },
                 data: nodes,
             },
@@ -97,10 +123,17 @@ export function buildTreemapOption(data, selection = {}, config = {}) {
     }
 }
 
+export function resolveTreemapMatchIds(params, data, config = {}) {
+    if (data?.kind === 'tree' && data.root) {
+        return resolveTreeMatchIds(params, data, config)
+    }
+    return defaultResolveMatchIds(params, data, config)
+}
+
 const graphType = {
     ...meta,
     buildOption: buildTreemapOption,
-    resolveMatchIds: defaultResolveMatchIds,
+    resolveMatchIds: resolveTreemapMatchIds,
 }
 
 export default graphType

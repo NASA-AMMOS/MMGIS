@@ -15,7 +15,8 @@
     ],
     "applicableEvents": [
         "click",
-        "hover"
+        "hover",
+        "mouseout"
     ],
     "phase": "main",
     "order": 150,
@@ -34,13 +35,15 @@
                     {
                         "field": "variables.interactions.viewerGraph.chartType",
                         "name": "Chart Type",
-                        "description": "ECharts chart type: line, scatter, bar, tree, histogram, boxplot, heatmap, pie, treemap, polar, radar, parallel, or image-overlay.",
+                        "description": "ECharts chart type: line, scatter, bar, tree, sunburst, sankey, histogram, boxplot, heatmap, pie, treemap, polar, radar, parallel, or image-overlay.",
                         "type": "dropdown",
                         "options": [
                             "line",
                             "scatter",
                             "bar",
                             "tree",
+                            "sunburst",
+                            "sankey",
                             "histogram",
                             "boxplot",
                             "heatmap",
@@ -182,6 +185,40 @@
                         "description": "Relative mission path or URL for the background diagram when chartType is 'image-overlay'.",
                         "type": "text",
                         "width": 4
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.hierarchyFields",
+                        "name": "Hierarchy / Stage Fields",
+                        "description": "Comma-separated ordered fields to build a hierarchy (tree, sunburst, treemap) or flow stages (sankey) directly from GeoJSON rows.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.colorField",
+                        "name": "Color Field",
+                        "description": "Property mapped to continuous visualMap or categorical color encoding.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.dimOthers",
+                        "name": "Dim Unmatched on Map",
+                        "description": "Dim unmatched map features and bring matched features to front when hovering or brushing a graph.",
+                        "type": "switch",
+                        "defaultChecked": true,
+                        "width": 2
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.panOnClick",
+                        "name": "Pan Map on Click",
+                        "description": "Pan or fit the map to matched features when clicking a point, bar, or clade in the graph.",
+                        "type": "switch",
+                        "defaultChecked": false,
+                        "width": 2
                     }
                 ]
             }

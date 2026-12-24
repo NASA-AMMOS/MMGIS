@@ -115,17 +115,28 @@ export function styleTreeForHighlight(root, targetIds, options = {}) {
         const id = getTreeNodeId(node, nodeKey)
         const onPath = id != null && pathIds.has(id)
         const isTarget = id != null && matchedTargets.has(id)
+        const baseColor = node.color || node.itemStyle?.color || '#6b7280'
+        const baseSize =
+            typeof node.symbolSize === 'number'
+                ? node.symbolSize
+                : typeof node.count === 'number' && node.count > 1
+                ? Math.min(14, Math.max(5, 4 + Math.round(Math.log2(node.count + 1) * 1.6)))
+                : 5
 
         const styled = {
             ...node,
             name: node.name ?? id ?? '',
             nodeId: id,
-            symbolSize: isTarget ? 12 : onPath ? 8 : 5,
-            itemStyle: isTarget
-                ? { color: leafColor, borderColor: '#fff', borderWidth: 2 }
+            symbolSize: isTarget
+                ? Math.max(12, baseSize + 3)
                 : onPath
-                ? { color: pathColor, borderColor: '#fff', borderWidth: 1.5 }
-                : { color: '#6b7280', opacity: hasActivePath ? 0.35 : 0.85 },
+                ? Math.max(8, baseSize + 1)
+                : baseSize,
+            itemStyle: isTarget
+                ? { color: leafColor, borderColor: '#fff', borderWidth: 2, opacity: 1 }
+                : onPath
+                ? { color: pathColor, borderColor: '#fff', borderWidth: 1.5, opacity: 1 }
+                : { color: baseColor, opacity: hasActivePath ? 0.35 : 0.88 },
             lineStyle: onPath
                 ? { color: pathColor, width: 3, opacity: 1 }
                 : { color: '#4b5563', width: 1.2, opacity: hasActivePath ? 0.25 : 0.6 },
@@ -133,7 +144,7 @@ export function styleTreeForHighlight(root, targetIds, options = {}) {
                 ? { color: '#fff', fontWeight: 'bold', fontSize: 12 }
                 : onPath
                 ? { color: '#e5e7eb', fontWeight: 600, fontSize: 11 }
-                : { color: '#9ca3af', opacity: hasActivePath ? 0.45 : 0.9, fontSize: 10 },
+                : { color: '#9ca3af', opacity: hasActivePath ? 0.55 : 0.9, fontSize: 10 },
         }
 
         if (Array.isArray(node.children)) {
@@ -161,6 +172,9 @@ export function buildTreeOption(data, selection = {}, config = {}) {
     }
     if (selection.activeFeature) {
         activeFeatures.push(selection.activeFeature)
+    }
+    if (selection.hoveredFeature) {
+        activeFeatures.push(selection.hoveredFeature)
     }
     for (const f of activeFeatures) {
         const val = getProp(f?.properties, nodeIdField) ?? getFeatureId(f, nodeIdField)
@@ -193,7 +207,7 @@ export function buildTreeOption(data, selection = {}, config = {}) {
                         : -1,
                 expandAndCollapse: config.expandAndCollapse === true,
                 emphasis: {
-                    focus: config.highlightMode || 'ancestor',
+                    focus: config.highlightMode || 'descendant',
                 },
                 animationDuration: 250,
                 animationDurationUpdate: 250,
@@ -204,6 +218,11 @@ export function buildTreeOption(data, selection = {}, config = {}) {
 
 export function resolveTreeMatchIds(params, data, config = {}) {
     const matchedIds = new Set()
+    if (Array.isArray(params?.data?.featureIds)) {
+        for (const id of params.data.featureIds) {
+            if (id != null) matchedIds.add(String(id))
+        }
+    }
     const nodeId = params?.data?.nodeId ?? params?.data?.id ?? params?.name
     if (nodeId != null && data?.root) {
         const ids = collectDescendantIds(

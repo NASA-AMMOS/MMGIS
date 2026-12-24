@@ -29,6 +29,8 @@ import parallelType, { buildParallelOption } from './types/parallel/parallel.js'
 import imageOverlayType, {
     buildImageOverlayOption,
 } from './types/image-overlay/image-overlay.js'
+import sunburstType, { buildSunburstOption } from './types/sunburst/sunburst.js'
+import sankeyType, { buildSankeyOption } from './types/sankey/sankey.js'
 
 export {
     deepMerge,
@@ -50,6 +52,8 @@ export {
     buildRadarOption,
     buildParallelOption,
     buildImageOverlayOption,
+    buildSunburstOption,
+    buildSankeyOption,
 }
 
 export const BUILTIN_GRAPH_TYPES = [
@@ -66,6 +70,8 @@ export const BUILTIN_GRAPH_TYPES = [
     radarType,
     parallelType,
     imageOverlayType,
+    sunburstType,
+    sankeyType,
 ]
 
 export function createGraphRegistry({ includeBuiltins = true } = {}) {

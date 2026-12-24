@@ -5,6 +5,25 @@
  * free of DOM/jQuery globals so it can be unit-tested directly in Node.
  */
 
+export function extractRepresentativeCoords(geometry) {
+    if (!geometry) return null
+    if (geometry.type === 'GeometryCollection' && Array.isArray(geometry.geometries)) {
+        for (const g of geometry.geometries) {
+            const c = extractRepresentativeCoords(g)
+            if (c) return c
+        }
+        return null
+    }
+    let cur = geometry.coordinates
+    while (Array.isArray(cur) && cur.length > 0 && Array.isArray(cur[0])) {
+        cur = cur[0]
+    }
+    if (Array.isArray(cur) && typeof cur[0] === 'number' && typeof cur[1] === 'number') {
+        return cur
+    }
+    return null
+}
+
 export function getProp(obj, path) {
     if (obj == null || typeof path !== 'string' || path.length === 0) {
         return undefined
@@ -25,8 +44,13 @@ export function getFeatureId(feature, idField) {
     if (!feature) return null
     const props = feature.properties || {}
     if (idField) {
-        const val = getProp(props, idField)
-        if (val != null) return String(val)
+        if (idField === '$id') {
+            if (feature.id != null) return String(feature.id)
+            if (props.id != null) return String(props.id)
+        } else {
+            const val = getProp(props, idField)
+            if (val != null) return String(val)
+        }
     }
     if (feature.id != null) return String(feature.id)
     if (props.id != null) return String(props.id)
@@ -223,23 +247,162 @@ export function featuresToRows(features, config = {}) {
         const props = feature.properties || {}
         const featureId = getFeatureId(feature, idField) ?? String(i)
 
+        const coords = extractRepresentativeCoords(feature.geometry)
+        const enrichedProps = { ...props }
+        if (enrichedProps.$id === undefined) {
+            enrichedProps.$id = feature.id != null ? String(feature.id) : featureId
+        }
+        if (coords) {
+            if (enrichedProps.$lon === undefined) enrichedProps.$lon = coords[0]
+            if (enrichedProps.$lat === undefined) enrichedProps.$lat = coords[1]
+            if (typeof coords[2] === 'number' && enrichedProps.$depth === undefined) {
+                enrichedProps.$depth = coords[2]
+            }
+        }
+
         if (arrayProp) {
-            const arr = getProp(props, arrayProp)
+            const arr = getProp(enrichedProps, arrayProp)
             if (Array.isArray(arr)) {
                 for (let j = 0; j < arr.length; j++) {
                     const elem = arr[j]
                     const values =
                         elem && typeof elem === 'object' && !Array.isArray(elem)
-                            ? { ...props, ...elem }
-                            : { ...props, index: j, value: elem }
+                            ? { ...enrichedProps, ...elem }
+                            : { ...enrichedProps, index: j, value: elem }
                     rows.push({ values, feature, featureId })
                 }
             }
         } else {
-            rows.push({ values: props, feature, featureId })
+            rows.push({ values: enrichedProps, feature, featureId })
         }
     }
     return rows
+}
+
+/**
+ * Builds a nested hierarchy tree directly from tabular rows using `config.hierarchyFields`
+ * (e.g. `['kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species']`).
+ * Skips null/empty intermediate ranks gracefully when `skipNullRanks !== false`.
+ */
+export function buildHierarchyFromRows(rows, config = {}) {
+    const rawFields = config.hierarchyFields
+    const fields = Array.isArray(rawFields)
+        ? rawFields.map((f) => String(f).trim()).filter(Boolean)
+        : typeof rawFields === 'string'
+        ? rawFields
+              .split(',')
+              .map((f) => f.trim())
+              .filter(Boolean)
+        : []
+    if (fields.length === 0) return null
+
+    const skipNullRanks = config.skipNullRanks !== false
+    const valueField = config.valueField || null
+    const colorField = config.colorField || null
+    const colorMap = config.colorMap && typeof config.colorMap === 'object' ? config.colorMap : null
+    const rootName = config.rootName || config.title || 'All'
+
+    const root = {
+        id: '__root__',
+        name: rootName,
+        rank: 'root',
+        value: 0,
+        count: 0,
+        featureIds: [],
+        _childrenMap: new Map(),
+        _catCounts: new Map(),
+    }
+
+    for (const row of Array.isArray(rows) ? rows : []) {
+        const rawWeight =
+            valueField != null ? Number(getProp(row.values, valueField)) : 1
+        const weight =
+            valueField != null &&
+            getProp(row.values, valueField) != null &&
+            getProp(row.values, valueField) !== '' &&
+            Number.isFinite(rawWeight) &&
+            rawWeight > 0
+                ? rawWeight
+                : 1
+        const catVal = colorField ? getProp(row.values, colorField) : null
+
+        const bump = (node) => {
+            node.value += weight
+            node.count += 1
+            if (row.featureId != null) node.featureIds.push(row.featureId)
+            if (catVal != null && catVal !== '') {
+                const k = String(catVal)
+                node._catCounts.set(k, (node._catCounts.get(k) || 0) + 1)
+            }
+        }
+
+        bump(root)
+        let cur = root
+        const pathParts = []
+        for (let i = 0; i < fields.length; i++) {
+            const rank = fields[i]
+            const rawVal = getProp(row.values, rank)
+            const isEmpty = rawVal == null || String(rawVal).trim() === ''
+            if (isEmpty) {
+                if (skipNullRanks) continue
+            }
+            const label = isEmpty ? `Unknown ${rank}` : String(rawVal).trim()
+            pathParts.push(`${rank}:${label}`)
+            const nodeId = i === fields.length - 1 && config.nodeIdField
+                ? String(getProp(row.values, config.nodeIdField) ?? label)
+                : label
+
+            if (!cur._childrenMap.has(label)) {
+                cur._childrenMap.set(label, {
+                    id: nodeId,
+                    pathId: pathParts.join(' > '),
+                    name: label,
+                    rank,
+                    value: 0,
+                    count: 0,
+                    featureIds: [],
+                    _childrenMap: new Map(),
+                    _catCounts: new Map(),
+                })
+            }
+            cur = cur._childrenMap.get(label)
+            bump(cur)
+        }
+    }
+
+    function finalize(node) {
+        const out = {
+            id: node.id,
+            name: node.name,
+            rank: node.rank,
+            value: Number(node.value.toFixed(4)),
+            count: node.count,
+            featureIds: node.featureIds,
+        }
+        if (node._catCounts.size > 0) {
+            const countsObj = {}
+            let topCat = null
+            let topCount = -1
+            for (const [k, v] of node._catCounts.entries()) {
+                countsObj[k] = v
+                if (v > topCount) {
+                    topCount = v
+                    topCat = k
+                }
+            }
+            out.categoryCounts = countsObj
+            out.modalCategory = topCat
+            if (colorMap && topCat && colorMap[topCat]) {
+                out.color = colorMap[topCat]
+            }
+        }
+        if (node._childrenMap.size > 0) {
+            out.children = Array.from(node._childrenMap.values()).map(finalize)
+        }
+        return out
+    }
+
+    return finalize(root)
 }
 
 /**
@@ -324,6 +487,10 @@ export async function acquireGraphData(config = {}, ctx = {}) {
 
     if (source === 'tree') {
         let root = config.treeData || null
+        const rows = featuresToRows(scopedFeatures, config)
+        if (!root && config.hierarchyFields) {
+            root = buildHierarchyFromRows(rows, config)
+        }
         if (!root && config.treeProperty && ctx.activeFeature?.properties) {
             root = getProp(ctx.activeFeature.properties, config.treeProperty)
         }
@@ -343,14 +510,26 @@ export async function acquireGraphData(config = {}, ctx = {}) {
                 if (cache) cache.set(resolvedUrl, root)
             }
         }
-        const rows = featuresToRows(scopedFeatures, config)
-        return { kind: 'tree', root, rows }
+        return { kind: 'tree', root, rows, totalCount: (ctx.layerFeatures || []).length || rows.length }
     }
 
     if (source === 'geojson') {
         const rawRows = featuresToRows(scopedFeatures, config)
         const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
-        return { kind: 'table', rows }
+        const allRows =
+            scope === 'viewport' && Array.isArray(ctx.layerFeatures)
+                ? applyTemporalFilter(
+                      featuresToRows(ctx.layerFeatures, config),
+                      config,
+                      ctx.timeState
+                  )
+                : null
+        const totalCount = allRows ? allRows.length : (ctx.layerFeatures || []).length || rows.length
+        if (config.hierarchyFields) {
+            const root = buildHierarchyFromRows(rows, config)
+            return { kind: 'tree', root, rows, allRows, totalCount }
+        }
+        return { kind: 'table', rows, allRows, totalCount }
     }
 
     if (source === 'dataset') {

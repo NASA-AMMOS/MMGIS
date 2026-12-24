@@ -4,24 +4,66 @@ import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
+    toFiniteNumber,
     getActiveFeatureIdSet,
+    getHoveredFeatureIdSet,
     resolveYFields,
     defaultResolveMatchIds,
     resolveComparisonGroups,
+    buildContinuousVisualMap,
 } from '../../GraphHelpers.js'
 
 /**
- * Built-in Scatter builder with active feature highlighting and comparison group support.
+ * Built-in Scatter builder with null-safe parsing, normalized bubble sizing,
+ * continuous visualMap color encoding, reference lines, brushing, and comparison groups.
  */
 export function buildScatterOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
     const xField = config.xField
     const yField = config.yField || resolveYFields(config)[0]
     const sizeField = config.sizeField || null
-    const seriesField = config.seriesField || config.colorField || null
+    const colorField = config.colorField || null
+    const seriesField = config.seriesField || null
     const labelField = config.labelField || config.idField || null
+    const xType = config.xType || 'value'
+    const yType = config.yType || 'value'
     const activeIds = getActiveFeatureIdSet(selection, config)
+    const hoveredIds = getHoveredFeatureIdSet(selection, config)
     const compGroups = resolveComparisonGroups(data, selection)
+
+    // Detect whether colorField is continuous numeric (and no explicit categorical mode)
+    const useContinuousColor =
+        Boolean(colorField) &&
+        !compGroups &&
+        !seriesField &&
+        config.colorMode !== 'categorical' &&
+        rows.some((r) => toFiniteNumber(getProp(r.values, colorField)) != null)
+
+    const effectiveSeriesField =
+        seriesField || (!useContinuousColor ? colorField : null)
+
+    const allRows = compGroups ? compGroups.flatMap((g) => g.rows) : rows
+    let sizeMin = Infinity
+    let sizeMax = -Infinity
+    if (sizeField) {
+        for (const row of allRows) {
+            const s = toFiniteNumber(getProp(row.values, sizeField))
+            if (s == null) continue
+            if (s < sizeMin) sizeMin = s
+            if (s > sizeMax) sizeMax = s
+        }
+    }
+
+    const computeSymbolSize = (row) => {
+        if (!sizeField) return 8
+        const s = toFiniteNumber(getProp(row.values, sizeField))
+        if (s == null) return 7
+        if (!Number.isFinite(sizeMin) || !Number.isFinite(sizeMax) || sizeMax <= sizeMin) {
+            return Math.max(6, Math.min(26, s))
+        }
+        const t = (s - sizeMin) / (sizeMax - sizeMin)
+        return Number((6 + t * 20).toFixed(2))
+    }
 
     const groups = new Map()
     if (compGroups) {
@@ -30,51 +72,117 @@ export function buildScatterOption(data, selection = {}, config = {}) {
         }
     } else {
         for (const row of rows) {
-            const g = seriesField
-                ? String(getProp(row.values, seriesField) ?? 'Other')
+            const g = effectiveSeriesField
+                ? String(getProp(row.values, effectiveSeriesField) ?? 'Other')
                 : config.title || 'Features'
             if (!groups.has(g)) groups.set(g, { rows: [], color: null })
             groups.get(g).rows.push(row)
         }
     }
 
+    let markLine
+    if (config.referenceLine === 'diagonal' || config.referenceLine === 'y=x') {
+        const finiteXs = allRows.map((r) => toFiniteNumber(getProp(r.values, xField))).filter((v) => v != null)
+        const finiteYs = allRows.map((r) => toFiniteNumber(getProp(r.values, yField))).filter((v) => v != null)
+        if (finiteXs.length > 0 && finiteYs.length > 0) {
+            const lo = Math.max(Math.min(...finiteXs), Math.min(...finiteYs))
+            const hi = Math.min(Math.max(...finiteXs), Math.max(...finiteYs))
+            if (hi > lo) {
+                markLine = {
+                    silent: true,
+                    symbol: ['none', 'none'],
+                    lineStyle: { color: '#f6c85f', width: 1.5, type: 'dashed' },
+                    label: { formatter: `${yField} = ${xField}`, color: '#f6c85f', fontSize: 10 },
+                    data: [[{ coord: [lo, lo] }, { coord: [hi, hi] }]],
+                }
+            }
+        }
+    } else if (config.referenceLine && typeof config.referenceLine === 'object') {
+        const refData = []
+        if (config.referenceLine.yAxis != null) {
+            refData.push({ yAxis: config.referenceLine.yAxis, name: config.referenceLine.label || '' })
+        }
+        if (config.referenceLine.xAxis != null) {
+            refData.push({ xAxis: config.referenceLine.xAxis, name: config.referenceLine.label || '' })
+        }
+        if (refData.length > 0) {
+            markLine = {
+                silent: true,
+                symbol: ['none', 'none'],
+                lineStyle: { color: '#f6c85f', width: 1.5, type: 'dashed' },
+                label: { color: '#f6c85f', fontSize: 10 },
+                data: refData,
+            }
+        }
+    }
+
     const seriesList = []
+    let firstSeries = true
     for (const [groupName, groupEntry] of groups.entries()) {
-        seriesList.push({
-            name: groupName,
-            type: 'scatter',
-            itemStyle: groupEntry.color ? { color: groupEntry.color } : undefined,
-            data: groupEntry.rows.map((row) => {
-                const x = getProp(row.values, xField)
-                const y = getProp(row.values, yField)
-                const rawSize = sizeField ? Number(getProp(row.values, sizeField)) : null
-                const baseSize = Number.isFinite(rawSize)
-                    ? Math.max(6, Math.min(28, rawSize))
-                    : 8
-                const isActive = activeIds.has(row.featureId)
-                return {
-                    name: labelField
-                        ? String(getProp(row.values, labelField) ?? row.featureId)
-                        : row.featureId,
-                    value: [x, y],
-                    featureId: row.featureId,
-                    symbolSize: isActive ? Math.max(14, baseSize + 6) : baseSize,
-                    itemStyle: isActive
+        const points = []
+        for (const row of groupEntry.rows) {
+            const rawX = getProp(row.values, xField)
+            const rawY = getProp(row.values, yField)
+            const x = xType === 'value' ? toFiniteNumber(rawX) : rawX
+            const y = yType === 'value' ? toFiniteNumber(rawY) : rawY
+            if (x == null || y == null) continue
+
+            const baseSize = computeSymbolSize(row)
+            const isActive = activeIds.has(row.featureId)
+            const isHovered = hoveredIds.has(row.featureId)
+            const colorVal = useContinuousColor
+                ? toFiniteNumber(getProp(row.values, colorField))
+                : null
+
+            points.push({
+                name: labelField
+                    ? String(getProp(row.values, labelField) ?? row.featureId)
+                    : row.featureId,
+                value: useContinuousColor ? [x, y, colorVal] : [x, y],
+                featureId: row.featureId,
+                symbolSize: isActive || isHovered ? Math.max(14, baseSize + 6) : baseSize,
+                itemStyle:
+                    isActive || isHovered
                         ? {
-                              color: HIGHLIGHT_COLOR,
+                              color: isHovered && !isActive ? '#f6c85f' : HIGHLIGHT_COLOR,
                               borderColor: '#fff',
                               borderWidth: 2,
                               opacity: 1,
                           }
                         : { opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.85 },
-                }
-            }),
+            })
+        }
+
+        seriesList.push({
+            name: groupName,
+            type: 'scatter',
+            itemStyle: groupEntry.color ? { color: groupEntry.color } : undefined,
+            markLine: firstSeries ? markLine : undefined,
+            data: points,
         })
+        firstSeries = false
     }
 
-    const axes = cartesianAxes(config, config.xType || 'value')
+    const visualMap = useContinuousColor
+        ? buildContinuousVisualMap(
+              rows.map((r) => toFiniteNumber(getProp(r.values, colorField))),
+              config,
+              2
+          )
+        : undefined
+
+    const axes = cartesianAxes(config, xType)
     return {
         ...baseThemeOption(config),
+        visualMap,
+        brush:
+            config.enableBrush === true
+                ? {
+                      toolbox: ['rect', 'polygon', 'clear'],
+                      xAxisIndex: 0,
+                      yAxisIndex: 0,
+                  }
+                : undefined,
         legend:
             seriesList.length > 1
                 ? {
@@ -84,7 +192,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                 : undefined,
         grid: {
             left: 56,
-            right: 20,
+            right: visualMap ? 60 : 20,
             top: config.title
                 ? seriesList.length > 1
                     ? 58

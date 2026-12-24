@@ -1,4 +1,5 @@
 import $ from 'jquery'
+import L from 'leaflet'
 import * as echarts from 'echarts'
 import F_ from '../../Formulae_/Formulae_'
 import L_ from '../../Layers_/Layers_'
@@ -58,10 +59,29 @@ function resolveMissionUrl(url) {
     return (L_.missionPath || '') + url
 }
 
+function fitMapToLayers(map_, layers) {
+    const leafletMap = map_?.map
+    if (!leafletMap || !Array.isArray(layers) || layers.length === 0) return
+    if (layers.length === 1 && typeof layers[0].getLatLng === 'function') {
+        leafletMap.panTo(layers[0].getLatLng())
+        return
+    }
+    try {
+        const fg = L.featureGroup(layers)
+        const bounds = fg.getBounds()
+        if (bounds && bounds.isValid()) {
+            leafletMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 12 })
+        }
+    } catch {
+        // Ignore non-spatial layers
+    }
+}
+
 export function createGraphRenderer(registry = defaultGraphRegistry) {
     let container = null
     let chartEl = null
     let compareBarEl = null
+    let selectionBarEl = null
     let statusEl = null
     let chart = null
     let hostApi = null
@@ -70,7 +90,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let currentCtx = null
     let currentData = null
     let activeFeature = null
+    let hoveredFeature = null
+    let brushedIds = new Set()
     let hoverHighlightActive = false
+    let mapFocusActive = false
     let comparisonGroups = []
     let requestToken = 0
     let moveEndHandler = null
@@ -96,7 +119,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 top: '42px',
                 left: '0',
                 right: '0',
-                bottom: '0',
+                bottom: '26px',
             })
         container.append(chartEl)
 
@@ -106,12 +129,32 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 position: 'absolute',
                 top: '44px',
                 right: '10px',
-                'z-index': 15,
+                'z-index': 4,
                 display: 'none',
                 gap: '4px',
                 'align-items': 'center',
             })
         container.append(compareBarEl)
+
+        selectionBarEl = $('<div>')
+            .attr('id', 'viewerGraphSelectionBar')
+            .css({
+                position: 'absolute',
+                bottom: '0',
+                left: '0',
+                right: '0',
+                height: '26px',
+                padding: '0 10px',
+                background: 'rgba(20, 20, 20, 0.92)',
+                'border-top': '1px solid #2e2e2e',
+                display: 'none',
+                'align-items': 'center',
+                'justify-content': 'space-between',
+                'font-size': '11px',
+                color: '#bbb',
+                'z-index': 4,
+            })
+        container.append(selectionBarEl)
 
         statusEl = $('<div>')
             .attr('id', 'viewerGraphStatus')
@@ -139,6 +182,96 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
     }
 
+    function getCurrentLayerName() {
+        return currentItem?.layerName || currentCtx?.layer?.options?.layerName || null
+    }
+
+    function findLayersByIds(layerName, idSet) {
+        const group = layerName ? L_.layers?.layer?.[layerName] : null
+        if (!group || typeof group.eachLayer !== 'function') return { matched: [], all: [] }
+        const config = currentItem?.config || {}
+        const idField = config.nodeIdField || config.idField || null
+        const matched = []
+        const all = []
+        group.eachLayer((sub) => {
+            if (!sub?.feature) return
+            all.push(sub)
+            if (!idSet || idSet.size === 0) return
+            const val = idField
+                ? getProp(sub.feature.properties, idField) ?? getFeatureId(sub.feature, idField)
+                : getFeatureId(sub.feature, idField)
+            if (val != null && idSet.has(String(val))) {
+                matched.push(sub)
+            }
+        })
+        return { matched, all }
+    }
+
+    function applyMapFocus(layerName, matchedLayers, allLayers) {
+        if (!layerName) return
+        const config = currentItem?.config || {}
+        const dimOthers = config.dimOthers !== false
+        const matchedSet = new Set(matchedLayers)
+
+        L_.resetLayerFills(layerName)
+
+        if (dimOthers && matchedLayers.length > 0 && matchedLayers.length < allLayers.length) {
+            for (const sub of allLayers) {
+                if (!matchedSet.has(sub) && typeof sub.setStyle === 'function') {
+                    sub.setStyle({ opacity: 0.16, fillOpacity: 0.12 })
+                }
+            }
+        }
+
+        for (const sub of matchedLayers) {
+            L_.highlight(sub)
+            if (typeof sub.bringToFront === 'function') {
+                sub.bringToFront()
+            }
+        }
+        mapFocusActive = true
+    }
+
+    function restoreMapHighlight(force = false) {
+        if (!force && !hoverHighlightActive) return
+        hoverHighlightActive = false
+        const layerName = getCurrentLayerName()
+        if (!layerName) return
+
+        if (brushedIds.size > 0 && !force) {
+            const { matched, all } = findLayersByIds(layerName, brushedIds)
+            applyMapFocus(layerName, matched, all)
+            return
+        }
+
+        mapFocusActive = false
+        L_.resetLayerFills(layerName)
+        if (
+            L_.activeFeature?.layer &&
+            (!L_.activeFeature.layerName ||
+                L_.activeFeature.layerName === layerName)
+        ) {
+            L_.highlight(L_.activeFeature.layer)
+            if (typeof L_.activeFeature.layer.bringToFront === 'function') {
+                L_.activeFeature.layer.bringToFront()
+            }
+        }
+    }
+
+    function handleBrushSelection(ids) {
+        brushedIds = new Set(ids)
+        const layerName = getCurrentLayerName()
+        if (layerName) {
+            if (brushedIds.size > 0) {
+                const { matched, all } = findLayersByIds(layerName, brushedIds)
+                applyMapFocus(layerName, matched, all)
+            } else {
+                restoreMapHighlight(true)
+            }
+        }
+        updateSelectionBar()
+    }
+
     function ensureChart() {
         if (chart || !chartEl?.[0]) return chart
         chart = echarts.init(chartEl[0])
@@ -155,33 +288,62 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         chart.on('click', (params) => {
             handleChartPointer(params, true)
         })
+        chart.on('brushSelected', (params) => {
+            const batch = params?.batch?.[0]
+            if (!batch || !Array.isArray(batch.selected)) return
+            const opt = chart.getOption()
+            const ids = new Set()
+            let hasAnyArea = Array.isArray(batch.areas) && batch.areas.length > 0
+            if (hasAnyArea) {
+                for (const sel of batch.selected) {
+                    const seriesData = opt?.series?.[sel.seriesIndex]?.data || []
+                    for (const dataIdx of sel.dataIndex || []) {
+                        const datum = seriesData[dataIdx]
+                        if (datum?.featureId != null) ids.add(String(datum.featureId))
+                        if (Array.isArray(datum?.featureIds)) {
+                            for (const fid of datum.featureIds) {
+                                if (fid != null) ids.add(String(fid))
+                            }
+                        }
+                    }
+                }
+            }
+            handleBrushSelection(ids)
+        })
+        chart.on('axisareaselected', () => {
+            if (!chart || !currentData?.rows?.length) return
+            try {
+                const model = chart.getModel()
+                const seriesModel = model?.getSeriesByIndex?.(0)
+                if (!seriesModel || typeof seriesModel.getRawIndicesByActiveState !== 'function') {
+                    return
+                }
+                const activeIndices = seriesModel.getRawIndicesByActiveState('active') || []
+                const opt = chart.getOption()
+                const seriesData = opt?.series?.[0]?.data || []
+                if (activeIndices.length === seriesData.length) {
+                    handleBrushSelection(new Set())
+                    return
+                }
+                const ids = new Set()
+                for (const idx of activeIndices) {
+                    const datum = seriesData[idx]
+                    if (datum?.featureId != null) ids.add(String(datum.featureId))
+                }
+                handleBrushSelection(ids)
+            } catch {
+                // Ignore if ECharts internal model API differs
+            }
+        })
 
         return chart
-    }
-
-    function restoreMapHighlight() {
-        if (!hoverHighlightActive) return
-        hoverHighlightActive = false
-        const layerName =
-            currentItem?.layerName || currentCtx?.layer?.options?.layerName
-        if (!layerName) return
-        L_.resetLayerFills(layerName)
-        if (
-            L_.activeFeature?.layer &&
-            (!L_.activeFeature.layerName ||
-                L_.activeFeature.layerName === layerName)
-        ) {
-            L_.highlight(L_.activeFeature.layer)
-        }
     }
 
     function handleChartPointer(params, isClick) {
         if (!currentItem) return
         const config = currentItem.config || {}
-        const layerName = currentItem.layerName || currentCtx?.layer?.options?.layerName
+        const layerName = getCurrentLayerName()
         if (!layerName) return
-        const group = L_.layers?.layer?.[layerName]
-        if (!group || typeof group.eachLayer !== 'function') return
 
         const chartType = config.chartType || 'line'
         const matchedIds = registry.resolveMatchIds(
@@ -193,40 +355,124 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
         if (!matchedIds || matchedIds.size === 0) return
 
-        const idField = config.nodeIdField || config.idField || null
-        const matchedLayers = []
-        group.eachLayer((sub) => {
-            if (!sub?.feature) return
-            const val = idField
-                ? getProp(sub.feature.properties, idField)
-                : getFeatureId(sub.feature, idField)
-            if (val != null && matchedIds.has(String(val))) {
-                matchedLayers.push(sub)
-            }
-        })
-
+        const { matched: matchedLayers, all: allLayers } = findLayersByIds(layerName, matchedIds)
         if (matchedLayers.length === 0) return
 
         if (isClick && matchedLayers.length === 1) {
             hoverHighlightActive = false
             L_.setActiveFeature(matchedLayers[0])
+            if (typeof matchedLayers[0].bringToFront === 'function') {
+                matchedLayers[0].bringToFront()
+            }
+            if (config.panOnClick || config.zoomOnClick) {
+                fitMapToLayers(hostApi?.getMap(), matchedLayers)
+            }
             if (hostApi?.selectFeature) {
                 hostApi.selectFeature(matchedLayers[0].feature, matchedLayers[0])
             }
         } else {
             hoverHighlightActive = !isClick
-            L_.resetLayerFills(layerName)
-            for (const sub of matchedLayers) {
-                L_.highlight(sub)
+            applyMapFocus(layerName, matchedLayers, allLayers)
+            if (isClick && (config.panOnClick || config.zoomOnClick)) {
+                fitMapToLayers(hostApi?.getMap(), matchedLayers)
             }
         }
+    }
+
+    function updateSelectionBar() {
+        if (!selectionBarEl) return
+        if (!currentData) {
+            selectionBarEl.css('display', 'none').empty()
+            return
+        }
+
+        const shownCount = Array.isArray(currentData.rows) ? currentData.rows.length : 0
+        const totalCount =
+            typeof currentData.totalCount === 'number' && currentData.totalCount > 0
+                ? currentData.totalCount
+                : shownCount
+        const selectedCount = brushedIds.size
+
+        selectionBarEl.css('display', 'flex').empty()
+
+        const labelText =
+            selectedCount > 0
+                ? `${selectedCount} / ${totalCount} selected`
+                : shownCount !== totalCount
+                ? `Showing ${shownCount} / ${totalCount}`
+                : `${shownCount} feature${shownCount === 1 ? '' : 's'}`
+
+        selectionBarEl.append(
+            $('<span>').text(labelText).css({
+                color: selectedCount > 0 ? '#f6c85f' : '#aaa',
+                'font-weight': selectedCount > 0 ? '600' : '400',
+            })
+        )
+
+        const actions = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center' })
+        const miniBtnStyle = {
+            background: '#2a2a2a',
+            color: '#ddd',
+            border: '1px solid #444',
+            'border-radius': '3px',
+            padding: '1px 6px',
+            'font-size': '10px',
+            cursor: 'pointer',
+        }
+
+        if (selectedCount > 0) {
+            const zoomBtn = $('<button>')
+                .attr('type', 'button')
+                .css(miniBtnStyle)
+                .text('Zoom')
+                .on('click', () => {
+                    const layerName = getCurrentLayerName()
+                    if (!layerName) return
+                    const { matched } = findLayersByIds(layerName, brushedIds)
+                    fitMapToLayers(hostApi?.getMap(), matched)
+                })
+            const clearBtn = $('<button>')
+                .attr('type', 'button')
+                .css({ ...miniBtnStyle, color: '#ff8a8a' })
+                .text('Clear')
+                .on('click', () => {
+                    brushedIds = new Set()
+                    if (chart) {
+                        try {
+                            chart.dispatchAction({ type: 'brush', areas: [] })
+                        } catch {
+                            // Ignore if chart has no brush component
+                        }
+                    }
+                    restoreMapHighlight(true)
+                    updateSelectionBar()
+                })
+            actions.append(zoomBtn, clearBtn)
+        } else if (mapFocusActive) {
+            const resetBtn = $('<button>')
+                .attr('type', 'button')
+                .css(miniBtnStyle)
+                .text('Reset Map')
+                .on('click', () => {
+                    restoreMapHighlight(true)
+                    updateSelectionBar()
+                })
+            actions.append(resetBtn)
+        }
+
+        selectionBarEl.append(actions)
     }
 
     function updateCompareBar() {
         if (!compareBarEl) return
         const chartType = currentItem?.config?.chartType || 'line'
-        const canCompare =
-            currentData?.kind === 'table' && COMPARABLE_CHART_TYPES.has(chartType)
+        const typeDef = registry.getGraphType(chartType)
+        const supportsComparison =
+            typeDef?.supportsComparison !== undefined
+                ? Boolean(typeDef.supportsComparison)
+                : COMPARABLE_CHART_TYPES.has(chartType)
+        const canCompare = currentData?.kind === 'table' && supportsComparison
+
         if (!canCompare) {
             compareBarEl.css('display', 'none').empty()
             return
@@ -250,18 +496,40 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             .text('+ Pin')
             .on('click', () => {
                 if (!currentData?.rows?.length) return
+                const config = currentItem?.config || {}
                 const idx = comparisonGroups.length + 1
-                const featName =
-                    currentItem?.config?.scope === 'feature' && activeFeature?.properties?.name
-                        ? String(activeFeature.properties.name)
-                        : null
-                const label = featName
-                    ? `${featName}`
-                    : `Pin ${idx} (${currentData.rows.length})`
+                let pinnedRows = currentData.rows.slice()
+                let label = `Pin ${idx} (${pinnedRows.length})`
+
+                if (brushedIds.size > 0) {
+                    const subset = currentData.rows.filter((r) => brushedIds.has(String(r.featureId)))
+                    if (subset.length > 0) {
+                        pinnedRows = subset
+                        label = `Selection ${idx} (${subset.length})`
+                    }
+                } else if (config.scope === 'layer' && activeFeature) {
+                    const idField = config.idField || config.nodeIdField || null
+                    const activeId = getFeatureId(activeFeature, idField)
+                    const matched = activeId != null
+                        ? currentData.rows.filter((r) => String(r.featureId) === String(activeId))
+                        : []
+                    if (matched.length > 0) {
+                        pinnedRows = matched
+                        const featLabel =
+                            (config.labelField && getProp(activeFeature.properties, config.labelField)) ||
+                            activeFeature.properties?.name ||
+                            activeFeature.properties?.STN ||
+                            activeId
+                        label = String(featLabel)
+                    }
+                } else if (config.scope === 'feature' && activeFeature?.properties?.name) {
+                    label = String(activeFeature.properties.name)
+                }
+
                 comparisonGroups.push({
                     id: `pin-${Date.now()}-${idx}`,
                     label,
-                    rows: currentData.rows.slice(),
+                    rows: pinnedRows,
                 })
                 renderOption()
             })
@@ -290,6 +558,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const chartType = config.chartType || 'line'
 
         updateCompareBar()
+        updateSelectionBar()
 
         if (
             (currentData.kind === 'table' &&
@@ -311,6 +580,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             currentData,
             {
                 activeFeature,
+                hoveredFeature,
                 timeState: getCurrentTimeState(),
                 comparisonGroups,
             },
@@ -324,8 +594,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         if (!currentItem) return
         const token = ++requestToken
         const config = currentItem.config || {}
-        const layerName =
-            currentItem.layerName || currentCtx?.layer?.options?.layerName
+        const layerName = getCurrentLayerName()
         const rootPath = window.mmgisglobal?.ROOT_PATH || ''
 
         hostApi?.setLoading('Loading', true)
@@ -390,10 +659,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
         if (currentItem?.graphId !== item?.graphId) {
             comparisonGroups = []
+            brushedIds = new Set()
         }
         currentItem = item
         currentCtx = ctx
         activeFeature = ctx.feature || null
+        hoveredFeature = null
 
         ensureChart()
         setupListeners(item.config || {})
@@ -411,6 +682,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         currentItem = item
         currentCtx = ctx
         activeFeature = ctx.feature || null
+        hoveredFeature = null
         if (currentData) {
             renderOption()
         } else {
@@ -420,9 +692,16 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
     function highlight(layer) {
         if (!currentItem || !currentData) return
+        if (!layer) {
+            if (hoveredFeature !== null) {
+                hoveredFeature = null
+                renderOption()
+            }
+            return
+        }
         const feat = layer?.feature || null
         if (!feat) return
-        const layerName = currentItem.layerName || currentCtx?.layer?.options?.layerName
+        const layerName = getCurrentLayerName()
         if (
             layerName &&
             layer?.options?.layerName &&
@@ -430,13 +709,15 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         ) {
             return
         }
-        activeFeature = feat
+        hoveredFeature = feat
         renderOption()
     }
 
     function hide() {
         requestToken += 1
-        restoreMapHighlight()
+        brushedIds = new Set()
+        hoveredFeature = null
+        restoreMapHighlight(true)
         teardownListeners()
         if (container) container.css('display', 'none')
     }
