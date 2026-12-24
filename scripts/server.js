@@ -763,7 +763,7 @@ function trustProxySetting(v) {
 }
 app.set("trust proxy", trustProxySetting(process.env.TRUST_PROXY));
 
-app.use("/api/", apilimiter);
+app.use(`${ROOT_PATH}/api/`, apilimiter);
 
 // gzip!!
 app.use(compression({ filter: shouldCompress }));
