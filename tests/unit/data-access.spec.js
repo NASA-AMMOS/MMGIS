@@ -178,6 +178,28 @@ test.describe('dataAccess write & mission-editing rules', () => {
 
     // Cannot leave entry orphaned with []
     expect(dataAccess.resolveUpdateMissions(daAlpha, [M_ALPHA], [], WRITE_CAP).ok).toBe(false);
+
+    // Locked-mission oracle: cannot probe/include hidden mission M_BRAVO in requested list
+    expect(
+      dataAccess.resolveUpdateMissions(daAlpha, [M_ALPHA, M_BRAVO], [M_ALPHA, M_BRAVO], WRITE_CAP).ok
+    ).toBe(false);
+  });
+
+  test('empty-mission token cannot read null (all-missions) data', () => {
+    const emptyMissionToken = {
+      kind: 'token',
+      authenticated: true,
+      bindings: [bind('viewer', 'global')],
+      token: { scopes: ['data.datasets.read'], missions: [] },
+    };
+    expect(policy.canReadSharedFolder(emptyMissionToken)).toBe(false);
+    expect(dataAccess.canReadData(emptyMissionToken, null, 'data.datasets.write')).toBe(false);
+  });
+
+  test('normalizeMissionUUIDs fails closed on malformed non-array JSONB values', () => {
+    expect(dataAccess.normalizeMissionUUIDs({})).toEqual([]);
+    expect(dataAccess.normalizeMissionUUIDs('not-an-array')).toEqual([]);
+    expect(dataAccess.normalizeMissionUUIDs(null)).toBeNull();
   });
 
   test('formatEntryMissions hides private mission names outside caller scope', async () => {

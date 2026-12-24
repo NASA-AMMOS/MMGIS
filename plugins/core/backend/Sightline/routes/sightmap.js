@@ -11,7 +11,13 @@ const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const { canReadMissionPath } = require("../../Config/routes/configs");
 
 const rootDir = `${__dirname}/../../../../..`;
+const resolvedRootDir = path.resolve(rootDir);
 const scriptsDir = path.join(__dirname, "..", "scripts");
+
+function scrubServerPath(msg) {
+  if (typeof msg !== "string") return msg;
+  return msg.split(resolvedRootDir).join("");
+}
 
 router.post("/sightmap", authorize("site.view"), computeLimiter, async function (req, res) {
   const isBatch = req.body.startTime != null && req.body.endTime != null && req.body.stepSeconds != null;
@@ -157,7 +163,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, async function 
       }
       if (code !== 0 && res.headersSent) {
         // Error mid-stream — try to write an error line
-        try { writer.write(JSON.stringify({ error: true, message: stderr.substring(0, 500) }) + "\n"); } catch (_) { }
+        try { writer.write(JSON.stringify({ error: true, message: scrubServerPath(stderr.substring(0, 500)) }) + "\n"); } catch (_) { }
       }
       try { if (gzStream) gzStream.end(); else res.end(); } catch (_) { }
     });
@@ -191,6 +197,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, async function 
         try {
           const parsed = JSON.parse(stdout);
           if (parsed.error) {
+            if (typeof parsed.message === "string") parsed.message = scrubServerPath(parsed.message);
             if (!res.headersSent) return res.status(400).json(parsed);
             return;
           }
@@ -202,6 +209,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, async function 
         const parsed = JSON.parse(stdout);
         if (parsed.error) {
           logger("error", "sightmap error:", "server", null, parsed.message);
+          if (typeof parsed.message === "string") parsed.message = scrubServerPath(parsed.message);
           if (!res.headersSent) return res.status(400).json(parsed);
           return;
         }

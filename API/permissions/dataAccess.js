@@ -10,7 +10,8 @@ const logger = require("../logger");
 
 function normalizeMissionUUIDs(raw) {
   if (raw === null || raw === undefined) return null;
-  if (!Array.isArray(raw)) return null;
+  // Fail closed on malformed non-array JSONB values (admin-only)
+  if (!Array.isArray(raw)) return [];
   const out = [];
   const seen = new Set();
   for (const item of raw) {
@@ -68,12 +69,15 @@ function canEditDataMissions(principal, rowMissions, writeCap) {
 }
 
 // Resolves user-supplied mission identifiers (names or UUIDs) to canonical auth_missions UUIDs.
+// When { principal, writeCap } is provided for a mission-scoped caller, resolution is restricted
+// to their writable missions and returns a uniform 403 for any out-of-scope or unknown mission
+// (preventing private mission existence enumeration).
 // Returns:
 //   { ok: true, specified: false, uuids: undefined } when raw === undefined
-//   { ok: true, specified: true, uuids: null }       when raw === null or "all"
+//   { ok: true, specified: true, uuids: null }       when raw === null, "null", or "*"
 //   { ok: true, specified: true, uuids: string[] }   when valid list
-//   { ok: false, message: string }                   when invalid input
-async function resolveMissionInputToUUIDs(raw) {
+//   { ok: false, status?: number, message: string }  when invalid input
+async function resolveMissionInputToUUIDs(raw, opts = {}) {
   if (raw === undefined) return { ok: true, specified: false, uuids: undefined };
   if (raw === null || raw === "null" || raw === "*") {
     return { ok: true, specified: true, uuids: null };
@@ -93,23 +97,39 @@ async function resolveMissionInputToUUIDs(raw) {
   }
   if (parsed === null) return { ok: true, specified: true, uuids: null };
   if (!Array.isArray(parsed)) {
-    return { ok: false, message: "'missions' must be null or an array of mission names or UUIDs." };
+    return { ok: false, status: 400, message: "'missions' must be null or an array of mission names or UUIDs." };
   }
 
+  const writable =
+    opts.principal && opts.writeCap
+      ? policy.missionsWith(opts.principal, opts.writeCap)
+      : null;
+  const scopedSet = Array.isArray(writable) ? new Set(writable) : null;
+
   const allMissions = await missions.all();
-  const byName = new Map(allMissions.map((m) => [m.name, m.uuid]));
-  const validUUIDs = new Set(allMissions.map((m) => m.uuid));
+  const visibleMissions = scopedSet
+    ? allMissions.filter((m) => scopedSet.has(m.uuid))
+    : allMissions;
+  const byName = new Map(visibleMissions.map((m) => [m.name, m.uuid]));
+  const validUUIDs = new Set(visibleMissions.map((m) => m.uuid));
 
   const uuids = [];
   const seen = new Set();
   for (const entry of parsed) {
     if (typeof entry !== "string" || !entry.trim()) {
-      return { ok: false, message: "Each mission entry must be a non-empty string." };
+      return { ok: false, status: 400, message: "Each mission entry must be a non-empty string." };
     }
     const token = entry.trim();
     const uuid = validUUIDs.has(token) ? token : byName.get(token);
     if (!uuid) {
-      return { ok: false, message: `Unknown mission: '${token}'.` };
+      if (scopedSet) {
+        return {
+          ok: false,
+          status: 403,
+          message: "Cannot assign missions you do not administer.",
+        };
+      }
+      return { ok: false, status: 400, message: `Unknown mission: '${token}'.` };
     }
     if (!seen.has(uuid)) {
       seen.add(uuid);
@@ -195,11 +215,11 @@ function resolveUpdateMissions(principal, currentMissions, requestedMissions, wr
 
   const requested = normalizeMissionUUIDs(requestedMissions);
   const locked = current.filter((u) => !writable.includes(u));
-  const lockedSet = new Set(locked);
 
-  // Reject attempts to add a mission outside the caller's writable scope
+  // Reject any mission outside the caller's writable scope (including locked missions, which
+  // are preserved server-side; not exempting lockedSet prevents hidden-membership probing).
   for (const u of requested) {
-    if (!writable.includes(u) && !lockedSet.has(u)) {
+    if (!writable.includes(u)) {
       return {
         ok: false,
         status: 403,
@@ -277,7 +297,7 @@ async function pruneDeletedMission(uuid) {
            FROM jsonb_array_elements_text(missions) AS elem
            WHERE elem <> :uuid
          )
-         WHERE missions IS NOT NULL AND missions ? :uuid;`,
+         WHERE missions IS NOT NULL AND jsonb_typeof(missions) = 'array' AND missions ? :uuid;`,
         { replacements: { uuid: String(uuid) } }
       );
     } catch (err) {

@@ -547,11 +547,12 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
 
   let tableName = null;
   let tableObj = null;
+  let populateInterval = null;
+  let startPopulateInterval = null;
 
   if (req.isLongTermToken) {
     let internalHeader = [];
     const maxRowsAtATime = 10000;
-    let populateInterval = null;
     let working = false;
     let uploaded = "";
     let uploadFinished = false;
@@ -576,17 +577,22 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
       function (fieldname, val) {
         if (['__proto__', 'constructor', 'prototype'].includes(fieldname)) return;
         fields[fieldname] = val;
-        if (
-          fields.name != null &&
-          fields.header != null &&
-          fields.upsert != null
-        )
-          begin();
       }
     );
     busboy.on("close", function () {
       uploadFinished = true;
-      populateInterval = setInterval(populateNext, 100);
+      if (
+        fields.name != null &&
+        fields.header != null &&
+        fields.upsert != null
+      ) {
+        begin();
+      } else if (!res.headersSent) {
+        res.status(400).send({
+          status: "failure",
+          message: "Missing required upload fields ('name', 'header', 'upsert').",
+        });
+      }
     });
     busboy.on("error", function (err) {
       logger("error", "Busboy error during dataset upload.", req.originalUrl, req, err);
@@ -700,9 +706,17 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
         });
       }
     }
+    startPopulateInterval = () => {
+      if (!populateInterval) {
+        populateInterval = setInterval(populateNext, 100);
+      }
+    };
   }
 
+  let beginCalled = false;
   async function begin() {
+    if (beginCalled) return;
+    beginCalled = true;
     try {
       fields.header = JSON.parse(fields.header);
       if (typeof fields.header.forEach != "function") throw "Not an array";
@@ -726,9 +740,12 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
         return;
       }
     } else {
-      const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(fields.missions);
+      const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(fields.missions, {
+        principal,
+        writeCap: "data.datasets.write",
+      });
       if (!parsedMissions.ok) {
-        res.status(400).send({ status: "failure", message: parsedMissions.message });
+        res.status(parsedMissions.status || 400).send({ status: "failure", message: parsedMissions.message });
         res.end();
         return;
       }
@@ -741,21 +758,24 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
       createMissions = decided.missions;
     }
 
-    makeNewDatasetTable(fields.name, fields.header, async function (result) {
-      if (!existing && createMissions !== undefined) {
-        await Datasets.update({ missions: createMissions }, { where: { name: result.name }, silent: true });
-      }
-      let checkEnding = result.table.split("_");
-      if (checkEnding[checkEnding.length - 1] !== "datasets") {
-        logger("error", "Malformed table name.", req.originalUrl, req);
-        res.send({
-          status: "failed",
-          message: "Malformed table name",
-        });
-        return;
-      }
+    makeNewDatasetTable(
+      fields.name,
+      fields.header,
+      async function (result) {
+        let checkEnding = result.table.split("_");
+        if (checkEnding[checkEnding.length - 1] !== "datasets") {
+          logger("error", "Malformed table name.", req.originalUrl, req);
+          res.send({
+            status: "failed",
+            message: "Malformed table name",
+          });
+          return;
+        }
 
-      tableName = result.table;
+        tableName = result.table;
+        if (startPopulateInterval) {
+          startPopulateInterval();
+        }
 
       if (fields.upsert === "true") {
         tableObj = result.tableObj;
@@ -774,10 +794,23 @@ router.post("/upload", authorize.anyMission("data.datasets.write", "enforced per
           })
           .catch((err) => {
             logger("error", "Recreation error.", req.originalUrl, req, err);
-            res.send(result);
+            clearInterval(populateInterval);
+            if (!res.headersSent) res.send(result);
           });
       }
-    });
+    },
+    function (result) {
+      clearInterval(populateInterval);
+      if (!res.headersSent) {
+        if (result && result.httpStatus) {
+          const { httpStatus, ...payload } = result;
+          res.status(httpStatus).send(payload);
+        } else {
+          res.status(500).send(result);
+        }
+      }
+    },
+    { missions: createMissions, createOnly: !existing });
   }
 
   function populateDatasetTable(Table, csv, cb) {
@@ -905,9 +938,12 @@ defineRoute(router, {
         return res.status(403).send({ status: "failure", message: "Unauthorized" });
       }
       if (rawMissions !== undefined) {
-        const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(rawMissions);
+        const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(rawMissions, {
+          principal,
+          writeCap: "data.datasets.write",
+        });
         if (!parsedMissions.ok) {
-          return res.status(400).send({ status: "failure", message: parsedMissions.message });
+          return res.status(parsedMissions.status || 400).send({ status: "failure", message: parsedMissions.message });
         }
         const decided = dataAccess.resolveUpdateMissions(
           principal,
@@ -921,9 +957,12 @@ defineRoute(router, {
         targetMissions = decided.missions;
       }
     } else {
-      const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(rawMissions);
+      const parsedMissions = await dataAccess.resolveMissionInputToUUIDs(rawMissions, {
+        principal,
+        writeCap: "data.datasets.write",
+      });
       if (!parsedMissions.ok) {
-        return res.status(400).send({ status: "failure", message: parsedMissions.message });
+        return res.status(parsedMissions.status || 400).send({ status: "failure", message: parsedMissions.message });
       }
       const decided = dataAccess.resolveCreateMissions(
         principal,
@@ -940,9 +979,6 @@ defineRoute(router, {
       rawName,
       header,
       async function (result) {
-        if (targetMissions !== undefined) {
-          await Datasets.update({ missions: targetMissions }, { where: { name: result.name }, silent: true });
-        }
         let checkEnding = result.table.split("_");
         if (checkEnding[checkEnding.length - 1] !== "datasets") {
           logger("error", "Malformed table name.", req.originalUrl, req);
@@ -997,8 +1033,14 @@ defineRoute(router, {
         }
       },
       function (result) {
-        res.send(result);
-      }
+        if (result && result.httpStatus) {
+          const { httpStatus, ...payload } = result;
+          res.status(httpStatus).send(payload);
+        } else {
+          res.send(result);
+        }
+      },
+      { missions: targetMissions, createOnly: !existing }
     );
 
     function populateDatasetTable(Table, csv, cb) {
@@ -1033,9 +1075,15 @@ router.post(
       if (!existing) {
         return res.status(404).send({ status: "failure", message: "Dataset not found." });
       }
-      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body?.missions);
+      if (!dataAccess.canEditDataMissions(principal, existing.missions, "data.datasets.write")) {
+        return res.status(403).send({ status: "failure", message: "Unauthorized" });
+      }
+      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body?.missions, {
+        principal,
+        writeCap: "data.datasets.write",
+      });
       if (!parsed.ok || !parsed.specified) {
-        return res.status(400).send({
+        return res.status(parsed.status || 400).send({
           status: "failure",
           message: parsed.message || "'missions' is required (null or array of mission names/UUIDs).",
         });

@@ -2836,9 +2836,12 @@ async function recreate(req, res, next) {
       return res.status(403).send({ status: "failure", message: "Unauthorized" });
     }
     if (req.body.missions !== undefined) {
-      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body.missions);
+      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body.missions, {
+        principal,
+        writeCap: "data.geodatasets.write",
+      });
       if (!parsed.ok) {
-        return res.status(400).send({ status: "failure", message: parsed.message });
+        return res.status(parsed.status || 400).send({ status: "failure", message: parsed.message });
       }
       const decided = dataAccess.resolveUpdateMissions(
         principal,
@@ -2852,9 +2855,12 @@ async function recreate(req, res, next) {
       targetMissions = decided.missions;
     }
   } else {
-    const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body.missions);
+    const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body.missions, {
+      principal,
+      writeCap: "data.geodatasets.write",
+    });
     if (!parsed.ok) {
-      return res.status(400).send({ status: "failure", message: parsed.message });
+      return res.status(parsed.status || 400).send({ status: "failure", message: parsed.message });
     }
     const decided = dataAccess.resolveCreateMissions(
       principal,
@@ -2898,7 +2904,7 @@ async function recreate(req, res, next) {
   if (featureIdProp == "") featureIdProp = null;
 
   const effectiveAction =
-    req?.body?.createOnly === true || req?.body?.action === "createOnly"
+    !existing || req?.body?.createOnly === true || req?.body?.action === "createOnly"
       ? "createOnly"
       : req?.body?.action || null;
 
@@ -2912,7 +2918,7 @@ async function recreate(req, res, next) {
     featureIdProp,
     effectiveAction,
     async function (result) {
-      if (targetMissions !== undefined) {
+      if (existing && targetMissions !== undefined) {
         await Geodatasets.update(
           { missions: targetMissions },
           { where: { name: result.name }, silent: true }
@@ -2976,7 +2982,8 @@ async function recreate(req, res, next) {
       } else {
         res.send(result);
       }
-    }
+    },
+    { missions: targetMissions }
   );
 }
 
@@ -3255,9 +3262,15 @@ router.post(
       if (!existing) {
         return res.status(404).send({ status: "failure", message: "Geodataset not found." });
       }
-      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body?.missions);
+      if (!dataAccess.canEditDataMissions(principal, existing.missions, "data.geodatasets.write")) {
+        return res.status(403).send({ status: "failure", message: "Unauthorized" });
+      }
+      const parsed = await dataAccess.resolveMissionInputToUUIDs(req.body?.missions, {
+        principal,
+        writeCap: "data.geodatasets.write",
+      });
       if (!parsed.ok || !parsed.specified) {
-        return res.status(400).send({
+        return res.status(parsed.status || 400).send({
           status: "failure",
           message: parsed.message || "'missions' is required (null or array of mission names/UUIDs).",
         });

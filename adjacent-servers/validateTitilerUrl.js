@@ -1,4 +1,24 @@
+const path = require("path");
 const logger = require("../API/logger");
+
+const MISSIONS_ROOT_DIR = path.resolve(__dirname, "..", "Missions");
+const REMOTE_VSI_PREFIXES = [
+  "/vsicurl/",
+  "/vsicurl_streaming/",
+  "/vsis3/",
+  "/vsis3_streaming/",
+  "/vsigs/",
+  "/vsigs_streaming/",
+  "/vsiaz/",
+  "/vsiaz_streaming/",
+  "/vsiadls/",
+  "/vsioss/",
+  "/vsioss_streaming/",
+  "/vsiswift/",
+  "/vsiswift_streaming/",
+  "/vsihdfs/",
+  "/vsiwebhdfs/",
+];
 
 /**
  * Creates middleware to validate TiTiler URL parameters against allowed patterns.
@@ -56,33 +76,98 @@ function createTitilerUrlValidator() {
     }
   }
 
-  // Extracts a local /Missions/<folder>/... path from a TiTiler url parameter, if present.
-  function extractLocalMissionsPath(u) {
-    if (typeof u !== "string") return null;
+  // Classifies a TiTiler url parameter:
+  // - { kind: "remote" } for http(s):// or remote /vsi* prefixes (checked against allowedPatterns)
+  // - { kind: "local", path } for any local /Missions/<folder>/... path (checked via canReadMissionPath)
+  // - { kind: "reject" } for any other local/VSI/ambiguous path (fail-closed)
+  function classifyTitilerUrl(u) {
+    if (typeof u !== "string") return { kind: "reject" };
     const trimmed = u.trim();
-    if (trimmed.startsWith("/Missions/") || trimmed.startsWith("Missions/")) {
-      return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+    if (!trimmed) return { kind: "reject" };
+
+    const lower = trimmed.toLowerCase();
+    // Remote HTTP(S) URLs
+    if (/^https?:\/\//i.test(trimmed)) {
+      return { kind: "remote" };
     }
-    if (trimmed.startsWith("file://")) {
-      const idx = trimmed.indexOf("/Missions/");
-      return idx !== -1 ? trimmed.slice(idx) : null;
+    // Remote GDAL VSI prefixes (s3, gs, az, vsicurl, etc.) — still reject local VSI wrappers or traversal
+    if (REMOTE_VSI_PREFIXES.some((p) => lower.startsWith(p))) {
+      if (/\/vsi(zip|tar|gzip|7z|rar|subfile|mem|stdin|stdout|sparse|crypt)/i.test(lower) || lower.includes("..")) {
+        return { kind: "reject" };
+      }
+      return { kind: "remote" };
     }
-    return null;
+    // Reject all other GDAL VSI wrappers (/vsisubfile/, /vsizip/, etc.)
+    if (lower.startsWith("/vsi")) {
+      return { kind: "reject" };
+    }
+
+    // Anything else is treated as a local path (file://, //Missions/, /./Missions/, ./Missions/,
+    // Missions/, or absolute host paths). Normalize and require it to resolve strictly inside /Missions/.
+    let candidate = trimmed;
+    if (lower.startsWith("file://")) {
+      candidate = candidate.slice("file://".length);
+      if (candidate.toLowerCase().startsWith("localhost/")) {
+        candidate = candidate.slice("localhost".length);
+      }
+    }
+
+    let decoded;
+    try {
+      decoded = decodeURIComponent(candidate.split("?")[0]);
+    } catch (_err) {
+      return { kind: "reject" };
+    }
+    const normalized = path.posix.normalize(decoded.replace(/\\/g, "/"));
+
+    // Absolute host path under MISSIONS_ROOT_DIR
+    if (
+      normalized === MISSIONS_ROOT_DIR ||
+      normalized.startsWith(MISSIONS_ROOT_DIR + "/")
+    ) {
+      return { kind: "local", path: normalized };
+    }
+    // App-relative /Missions/... or Missions/... (including normalized //Missions/, /./Missions/, ./Missions/)
+    const withoutLeadingDot = normalized.replace(/^\.\//, "");
+    const withLeadingSlash = withoutLeadingDot.startsWith("/")
+      ? withoutLeadingDot
+      : "/" + withoutLeadingDot;
+    if (withLeadingSlash.startsWith("/Missions/")) {
+      return { kind: "local", path: withLeadingSlash };
+    }
+
+    return { kind: "reject" };
   }
 
   // Return middleware function
   return async function validateTitilerUrl(req, res, next) {
+    // Reject repeated url= parameters (query or body arrays) to prevent parameter pollution bypasses
+    if (Array.isArray(req.query.url) || (req.method !== "GET" && Array.isArray(req.body?.url))) {
+      return res.status(403).json({
+        error: "Forbidden",
+        message: "Multiple url parameters are not allowed",
+      });
+    }
+
     // URLs from the query string, and from the body for other methods
     const urls = [req.query.url, req.method !== "GET" ? req.body?.url : undefined]
-        .filter((v) => v !== undefined && v !== null);
+      .filter((v) => v !== undefined && v !== null);
 
-    // Enforce mission.view on local /Missions/... URLs even when pattern validation is disabled
+    // Enforce mission.view on local /Missions/... URLs and reject ambiguous local/VSI paths
+    // even when TITILER_ALLOWED_URL_PATTERNS is empty.
     for (const u of urls) {
-      const localMissions = extractLocalMissionsPath(u);
-      if (localMissions) {
+      const classified = classifyTitilerUrl(u);
+      if (classified.kind === "reject") {
+        logger("warn", `Blocked TiTiler request with disallowed local/VSI URL: ${u}`, "validateTitilerUrl", req);
+        return res.status(403).json({
+          error: "Forbidden",
+          message: "Unauthorized",
+        });
+      }
+      if (classified.kind === "local") {
         try {
           const { canReadMissionPath } = require("../plugins/core/backend/Config/routes/configs");
-          if (!(await canReadMissionPath(req, localMissions))) {
+          if (!(await canReadMissionPath(req, classified.path))) {
             return res.status(403).json({
               error: "Forbidden",
               message: "Unauthorized",

@@ -140,15 +140,15 @@ async function queryTilesetTimesDir(req, res) {
     // _time_ substring inside the installation directory is ignored.
     const timeMarkerIndex = resolvedPath.indexOf("_time_", allowedBase.length);
     const resolvedDir = resolvedPath.substring(0, timeMarkerIndex);
-    const relUrlSplit = relUrl.split("_time_");
+    const cacheKey = resolvedDir;
 
-    if (dirStore[relUrlSplit[0]] == null) {
-      dirStore[relUrlSplit[0]] = {
+    if (dirStore[cacheKey] == null) {
+      dirStore[cacheKey] = {
         lastUpdated: 0,
         dirs: [],
       };
     }
-    if (Date.now() - dirStore[relUrlSplit[0]].lastUpdated > DIR_STORE_MAX_AGE) {
+    if (Date.now() - dirStore[cacheKey].lastUpdated > DIR_STORE_MAX_AGE) {
       fs.readdir(
         resolvedDir,
         { withFileTypes: true },
@@ -158,16 +158,16 @@ async function queryTilesetTimesDir(req, res) {
               .filter((item) => item.isDirectory())
               .map((item) => item.name);
 
-            dirStore[relUrlSplit[0]].lastUpdated = Date.now();
+            dirStore[cacheKey].lastUpdated = Date.now();
             dirs.sort();
-            dirStore[relUrlSplit[0]].dirs = [];
+            dirStore[cacheKey].dirs = [];
             dirs.forEach((name) => {
               const parsed = parseTilesetTimeDir(name);
-              if (parsed) dirStore[relUrlSplit[0]].dirs.push(parsed);
+              if (parsed) dirStore[cacheKey].dirs.push(parsed);
             });
 
             const inRange = getDirsInRange(
-              relUrlSplit[0],
+              cacheKey,
               req.query.starttime,
               req.query.endtime
             );
@@ -202,7 +202,7 @@ async function queryTilesetTimesDir(req, res) {
       );
     } else {
       const inRange = getDirsInRange(
-        relUrlSplit[0],
+        cacheKey,
         req.query.starttime,
         req.query.endtime
       );

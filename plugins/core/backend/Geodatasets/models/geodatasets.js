@@ -81,7 +81,8 @@ function makeNewGeodatasetTable(
   featureIdProp,
   action,
   success,
-  failure
+  failure,
+  extra = {}
 ) {
   name = name.replace(/[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi, "");
 
@@ -141,6 +142,7 @@ function makeNewGeodatasetTable(
           end_time_field: endProp,
           group_id_field: groupIdProp,
           feature_id_field: featureIdProp,
+          missions: extra.missions !== undefined ? extra.missions : null,
         })
           .then((created) => {
             let GeodatasetTable = sequelize.define(

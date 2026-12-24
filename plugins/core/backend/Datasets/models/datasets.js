@@ -31,7 +31,8 @@ const options = {
 // setup User model and its fields.
 var Datasets = sequelize.define("datasets", attributes, options);
 
-function makeNewDatasetTable(name, columns, success, failure) {
+function makeNewDatasetTable(name, columns, success, failure, extra = {}) {
+  const onFailure = typeof failure === "function" ? failure : () => {};
   name = name.replace(/[`~!@#$%^&*()|+\-=?;:'",.<>\{\}\[\]\\\/]/gi, "");
 
   let attributes = {};
@@ -53,13 +54,25 @@ function makeNewDatasetTable(name, columns, success, failure) {
   Datasets.findOne({ where: { name: name } })
     .then((result) => {
       if (result) {
+        if (extra.createOnly) {
+          onFailure({
+            status: "failure",
+            httpStatus: 409,
+            message: `Dataset '${name}' already exists.`,
+          });
+          return null;
+        }
         let DatasetTable = sequelize.define(
           result.dataValues.table,
           attributes,
           options
         );
+        const updateFields = { updatedAt: new Date().toISOString() };
+        if (extra.missions !== undefined) {
+          updateFields.missions = extra.missions;
+        }
         Datasets.update(
-          { updatedAt: new Date().toISOString() },
+          updateFields,
           { where: { name: name }, silent: true }
         )
           .then((r) => {
@@ -79,7 +92,7 @@ function makeNewDatasetTable(name, columns, success, failure) {
               null,
               err
             );
-            failure({
+            onFailure({
               status: "failure",
               message: "Failed to update datasets",
             });
@@ -92,6 +105,7 @@ function makeNewDatasetTable(name, columns, success, failure) {
             Datasets.create({
               name: name,
               table: newTable,
+              missions: extra.missions !== undefined ? extra.missions : null,
             })
               .then((created) => {
                 let DatasetTable = sequelize.define(

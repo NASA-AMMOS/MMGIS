@@ -202,6 +202,21 @@ const middleware = {
         return res.sendStatus(404);
       }
 
+      // Reject encoded path separators or traversal segments before any _time_ rewrite
+      let decodedOriginal;
+      try {
+        decodedOriginal = decodeURIComponent(originalUrl);
+      } catch (_err) {
+        return res.sendStatus(400);
+      }
+      if (
+        /%2f|%5c/i.test(originalUrl) ||
+        decodedOriginal.includes("\\") ||
+        decodedOriginal.split("/").includes("..")
+      ) {
+        return res.sendStatus(404);
+      }
+
       if (req.query.time != null && originalUrl.indexOf("_time_") > -1) {
         if (
           typeof req.query.time !== "string" ||
@@ -211,6 +226,12 @@ const middleware = {
           return res.sendStatus(400);
         const urlSplit = originalUrl.split("_time_");
         const relUrlSplit = relUrl.split("_time_");
+        if (urlSplit.length !== 2 || relUrlSplit.length !== 2) {
+          return res.sendStatus(404);
+        }
+        if (!isPathInsideRoot("Missions", urlSplit[0], ROOT_PATH)) {
+          return res.sendStatus(404);
+        }
 
         if (dirStore[relUrlSplit[0]] == null) {
           dirStore[relUrlSplit[0]] = {

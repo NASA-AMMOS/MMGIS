@@ -283,6 +283,10 @@ const isAdministrator = (principal) =>
 // Missions/shared: signed-in users, and guests who can view at least one mission
 function canReadSharedFolder(principal) {
   if (!principal) return false;
+  // A token explicitly pinned to an empty mission list cannot read shared/all-missions data
+  if (principal.token && Array.isArray(principal.token.missions) && principal.token.missions.length === 0) {
+    return false;
+  }
   if (principal.authenticated) return true;
   const viewable = missionsWith(principal, "mission.view");
   return viewable == null || viewable.length > 0;

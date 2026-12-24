@@ -244,7 +244,11 @@ export default function DataMissionAccessModal({
   if (!open) return null;
 
   const availableMissions = isGlobal ? allMissions : writableMissions || [];
-  const lockedOtherCount = entry.other_missions_count || 0;
+  const visibleLockedMissions =
+    !isGlobal && Array.isArray(entry.missions)
+      ? entry.missions.filter((m) => !availableMissions.includes(m))
+      : [];
+  const lockedOtherCount = (entry.other_missions_count || 0) + visibleLockedMissions.length;
   const readOnlyAll = !isGlobal && (entry.missions === null || entry.missions === undefined);
 
   const toggleMission = (name) => {
@@ -255,7 +259,12 @@ export default function DataMissionAccessModal({
 
   const handleSave = () => {
     setSaving(true);
-    const payloadMissions = isGlobal && mode === "all" ? null : selected;
+    const payloadMissions =
+      isGlobal && mode === "all"
+        ? null
+        : isGlobal
+          ? selected
+          : selected.filter((m) => availableMissions.includes(m));
     calls.api(
       callName,
       {

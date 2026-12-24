@@ -272,27 +272,40 @@ function getViewableMissionFolders(req) {
 
 const MISSIONS_ROOT_DIR = path.resolve(__dirname, "../../../../..", "Missions");
 
-// Checks whether req may read a local /Missions/<folder>/... path (decoded or resolved).
-async function canReadMissionPath(req, pathStr) {
-  if (siteAccess.bypassMissionAccessRestrictions()) return true;
-  if (typeof pathStr !== "string" || !pathStr.trim()) return false;
-
-  let folder = null;
-  if (pathStr === MISSIONS_ROOT_DIR || pathStr.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
-    const rel = path.relative(MISSIONS_ROOT_DIR, pathStr);
-    folder = rel.split(path.sep).filter((s) => s.length > 0)[0] || null;
-  } else {
-    try {
-      const normalized = path.posix.normalize(
-        "/" + decodeURIComponent(pathStr.split("?")[0]).replace(/\\/g, "/")
-      );
-      const parts = normalized.split("/").filter((s) => s.length > 0);
-      folder = parts[0] === "Missions" ? parts[1] || null : parts[0] || null;
-    } catch (_err) {
-      return false;
-    }
+// Resolves symlinks on the target path (or its nearest existing ancestor) and returns
+// the real top-level folder under MISSIONS_ROOT_DIR, or null if it escapes MISSIONS_ROOT_DIR.
+function resolveRealMissionFolder(absPath) {
+  let realMissionsRoot;
+  try {
+    realMissionsRoot = fs.realpathSync(MISSIONS_ROOT_DIR);
+  } catch (_err) {
+    realMissionsRoot = MISSIONS_ROOT_DIR;
   }
 
+  let cur = path.resolve(absPath);
+  const tail = [];
+  while (true) {
+    try {
+      const realCur = fs.realpathSync(cur);
+      const realTarget = tail.length ? path.join(realCur, ...tail.reverse()) : realCur;
+      if (
+        realTarget !== realMissionsRoot &&
+        !realTarget.startsWith(realMissionsRoot + path.sep)
+      ) {
+        return null;
+      }
+      const rel = path.relative(realMissionsRoot, realTarget);
+      return rel.split(path.sep).filter((s) => s.length > 0)[0] || null;
+    } catch (_err) {
+      const parent = path.dirname(cur);
+      if (parent === cur) return null;
+      tail.push(path.basename(cur));
+      cur = parent;
+    }
+  }
+}
+
+async function canReadMissionFolder(req, folder) {
   if (!folder) return false;
   if (folder === SHARED_MISSION_FOLDER_NAME) {
     const p = await ensurePrincipal(req);
@@ -302,35 +315,80 @@ async function canReadMissionPath(req, pathStr) {
   return folders == null || folders.has(folder);
 }
 
+// Checks whether req may read a local /Missions/<folder>/... path (decoded or resolved).
+async function canReadMissionPath(req, pathStr) {
+  if (siteAccess.bypassMissionAccessRestrictions()) return true;
+  if (typeof pathStr !== "string" || !pathStr.trim()) return false;
+
+  let folder = null;
+  let absPath = null;
+  if (pathStr === MISSIONS_ROOT_DIR || pathStr.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+    absPath = path.resolve(pathStr);
+    if (absPath !== MISSIONS_ROOT_DIR && !absPath.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+      return false;
+    }
+    const rel = path.relative(MISSIONS_ROOT_DIR, absPath);
+    folder = rel.split(path.sep).filter((s) => s.length > 0)[0] || null;
+  } else {
+    try {
+      const normalized = path.posix.normalize(
+        "/" + decodeURIComponent(pathStr.split("?")[0]).replace(/\\/g, "/")
+      );
+      const parts = normalized.split("/").filter((s) => s.length > 0);
+      const relParts = parts[0] === "Missions" ? parts.slice(1) : parts;
+      folder = relParts[0] || null;
+      absPath = path.resolve(MISSIONS_ROOT_DIR, ...relParts);
+      if (absPath !== MISSIONS_ROOT_DIR && !absPath.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+        return false;
+      }
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  if (!folder) return false;
+  if (!(await canReadMissionFolder(req, folder))) return false;
+
+  // Also verify where symlinks actually point so a symlink inside an allowed folder
+  // cannot expose files from a restricted mission or outside /Missions.
+  const realFolder = resolveRealMissionFolder(absPath);
+  if (!realFolder) return false;
+  if (realFolder !== folder && !(await canReadMissionFolder(req, realFolder))) {
+    return false;
+  }
+  return true;
+}
+
 // Guards /Missions/<folder>/... static files by mission.view
 // forbid(req, res) sends the 403 response
 function checkMissionFileViewingPermission(forbid) {
   return function (req, res, next) {
     if (siteAccess.bypassMissionAccessRestrictions()) return next();
-    let folder = null;
+    const rawPath = req.path.split("?")[0];
+    let decodedPath;
     try {
-      // Normalize so "<folder>/%2e%2e/<other>" resolves to <other>, as the
-      // static file server would
-      folder = path.posix
-        .normalize(
-          "/" + decodeURIComponent(req.path.split("?")[0]).replace(/\\/g, "/")
-        )
-        .split("/")
-        .filter((s) => s.length > 0)[0];
-    } catch (err) {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch (_err) {
       return res.sendStatus(404);
     }
-    if (folder === SHARED_MISSION_FOLDER_NAME) {
-      ensurePrincipal(req)
-        .then((p) =>
-          policy.canReadSharedFolder(p) ? next() : forbid(req, res)
-        )
-        .catch(() => res.sendStatus(500));
-      return;
+    // Reject traversal segments, encoded slashes, and multiple _time_ markers before static/rewrite handling
+    if (
+      /%2f|%5c/i.test(rawPath) ||
+      decodedPath.includes("\\") ||
+      decodedPath.split("/").includes("..") ||
+      decodedPath.split("_time_").length > 2
+    ) {
+      return res.sendStatus(404);
     }
-    getViewableMissionFolders(req)
-      .then((folders) => {
-        if (folders == null || folder == null || folders.has(folder)) next();
+    const normalized = path.posix.normalize("/" + decodedPath.replace(/\\/g, "/"));
+    const parts = normalized.split("/").filter((s) => s.length > 0);
+    const folder = parts[0] || null;
+    if (folder == null) return next();
+
+    const absPath = path.resolve(MISSIONS_ROOT_DIR, ...parts);
+    canReadMissionPath(req, absPath)
+      .then((allowed) => {
+        if (allowed) next();
         else forbid(req, res);
       })
       .catch((err) => {
@@ -844,6 +902,8 @@ async function missionFolderNameError(req, mission, configJSON) {
   if (typeof folder !== "string" || folder === "" || folder === mission) return null;
   if (/[\\/]/.test(folder) || folder === "." || folder === "..")
     return "msv.missionFolderName must be a single folder name.";
+  if (folder.startsWith("_deleted_"))
+    return "msv.missionFolderName cannot reference a deleted mission folder.";
   const latest = await Config.findOne({
     where: { mission },
     order: [["version", "DESC"]],
@@ -870,6 +930,12 @@ async function missionFolderNameError(req, mission, configJSON) {
     const resource = await resolvers.mission(() => c.mission)(req);
     if (!resource || !(await can(req, "mission.config.edit", resource)))
       return `msv.missionFolderName '${folder}' belongs to another mission.`;
+  }
+  if (claimers.length === 0) {
+    const candidateDir = path.join(MISSIONS_ROOT_DIR, folder);
+    if (fs.existsSync(candidateDir) && !(await can(req, "mission.config.edit"))) {
+      return `msv.missionFolderName '${folder}' references an existing unclaimed folder and requires global admin access.`;
+    }
   }
   return null;
 }
