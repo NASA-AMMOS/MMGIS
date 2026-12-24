@@ -355,10 +355,16 @@ const createSwaggerInterceptor = (path, target) => {
       newResponse = newResponse || responseBuffer.toString("utf8");
       const rootPrefix =
         (process.env.EXTERNAL_ROOT_PATH || "") + (process.env.ROOT_PATH || "");
-      newResponse = newResponse.replaceAll(
-        target,
-        `${req.protocol}://${req.get("host")}${rootPrefix}/${path}`
-      );
+      const rawHost = String(req.get("host") || "").trim();
+      const safeHost =
+        /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost) ||
+        /^\[[0-9a-fA-F:]+\](:\d{1,5})?$/.test(rawHost)
+          ? rawHost
+          : "";
+      const replacement = safeHost
+        ? `${req.protocol}://${safeHost}${rootPrefix}/${path}`
+        : `${rootPrefix}/${path}`;
+      newResponse = newResponse.replaceAll(target, replacement);
     }
 
     return newResponse || finalReturn;

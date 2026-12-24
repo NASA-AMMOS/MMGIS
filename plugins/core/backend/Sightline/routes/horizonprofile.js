@@ -15,7 +15,18 @@ const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 
 const scriptsDir = path.join(__dirname, "..", "scripts");
 
-router.post("/horizonprofile", authorize("site.view"), computeLimiter, function (req, res) {
+router.post(
+  "/horizonprofile",
+  authorize(
+    "mission.view",
+    resolvers.mission(
+      (req) =>
+        validateMissionsPath.extractMissionFromPath(req.body?.path) ||
+        "__unknown_mission__",
+    ),
+  ),
+  computeLimiter,
+  function (req, res) {
   // Validate required fields
   if (req.body.path == null || req.body.lat == null || req.body.lng == null) {
     return res.status(400).json({ error: true, message: "path, lat, and lng are required" });
@@ -36,8 +47,14 @@ router.post("/horizonprofile", authorize("site.view"), computeLimiter, function 
   const minSkipRadius = Number(req.body.minSkipRadius || 0);
   const planetRadius = Number(req.body.planetRadius || 0);
 
-  if ([lat, lng, observerHeight, numAzimuths, maxRadius, minSkipRadius, planetRadius].some(v => !isFinite(v))) {
-    return res.status(400).json({ error: true, message: "All numeric parameters must be finite numbers" });
+  if (
+    [lat, lng, observerHeight, numAzimuths, maxRadius, minSkipRadius, planetRadius].some((v) => !isFinite(v)) ||
+    numAzimuths <= 0 ||
+    maxRadius <= 0 ||
+    minSkipRadius < 0 ||
+    planetRadius < 0
+  ) {
+    return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
   }
 
   runWithSlot(req, res, (release) => {

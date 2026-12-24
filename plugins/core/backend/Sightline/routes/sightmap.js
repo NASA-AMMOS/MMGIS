@@ -13,7 +13,18 @@ const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const rootDir = `${__dirname}/../../../../..`;
 const scriptsDir = path.join(__dirname, "..", "scripts");
 
-router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, res) {
+router.post(
+  "/sightmap",
+  authorize(
+    "mission.view",
+    resolvers.mission(
+      (req) =>
+        validateMissionsPath.extractMissionFromPath(req.body?.dem) ||
+        "__unknown_mission__",
+    ),
+  ),
+  computeLimiter,
+  function (req, res) {
   const isBatch = req.body.startTime != null && req.body.endTime != null && req.body.stepSeconds != null;
   if (req.body.dem == null || req.body.lat == null || req.body.lng == null || req.body.target == null) {
     return res.status(400).json({ error: true, message: "dem, lat, lng, and target are required" });
@@ -22,7 +33,16 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
     return res.status(400).json({ error: true, message: "time (or startTime/endTime/stepSeconds) is required" });
   }
   // Frame limit scales inversely with resolution: fewer cells/frame → more frames allowed
-  const maxDim = Number(req.body.maxOutputDim || 400);
+  const maxDim = Number(req.body.maxOutputDim ?? 400);
+  if (!isFinite(maxDim) || maxDim <= 0) {
+    return res.status(400).json({ error: true, message: "maxOutputDim must be a positive finite number" });
+  }
+  if (
+    (req.body.customAz != null && !isFinite(Number(req.body.customAz))) ||
+    (req.body.customEl != null && !isFinite(Number(req.body.customEl)))
+  ) {
+    return res.status(400).json({ error: true, message: "customAz and customEl must be finite numbers" });
+  }
   const MAX_TIMES = maxDim >= 800 ? 256 : maxDim >= 400 ? 512 : maxDim >= 200 ? 1024 : 4096;
   if (isBatch) {
     const stepSec = Number(req.body.stepSeconds);

@@ -109,6 +109,20 @@ const websocket = {
     };
 
     wss.on("connection", (ws, request) => {
+      ws.on("error", (err) => {
+        logger(
+          "warn",
+          `WebSocket client error (from ${
+            request.headers["x-forwarded-for"] || request.socket.remoteAddress
+          })`,
+          "websocket",
+          request,
+          err,
+        );
+        try {
+          ws.terminate();
+        } catch (_) {}
+      });
       ws.on("message", (message) => {
         logger(
           "warn",

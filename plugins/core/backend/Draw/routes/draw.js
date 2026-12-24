@@ -20,8 +20,13 @@ const { sequelize } = require("../../../../../API/connection");
 
 const router = express.Router();
 const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { sameOriginOnly } = require("../../../../../API/connections/routes");
 const db = database.db;
 const triggerWebhooks = require("../../Webhooks/processes/triggerwebhooks");
+
+router.use((req, res, next) =>
+  req.method !== "GET" && req.method !== "HEAD" ? sameOriginOnly(req, res, next) : next(),
+);
 
 router.post("/", authorize("draw.use"), function (req, res, next) {
   res.send("test draw");
