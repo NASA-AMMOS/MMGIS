@@ -59,8 +59,10 @@ const { apilimiter, computeLimiter } = require("../../../../../scripts/rateLimit
 const {
   runWithSlot,
   computeEnv,
-  COMPUTE_TIMEOUT_MS,
+  DEFAULT_TIMEOUT_MS,
 } = require("../../../../../API/computeQueue");
+const COMPUTE_TIMEOUT_MS =
+  parseInt(process.env.COMPUTE_TIMEOUT_MS, 10) || DEFAULT_TIMEOUT_MS;
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const validateGdalDatasetPath = require("../../../../../API/validateGdalDatasetPath");
 const { parseTilesetTimeDir } = require("./timeTiles");
@@ -82,32 +84,36 @@ const PYTHON_BIN =
   "/usr/bin/python3";
 
 function execPython(res, args, callback, opts = {}) {
-  return runWithSlot(res, () =>
-    new Promise((resolve) => {
-      const child = execFile(
-        PYTHON_BIN,
-        args,
-        {
-          timeout: opts.timeout || COMPUTE_TIMEOUT_MS,
-          maxBuffer: opts.maxBuffer || 10 * 1024 * 1024,
-          env: computeEnv(),
-        },
-        (error, stdout, stderr) => {
-          res.removeListener("close", onClose);
-          if (!res.writableEnded) {
-            callback(error, stdout, stderr);
-          }
-          resolve();
+  return runWithSlot(res.req || null, res, (release) => {
+    let released = false;
+    const done = () => {
+      if (released) return;
+      released = true;
+      res.removeListener("close", onClose);
+      release();
+    };
+    const child = execFile(
+      PYTHON_BIN,
+      args,
+      {
+        timeout: opts.timeout || COMPUTE_TIMEOUT_MS,
+        maxBuffer: opts.maxBuffer || 10 * 1024 * 1024,
+        env: computeEnv(),
+      },
+      (error, stdout, stderr) => {
+        done();
+        if (!res.writableEnded) {
+          callback(error, stdout, stderr);
         }
-      );
-      const onClose = () => {
-        if (!res.writableEnded && child && !child.killed) {
-          child.kill("SIGTERM");
-        }
-      };
-      res.on("close", onClose);
-    })
-  );
+      }
+    );
+    const onClose = () => {
+      if (!res.writableEnded && child && !child.killed) {
+        child.kill("SIGTERM");
+      }
+    };
+    res.on("close", onClose);
+  });
 }
 
 const dirStore = {};
@@ -840,49 +846,50 @@ defineRoute(router, {
       customRange: req.body.customRange || 0,
     };
 
-    runWithSlot(res, () =>
-      new Promise((resolve) => {
-        const child = spawn(PYTHON_BIN, ["private/api/ll2aerll.py", "--bulk"], {
-          env: computeEnv(),
-        });
-        let stdout = "";
-        let stderr = "";
-        const timer = setTimeout(() => {
-          if (!child.killed) child.kill("SIGTERM");
-        }, COMPUTE_TIMEOUT_MS);
-        const onClose = () => {
-          if (!res.writableEnded && !child.killed) child.kill("SIGTERM");
-        };
-        res.on("close", onClose);
-        const finish = () => {
-          clearTimeout(timer);
-          res.removeListener("close", onClose);
-          resolve();
-        };
-        child.stdout.on("data", (data) => { stdout += data.toString(); });
-        child.stderr.on("data", (data) => { stderr += data.toString(); });
-        child.on("error", (err) => {
-          logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
-          if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+    runWithSlot(req, res, (release) => {
+      const child = spawn(PYTHON_BIN, ["private/api/ll2aerll.py", "--bulk"], {
+        env: computeEnv(),
+      });
+      let stdout = "";
+      let stderr = "";
+      let finished = false;
+      const timer = setTimeout(() => {
+        if (!child.killed) child.kill("SIGTERM");
+      }, COMPUTE_TIMEOUT_MS);
+      const onClose = () => {
+        if (!res.writableEnded && !child.killed) child.kill("SIGTERM");
+      };
+      res.on("close", onClose);
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        res.removeListener("close", onClose);
+        release();
+      };
+      child.stdout.on("data", (data) => { stdout += data.toString(); });
+      child.stderr.on("data", (data) => { stderr += data.toString(); });
+      child.on("error", (err) => {
+        logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
+        if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+        finish();
+      });
+      child.on("close", (code) => {
+        if (code !== 0) {
+          logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
+          if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
           finish();
-        });
-        child.on("close", (code) => {
-          if (code !== 0) {
-            logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
-            if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
-            finish();
-            return;
-          }
-          if (!res.headersSent) res.send(stdout);
-          finish();
-        });
-        child.stdin.on("error", (err) => {
-          logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
-        });
-        child.stdin.write(JSON.stringify(inputData));
-        child.stdin.end();
-      })
-    );
+          return;
+        }
+        if (!res.headersSent) res.send(stdout);
+        finish();
+      });
+      child.stdin.on("error", (err) => {
+        logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
+      });
+      child.stdin.write(JSON.stringify(inputData));
+      child.stdin.end();
+    });
   },
 });
 
