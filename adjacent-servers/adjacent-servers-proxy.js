@@ -145,6 +145,7 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
       bodyParser.json({ limit: "10mb" }),
       bodyParser.urlencoded({ limit: "10mb", extended: true }),
       validateTitilerUrl, // URL validation middleware (SSRF prevention)
+      createTitilerUrlValidator.validateTitilerMissionAccess, // Mission-level RBAC on /Missions/ URLs
       validateTitilerExpression, // band-math token allowlist
       createStreamingOrRewriteProxy(
         "titiler",
@@ -169,12 +170,20 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     app.use(
       `${process.env.ROOT_PATH || ""}/titilerpgstac`,
       ensureUserForAdjacentServers("titiler-pgstac"),
+      bodyParser.json({ limit: "10mb" }),
+      bodyParser.urlencoded({ limit: "10mb", extended: true }),
       createTitilerExpressionValidator(),
       createStreamingOrRewriteProxy(
         "titilerpgstac",
         "titilerpgstac",
         titilerpgstacTarget,
-        { timeout: 30000, proxyTimeout: 30000 }
+        { timeout: 30000, proxyTimeout: 30000 },
+        {
+          proxyReq: (proxyReq, req) => {
+            stripCredentials(proxyReq);
+            forwardParsedBody(proxyReq, req);
+          },
+        }
       )
     );
   }

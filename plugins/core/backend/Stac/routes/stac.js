@@ -524,7 +524,7 @@ defineRoute(router, {
   method: "get",
   path: "/titiler/cog/info",
   capability: "site.view",
-  middleware: [requireTitilerEnabled, validateTitilerUrl, validateTitilerExpression],
+  middleware: [requireTitilerEnabled, validateTitilerUrl, createTitilerUrlValidator.validateTitilerMissionAccess, validateTitilerExpression],
   surfaces: {
     mcp: {
       name: "titiler_cog_info",
@@ -560,7 +560,7 @@ defineRoute(router, {
   method: "get",
   path: "/titiler/cog/statistics",
   capability: "site.view",
-  middleware: [requireTitilerEnabled, validateTitilerUrl, validateTitilerExpression],
+  middleware: [requireTitilerEnabled, validateTitilerUrl, createTitilerUrlValidator.validateTitilerMissionAccess, validateTitilerExpression],
   surfaces: {
     mcp: {
       name: "titiler_cog_statistics",
@@ -602,7 +602,7 @@ defineRoute(router, {
   method: "get",
   path: "/titiler/cog/point",
   capability: "site.view",
-  middleware: [requireTitilerEnabled, validateTitilerUrl, validateTitilerExpression],
+  middleware: [requireTitilerEnabled, validateTitilerUrl, createTitilerUrlValidator.validateTitilerMissionAccess, validateTitilerExpression],
   surfaces: {
     mcp: {
       name: "titiler_cog_point",
@@ -651,7 +651,7 @@ defineRoute(router, {
   method: "get",
   path: "/titiler/cog/tilejson",
   capability: "site.view",
-  middleware: [requireTitilerEnabled, validateTitilerUrl, validateTitilerExpression],
+  middleware: [requireTitilerEnabled, validateTitilerUrl, createTitilerUrlValidator.validateTitilerMissionAccess, validateTitilerExpression],
   surfaces: {
     mcp: {
       name: "titiler_cog_tilejson",
