@@ -41,7 +41,7 @@ test.afterEach(() => {
 // Runs the script against the given root package.json fields and plugin
 // deps. `installed` is the list of specs passed to npm (empty if npm was
 // never called).
-function run(rootPkg, pluginDeps) {
+function run(rootPkg, pluginDeps, nodeArgs = []) {
     const argsFile = path.join(tmp, 'npm-args.txt');
     fs.rmSync(argsFile, { force: true });
     fs.writeFileSync(
@@ -54,7 +54,7 @@ function run(rootPkg, pluginDeps) {
     );
     const res = spawnSync(
         process.execPath,
-        [path.join(tmp, 'scripts', 'install-plugin-deps.js')],
+        [...nodeArgs, path.join(tmp, 'scripts', 'install-plugin-deps.js')],
         {
             encoding: 'utf8',
             timeout: 15000,
@@ -140,5 +140,36 @@ test.describe('install-plugin-deps root overrides', () => {
         expect(r.installed).toEqual([]);
         expect(r.stdout).toContain('already satisfied');
         expect(r.stderr).toBe('');
+    });
+
+    test('quotes specs on Windows, where cmd.exe drops an unquoted caret', () => {
+        // Report win32 and print the spawnSync call instead of running it.
+        const preload = path.join(tmp, 'win32.js');
+        fs.writeFileSync(
+            preload,
+            `Object.defineProperty(process, 'platform', { value: 'win32' });
+            require('child_process').spawnSync = (cmd, args, { shell }) => {
+                console.log('CALL ' + JSON.stringify({ cmd, args, shell }));
+                return { status: 0 };
+            };`
+        );
+        const r = run(
+            { overrides: AJV_OVERRIDES },
+            { ajv: '^8.18.0', gifshot: '>=0.4.5 <1' },
+            ['--require', preload]
+        );
+        expect(r.exitCode).toBe(0);
+        const call = JSON.parse(r.stdout.match(/^CALL (.*)$/m)[1]);
+        expect(call).toEqual({
+            cmd: 'npm.cmd',
+            args: [
+                'install',
+                '--no-save',
+                '--ignore-scripts',
+                '"ajv@^8.18.0"',
+                '"gifshot@>=0.4.5 <1"',
+            ],
+            shell: true,
+        });
     });
 });

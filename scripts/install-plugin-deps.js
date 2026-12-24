@@ -169,14 +169,17 @@ console.log(
 );
 for (const spec of specs) console.log("  -", spec);
 
-const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+const isWindows = process.platform === "win32";
+const npmCmd = isWindows ? "npm.cmd" : "npm";
 const result = spawnSync(
     npmCmd,
     [
         "install",
         "--no-save",
         "--ignore-scripts",
-        ...specs,
+        // With shell:true, cmd.exe drops an unquoted "^" — npm would get
+        // "ajv@8.18.0" for "ajv@^8.18.0" and fail with EOVERRIDE.
+        ...(isWindows ? specs.map((spec) => `"${spec}"`) : specs),
     ],
     {
         stdio: "inherit",
@@ -186,7 +189,7 @@ const result = spawnSync(
         // re-entering postinstall.
         env: process.env,
         // On Windows, .cmd files require shell:true to be invocable via spawnSync.
-        shell: process.platform === "win32",
+        shell: isWindows,
     }
 );
 
