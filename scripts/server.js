@@ -316,15 +316,21 @@ pgSessionStore.destroy = (sid, cb) => {
   sessionCacheGen++;
   sessionReadCache.delete(sid);
   sessionLastTouch.delete(sid);
-  // Invalidate principal/WebSocket viewer caches immediately so logged-out sockets
-  // stop receiving restricted mission broadcasts with a 0 ms window.
-  require("../API/permissions/principal").invalidate();
+  // Invalidate only this session's WebSocket viewer cache immediately so logged-out
+  // sockets stop receiving restricted broadcasts with a 0 ms window without flushing other clients.
+  require("../API/permissions/principal").invalidateSession(sid);
   return origDestroy(sid, cb);
 };
 require("../API/permissions/principal").onInvalidate(() => {
   sessionCacheGen++;
   sessionReadCache.clear();
   sessionLastTouch.clear();
+});
+require("../API/permissions/principal").onSessionInvalidate(({ sessionId } = {}) => {
+  if (sessionId) {
+    sessionReadCache.delete(sessionId);
+    sessionLastTouch.delete(sessionId);
+  }
 });
 if (origTouch) {
   pgSessionStore.touch = (sid, sess, cb) => {

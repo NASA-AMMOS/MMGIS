@@ -58,6 +58,22 @@ const websocket = {
     principalModule.onInvalidate(() => {
       viewerGen++;
     });
+    if (typeof principalModule.onSessionInvalidate === "function") {
+      principalModule.onSessionInvalidate(({ sessionId, userId } = {}) => {
+        if (!sessionId && userId == null) {
+          viewerGen++;
+          return;
+        }
+        for (const client of wss.clients) {
+          if (
+            (sessionId && client.mmgisSessionId === sessionId) ||
+            (userId != null && client.mmgisUserId && client.mmgisUserId() === userId)
+          ) {
+            if (client.mmgisInvalidateViewer) client.mmgisInvalidateViewer();
+          }
+        }
+      });
+    }
 
     // Sends each mission's updates only to clients that can view that mission
     wss.broadcast = function broadcast(data, isBinary) {
@@ -170,16 +186,20 @@ const websocket = {
           let cachedViewer = null;
           let cachedViewerTs = 0;
           let cachedViewerGen = -1;
+          let socketViewerGen = 0;
+          let cachedSocketGen = -1;
           const viewer = async () => {
             const now = Date.now();
             if (
               cachedViewer &&
               cachedViewerGen === viewerGen &&
+              cachedSocketGen === socketViewerGen &&
               now - cachedViewerTs < VIEWER_CACHE_TTL
             ) {
               return cachedViewer;
             }
             const gen = viewerGen;
+            const sockGen = socketViewerGen;
             const session = await currentSession();
             const resolved = await principalModule.resolvePrincipal({
               headers: request.headers,
@@ -189,10 +209,11 @@ const websocket = {
               identity: identity || savedProxyIdentity(session) || undefined,
               invalidJwtHeader: Boolean(wsReq.invalidJwtHeader),
             });
-            if (gen === viewerGen) {
+            if (gen === viewerGen && sockGen === socketViewerGen) {
               cachedViewer = resolved;
               cachedViewerTs = Date.now();
               cachedViewerGen = gen;
+              cachedSocketGen = sockGen;
             }
             return resolved;
           };
@@ -206,6 +227,16 @@ const websocket = {
 
           wss.handleUpgrade(request, socket, head, function done(ws) {
             ws.mmgisViewer = viewer;
+            ws.mmgisSessionId = request.sessionID || null;
+            ws.mmgisUserId = () =>
+              cachedViewer && cachedViewer.userId != null
+                ? cachedViewer.userId
+                : null;
+            ws.mmgisInvalidateViewer = () => {
+              socketViewerGen++;
+              cachedViewer = null;
+              cachedViewerTs = 0;
+            };
             wss.emit("connection", ws, request);
           });
         };
