@@ -249,6 +249,32 @@ if (sessionSecret.length < 24) {
   );
   process.exit(1);
 }
+const helmet = require("helmet");
+let helmetConfig = {
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
+      scriptSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
+      scriptSrcAttr: null,
+      imgSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
+      styleSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
+      fontSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
+      connectSrc: ["*"],
+      mediaSrc: ["*", "data:", "blob:"],
+      frameAncestors: process.env.FRAME_ANCESTORS
+        ? JSON.parse(process.env.FRAME_ANCESTORS)
+        : "'none'",
+      frameSrc: process.env.FRAME_SRC
+        ? JSON.parse(process.env.FRAME_SRC)
+        : "'none'",
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  crossOriginOpenerPolicy: false,
+  crossOriginResourcePolicy: false,
+};
+app.use(helmet(helmetConfig));
+
 // Public static assets - served before session middleware to avoid unnecessary cookies
 app.use(`${ROOT_PATH}/public`, express.static(path.join(rootDir, "/public")));
 app.use(
@@ -756,33 +782,6 @@ function shouldCompress(req, res) {
  * This part is for setting up the express framework and its
  * configuration for having more security
  **********************************************************/
-const helmet = require("helmet");
-let helmetConfig = {
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
-      scriptSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
-      scriptSrcAttr: null,
-      imgSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
-      styleSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
-      fontSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
-      connectSrc: ["*"],
-      mediaSrc: ["*", "data:", "blob:"],
-      frameAncestors: process.env.FRAME_ANCESTORS
-        ? JSON.parse(process.env.FRAME_ANCESTORS)
-        : "'none'",
-      frameSrc: process.env.FRAME_SRC
-        ? JSON.parse(process.env.FRAME_SRC)
-        : "'none'",
-    },
-  },
-  crossOriginEmbedderPolicy: false,
-  crossOriginOpenerPolicy: false,
-  crossOriginResourcePolicy: false,
-};
-
-app.use(helmet(helmetConfig));
-
 app.set("etag", false);
 app.disable("x-powered-by");
 app.disable("Origin");
@@ -1055,6 +1054,29 @@ setups.getBackendSetups(function (setups) {
             }
             if (!policy.canUseAdjacentServer(principal, method, serverName, subPath)) {
               return res.sendStatus(403);
+            }
+            if (!isPgstac) {
+              const qIdx = rawUri.indexOf("?");
+              const rawUrls =
+                qIdx >= 0
+                  ? new URLSearchParams(rawUri.slice(qIdx + 1)).getAll("url")
+                  : [];
+              if (rawUrls.length > 1) return res.sendStatus(403);
+              if (rawUrls.length === 1) {
+                const {
+                  extractMissionSubPathFromTitilerUrl,
+                } = require("../adjacent-servers/validateTitilerUrl");
+                const missionSub = extractMissionSubPathFromTitilerUrl(rawUrls[0]);
+                if (missionSub === "__invalid__") return res.sendStatus(403);
+                if (missionSub) {
+                  const subReq = Object.create(req, {
+                    path: { value: missionSub, configurable: true },
+                  });
+                  return missionPermissionCheck(subReq, res, () =>
+                    res.sendStatus(204),
+                  );
+                }
+              }
             }
             return res.sendStatus(204);
           }

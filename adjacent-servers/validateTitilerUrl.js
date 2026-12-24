@@ -1,4 +1,121 @@
+const path = require("path");
 const logger = require("../API/logger");
+
+/**
+ * Extracts all `url` values from a TiTiler request (raw query string, parsed query,
+ * and non-GET body) along with whether repeated query parameters were supplied.
+ */
+function extractTitilerUrls(req) {
+  const rawUrl = req.originalUrl || req.url || "";
+  const qIdx = rawUrl.indexOf("?");
+  const rawUrls =
+    qIdx >= 0 ? new URLSearchParams(rawUrl.slice(qIdx + 1)).getAll("url") : [];
+  const repeatedQueryParam =
+    rawUrls.length > 1 || Array.isArray(req.query?.url);
+  const parsedQueryUrls = Array.isArray(req.query?.url)
+    ? req.query.url
+    : req.query?.url !== undefined
+    ? [req.query.url]
+    : [];
+  const urls = [
+    ...rawUrls,
+    ...parsedQueryUrls,
+    req.method !== "GET" ? req.body?.url : undefined,
+  ].filter((v) => v !== undefined && v !== null);
+  return { urls, repeatedQueryParam };
+}
+
+/**
+ * If a TiTiler `url` parameter references a file under `/Missions/...` (via relative,
+ * absolute, `file://`, `http(s)://`, or GDAL `/vsi...` syntax), returns the normalized
+ * sub-path under `/Missions` (e.g. `/MissionB/Data/dem.tif`).
+ * Returns `"__invalid__"` for malformed encoding, null bytes, or `..` traversal.
+ * Returns `null` when the URL does not reference `/Missions/`.
+ */
+function extractMissionSubPathFromTitilerUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return "__invalid__";
+  let decoded = rawUrl;
+  for (let i = 0; i < 5; i++) {
+    let next;
+    try {
+      next = decodeURIComponent(decoded);
+    } catch {
+      return "__invalid__";
+    }
+    if (next === decoded) break;
+    decoded = next;
+  }
+  if (decoded.includes("\0") || /%[0-9a-f]{2}/i.test(decoded)) {
+    return "__invalid__";
+  }
+  const slashNorm = decoded.replace(/\\/g, "/");
+  // Strip query/fragment if present
+  const noQuery = slashNorm.split(/[?#]/)[0];
+  if (/(?:^|\/)\.\.(?:\/|$)/.test(noQuery)) {
+    return "__invalid__";
+  }
+  const match = noQuery.match(/(?:^|\/)missions\/(.+)$/i);
+  if (!match) return null;
+  const sub = path.posix.normalize("/" + match[1]);
+  if (!sub.startsWith("/") || sub === "/" || sub.startsWith("/..")) {
+    return "__invalid__";
+  }
+  return sub;
+}
+
+let cachedMissionCheck = null;
+function getMissionCheck() {
+  if (!cachedMissionCheck) {
+    const {
+      checkMissionFileViewingPermission,
+    } = require("../plugins/core/backend/Config/routes/configs");
+    cachedMissionCheck = checkMissionFileViewingPermission((_req, res) =>
+      res.status(403).json({
+        error: "Forbidden",
+        message: "You do not have permission to view this mission's data",
+      })
+    );
+  }
+  return cachedMissionCheck;
+}
+
+/**
+ * Express middleware enforcing mission-level `mission.view` RBAC whenever a TiTiler
+ * request's `url` parameter targets a `/Missions/<Mission>/...` file.
+ */
+function validateTitilerMissionAccess(req, res, next) {
+  const { urls, repeatedQueryParam } = extractTitilerUrls(req);
+  if (repeatedQueryParam) {
+    return res.status(403).json({
+      error: "Forbidden",
+      message: "Repeated url parameters are not allowed",
+    });
+  }
+  const subPaths = [];
+  for (const u of urls) {
+    const sub = extractMissionSubPathFromTitilerUrl(u);
+    if (sub === "__invalid__") {
+      return res.status(403).json({
+        error: "Forbidden",
+        message: "Invalid url parameter",
+      });
+    }
+    if (sub) subPaths.push(sub);
+  }
+  if (subPaths.length === 0) return next();
+
+  const missionCheck = getMissionCheck();
+  let idx = 0;
+  function checkNext() {
+    if (idx >= subPaths.length) return next();
+    const subPath = subPaths[idx++];
+    const subReq = Object.create(req, {
+      path: { value: subPath, configurable: true },
+    });
+    missionCheck(subReq, res, checkNext);
+  }
+  checkNext();
+}
 
 /**
  * Creates middleware to validate TiTiler URL parameters against allowed patterns.
@@ -63,27 +180,14 @@ function createTitilerUrlValidator() {
       return next();
     }
 
-    // URLs from the raw query string (avoids Express's 1000-param truncation),
-    // parsed query, and body for non-GET methods.
-    const rawUrl = req.originalUrl || req.url || "";
-    const qIdx = rawUrl.indexOf("?");
-    const rawUrls =
-      qIdx >= 0 ? new URLSearchParams(rawUrl.slice(qIdx + 1)).getAll("url") : [];
-    const parsedQueryUrls = Array.isArray(req.query?.url)
-      ? req.query.url
-      : req.query?.url !== undefined
-      ? [req.query.url]
-      : [];
-    const urls = [
-      ...rawUrls,
-      ...parsedQueryUrls,
-      req.method !== "GET" ? req.body?.url : undefined,
-    ].filter((v) => v !== undefined && v !== null);
+    const { urls, repeatedQueryParam } = extractTitilerUrls(req);
 
-    // Every URL must match at least one allowed pattern
-    const url = urls.find(
-      (u) => typeof u !== "string" || !allowedPatterns.some((regex) => regex.test(u))
-    );
+    // Every URL must match at least one allowed pattern; repeated query params are refused
+    const url = repeatedQueryParam
+      ? "repeated url parameter"
+      : urls.find(
+          (u) => typeof u !== "string" || !allowedPatterns.some((regex) => regex.test(u))
+        );
     const isAllowed = url === undefined;
 
     if (!isAllowed) {
@@ -108,5 +212,10 @@ function createTitilerUrlValidator() {
     next();
   };
 }
+
+createTitilerUrlValidator.extractMissionSubPathFromTitilerUrl =
+  extractMissionSubPathFromTitilerUrl;
+createTitilerUrlValidator.validateTitilerMissionAccess =
+  validateTitilerMissionAccess;
 
 module.exports = createTitilerUrlValidator;

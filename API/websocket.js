@@ -69,7 +69,8 @@ const websocket = {
             (sessionId && client.mmgisSessionId === sessionId) ||
             (userId != null && client.mmgisUserId && client.mmgisUserId() === userId)
           ) {
-            if (client.mmgisInvalidateViewer) client.mmgisInvalidateViewer();
+            if (client.mmgisRevoke) client.mmgisRevoke();
+            else if (client.mmgisInvalidateViewer) client.mmgisInvalidateViewer();
           }
         }
       });
@@ -202,7 +203,11 @@ const websocket = {
           let cachedViewerGen = -1;
           let socketViewerGen = 0;
           let cachedSocketGen = -1;
+          let revoked = false;
           const viewer = async () => {
+            if (revoked) {
+              return { authenticated: false, kind: "guest", roles: [], scopes: [] };
+            }
             const now = Date.now();
             if (
               cachedViewer &&
@@ -250,6 +255,15 @@ const websocket = {
               socketViewerGen++;
               cachedViewer = null;
               cachedViewerTs = 0;
+            };
+            ws.mmgisRevoke = () => {
+              revoked = true;
+              socketViewerGen++;
+              cachedViewer = null;
+              cachedViewerTs = 0;
+              try {
+                ws.close(1008, "Session logged out");
+              } catch (_) {}
             };
             wss.emit("connection", ws, request);
           });
