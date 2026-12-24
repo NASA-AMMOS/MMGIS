@@ -149,7 +149,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
       let gzStream = null;
       if (acceptGzip) {
         res.setHeader('Content-Encoding', 'gzip');
-        gzStream = zlib.createGzip();
+        gzStream = zlib.createGzip({ flush: zlib.constants.Z_SYNC_FLUSH });
         gzStream.pipe(res);
       }
       const writer = gzStream || res;
@@ -278,7 +278,7 @@ router.post("/sightmap", authorize("site.view"), computeLimiter, function (req, 
         res.setHeader("Cache-Control", "no-cache");
         if (acceptGzip) {
           res.setHeader("Content-Encoding", "gzip");
-          const gz = zlib.createGzip();
+          const gz = zlib.createGzip({ flush: zlib.constants.Z_SYNC_FLUSH });
           upstream.pipe(gz).pipe(res);
         } else {
           upstream.pipe(res);

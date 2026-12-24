@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 const fs = require("fs");
+const http = require("http");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -200,6 +201,39 @@ test.describe("mmgis-compute server & computeClient", () => {
       expect(caught).not.toBeNull();
       expect(caught.status).toBe(404);
       expect(computeClient.isFallbackError(caught)).toBe(true);
+
+      // Input hardening: unsupported method -> 405 JSON, non-dict JSON -> 400, oversized body -> 413
+      const putRes = await fetch(`${baseUrl}/health`, { method: "PUT" });
+      expect(putRes.status).toBe(405);
+      expect(putRes.headers.get("content-type")).toContain("application/json");
+      expect(putRes.headers.get("server")).not.toContain("Python");
+
+      const arrRes = await fetch(`${baseUrl}/run/core-echo%3Aslow_echo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "[1,2,3]",
+      });
+      expect(arrRes.status).toBe(400);
+
+      const bigStatus = await new Promise((resolve, reject) => {
+        const req = http.request(
+          `${baseUrl}/run/core-echo%3Aslow_echo`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Content-Length": String(5 * 1024 * 1024),
+            },
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          },
+        );
+        req.on("error", reject);
+        req.end();
+      });
+      expect(bigStatus).toBe(413);
 
       // Idle scale-to-zero: after MMGIS_COMPUTE_IDLE_TIMEOUT (2s), workers exit and respawn on next call
       await new Promise((r) => setTimeout(r, 3200));

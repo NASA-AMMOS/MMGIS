@@ -102,6 +102,19 @@ class ClientDisconnectedError(Exception):
     """Raised when the HTTP client closes its socket while queued or running."""
 
 
+class PayloadTooLargeError(Exception):
+    """Raised when a request body exceeds the configured maximum size."""
+
+
+class BadRequestError(Exception):
+    """Raised when a request has an invalid Content-Length or non-object JSON."""
+
+
+class _ComputeHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 64
+    daemon_threads = True
+
+
 class _WorkerSlot:
     """One persistent child process with lazy start, task-count recycling, and kill-on-cancel."""
 
@@ -454,10 +467,12 @@ class ComputePool:
                 pass
 
 
-def make_handler(pool):
+def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
     class ComputeRequestHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         disable_nagle_algorithm = True
+        server_version = "mmgis-compute"
+        sys_version = ""
 
         def log_message(self, format, *args):
             if os.environ.get("MMGIS_COMPUTE_VERBOSE") == "true":
@@ -474,6 +489,20 @@ def make_handler(pool):
             self.end_headers()
             self.wfile.write(body)
 
+        def _method_not_allowed(self):
+            self._send_json(
+                405,
+                {"error": True, "message": "Method not allowed"},
+                {"Allow": "GET, POST", "Connection": "close"},
+            )
+            self.close_connection = True
+
+        do_PUT = _method_not_allowed
+        do_DELETE = _method_not_allowed
+        do_PATCH = _method_not_allowed
+        do_OPTIONS = _method_not_allowed
+        do_HEAD = _method_not_allowed
+
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path == "/health":
@@ -482,9 +511,25 @@ def make_handler(pool):
             self._send_json(404, {"error": True, "message": "Not found"})
 
         def _read_json_body(self):
-            length = int(self.headers.get("Content-Length", "0"))
+            raw_len = self.headers.get("Content-Length", "0")
+            try:
+                length = int(raw_len)
+            except (TypeError, ValueError):
+                raise BadRequestError("Invalid Content-Length header")
+            if length < 0:
+                raise BadRequestError("Negative Content-Length header")
+            if length > max_body_bytes:
+                raise PayloadTooLargeError(
+                    f"Request body exceeds maximum size of {max_body_bytes} bytes"
+                )
             raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8"))
+            try:
+                data = json.loads(raw.decode("utf-8"))
+            except Exception as exc:
+                raise BadRequestError(f"Invalid JSON body: {exc}")
+            if not isinstance(data, dict):
+                raise BadRequestError("Request body must be a JSON object")
+            return data
 
         def do_POST(self):
             path = self.path.split("?", 1)[0]
@@ -511,10 +556,22 @@ def make_handler(pool):
 
             if path.startswith("/run/"):
                 op_key = unquote(path[len("/run/"):])
+                if op_key not in pool.operations:
+                    self._send_json(
+                        404,
+                        {"error": True, "message": f"Unknown compute operation: {op_key}"},
+                        {"Connection": "close"},
+                    )
+                    self.close_connection = True
+                    return
                 try:
                     payload = self._read_json_body()
-                except Exception as exc:
-                    self._send_json(400, {"error": True, "message": f"Invalid JSON body: {exc}"})
+                except PayloadTooLargeError as exc:
+                    self._send_json(413, {"error": True, "message": str(exc)}, {"Connection": "close"})
+                    self.close_connection = True
+                    return
+                except BadRequestError as exc:
+                    self._send_json(400, {"error": True, "message": str(exc)})
                     return
                 no_cache = self.headers.get("X-Compute-No-Cache") == "1"
                 try:
@@ -545,13 +602,22 @@ def make_handler(pool):
 
             if path.startswith("/stream/"):
                 op_key = unquote(path[len("/stream/"):])
+                if op_key not in pool.operations:
+                    self._send_json(
+                        404,
+                        {"error": True, "message": f"Unknown compute operation: {op_key}"},
+                        {"Connection": "close"},
+                    )
+                    self.close_connection = True
+                    return
                 try:
                     payload = self._read_json_body()
-                except Exception as exc:
-                    self._send_json(400, {"error": True, "message": f"Invalid JSON body: {exc}"})
+                except PayloadTooLargeError as exc:
+                    self._send_json(413, {"error": True, "message": str(exc)}, {"Connection": "close"})
+                    self.close_connection = True
                     return
-                if op_key not in pool.operations:
-                    self._send_json(404, {"error": True, "message": f"Unknown compute operation: {op_key}"})
+                except BadRequestError as exc:
+                    self._send_json(400, {"error": True, "message": str(exc)})
                     return
 
                 headers_sent = False
@@ -641,8 +707,11 @@ def main():
         cache_max_entries=cache_max,
         idle_timeout_s=idle_timeout,
     )
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(pool))
-    server.daemon_threads = True
+    max_body_bytes = _parse_int("MMGIS_COMPUTE_MAX_BODY_BYTES", 4 * 1024 * 1024, 1024)
+    server = _ComputeHTTPServer(
+        (args.host, args.port),
+        make_handler(pool, max_body_bytes=max_body_bytes),
+    )
 
     def _shutdown(_signum, _frame):
         threading.Thread(target=server.shutdown, daemon=True).start()

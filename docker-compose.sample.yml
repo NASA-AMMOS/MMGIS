@@ -264,8 +264,8 @@ services:
       - MMGIS_COMPUTE_WORKERS=${MMGIS_COMPUTE_WORKERS:-4}
       - MMGIS_COMPUTE_IDLE_TIMEOUT=${MMGIS_COMPUTE_IDLE_TIMEOUT:-1800}
       - MMGIS_COMPUTE_CACHE_TTL=${MMGIS_COMPUTE_CACHE_TTL:-30}
-    ports:
-      - 8885
+    expose:
+      - "8885"
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8885/health"]
       interval: 20s
