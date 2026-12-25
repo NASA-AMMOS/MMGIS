@@ -100,4 +100,25 @@ test.describe('Polished TimeUI feature parity and layout structure', () => {
         expect(TRACKS_JS).toContain('mmgisTrackPin')
         expect(TRACKS_JS).not.toContain('toggleLayer')
     })
+
+    test('Tracks hardens remote caching, scroll/viewport sync, unfiltered local vectors, and keyboard access', () => {
+        // Debounced remote queue + bounded LRU cache + never poison cache on error
+        expect(TRACKS_JS).toContain('_scheduleRemoteQueue')
+        expect(TRACKS_JS).toContain('MAX_REMOTE_CACHE')
+        expect(TRACKS_JS).toContain('_remoteErrors.add(cacheKey)')
+        // Delegated listeners + scrollTop preservation
+        expect(TRACKS_JS).toContain('_bindRootDelegatedEvents')
+        expect(TRACKS_JS).toContain('prevScrollTop')
+        // Unfiltered local vector source + numeric epoch seconds + viewport moveend sync
+        expect(TRACKS_JS).toContain('_localTimeFilterCache')
+        expect(TRACKS_JS).toContain('val > 1e8 && val < 1e11')
+        expect(TRACKS_JS).toContain("Map_.map.on('moveend zoomend'")
+        // Contrast guard + Point mode min rail
+        expect(TRACKS_JS).toContain('_contrastTextColor')
+        expect(TRACKS_JS).toContain('MIN_LEFT_RAIL_WIDTH')
+        // Keyboard accessibility + Escape closes Tune + Point mode badge on bar
+        expect(TIMEUI_JS).toContain('role="button" tabindex="0"')
+        expect(TIMEUI_JS).toContain("ev.key === 'Escape'")
+        expect(TIMEUI_JS).toContain('mmgisTimeUIModeBadge')
+    })
 })

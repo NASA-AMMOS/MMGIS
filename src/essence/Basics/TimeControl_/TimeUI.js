@@ -178,14 +178,18 @@ const TimeUI = {
             markup += [
                 `<div id="mmgisTimeUILeftGroup">`,
                     `<div id="mmgisTimeUIActionsLeft">`,
-                        `<div id="mmgisTimeUITuneTrigger" class="mmgisTimeUIButton">`,
+                        `<div id="mmgisTimeUITuneTrigger" class="mmgisTimeUIButton" role="button" tabindex="0" aria-label="Time settings and controls">`,
                             `<i class='mdi mdi-tune mdi-18px'></i>`,
                         `</div>`,
-                        `<div id="mmgisTimeUIPlay" class="mmgisTimeUIButton mmgisTimeUIPlayInline">`,
+                        `<div id="mmgisTimeUIPlay" class="mmgisTimeUIButton mmgisTimeUIPlayInline" role="button" tabindex="0" aria-label="Play or pause timeline">`,
                             `<i class='mdi mdi-play mdi-18px'></i>`,
                         `</div>`,
                     `</div>`,
                     `<div class="vertDiv" id="mmgisTimeUIStartDiv"></div>`,
+                    `<div id="mmgisTimeUIModeBadge" class="mmgisTimeUIModeBadge" role="button" tabindex="0" title="Point Mode (click to switch to Range)">`,
+                        `<span class="mmgisTimeUIModeBadgeTitle">Mode</span>`,
+                        `<span class="mmgisTimeUIModeBadgeVal"><i class='mdi mdi-target mdi-14px'></i> Point</span>`,
+                    `</div>`,
                     `<div class="mmgisTimeUIInput" id="mmgisTimeUIStartWrapper">`,
                         `<div class="mmgisTimeUIInputHeader"><span>Start</span><b class="mmgisTimeUITz">UTC</b></div>`,
                         `<input id="mmgisTimeUIStart"/>`,
@@ -213,10 +217,10 @@ const TimeUI = {
                         `<div class="mmgisTimeUIInputHeader mmgisTimeUIEndHeader">`,
                             `<span id="mmgisTimeUIEndLabel">End · UTC</span>`,
                             `<div class="mmgisTimeUIEndInlineControls">`,
-                                `<div id="mmgisTimeUIFollowFeature" class="mmgisTimeUIButton mmgisTimeUIInlineFollow">`,
+                                `<div id="mmgisTimeUIFollowFeature" class="mmgisTimeUIButton mmgisTimeUIInlineFollow" role="button" tabindex="0" aria-label="Follow selected feature">`,
                                     `<i class='mdi mdi-crosshairs-gps mdi-14px'></i>`,
                                 `</div>`,
-                                `<div id="mmgisTimeUIPresent" class="mmgisTimeUIButton mmgisTimeUIInlineLive">`,
+                                `<div id="mmgisTimeUIPresent" class="mmgisTimeUIButton mmgisTimeUIInlineLive" role="button" tabindex="0" aria-label="Toggle live time">`,
                                     `<span class="mmgisTimeUILiveDot"></span><span>LIVE</span>`,
                                 `</div>`,
                             `</div>`,
@@ -230,7 +234,7 @@ const TimeUI = {
                     `</div>`,
                     `<div class="vertDiv"></div>`,
                     `<div id="mmgisTimeUIActionsRight">`,
-                        `<div id="mmgisTimeUIExpand" class="mmgisTimeUIButton">`,
+                        `<div id="mmgisTimeUIExpand" class="mmgisTimeUIButton" role="button" tabindex="0" aria-label="Expand tracks and calendar drawer">`,
                             `<i class='mdi mdi-chevron-up mdi-20px'></i>`,
                         `</div>`,
                     `</div>`,
@@ -516,7 +520,7 @@ const TimeUI = {
             if (willOpen) TimeUI.alignPopovers()
         })
 
-        // Close Tune popover when clicking outside
+        // Close Tune popover when clicking outside or pressing Escape
         $(document).on('mousedown.timeUITune', (ev) => {
             if (!TimeUI._popoverTuneOpen) return
             if (
@@ -528,6 +532,26 @@ const TimeUI = {
                 $('#mmgisTimeUITuneTrigger').removeClass('active')
                 TimeUI._popoverTuneOpen = false
             }
+        })
+        $(document).on('keydown.timeUITune', (ev) => {
+            if (ev.key === 'Escape' && TimeUI._popoverTuneOpen) {
+                $('#timeUITunePopover').css('display', 'none')
+                $('#mmgisTimeUITuneTrigger').removeClass('active').trigger('focus')
+                TimeUI._popoverTuneOpen = false
+            }
+        })
+
+        // Keyboard Enter/Space activation for role="button" controls on TimeUI bar
+        $('#timeUI').on('keydown', '[role="button"]', function (ev) {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault()
+                $(this).trigger('click')
+            }
+        })
+
+        // Point mode badge on bar: click switches back to Range mode
+        $('#mmgisTimeUIModeBadge').on('click', () => {
+            TimeUI.changeMode(0)
         })
 
         // Mode segmented buttons inside Tune popover
@@ -557,11 +581,13 @@ const TimeUI = {
                 $('#mmgisTimeUITracksRoot').show()
                 $('#mmgisTimeUICalendarRoot').hide()
                 $('#mmgisTimeUIDrawerTools').css('display', 'flex')
+                $('#mmgisTimeUIResizeBar').css('display', 'flex')
                 TimeUITracks.render()
             } else {
                 $('#mmgisTimeUITracksRoot').hide()
                 $('#mmgisTimeUICalendarRoot').show()
                 $('#mmgisTimeUIDrawerTools').hide()
+                $('#mmgisTimeUIResizeBar').hide()
                 TimeUI._populateExpandedRows()
             }
         })
@@ -682,8 +708,8 @@ const TimeUI = {
                 TimeUI._extentDragStartTimestamp = TimeUI._startTimestamp
                 TimeUI._extentDragEndTimestamp = TimeUI._endTimestamp
                 // Show fake input boxes during drag
-                $('#mmgisTimeUIStartWrapperFake').css('display', 'block')
-                $('#mmgisTimeUIEndWrapperFake').css('display', 'block')
+                $('#mmgisTimeUIStartWrapperFake').css('display', 'flex')
+                $('#mmgisTimeUIEndWrapperFake').css('display', 'flex')
                 $('body').on('mousemove', TimeUI._extentDrag)
             }
         )
@@ -886,11 +912,17 @@ const TimeUI = {
                 .css('left', `${startPos}%`)
                 .css('width', `${endPos - startPos}%`)
 
-            // Floating hover timestamp readout + crosshair sync with Tracks drawer
+            // Floating hover timestamp readout (clamped inside timeline bounds) + crosshair sync
             const hoverPct = Math.max(0, Math.min(100, (x / width) * 100))
-            $('#mmgisTimeUITimelineHoverTip')
-                .css({ opacity: 1, left: `${hoverPct}%` })
-                .text(`${hoveredMoment.format('YYYY-MM-DD HH:mm')} UTC`)
+            const $tip = $('#mmgisTimeUITimelineHoverTip')
+            $tip.text(`${hoveredMoment.format('YYYY-MM-DD HH:mm')} UTC`)
+            const tipW = $tip[0]?.offsetWidth || 126
+            const halfW = tipW / 2
+            const clampedPx = Math.max(
+                halfW + 4,
+                Math.min(width - halfW - 4, x)
+            )
+            $tip.css({ opacity: 1, left: `${clampedPx}px` })
             TimeUITracks.setCrosshair(hoverPct)
         })
 
@@ -1105,16 +1137,27 @@ const TimeUI = {
         )
         Dropy.init($('#mmgisTimeUIStepWithinBeyondDropdown'), function (idx) {
             TimeUI.stepWithinBeyondIndex = idx
+            const isMobile = _getUIStore().getState().isMobile === true
             if (idx === 0) {
-                $('#mmgisTimeUIPlay').css('display', 'block')
+                if (isMobile) {
+                    $('#mmgisTimeUIPlay').css('display', 'inline-flex')
+                    $('#mmgisTimeUIBottomPrevious').css('display', 'none')
+                    $('#mmgisTimeUIBottomNext').css('display', 'none')
+                } else {
+                    $('#mmgisTimeUIPopoverPlay').css('display', 'inline-flex')
+                    $('#mmgisTimeUIBottomPrevious').css('display', 'inline-flex')
+                    $('#mmgisTimeUIBottomNext').css('display', 'inline-flex')
+                }
                 $('#mmgisTimeUIRate').css('display', 'flex')
-                $('#mmgisTimeUIBottomPrevious').css('display', 'none')
-                $('#mmgisTimeUIBottomNext').css('display', 'none')
             } else if (idx === 1) {
-                $('#mmgisTimeUIPlay').css('display', 'none')
+                if (isMobile) {
+                    $('#mmgisTimeUIPlay').css('display', 'none')
+                } else {
+                    $('#mmgisTimeUIPopoverPlay').css('display', 'none')
+                }
                 $('#mmgisTimeUIRate').css('display', 'none')
-                $('#mmgisTimeUIBottomPrevious').css('display', 'block')
-                $('#mmgisTimeUIBottomNext').css('display', 'block')
+                $('#mmgisTimeUIBottomPrevious').css('display', 'inline-flex')
+                $('#mmgisTimeUIBottomNext').css('display', 'inline-flex')
             }
             TimeUI._refreshIntervals()
         })
@@ -1503,7 +1546,8 @@ const TimeUI = {
         $(`.mmgisTuneSegBtn[data-mode-idx="${idx}"]`).addClass('active')
         if (TimeUI.modes[TimeUI.modeIndex] === 'Point') {
             $('#mmgisTimeUIStartWrapper').css({ display: 'none' })
-            $('#mmgisTimeUIStartDiv').css({ display: 'none' })
+            $('#mmgisTimeUIStartDiv').css({ display: 'block' })
+            $('#mmgisTimeUIModeBadge').css({ display: 'flex' })
             if (!TimeUI.now) $('#mmgisTimeUIEndLabel').text('Active · UTC')
             // Remove end date enforcement
             TimeUI.endTempus.updateOptions({
@@ -1517,6 +1561,7 @@ const TimeUI = {
         } else {
             $('#mmgisTimeUIStartWrapper').css({ display: 'flex' })
             $('#mmgisTimeUIStartDiv').css({ display: 'block' })
+            $('#mmgisTimeUIModeBadge').css({ display: 'none' })
             if (!TimeUI.now) $('#mmgisTimeUIEndLabel').text('End · UTC')
             // Reinforce min date
             TimeUI.endTempus.updateOptions({
@@ -1652,6 +1697,9 @@ const TimeUI = {
                 .prop('readonly', false)
                 .removeAttr('tabindex')
             $('#mmgisTimeUIEndWrapper').css('cursor', 'inherit')
+            const resetLbl = mode === 'Point' ? 'Active · UTC' : 'End · UTC'
+            $('#mmgisTimeUIEndLabel').text(resetLbl)
+            $('#mmgisTimeUIEndWrapper > span').text('End Time')
         }
         if (butDontActuallyPlay !== true) TimeUI._refreshIntervals()
         TimeUI._refreshLiveProgress()
@@ -1965,10 +2013,10 @@ const TimeUI = {
         TimeUI._drawTimeLine(bufferedStart.valueOf(), bufferedEnd.valueOf())
         TimeUI._makeHistogram()
 
-        // Close the Quick Select popover
-        $(`#timeUIQuickSelectPopover`).css({ display: 'none' })
-        $(`#mmgisTimeUIQuickSelectTrigger`).css({ color: 'var(--color-a5)' })
-        TimeUI._popoverQuickSelectOpen = false
+        // Close the Tune popover if open
+        $('#timeUITunePopover').css({ display: 'none' })
+        $('#mmgisTimeUITuneTrigger').removeClass('active')
+        TimeUI._popoverTuneOpen = false
     },
     toggleTimeNow(force) {
         if ((!TimeUI.now && typeof force != 'boolean') || force === true) {
@@ -1981,8 +2029,8 @@ const TimeUI = {
                 .prop('readonly', true)
                 .attr('tabindex', '-1')
                 .trigger('blur')
-            // Rename label to Live · UTC
-            $('#mmgisTimeUIEndLabel').text('Live · UTC')
+            // Keep header concise beside the red LIVE pill (no duplicate "LIVE" text)
+            $('#mmgisTimeUIEndLabel').text('UTC')
             $('#mmgisTimeUIEndWrapper > span').text('Live Time')
             TimeUI.now = true
             TimeUI.togglePlay(false)
@@ -2166,7 +2214,23 @@ const TimeUI = {
             // Update range indicators
             TimeUI._updateRangeIndicators()
             if (TimeUI.expanded && TimeUI._expandedTab === 'tracks') {
-                TimeUITracks.render()
+                TimeUITracks.renderThrottled()
+            } else if (TimeUI.expanded && TimeUI._expandedTab === 'calendar') {
+                // Ensure selected Year/Month/Day/Hour stays visible on narrow screens
+                ;[
+                    'mmgisTimeUIYearsContainer',
+                    'mmgisTimeUIMonthsContainer',
+                    'mmgisTimeUIDaysContainer',
+                    'mmgisTimeUIHoursContainer',
+                ].forEach((cid) => {
+                    const sel = document.querySelector(`#${cid} > .selected`)
+                    if (sel && typeof sel.scrollIntoView === 'function') {
+                        sel.scrollIntoView({
+                            inline: 'center',
+                            block: 'nearest',
+                        })
+                    }
+                })
             }
         } else {
             // Update highlighted buttons as range if mobile
@@ -2981,7 +3045,7 @@ const TimeUI = {
             const date = new Date(e.detail.value)
             const offsetNowDate = TimeUI.addOffset(date.getTime())
             if (e.detail.activeHandle === idx) {
-                $('#mmgisTimeUIStartWrapperFake').css('display', 'block')
+                $('#mmgisTimeUIStartWrapperFake').css('display', 'flex')
                 $('#mmgisTimeUIStartFake').val(
                     moment
                         .utc(TimeUI.removeOffset(offsetNowDate))
@@ -2990,7 +3054,7 @@ const TimeUI = {
                 TimeUI._updateExtentIndicator(moment.utc(offsetNowDate))
             }
             if (e.detail.activeHandle === idx + 1) {
-                $('#mmgisTimeUIEndWrapperFake').css('display', 'block')
+                $('#mmgisTimeUIEndWrapperFake').css('display', 'flex')
                 $('#mmgisTimeUIEndFake').val(
                     moment
                         .utc(TimeUI.removeOffset(offsetNowDate))
@@ -3095,13 +3159,13 @@ const TimeUI = {
         if (leftBtn.length && handles[0]) {
             const leftHandle = $(handles[0])
             const leftPos = leftHandle.position().left
-            leftBtn.css('left', `${leftPos - 5}px`)
+            leftBtn.css('left', `${leftPos - 14}px`)
         }
 
         if (rightBtn.length && handles[1]) {
             const rightHandle = $(handles[1])
             const rightPos = rightHandle.position().left
-            rightBtn.css('left', `${rightPos + 19}px`) // +20 to position at right edge of handle
+            rightBtn.css('left', `${rightPos + 24}px`)
         }
     },
     _refreshHistogramDebounced(delay = 3000) {
@@ -3259,7 +3323,9 @@ const TimeUI = {
             TimeUI.endTempus.dates.setValue(parsedNow)
             // Subtle tick flash indicator when live updates (title text)
             if (TimeUI.now === true) {
-                const endLabel = $('#mmgisTimeUIEndWrapper > span')
+                const endLabel = $(
+                    '#mmgisTimeUIEndLabel, #mmgisTimeUIEndWrapper > span'
+                )
                 endLabel.addClass('flash')
                 clearTimeout(TimeUI._flashTimeout)
                 TimeUI._flashTimeout = setTimeout(() => {
@@ -3624,11 +3690,29 @@ const TimeUI = {
             unit = 'month'
         } else if (dif / MS.day > 1.5) {
             unit = 'day'
-        } else if (dif / MS.hour > 0.75) {
+        } else if (dif / MS.hour > 2) {
             unit = 'hour'
-        } else if (dif / MS.minute > 0.75) {
+        } else if (dif / MS.minute > 2) {
             unit = 'minute'
         } else unit = 'second'
+
+        // Fall back to next finer unit if too few ticks exist in the span
+        const unitOrder = [
+            'decade',
+            'year',
+            'month',
+            'day',
+            'hour',
+            'minute',
+            'second',
+        ]
+        let bigTicks = F_.getTimeStartsBetweenTimestamps(s, e, unit)
+        while (bigTicks.length < 2) {
+            const idxU = unitOrder.indexOf(unit)
+            if (idxU === -1 || idxU >= unitOrder.length - 1) break
+            unit = unitOrder[idxU + 1]
+            bigTicks = F_.getTimeStartsBetweenTimestamps(s, e, unit)
+        }
 
         // Store current timeline unit for click selection
         TimeUI._currentTimelineUnit = unit
@@ -3641,15 +3725,15 @@ const TimeUI = {
             unit === 'day' || unit === 'hour' || unit === 'minute'
                 ? `${moment.utc(s).format('MMM YYYY').toUpperCase()} · ${unitLabel}`
                 : unitLabel
-        $('#mmgisTimeUITimelineUnit').text(
+        const $unitEl = $('#mmgisTimeUITimelineUnit').text(
             tlWidth < 300 ? unitLabel : contextDate
         )
 
         // Width-aware tick thinning: enforce minimum pixel gap so labels NEVER overlap
         const minLabelGap = tlWidth < 320 ? 46 : 56
-        const rightGuard = tlWidth < 300 ? 48 : 112
+        const measuredBadgeW = $unitEl[0]?.offsetWidth || (tlWidth < 300 ? 44 : 88)
+        const rightGuard = measuredBadgeW + 10
         let lastLabelPx = -999
-        const bigTicks = F_.getTimeStartsBetweenTimestamps(s, e, unit)
 
         const fragments = []
         for (let i = 0; i < bigTicks.length; i++) {
@@ -3661,11 +3745,12 @@ const TimeUI = {
                     px < tlWidth - rightGuard
                 if (showLabel) {
                     lastLabelPx = px
+                    const lbl = String(bigTicks[i].label)
                     const isBoundary =
-                        i === 0 ||
-                        String(bigTicks[i].label).includes('00:00') ||
-                        String(bigTicks[i].label) === '1' ||
-                        String(bigTicks[i].label) === 'Jan'
+                        lbl.includes('00:00') ||
+                        lbl === '1' ||
+                        lbl === '1st' ||
+                        lbl === 'Jan'
                     fragments.push(
                         `<div class="mmgisTimeUITick" style="left: ${left}%">` +
                             `<div class="mmgisTimeUITickBig"></div>` +
@@ -3686,7 +3771,7 @@ const TimeUI = {
         TimeUI._remakeTimeSlider(true)
         TimeUI._renderIndicators()
         if (TimeUI.expanded && TimeUI._expandedTab === 'tracks') {
-            TimeUITracks.render()
+            TimeUITracks.renderThrottled()
         }
     },
     _updateBottomUIHeight() {

@@ -10,6 +10,8 @@ import calls from '../../../pre/calls'
 const TIER1_THRESHOLD = 200
 const TIER2_THRESHOLD = 25
 const DEFAULT_MAX_HEIGHT = 240
+const MAX_REMOTE_CACHE = 120
+const MIN_LEFT_RAIL_WIDTH = 165
 
 const LAYER_PALETTE = [
     '#38bdf8',
@@ -40,7 +42,12 @@ function _toMs(val) {
 
 function _parseTimeVal(val) {
     if (val == null || val === '') return null
-    if (typeof val === 'number') return Number.isFinite(val) ? val : null
+    if (typeof val === 'number') {
+        if (!Number.isFinite(val)) return null
+        // Scale epoch seconds (1e8..1e11) to ms just like numeric strings
+        if (val > 1e8 && val < 1e11) return val * 1000
+        return val
+    }
     const num = Number(val)
     if (Number.isFinite(num) && String(val).trim() !== '') {
         // Treat small integers (< 1e11) as seconds only if > 1e8, otherwise ms
@@ -49,6 +56,34 @@ function _parseTimeVal(val) {
     }
     const ts = new Date(val).getTime()
     return Number.isFinite(ts) ? ts : null
+}
+
+function _contrastTextColor(cssColor) {
+    if (!cssColor || typeof cssColor !== 'string') return '#0b1117'
+    const c = cssColor.trim()
+    let r = 0,
+        g = 0,
+        b = 0
+    const hex3 = /^#([0-9a-f]{3})$/i.exec(c)
+    const hex6 = /^#([0-9a-f]{6})$/i.exec(c)
+    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(c)
+    if (hex3) {
+        r = parseInt(hex3[1][0] + hex3[1][0], 16)
+        g = parseInt(hex3[1][1] + hex3[1][1], 16)
+        b = parseInt(hex3[1][2] + hex3[1][2], 16)
+    } else if (hex6) {
+        r = parseInt(hex6[1].slice(0, 2), 16)
+        g = parseInt(hex6[1].slice(2, 4), 16)
+        b = parseInt(hex6[1].slice(4, 6), 16)
+    } else if (rgb) {
+        r = parseInt(rgb[1], 10)
+        g = parseInt(rgb[2], 10)
+        b = parseInt(rgb[3], 10)
+    } else {
+        return '#0b1117'
+    }
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+    return lum < 0.52 ? '#ffffff' : '#0b1117'
 }
 
 function _layerColor(layerObj, idx) {
@@ -93,9 +128,14 @@ function _formatShortSpan(s, e) {
     if (s == null && e == null) return '—'
     const ms = s != null ? s : e
     const me = e != null ? e : s
-    const fmt = (ts) => moment.utc(ts).format('MMM D HH:mm')
-    if (ms === me || Math.abs(me - ms) < 60000) return fmt(ms)
-    return `${moment.utc(ms).format('MMM D')} → ${moment.utc(me).format('MMM D')}`
+    const fmtFull = (ts) => moment.utc(ts).format('YYYY-MM-DD HH:mm')
+    if (ms === me || Math.abs(me - ms) < 60000) return fmtFull(ms)
+    const sm = moment.utc(ms)
+    const em = moment.utc(me)
+    if (sm.year() === em.year()) {
+        return `${sm.format('MMM D')} → ${em.format('MMM D, YYYY')}`
+    }
+    return `${sm.format('MMM D, YYYY')} → ${em.format('MMM D, YYYY')}`
 }
 
 function _formatDuration(s, e) {
@@ -138,17 +178,98 @@ const TimeUITracks = {
     _highlightedOrigStyle: null,
     _remoteCache: new Map(), // key -> { mode, total, times, features, fetchedAt }
     _remoteInflight: new Set(),
+    _remoteDebounceTimer: null,
+    _remotePending: new Map(), // cacheKey -> { name, layerObj, winStart, winEnd, bounds }
+    _remoteErrors: new Set(), // transient errors (never cached permanently)
+    _localParseCache: new Map(), // name -> { srcRef, len, startProp, endProp, parsed }
+    _renderRaf: null,
+    _renderThrottleTimer: null,
+    _lastRenderAt: 0,
+    _delegatedRoot: null,
+    _mapViewportBound: false,
+    _mapViewportTimer: null,
+    _windowResizeBound: false,
+    _lastSummary: null,
     _customHeight: null,
     _itemIndex: new Map(), // key -> { layerName, layerColor, item }
 
     init(timeUI) {
         this._timeUI = timeUI
-        this._bindMapHoverSync()
+        this._bindMapViewportSync()
+        this._bindWindowResizeClamp()
     },
 
-    _bindMapHoverSync() {
-        // Listen for map feature selection changes if L_ fires events or on mouseover
-        // Lightweight non-invasive sync: when a user clicks/hovers a track, we highlight on map.
+    _setRemoteCache(key, value) {
+        if (this._remoteCache.has(key)) {
+            this._remoteCache.delete(key)
+        }
+        this._remoteCache.set(key, value)
+        while (this._remoteCache.size > MAX_REMOTE_CACHE) {
+            const oldestKey = this._remoteCache.keys().next().value
+            this._remoteCache.delete(oldestKey)
+        }
+    },
+
+    _bindMapViewportSync() {
+        if (this._mapViewportBound) return
+        const tryBind = () => {
+            if (this._mapViewportBound) return
+            if (Map_?.map && typeof Map_.map.on === 'function') {
+                this._mapViewportBound = true
+                const onMove = () => {
+                    if (!this._inViewOnly) return
+                    if (
+                        !this._timeUI?.expanded ||
+                        this._timeUI?._expandedTab !== 'tracks'
+                    )
+                        return
+                    clearTimeout(this._mapViewportTimer)
+                    this._mapViewportTimer = setTimeout(() => {
+                        this._remoteErrors.clear()
+                        this.render()
+                    }, 220)
+                }
+                Map_.map.on('moveend zoomend', onMove)
+            }
+        }
+        tryBind()
+        if (!this._mapViewportBound) {
+            setTimeout(tryBind, 1500)
+        }
+    },
+
+    _bindWindowResizeClamp() {
+        if (this._windowResizeBound || typeof window === 'undefined') return
+        this._windowResizeBound = true
+        window.addEventListener('resize', () => {
+            if (this._customHeight != null) {
+                const maxH = Math.max(110, Math.round(window.innerHeight * 0.62))
+                if (this._customHeight > maxH) {
+                    this._customHeight = maxH
+                    const split = document.querySelector(
+                        '#mmgisTimeUITracksRoot .mmgisTracksSplit'
+                    )
+                    if (split) split.style.height = `${maxH}px`
+                }
+            }
+        })
+    },
+
+    renderThrottled() {
+        const now = Date.now()
+        const elapsed = now - this._lastRenderAt
+        if (elapsed >= 60) {
+            if (this._renderRaf) cancelAnimationFrame(this._renderRaf)
+            this._renderRaf = requestAnimationFrame(() => {
+                this._renderRaf = null
+                this.render()
+            })
+        } else if (!this._renderThrottleTimer) {
+            this._renderThrottleTimer = setTimeout(() => {
+                this._renderThrottleTimer = null
+                this.render()
+            }, 60 - elapsed)
+        }
     },
 
     getActiveTimeLayers() {
@@ -203,11 +324,126 @@ const TimeUITracks = {
         return true
     },
 
+    _isFeatureGeomInBounds(feature, bounds) {
+        if (!bounds || !feature?.geometry?.coordinates) return true
+        const geom = feature.geometry
+        const coords = geom.coordinates
+        const testCoord = (c) => {
+            if (!Array.isArray(c) || c.length < 2) return false
+            if (typeof c[0] === 'number' && typeof c[1] === 'number') {
+                return bounds.contains([c[1], c[0]])
+            }
+            for (let i = 0; i < c.length; i++) {
+                if (testCoord(c[i])) return true
+            }
+            return false
+        }
+        try {
+            return testCoord(coords)
+        } catch (_e) {
+            return true
+        }
+    },
+
+    _getParsedLocalFeatures(name, layerObj) {
+        const startProp = layerObj.time?.startProp
+        const endProp = layerObj.time?.endProp
+        const leafletGroup = L_?.layers?.layer?.[name]
+        const unfilteredSrc =
+            L_?._localTimeFilterCache?.[name]?.features ||
+            leafletGroup?._sourceGeoJSON?.features ||
+            null
+
+        if (unfilteredSrc) {
+            const cached = this._localParseCache.get(name)
+            if (
+                cached &&
+                cached.srcRef === unfilteredSrc &&
+                cached.len === unfilteredSrc.length &&
+                cached.startProp === startProp &&
+                cached.endProp === endProp
+            ) {
+                return cached.parsed
+            }
+            const parsed = []
+            for (let idx = 0; idx < unfilteredSrc.length; idx++) {
+                const feature = unfilteredSrc[idx]
+                if (!feature) continue
+                const props = feature.properties || {}
+                const sRaw = startProp ? F_.getIn(props, startProp) : null
+                const eRaw = endProp ? F_.getIn(props, endProp) : null
+                let s = _parseTimeVal(sRaw)
+                let e = _parseTimeVal(eRaw)
+                if (s == null && e == null) continue
+                if (s == null) s = e
+                if (e == null) e = s
+                parsed.push({
+                    idx,
+                    fid: feature.id ?? props.feature_id ?? props.id ?? null,
+                    name: _featureDisplayName(feature, layerObj, idx),
+                    start: s,
+                    end: e,
+                    isPoint: Math.abs(e - s) < 1000,
+                    feature,
+                })
+            }
+            this._localParseCache.set(name, {
+                srcRef: unfilteredSrc,
+                len: unfilteredSrc.length,
+                startProp,
+                endProp,
+                parsed,
+            })
+            return parsed
+        }
+        return null
+    },
+
     _extractLocalVectorItems(name, layerObj, winStart, winEnd, bounds) {
         const items = []
         const startProp = layerObj.time?.startProp
         const endProp = layerObj.time?.endProp
         const leafletGroup = L_?.layers?.layer?.[name]
+
+        // Prefer unfiltered source GeoJSON (_localTimeFilterCache / _sourceGeoJSON)
+        // so out-of-selection features across [winStart, winEnd] remain visible
+        // and startProp-only layers work even if endProp is empty.
+        const parsedUnfiltered = this._getParsedLocalFeatures(name, layerObj)
+        if (parsedUnfiltered) {
+            const loaded = this._indexLoadedLeafletLayers(name, layerObj)
+            for (let i = 0; i < parsedUnfiltered.length; i++) {
+                const p = parsedUnfiltered[i]
+                if (p.end < winStart || p.start > winEnd) continue
+                const match =
+                    (p.fid != null && loaded.byId.get(String(p.fid))) ||
+                    loaded.byName.get(p.name) ||
+                    null
+                if (this._inViewOnly && bounds) {
+                    if (match?.leafletLayer) {
+                        if (
+                            !this._isLeafletLayerInBounds(
+                                match.leafletLayer,
+                                bounds
+                            )
+                        )
+                            continue
+                    } else if (!this._isFeatureGeomInBounds(p.feature, bounds)) {
+                        continue
+                    }
+                }
+                items.push({
+                    key: `${name}::${p.fid ?? p.idx}`,
+                    id: p.fid ?? p.idx,
+                    name: p.name,
+                    start: p.start,
+                    end: p.end,
+                    isPoint: p.isPoint,
+                    leafletLayer: match?.leafletLayer || null,
+                    feature: p.feature,
+                })
+            }
+            return items
+        }
 
         const pushFeature = (feature, leafletLayer, idx) => {
             if (!feature) return
@@ -254,20 +490,24 @@ const TimeUITracks = {
         return items
     },
 
-    _fetchRemoteTrack(name, layerObj, winStart, winEnd, bounds) {
-        const bboxKey =
-            this._inViewOnly && bounds
-                ? `${bounds.getWest().toFixed(3)},${bounds.getSouth().toFixed(3)},${bounds.getEast().toFixed(3)},${bounds.getNorth().toFixed(3)}`
-                : 'all'
-        const cacheKey = `${name}|${winStart}|${winEnd}|${bboxKey}`
-        const cached = this._remoteCache.get(cacheKey)
-        if (cached) return cached
+    _scheduleRemoteQueue() {
+        clearTimeout(this._remoteDebounceTimer)
+        this._remoteDebounceTimer = setTimeout(() => {
+            this._remoteDebounceTimer = null
+            const pending = Array.from(this._remotePending.entries())
+            this._remotePending.clear()
+            pending.forEach(([cacheKey, req]) => {
+                if (
+                    this._remoteCache.has(cacheKey) ||
+                    this._remoteInflight.has(cacheKey)
+                )
+                    return
+                this._executeRemoteFetch(cacheKey, req)
+            })
+        }, 180)
+    },
 
-        if (this._remoteInflight.has(cacheKey)) {
-            return { loading: true, mode: 'bins', total: 0, times: [], features: [] }
-        }
-
-        // 1) GeoDatasets lightweight /api/geodatasets/times endpoint
+    _executeRemoteFetch(cacheKey, { name, layerObj, winStart, winEnd, bounds }) {
         if (_isGeodatasetLayer(layerObj)) {
             this._remoteInflight.add(cacheKey)
             const params = {
@@ -291,30 +531,31 @@ const TimeUITracks = {
                 params,
                 (res) => {
                     this._remoteInflight.delete(cacheKey)
+                    this._remoteErrors.delete(cacheKey)
+                    if (res?.status === 'failure') {
+                        this._remoteErrors.add(cacheKey)
+                        this.renderThrottled()
+                        return
+                    }
                     const body = res?.body || {
                         mode: 'bins',
                         total: 0,
                         times: [],
                         features: [],
                     }
-                    this._remoteCache.set(cacheKey, body)
-                    this.render()
+                    this._setRemoteCache(cacheKey, body)
+                    this.renderThrottled()
                 },
                 () => {
+                    // Never poison _remoteCache on transient errors or HTTP 429
                     this._remoteInflight.delete(cacheKey)
-                    this._remoteCache.set(cacheKey, {
-                        mode: 'bins',
-                        total: 0,
-                        times: [],
-                        features: [],
-                    })
-                    this.render()
+                    this._remoteErrors.add(cacheKey)
+                    this.renderThrottled()
                 }
             )
-            return { loading: true, mode: 'bins', total: 0, times: [], features: [] }
+            return
         }
 
-        // 2) LayerTypeRegistry time.availability (Tile / STAC)
         if (LayerTypeRegistry.providesTimeHistogram(layerObj.type)) {
             const timeModule = LayerTypeRegistry.get(layerObj.type)?.time
             if (LayerInterface.hasOp(timeModule, 'availability')) {
@@ -329,6 +570,7 @@ const TimeUITracks = {
                 )
                     .then((times) => {
                         this._remoteInflight.delete(cacheKey)
+                        this._remoteErrors.delete(cacheKey)
                         const normalized = Array.isArray(times)
                             ? times
                                   .map((entry) => ({
@@ -343,26 +585,67 @@ const TimeUITracks = {
                                   .filter((e) => Number.isFinite(e.t))
                             : []
                         const total = normalized.reduce((acc, e) => acc + e.n, 0)
-                        this._remoteCache.set(cacheKey, {
+                        this._setRemoteCache(cacheKey, {
                             mode: 'bins',
                             total,
                             times: normalized,
                             features: [],
                         })
-                        this.render()
+                        this.renderThrottled()
                     })
                     .catch(() => {
                         this._remoteInflight.delete(cacheKey)
-                        this._remoteCache.set(cacheKey, {
-                            mode: 'bins',
-                            total: 0,
-                            times: [],
-                            features: [],
-                        })
-                        this.render()
+                        this._remoteErrors.add(cacheKey)
+                        this.renderThrottled()
                     })
-                return { loading: true, mode: 'bins', total: 0, times: [], features: [] }
             }
+        }
+    },
+
+    _fetchRemoteTrack(name, layerObj, winStart, winEnd, bounds) {
+        const bboxKey =
+            this._inViewOnly && bounds
+                ? `${bounds.getWest().toFixed(3)},${bounds.getSouth().toFixed(3)},${bounds.getEast().toFixed(3)},${bounds.getNorth().toFixed(3)}`
+                : 'all'
+        // Quantize window bounds to nearest second to avoid cache-key churn on sub-ms zooms
+        const qStart = Math.floor(winStart / 1000) * 1000
+        const qEnd = Math.ceil(winEnd / 1000) * 1000
+        const cacheKey = `${name}|${qStart}|${qEnd}|${bboxKey}`
+        const cached = this._remoteCache.get(cacheKey)
+        if (cached) return cached
+
+        if (this._remoteInflight.has(cacheKey)) {
+            return { loading: true, mode: 'bins', total: 0, times: [], features: [] }
+        }
+        if (this._remoteErrors.has(cacheKey)) {
+            return { loading: false, mode: 'bins', total: 0, times: [], features: [], error: true }
+        }
+
+        const isGd = _isGeodatasetLayer(layerObj)
+        const hasAvail =
+            !isGd &&
+            LayerTypeRegistry.providesTimeHistogram(layerObj.type) &&
+            LayerInterface.hasOp(
+                LayerTypeRegistry.get(layerObj.type)?.time,
+                'availability'
+            )
+
+        if (isGd || hasAvail) {
+            // Replace any older pending fetch for this same layer so rapid zoom only fires the latest window
+            for (const [k, v] of this._remotePending.entries()) {
+                if (v.name === name && k !== cacheKey) {
+                    this._remotePending.delete(k)
+                }
+            }
+            this._remotePending.set(cacheKey, {
+                name,
+                layerObj,
+                winStart: qStart,
+                winEnd: qEnd,
+                bounds,
+            })
+            this._scheduleRemoteQueue()
+            return { loading: true, mode: 'bins', total: 0, times: [], features: [] }
         }
 
         return null
@@ -590,8 +873,11 @@ const TimeUITracks = {
         const splitRect = splitEl.getBoundingClientRect()
         if (tlRect.width <= 0 || splitRect.width <= 0) return
 
-        // Match left rail exactly to the timeline's left edge
-        const lw = Math.max(0, Math.round(tlRect.left - splitRect.left))
+        // Match left rail exactly to the timeline's left edge (with readable minimum)
+        const lw = Math.max(
+            MIN_LEFT_RAIL_WIDTH,
+            Math.round(tlRect.left - splitRect.left)
+        )
         // Compensate Inspector width for vertical scrollbar width so .mmgisTrackCanvas
         // aligns 1:1 pixel-for-pixel with #mmgisTimeUITimeline on BOTH left & right edges
         const sbW = scrollEl
@@ -627,6 +913,12 @@ const TimeUITracks = {
     render() {
         const root = document.getElementById('mmgisTimeUITracksRoot')
         if (!root || !this._timeUI) return
+        this._lastRenderAt = Date.now()
+        this._bindRootDelegatedEvents(root)
+
+        // Preserve vertical scroll position across re-renders (pin, expand, scrub)
+        const prevScrollEl = root.querySelector('.mmgisTracksScroll')
+        const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0
 
         const ui = this._timeUI
         const winStart = _toMs(ui._timelineStartTimestamp)
@@ -678,9 +970,10 @@ const TimeUITracks = {
 
         const isItemInActive = (it) => {
             if (isPointMode) {
-                return (
-                    Math.abs((it.start + it.end) / 2 - activeEnd) <= span * 0.03
-                )
+                if (!it.isPoint && it.end > it.start) {
+                    return it.start <= activeEnd && it.end >= activeEnd
+                }
+                return Math.abs(it.start - activeEnd) <= span * 0.03
             }
             return it.end >= activeStart && it.start <= activeEnd
         }
@@ -699,7 +992,18 @@ const TimeUITracks = {
             )
         } else {
             trackModels.forEach((t) => {
-                const inCount = t.items.filter(isItemInActive).length
+                let inCount = 0
+                if (t.mode === 'bins' && t.items.length === 0) {
+                    // Count binned items whose bin timestamp falls in the active range
+                    inCount = t.times.reduce((acc, b) => {
+                        const inRange = isPointMode
+                            ? Math.abs(b.t - activeEnd) <= span * 0.03
+                            : b.t >= activeStart && b.t <= activeEnd
+                        return acc + (inRange ? b.n || 1 : 0)
+                    }, 0)
+                } else {
+                    inCount = t.items.filter(isItemInActive).length
+                }
                 totalInActive += inCount
                 totalLoaded += t.total
 
@@ -713,10 +1017,19 @@ const TimeUITracks = {
 
                 const canExpand = t.mode === 'rows' && t.items.length > 0
                 const isExp = canExpand && this._expandedLayers.has(t.name)
+                const barTextColor = _contrastTextColor(t.color)
+                const hasAvailabilitySource =
+                    _isGeodatasetLayer(t.layerObj) ||
+                    LayerTypeRegistry.providesTimeHistogram(t.layerObj.type) ||
+                    Boolean(
+                        t.layerObj.time?.startProp || t.layerObj.time?.endProp
+                    )
 
                 let marksHtml = ''
                 if (t.loading) {
                     marksHtml = `<div class="mmgisTrackLoading">Loading availability…</div>`
+                } else if (!hasAvailabilitySource && t.total === 0) {
+                    marksHtml = `<div class="mmgisTrackLoading">No availability info</div>`
                 } else if (t.mode === 'bins') {
                     const maxN = Math.max(
                         1,
@@ -738,10 +1051,10 @@ const TimeUITracks = {
                     }))
                     const { placed, laneCount } = _packLanes(withPct)
                     const maxLanes = Math.min(laneCount, 5)
-                    const laneH = Math.max(3, Math.floor(20 / maxLanes))
+                    const laneH = Math.max(3, Math.floor(18 / maxLanes))
                     marksHtml = placed
                         .map((it) => {
-                            const top = 4 + (it.lane % maxLanes) * (laneH + 1)
+                            const top = 3 + (it.lane % maxLanes) * (laneH + 1)
                             const w = Math.max(it.ePct - it.sPct, 0.7)
                             const hl =
                                 this._hoveredKey === it.key ? 'hovered' : ''
@@ -759,7 +1072,8 @@ const TimeUITracks = {
                             const sel =
                                 this._selectedKey === it.key ? 'selected' : ''
                             if (it.isPoint) {
-                                return `<div class="mmgisTrackDiamond ${hl} ${sel}" data-tkey="${_escapeHtml(it.key)}" style="left:${sP}%;background:${t.color}" title="${_escapeHtml(it.name)}"></div>`
+                                const dP = Math.max(1.2, Math.min(98.8, sP))
+                                return `<div class="mmgisTrackDiamond ${hl} ${sel}" data-tkey="${_escapeHtml(it.key)}" style="left:${dP}%;background:${t.color}" title="${_escapeHtml(it.name)}"></div>`
                             }
                             return `<div class="mmgisTrackAvailBlock ${hl} ${sel}" data-tkey="${_escapeHtml(it.key)}" style="left:${sP}%;width:${Math.max(eP - sP, 0.7)}%;background:${t.color}" title="${_escapeHtml(it.name)}"></div>`
                         })
@@ -767,21 +1081,23 @@ const TimeUITracks = {
                 }
 
                 const badgeText =
-                    t.mode === 'bins'
-                        ? t.total >= 1000
-                            ? `${(t.total / 1000).toFixed(1)}k`
-                            : `${t.total}`
-                        : `${inCount}/${t.total}`
+                    !hasAvailabilitySource && t.total === 0
+                        ? '—'
+                        : t.mode === 'bins'
+                          ? t.total >= 1000
+                              ? `${(t.total / 1000).toFixed(1)}k`
+                              : `${t.total}`
+                          : `${inCount}/${t.total}`
 
                 rowsHtml.push(`
                     <div class="mmgisTrackRow mmgisTrackLayerRow">
                         <div class="mmgisTrackLeft">
                             ${
                                 canExpand
-                                    ? `<button class="mmgisTrackChev" data-texp="${_escapeHtml(t.name)}" title="Expand / Collapse layer">${isExp ? '▾' : '▸'}</button>`
+                                    ? `<button type="button" class="mmgisTrackChev" data-texp="${_escapeHtml(t.name)}" title="Expand / Collapse layer">${isExp ? '▾' : '▸'}</button>`
                                     : `<span class="mmgisTrackChevSpacer"></span>`
                             }
-                            <button class="mmgisTrackPin ${t.pinned ? 'pinned' : ''}" data-tpin="${_escapeHtml(t.name)}" title="${t.pinned ? 'Unpin layer' : 'Pin layer to top'}">
+                            <button type="button" class="mmgisTrackPin ${t.pinned ? 'pinned' : ''}" data-tpin="${_escapeHtml(t.name)}" title="${t.pinned ? 'Unpin layer' : 'Pin layer to top'}">
                                 <i class="mdi mdi-pin${t.pinned ? '' : '-outline'} mdi-14px"></i>
                             </button>
                             <span class="mmgisTrackDot" style="background:${t.color}"></span>
@@ -803,9 +1119,10 @@ const TimeUITracks = {
                         const isH = this._hoveredKey === it.key
                         const isS = this._selectedKey === it.key
                         const outside = !isItemInActive(it)
+                        const dP = Math.max(1.2, Math.min(98.8, sP))
                         const mark = it.isPoint
-                            ? `<div class="mmgisTrackDiamond ${isH ? 'hovered' : ''} ${isS ? 'selected' : ''}" data-tkey="${_escapeHtml(it.key)}" style="left:${sP}%;background:${t.color}"></div>`
-                            : `<div class="mmgisTrackGanttBar ${isH ? 'hovered' : ''} ${isS ? 'selected' : ''} ${outside ? 'outside' : ''}" data-tkey="${_escapeHtml(it.key)}" style="left:${sP}%;width:${Math.max(eP - sP, 1.2)}%;background:${t.color}">${_escapeHtml(it.name)}</div>`
+                            ? `<div class="mmgisTrackDiamond ${isH ? 'hovered' : ''} ${isS ? 'selected' : ''}" data-tkey="${_escapeHtml(it.key)}" style="left:${dP}%;background:${t.color}"></div>`
+                            : `<div class="mmgisTrackGanttBar ${isH ? 'hovered' : ''} ${isS ? 'selected' : ''} ${outside ? 'outside' : ''}" data-tkey="${_escapeHtml(it.key)}" style="left:${sP}%;width:${Math.max(eP - sP, 1.2)}%;background:${t.color};color:${barTextColor}">${_escapeHtml(it.name)}</div>`
                         rowsHtml.push(`
                             <div class="mmgisTrackRow mmgisTrackSubRow ${isH || isS ? 'highlighted' : ''}">
                                 <div class="mmgisTrackLeft sub">
@@ -823,15 +1140,70 @@ const TimeUITracks = {
             })
         }
 
+        const durText = isPointMode
+            ? 'Point Snapshot'
+            : `${_formatDuration(activeStart, activeEnd)} Range`
+        this._lastSummary = {
+            layerCount: trackModels.length,
+            totalInActive,
+            totalLoaded,
+            durText,
+        }
+
         // Build Contextual Right Inspector
         const activeEntry =
             this._itemIndex.get(this._hoveredKey) ||
             this._itemIndex.get(this._selectedKey)
-        let inspHtml = ''
+        const inspHtml = this._buildInspectorHtml(activeEntry, isItemInActive)
+
+        // Auto-height up to DEFAULT_MAX_HEIGHT unless user drag-resized (always clamped to 62vh)
+        const maxViewportH =
+            typeof window !== 'undefined'
+                ? Math.max(110, Math.round(window.innerHeight * 0.62))
+                : 600
+        if (this._customHeight != null && this._customHeight > maxViewportH) {
+            this._customHeight = maxViewportH
+        }
+        const scrollH =
+            this._customHeight != null
+                ? `${this._customHeight}px`
+                : `${Math.min(DEFAULT_MAX_HEIGHT, Math.max(126, rowsHtml.length * 29 + 10))}px`
+
+        root.innerHTML = `
+            <div class="mmgisTracksSplit" style="height:${scrollH}">
+                <div class="mmgisTracksScroll">${rowsHtml.join('')}</div>
+                <div class="mmgisTracksInspector" id="mmgisTimeUITracksInspector">${inspHtml}</div>
+            </div>
+        `
+
+        const nextScrollEl = root.querySelector('.mmgisTracksScroll')
+        if (nextScrollEl && prevScrollTop > 0) {
+            nextScrollEl.scrollTop = prevScrollTop
+        }
+
+        this._syncExpandAllButton(trackModels)
+        this.syncRailWidths()
+        requestAnimationFrame(() => this.syncRailWidths())
+    },
+
+    _syncExpandAllButton(trackModels) {
+        const btn = document.getElementById('mmgisTracksExpandAllBtn')
+        if (!btn) return
+        const expandable = trackModels.filter(
+            (t) => t.mode === 'rows' && t.items.length > 0
+        )
+        const allExpanded =
+            expandable.length > 0 &&
+            expandable.every((t) => this._expandedLayers.has(t.name))
+        btn.textContent = allExpanded ? 'Collapse All' : 'Expand All'
+        btn.classList.toggle('active', allExpanded)
+    },
+
+    _buildInspectorHtml(activeEntry, isItemInActive) {
         if (activeEntry) {
             const it = activeEntry.item
             const inAct = isItemInActive(it)
-            inspHtml = `
+            return `
                 <div class="mmgisInspEyebrow">
                     <span class="mmgisTrackDot" style="background:${activeEntry.layerColor}"></span>
                     <span>${_escapeHtml(activeEntry.layerName)}</span>
@@ -841,48 +1213,37 @@ const TimeUITracks = {
                 <div class="mmgisInspKv"><span>Duration</span><strong>${_formatDuration(it.start, it.end)}</strong></div>
                 <div class="mmgisInspKv"><span>Status</span><strong class="${inAct ? 'in-range' : 'out-range'}">${inAct ? 'In range' : 'Outside'}</strong></div>
                 <div class="mmgisInspActs">
-                    ${it.leafletLayer ? `<button class="mmgisInspBtn" id="mmgisInspPanBtn">Pan Map</button>` : ''}
-                    <button class="mmgisInspBtn pri" id="mmgisInspSnapBtn">Snap Time</button>
-                </div>
-            `
-        } else {
-            const durText = isPointMode
-                ? 'Point Snapshot'
-                : `${_formatDuration(activeStart, activeEnd)} Range`
-            inspHtml = `
-                <div class="mmgisInspEyebrow">Active Window</div>
-                <div class="mmgisInspTitle">${durText}</div>
-                <div class="mmgisInspKv"><span>Layers</span><strong>${trackModels.length} active</strong></div>
-                <div class="mmgisInspKv"><span>Items</span><strong>${totalInActive} / ${totalLoaded}</strong></div>
-                <div class="mmgisInspActs">
-                    <button class="mmgisInspBtn" id="mmgisInspFitWinBtn" title="Fit Time-Window to Time">Zoom Fit</button>
-                    <button class="mmgisInspBtn" id="mmgisInspFitAllBtn" title="Fit Time to Time-Window">Select All</button>
+                    ${it.leafletLayer ? `<button type="button" class="mmgisInspBtn" id="mmgisInspPanBtn">Pan Map</button>` : ''}
+                    <button type="button" class="mmgisInspBtn pri" id="mmgisInspSnapBtn">Snap Time</button>
                 </div>
             `
         }
-
-        // Auto-height up to DEFAULT_MAX_HEIGHT unless user drag-resized
-        const scrollH =
-            this._customHeight != null
-                ? `${this._customHeight}px`
-                : `${Math.min(DEFAULT_MAX_HEIGHT, Math.max(118, rowsHtml.length * 29 + 10))}px`
-
-        root.innerHTML = `
-            <div class="mmgisTracksSplit" style="height:${scrollH}">
-                <div class="mmgisTracksScroll">${rowsHtml.join('')}</div>
-                <div class="mmgisTracksInspector" id="mmgisTimeUITracksInspector">${inspHtml}</div>
+        const sum = this._lastSummary || {
+            layerCount: 0,
+            totalInActive: 0,
+            totalLoaded: 0,
+            durText: 'Active Window',
+        }
+        return `
+            <div class="mmgisInspEyebrow">Active Window</div>
+            <div class="mmgisInspTitle">${sum.durText}</div>
+            <div class="mmgisInspKv"><span>Layers</span><strong>${sum.layerCount} active</strong></div>
+            <div class="mmgisInspKv"><span>Items</span><strong>${sum.totalInActive} / ${sum.totalLoaded}</strong></div>
+            <div class="mmgisInspActs">
+                <button type="button" class="mmgisInspBtn" id="mmgisInspFitWinBtn" title="Fit Time-Window to Time">Zoom Fit</button>
+                <button type="button" class="mmgisInspBtn" id="mmgisInspFitAllBtn" title="Fit Time to Time-Window">Select Window</button>
             </div>
         `
-
-        this.syncRailWidths()
-        requestAnimationFrame(() => this.syncRailWidths())
-        this._bindRenderedEvents(root, activeEntry)
     },
 
-    _bindRenderedEvents(root, activeEntry) {
+    _bindRootDelegatedEvents(root) {
+        // Bind ONCE on root using event delegation so innerHTML swaps never leak listeners
+        if (this._delegatedRoot === root) return
+        this._delegatedRoot = root
         const $root = $(root)
+        $root.off('.mmgisTracks')
 
-        $root.find('[data-texp]').on('click', (e) => {
+        $root.on('click.mmgisTracks', '[data-texp]', (e) => {
             const name = e.currentTarget.dataset.texp
             if (this._expandedLayers.has(name))
                 this._expandedLayers.delete(name)
@@ -890,14 +1251,14 @@ const TimeUITracks = {
             this.render()
         })
 
-        $root.find('[data-tpin]').on('click', (e) => {
+        $root.on('click.mmgisTracks', '[data-tpin]', (e) => {
             const name = e.currentTarget.dataset.tpin
             if (this._pinnedLayers.has(name)) this._pinnedLayers.delete(name)
             else this._pinnedLayers.add(name)
             this.render()
         })
 
-        $root.find('[data-tkey]').on('mouseenter', (e) => {
+        $root.on('mouseenter.mmgisTracks', '[data-tkey]', (e) => {
             const key = e.currentTarget.dataset.tkey
             this._hoveredKey = key
             const entry = this._itemIndex.get(key)
@@ -905,13 +1266,13 @@ const TimeUITracks = {
             this._updateInspectorOnly()
         })
 
-        $root.find('[data-tkey]').on('mouseleave', () => {
+        $root.on('mouseleave.mmgisTracks', '[data-tkey]', () => {
             this._hoveredKey = null
             this.clearMapHighlight()
             this._updateInspectorOnly()
         })
 
-        $root.find('[data-tkey]').on('click', (e) => {
+        $root.on('click.mmgisTracks', '[data-tkey]', (e) => {
             const key = e.currentTarget.dataset.tkey
             this._selectedKey = key
             const entry = this._itemIndex.get(key)
@@ -928,14 +1289,15 @@ const TimeUITracks = {
             this.render()
         })
 
-        $root.find('[data-tkey]').on('dblclick', (e) => {
+        $root.on('dblclick.mmgisTracks', '[data-tkey]', (e) => {
             const key = e.currentTarget.dataset.tkey
             const entry = this._itemIndex.get(key)
             if (entry) this.snapToItem(entry.item)
         })
 
-        $root.find('.mmgisTrackCanvas').on('mousemove', (e) => {
+        $root.on('mousemove.mmgisTracks', '.mmgisTrackCanvas', (e) => {
             const rect = e.currentTarget.getBoundingClientRect()
+            if (rect.width <= 0) return
             const p = Math.max(
                 0,
                 Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)
@@ -943,25 +1305,31 @@ const TimeUITracks = {
             this.setCrosshair(p)
         })
 
-        $root.find('.mmgisTrackCanvas').on('mouseleave', () => {
+        $root.on('mouseleave.mmgisTracks', '.mmgisTrackCanvas', () => {
             this.setCrosshair(null)
         })
 
-        if (activeEntry) {
-            $('#mmgisInspPanBtn').on('click', () =>
-                this.panToItem(activeEntry.item)
-            )
-            $('#mmgisInspSnapBtn').on('click', () =>
-                this.snapToItem(activeEntry.item)
-            )
-        } else {
-            $('#mmgisInspFitWinBtn').on('click', () =>
-                this._timeUI?.fitWindowToTime()
-            )
-            $('#mmgisInspFitAllBtn').on('click', () =>
-                this._timeUI?.fitTimeToWindow()
-            )
-        }
+        $root.on('click.mmgisTracks', '#mmgisInspPanBtn', () => {
+            const entry =
+                this._itemIndex.get(this._hoveredKey) ||
+                this._itemIndex.get(this._selectedKey)
+            if (entry) this.panToItem(entry.item)
+        })
+
+        $root.on('click.mmgisTracks', '#mmgisInspSnapBtn', () => {
+            const entry =
+                this._itemIndex.get(this._hoveredKey) ||
+                this._itemIndex.get(this._selectedKey)
+            if (entry) this.snapToItem(entry.item)
+        })
+
+        $root.on('click.mmgisTracks', '#mmgisInspFitWinBtn', () => {
+            this._timeUI?.fitWindowToTime()
+        })
+
+        $root.on('click.mmgisTracks', '#mmgisInspFitAllBtn', () => {
+            this._timeUI?.fitTimeToWindow()
+        })
     },
 
     _updateInspectorOnly() {
@@ -976,64 +1344,43 @@ const TimeUITracks = {
         const isPointMode = ui.modes[ui.modeIndex] === 'Point'
         const span = Math.max(1, winEnd - winStart)
 
+        const isItemInActive = (it) => {
+            if (isPointMode) {
+                if (!it.isPoint && it.end > it.start) {
+                    return it.start <= activeEnd && it.end >= activeEnd
+                }
+                return Math.abs(it.start - activeEnd) <= span * 0.03
+            }
+            return it.end >= activeStart && it.start <= activeEnd
+        }
+
         const entry =
             this._itemIndex.get(this._hoveredKey) ||
             this._itemIndex.get(this._selectedKey)
-
-        if (entry) {
-            const it = entry.item
-            const inAct = isPointMode
-                ? Math.abs((it.start + it.end) / 2 - activeEnd) <= span * 0.03
-                : it.end >= activeStart && it.start <= activeEnd
-            insp.innerHTML = `
-                <div class="mmgisInspEyebrow">
-                    <span class="mmgisTrackDot" style="background:${entry.layerColor}"></span>
-                    <span>${_escapeHtml(entry.layerName)}</span>
-                </div>
-                <div class="mmgisInspTitle" title="${_escapeHtml(it.name)}">${_escapeHtml(it.name)}</div>
-                <div class="mmgisInspKv"><span>Time</span><strong>${_formatShortSpan(it.start, it.end)}</strong></div>
-                <div class="mmgisInspKv"><span>Duration</span><strong>${_formatDuration(it.start, it.end)}</strong></div>
-                <div class="mmgisInspKv"><span>Status</span><strong class="${inAct ? 'in-range' : 'out-range'}">${inAct ? 'In range' : 'Outside'}</strong></div>
-                <div class="mmgisInspActs">
-                    ${it.leafletLayer ? `<button class="mmgisInspBtn" id="mmgisInspPanBtn">Pan Map</button>` : ''}
-                    <button class="mmgisInspBtn pri" id="mmgisInspSnapBtn">Snap Time</button>
-                </div>
-            `
-            $('#mmgisInspPanBtn').on('click', () => this.panToItem(it))
-            $('#mmgisInspSnapBtn').on('click', () => this.snapToItem(it))
-        } else {
-            const durText = isPointMode
-                ? 'Point Snapshot'
-                : `${_formatDuration(activeStart, activeEnd)} Range`
-            insp.innerHTML = `
-                <div class="mmgisInspEyebrow">Active Window</div>
-                <div class="mmgisInspTitle">${durText}</div>
-                <div class="mmgisInspKv"><span>Items</span><strong>${this._itemIndex.size} loaded</strong></div>
-                <div class="mmgisInspActs">
-                    <button class="mmgisInspBtn" id="mmgisInspFitWinBtn">Zoom Fit</button>
-                    <button class="mmgisInspBtn" id="mmgisInspFitAllBtn">Select All</button>
-                </div>
-            `
-            $('#mmgisInspFitWinBtn').on('click', () => ui.fitWindowToTime())
-            $('#mmgisInspFitAllBtn').on('click', () => ui.fitTimeToWindow())
-        }
+        insp.innerHTML = this._buildInspectorHtml(entry, isItemInActive)
     },
 
     toggleExpandAll() {
         const layers = this.getActiveTimeLayers()
-        const anyExpanded = layers.some((l) => this._expandedLayers.has(l.name))
-        if (anyExpanded) {
+        const allExpanded =
+            layers.length > 0 &&
+            layers.every((l) => this._expandedLayers.has(l.name))
+        if (allExpanded) {
             this._expandedLayers.clear()
+            // Reset custom drag height on Collapse All so drawer doesn't leave large empty space
+            this._customHeight = null
         } else {
             layers.forEach((l) => this._expandedLayers.add(l.name))
         }
         this.render()
-        return !anyExpanded
+        return !allExpanded
     },
 
     toggleInViewOnly() {
         this._inViewOnly = !this._inViewOnly
         this._remoteCache.clear()
+        this._remoteErrors.clear()
+        this._bindMapViewportSync()
         this.render()
         return this._inViewOnly
     },
@@ -1051,6 +1398,8 @@ const TimeUITracks = {
 
     invalidateCache() {
         this._remoteCache.clear()
+        this._remoteErrors.clear()
+        this._localParseCache.clear()
     },
 }
 

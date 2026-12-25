@@ -102,6 +102,51 @@
     background: var(--color-a1);
     color: var(--color-a7);
 }
+.mmgisTimeUIButton:focus-visible,
+.mmgisTimeUIModeBadge:focus-visible,
+.mmgisTimeUIDrawerTab:focus-visible,
+.mmgisTimeUIDrawerChip:focus-visible,
+.mmgisInspBtn:focus-visible,
+.mmgisTrackChev:focus-visible,
+.mmgisTrackPin:focus-visible,
+.mmgisTuneSegBtn:focus-visible,
+.mmgisTunePresetChip:focus-visible {
+    outline: 2px solid var(--color-c);
+    outline-offset: 1px;
+}
+.mmgisTimeUIModeBadge {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    background: var(--color-a-5);
+    padding: 4px 10px 3px;
+    width: 146px;
+    flex-shrink: 0;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background 0.14s ease;
+}
+.mmgisTimeUIModeBadge:hover {
+    background: var(--color-a1-5);
+}
+.mmgisTimeUIModeBadgeTitle {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-a4);
+    line-height: 1;
+    margin-bottom: 3px;
+}
+.mmgisTimeUIModeBadgeVal {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--color-h);
+    line-height: 18px;
+}
 .mmgisTimeUIButton.active {
     background: rgba(8, 174, 234, 0.16);
     border-color: var(--color-c);
@@ -161,7 +206,7 @@
     pointer-events: none;
 }
 #mmgisTimeUIEndWrapper.live-active #mmgisTimeUIEndLabel {
-    color: #ff6b6b;
+    color: var(--color-a6);
 }
 .mmgisTimeUITz {
     font-size: 8.5px;
@@ -417,7 +462,7 @@
 }
 #mmgisTimeUITimelineSlider .rangeSlider {
     height: 0px;
-    margin: 34px 0px 0px 4px;
+    margin: 34px 6px 0px 6px;
     background: var(--color-a2);
 }
 #mmgisTimeUITimelineSlider .rangeSlider:after {
@@ -629,6 +674,7 @@
     border: none;
     background: transparent;
     color: var(--color-a4);
+    font-family: inherit;
     font-size: 11px;
     font-weight: 600;
     padding: 4px 8px;
@@ -653,6 +699,7 @@
     border: 1px solid var(--color-a1);
     background: var(--color-a-5);
     color: var(--color-a6);
+    font-family: inherit;
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
@@ -710,6 +757,7 @@
 #mmgisTimeUIStep > div:first-child,
 #mmgisTimeUIRate > div:first-child {
     font-size: 11.5px;
+    line-height: 24px;
     color: var(--color-a5);
 }
 #timeUIPlayPopover input[type='number'] {
@@ -822,6 +870,7 @@
     border: none;
     background: transparent;
     color: var(--color-a4);
+    font-family: inherit;
     font-size: 11px;
     font-weight: 600;
     padding: 3px 11px;
@@ -845,6 +894,7 @@
     border: 1px solid var(--color-a1);
     background: var(--color-a);
     color: var(--color-a5);
+    font-family: inherit;
     font-size: 10.5px;
     font-weight: 600;
     padding: 3px 8px;
@@ -963,7 +1013,7 @@
     color: var(--color-a4);
     cursor: pointer;
     padding: 0;
-    opacity: 0.35;
+    opacity: 0.6;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -982,6 +1032,7 @@
     border-radius: 2px;
     flex-shrink: 0;
     display: inline-block;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28);
 }
 .mmgisTrackName {
     font-size: 11.5px;
@@ -1070,7 +1121,7 @@
     text-overflow: ellipsis;
     cursor: pointer;
     z-index: 3;
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(0, 0, 0, 0.24);
     transition: transform 0.1s ease, box-shadow 0.12s ease, opacity 0.12s ease;
 }
 .mmgisTrackGanttBar:hover,
@@ -1093,6 +1144,7 @@
     height: 12px;
     border-radius: 2px;
     opacity: 0.78;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.24);
     cursor: pointer;
     z-index: 2;
 }
@@ -1106,6 +1158,7 @@
     position: absolute;
     border-radius: 2px;
     opacity: 0.85;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
     cursor: pointer;
     z-index: 3;
 }
@@ -1126,6 +1179,7 @@
     cursor: pointer;
     z-index: 4;
     border: 1.5px solid var(--color-a-5);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
     transition: transform 0.12s ease;
 }
 .mmgisTrackDiamond:hover,
@@ -1165,10 +1219,10 @@
     flex-shrink: 0;
     border-left: 1px solid var(--color-a1);
     background: var(--color-a);
-    padding: 9px 10px;
+    padding: 7px 10px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     overflow-y: auto;
     box-sizing: border-box;
 }
@@ -1181,12 +1235,15 @@
     display: flex;
     align-items: center;
     gap: 5px;
+    flex-shrink: 0;
 }
 .mmgisInspTitle {
     font-size: 12px;
     font-weight: 700;
     color: var(--color-a7);
-    line-height: 1.25;
+    line-height: 1.3;
+    min-height: 16px;
+    flex-shrink: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1207,7 +1264,7 @@
     text-align: right;
 }
 .mmgisInspKv strong.in-range {
-    color: #4ade80;
+    color: #16a34a;
 }
 .mmgisInspKv strong.out-range {
     color: var(--color-h);
@@ -1224,6 +1281,7 @@
     border: 1px solid var(--color-a1);
     background: var(--color-a-5);
     color: var(--color-a6);
+    font-family: inherit;
     font-size: 10.5px;
     font-weight: 600;
     cursor: pointer;
@@ -1270,6 +1328,20 @@
     align-items: center;
     min-width: 0;
     overflow: hidden;
+    -webkit-mask-image: linear-gradient(
+        to right,
+        transparent 0,
+        #000 8px,
+        #000 calc(100% - 14px),
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to right,
+        transparent 0,
+        #000 8px,
+        #000 calc(100% - 14px),
+        transparent 100%
+    );
 }
 .mmgisTimeUIExpandedRowRange {
     position: absolute;
