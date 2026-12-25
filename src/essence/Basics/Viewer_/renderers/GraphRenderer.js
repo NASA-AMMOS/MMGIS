@@ -362,13 +362,47 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         container.append(statusEl)
     }
 
-    function setStatus(msg) {
+    function setStatus(msg, showEditAction = false) {
         if (!statusEl) return
         if (msg) {
-            statusEl.text(msg).css('display', 'block')
+            statusEl.empty().css({
+                display: 'flex',
+                'flex-direction': 'column',
+                'align-items': 'center',
+                gap: '8px',
+                'pointer-events': showEditAction ? 'auto' : 'none',
+            })
+            statusEl.append($('<div>').text(msg))
+            if (showEditAction && typeof hostApi?.openGraphEditor === 'function') {
+                statusEl.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', 'viewerActBtn gold')
+                        .css({ padding: '4px 12px', 'font-size': '11px' })
+                        .text('Edit Graph')
+                        .on('click', () => openInlineEditor())
+                )
+            }
         } else {
-            statusEl.css('display', 'none').text('')
+            statusEl.css({ display: 'none', 'pointer-events': 'none' }).empty()
         }
+    }
+
+    function openInlineEditor() {
+        if (typeof hostApi?.openGraphEditor !== 'function' || !currentItem) return
+        const applyConfig = ({ config: nextCfg }) => {
+            if (!currentItem || !nextCfg) return
+            currentItem.config = {
+                ...currentItem.config,
+                ...nextCfg,
+                chartType: nextCfg.chartType || nextCfg.type || currentItem.config?.chartType || 'scatter',
+                source: nextCfg.source || currentItem.config?.source || 'geojson',
+            }
+            if (nextCfg.title) currentItem.name = nextCfg.title
+            brushedIds = new Set()
+            loadAndRender()
+        }
+        hostApi.openGraphEditor(currentItem, applyConfig, applyConfig)
     }
 
     function getCurrentLayerName() {
@@ -980,15 +1014,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                         .attr('class', 'viewerActBtn')
                         .attr('title', 'Edit chart type, scope, or X/Y fields live')
                         .text('⚙ Edit')
-                        .on('click', () => {
-                            hostApi.openGraphEditor(currentItem, ({ config: nextCfg }) => {
-                                if (!currentItem) return
-                                currentItem.config = { ...currentItem.config, ...nextCfg }
-                                if (nextCfg.title) currentItem.name = nextCfg.title
-                                brushedIds = new Set()
-                                loadAndRender()
-                            })
-                        })
+                        .on('click', () => openInlineEditor())
                 )
             }
             if (currentData?.kind === 'table' && currentData.rows?.length > 0) {
@@ -1091,7 +1117,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         if (!instance) return
 
         const config = currentItem.config || {}
-        const chartType = config.chartType || 'line'
+        const chartType = config.chartType || config.type || 'line'
 
         updateCompareBar()
         updateSelectionBar()
@@ -1105,7 +1131,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             (currentData.kind === 'tree' && !currentData.root)
         ) {
             instance.clear()
-            setStatus('No data available for this selection.')
+            setStatus('No data available for this selection.', true)
             return
         }
 

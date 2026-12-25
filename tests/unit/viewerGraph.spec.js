@@ -778,7 +778,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(styled.children[1].itemStyle.color).toBe('#10b981')
     })
 
-    test('GraphBuilder inspects fields, evaluates compatibility, and generates default configs', () => {
+    test('GraphBuilder inspects fields, evaluates compatibility, and generates default configs', async () => {
         const fields = inspectLayerFields(SAMPLE_FEATURES)
         expect(fields.numeric).toEqual(expect.arrayContaining(['sol', 'temp', 'humidity']))
         expect(fields.categorical).toEqual(expect.arrayContaining(['site_id', 'taxon_id']))
@@ -817,10 +817,21 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
 
         const scatterCfg = buildDefaultConfigForType('scatter', fields, { scope: 'layer' })
         expect(scatterCfg.type).toBe('scatter')
+        expect(scatterCfg.chartType).toBe('scatter')
+        expect(scatterCfg.source).toBe('geojson')
         expect(scatterCfg.xField).toBeTruthy()
         expect(scatterCfg.yField).toBeTruthy()
 
+        const acquired = await acquireGraphData(scatterCfg, {
+            activeFeature: null,
+            layerFeatures: SAMPLE_FEATURES,
+        })
+        expect(acquired.kind).toBe('table')
+        expect(acquired.rows.length).toBe(SAMPLE_FEATURES.length)
+
         const lineCfg = buildDefaultConfigForType('line', fields, { scope: 'layer' })
+        expect(lineCfg.chartType).toBe('line')
+        expect(lineCfg.source).toBe('geojson')
         expect(lineCfg.temporalMode).toBe('over-time')
         expect(lineCfg.xField).toBe('time')
     })

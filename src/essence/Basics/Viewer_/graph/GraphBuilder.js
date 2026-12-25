@@ -3,22 +3,57 @@ import { toFiniteNumber } from './GraphHelpers'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?/
 
+const FRIENDLY_FIELD_NAMES = {
+    $lon: 'Longitude',
+    $lat: 'Latitude',
+    $depth: 'Depth',
+    $id: 'Feature ID',
+}
+
+const KIND_LABELS = {
+    number: { label: 'num', color: '#08aeea' },
+    string: { label: 'text', color: '#dbb658' },
+    time: { label: 'date', color: '#a78bfa' },
+    coord: { label: 'coord', color: '#38d39f' },
+    array: { label: 'list', color: '#f97316' },
+}
+
+export function formatFieldLabel(name) {
+    return FRIENDLY_FIELD_NAMES[name] || name
+}
+
+const CHART_ICONS = {
+    scatter:
+        '<svg viewBox="0 0 36 22"><line x1="4" y1="19" x2="33" y2="19" stroke="currentColor" stroke-opacity=".35"/><line x1="4" y1="3" x2="4" y2="19" stroke="currentColor" stroke-opacity=".35"/><circle cx="10" cy="14" r="2.2" fill="#08aeea"/><circle cx="16" cy="9" r="2.2" fill="#08aeea"/><circle cx="22" cy="12" r="2.2" fill="#38d39f"/><circle cx="28" cy="6" r="2.2" fill="#38d39f"/></svg>',
+    histogram:
+        '<svg viewBox="0 0 36 22"><line x1="3" y1="19" x2="33" y2="19" stroke="currentColor" stroke-opacity=".35"/><rect x="5" y="13" width="5" height="6" fill="#08aeea" fill-opacity=".8"/><rect x="11" y="7" width="5" height="12" fill="#08aeea"/><rect x="17" y="4" width="5" height="15" fill="#08aeea"/><rect x="23" y="9" width="5" height="10" fill="#08aeea" fill-opacity=".8"/><rect x="29" y="15" width="4" height="4" fill="#08aeea" fill-opacity=".6"/></svg>',
+    line:
+        '<svg viewBox="0 0 36 22"><line x1="4" y1="19" x2="33" y2="19" stroke="currentColor" stroke-opacity=".35"/><polyline points="5,15 12,10 19,13 26,6 32,8" fill="none" stroke="#08aeea" stroke-width="1.8"/><circle cx="12" cy="10" r="1.6" fill="#fff"/><circle cx="26" cy="6" r="1.6" fill="#fff"/></svg>',
+    bar:
+        '<svg viewBox="0 0 36 22"><line x1="4" y1="19" x2="33" y2="19" stroke="currentColor" stroke-opacity=".35"/><rect x="7" y="9" width="5" height="10" fill="#08aeea"/><rect x="15" y="5" width="5" height="14" fill="#38d39f"/><rect x="23" y="12" width="5" height="7" fill="#dbb658"/></svg>',
+    boxplot:
+        '<svg viewBox="0 0 36 22"><line x1="11" y1="4" x2="11" y2="18" stroke="#08aeea" stroke-width="1.2"/><rect x="8" y="8" width="6" height="6" fill="#08aeea" fill-opacity=".35" stroke="#08aeea"/><line x1="8" y1="11" x2="14" y2="11" stroke="#fff"/><line x1="25" y1="5" x2="25" y2="17" stroke="#38d39f" stroke-width="1.2"/><rect x="22" y="7" width="6" height="7" fill="#38d39f" fill-opacity=".35" stroke="#38d39f"/><line x1="22" y1="10" x2="28" y2="10" stroke="#fff"/></svg>',
+    pie:
+        '<svg viewBox="0 0 36 22"><circle cx="18" cy="11" r="8" fill="#08aeea" fill-opacity=".35" stroke="#08aeea"/><path d="M18 11 L18 3 A8 8 0 0 1 25.5 14 Z" fill="#08aeea"/><path d="M18 11 L25.5 14 A8 8 0 0 1 13 17.5 Z" fill="#38d39f"/></svg>',
+    radar:
+        '<svg viewBox="0 0 36 22"><polygon points="18,3 27,8 24,18 12,18 9,8" fill="none" stroke="currentColor" stroke-opacity=".35"/><polygon points="18,5 24,9 22,16 14,15 12,9" fill="#08aeea" fill-opacity=".35" stroke="#08aeea" stroke-width="1.3"/></svg>',
+    parallel:
+        '<svg viewBox="0 0 36 22"><line x1="7" y1="3" x2="7" y2="19" stroke="currentColor" stroke-opacity=".35"/><line x1="18" y1="3" x2="18" y2="19" stroke="currentColor" stroke-opacity=".35"/><line x1="29" y1="3" x2="29" y2="19" stroke="currentColor" stroke-opacity=".35"/><polyline points="7,14 18,7 29,12" fill="none" stroke="#08aeea" stroke-width="1.5"/><polyline points="7,6 18,15 29,8" fill="none" stroke="#38d39f" stroke-width="1.5"/></svg>',
+    polar:
+        '<svg viewBox="0 0 36 22"><circle cx="18" cy="11" r="8" fill="none" stroke="currentColor" stroke-opacity=".3"/><circle cx="18" cy="11" r="4" fill="none" stroke="currentColor" stroke-opacity=".25"/><path d="M18 11 L18 4 A7 7 0 0 1 24 8 Z" fill="#08aeea" fill-opacity=".75"/><path d="M18 11 L23 15 A6 6 0 0 1 15 16 Z" fill="#38d39f" fill-opacity=".75"/></svg>',
+    heatmap:
+        '<svg viewBox="0 0 36 22"><rect x="6" y="4" width="7" height="6" fill="#08aeea" fill-opacity=".3"/><rect x="14" y="4" width="7" height="6" fill="#08aeea" fill-opacity=".9"/><rect x="22" y="4" width="7" height="6" fill="#dbb658" fill-opacity=".7"/><rect x="6" y="11" width="7" height="6" fill="#08aeea" fill-opacity=".7"/><rect x="14" y="11" width="7" height="6" fill="#38d39f" fill-opacity=".5"/><rect x="22" y="11" width="7" height="6" fill="#08aeea" fill-opacity=".2"/></svg>',
+    sunburst:
+        '<svg viewBox="0 0 36 22"><circle cx="18" cy="11" r="8" fill="none" stroke="#08aeea" stroke-width="2.5" stroke-dasharray="14 6"/><circle cx="18" cy="11" r="4.5" fill="none" stroke="#38d39f" stroke-width="2.5" stroke-dasharray="10 5"/></svg>',
+    treemap:
+        '<svg viewBox="0 0 36 22"><rect x="5" y="4" width="14" height="14" fill="#08aeea" fill-opacity=".75"/><rect x="20" y="4" width="11" height="8" fill="#38d39f" fill-opacity=".75"/><rect x="20" y="13" width="11" height="5" fill="#dbb658" fill-opacity=".75"/></svg>',
+    sankey:
+        '<svg viewBox="0 0 36 22"><rect x="5" y="4" width="3" height="14" fill="#08aeea"/><rect x="28" y="4" width="3" height="7" fill="#38d39f"/><rect x="28" y="13" width="3" height="5" fill="#dbb658"/><path d="M8 7 C18 7, 18 7, 28 7" fill="none" stroke="#38d39f" stroke-width="3" stroke-opacity=".55"/><path d="M8 14 C18 14, 18 15, 28 15" fill="none" stroke="#dbb658" stroke-width="2.5" stroke-opacity=".55"/></svg>',
+}
+
 /**
  * Inspect an array of GeoJSON features and classify their property keys into
  * numeric, categorical, temporal, array, and virtual coordinate fields.
- *
- * @param {Array<object>} features
- * @param {object} [layerData]
- * @returns {{
- *   numeric: string[],
- *   categorical: string[],
- *   temporal: string[],
- *   array: string[],
- *   virtual: string[],
- *   all: Array<{ name: string, kind: string }>,
- *   hasZ: boolean,
- *   featureCount: number
- * }}
  */
 export function inspectLayerFields(features = [], layerData = null) {
     const sample = Array.isArray(features) ? features.slice(0, 200) : []
@@ -50,7 +85,7 @@ export function inspectLayerFields(features = [], layerData = null) {
             if (Array.isArray(val)) {
                 s.arr += 1
             } else if (typeof val === 'object') {
-                // Skip nested objects in simple flat dropdowns
+                // Skip nested objects in flat dropdowns
             } else if (toFiniteNumber(val) !== null && typeof val !== 'boolean') {
                 s.num += 1
             } else if (
@@ -113,13 +148,13 @@ export function inspectLayerFields(features = [], layerData = null) {
 export const BUILDER_CHART_TYPES = [
     { id: 'scatter', label: 'Scatter', fields: ['xField', 'yField', 'colorField'] },
     { id: 'histogram', label: 'Histogram', fields: ['valueField'] },
-    { id: 'line', label: 'Line / Time', fields: ['xField', 'yField', 'seriesField'] },
-    { id: 'bar', label: 'Bar (Group)', fields: ['xField', 'yField', 'groupBy'] },
+    { id: 'line', label: 'Line', fields: ['xField', 'yField', 'seriesField'] },
+    { id: 'bar', label: 'Bar', fields: ['xField', 'yField', 'groupBy'] },
     { id: 'boxplot', label: 'Box Plot', fields: ['categoryField', 'valueField'] },
-    { id: 'pie', label: 'Pie / Donut', fields: ['categoryField', 'valueField'] },
+    { id: 'pie', label: 'Pie', fields: ['categoryField', 'valueField'] },
     { id: 'radar', label: 'Radar', fields: ['fields'] },
     { id: 'parallel', label: 'Parallel', fields: ['fields'] },
-    { id: 'polar', label: 'Polar / Rose', fields: ['xField', 'yField'] },
+    { id: 'polar', label: 'Polar', fields: ['xField', 'yField'] },
     { id: 'heatmap', label: 'Heatmap', fields: ['xField', 'yField', 'valueField'] },
     { id: 'sunburst', label: 'Sunburst', fields: ['hierarchyFields'] },
     { id: 'treemap', label: 'Treemap', fields: ['hierarchyFields'] },
@@ -128,13 +163,6 @@ export const BUILDER_CHART_TYPES = [
 
 /**
  * Evaluate each chart type's compatibility against the resolved Data Context.
- *
- * @param {object} ctx
- * @param {ReturnType<typeof inspectLayerFields>} ctx.fields
- * @param {'layer'|'viewport'|'feature'} ctx.scope
- * @param {boolean} ctx.hasFeature
- * @param {boolean} [ctx.isTemporal]
- * @returns {Array<{ id: string, label: string, status: 'ideal'|'possible'|'disabled', reason: string, fields: string[] }>}
  */
 export function evaluateChartCompatibility(ctx) {
     const fields = ctx?.fields || inspectLayerFields([])
@@ -154,13 +182,13 @@ export function evaluateChartCompatibility(ctx) {
             case 'scatter':
                 if (isSingle && !hasArray) {
                     status = 'disabled'
-                    reason = 'Needs 2+ features — switch scope to Layer or Viewport'
+                    reason = 'Needs 2+ features — switch scope to All in Layer or Viewport'
                 } else if (numCount >= 2) {
                     status = 'ideal'
                     reason = `Compare ${fields.numeric[0]} vs ${fields.numeric[1]}`
                 } else {
                     status = 'possible'
-                    reason = 'Can plot using $lon / $lat coordinates'
+                    reason = 'Plot using Longitude / Latitude coordinates'
                 }
                 break
             case 'histogram':
@@ -172,46 +200,46 @@ export function evaluateChartCompatibility(ctx) {
                     reason = `Distribution of ${fields.numeric[0]}`
                 } else {
                     status = 'possible'
-                    reason = 'Can bin $lon / $lat coordinates'
+                    reason = 'Bin Longitude / Latitude coordinates'
                 }
                 break
             case 'line':
                 if (isSingle && !hasArray) {
                     status = 'disabled'
-                    reason = 'Single feature has 1 row — switch to Layer or use an array field'
+                    reason = 'Single feature has 1 row — switch to All in Layer or use an array field'
                 } else if (isTemporal && numCount >= 1) {
                     status = 'ideal'
-                    reason = 'Chronological time-series synced with TimeUI'
+                    reason = 'Time-series synced with TimeUI'
                 } else if (numCount >= 2) {
                     status = 'possible'
-                    reason = `Ordered profile of ${fields.numeric[0]} vs ${fields.numeric[1]}`
+                    reason = `Ordered line of ${fields.numeric[0]} vs ${fields.numeric[1]}`
                 } else {
                     status = 'possible'
-                    reason = 'Requires numeric X and Y fields'
+                    reason = 'Ordered line across numeric fields'
                 }
                 break
             case 'bar':
                 if (catCount >= 1) {
                     status = 'ideal'
-                    reason = `Group by ${fields.categorical[0]} (count or numeric aggregate)`
+                    reason = `Group by ${fields.categorical[0]}`
                 } else if (numCount >= 1) {
                     status = 'possible'
                     reason = 'Bar per feature'
                 } else {
                     status = 'disabled'
-                    reason = 'Needs at least one categorical or numeric property'
+                    reason = 'Needs at least one text or numeric property'
                 }
                 break
             case 'boxplot':
                 if (isSingle && !hasArray) {
                     status = 'disabled'
-                    reason = 'Requires multiple features per group to compute quartiles'
+                    reason = 'Requires multiple features per group'
                 } else if (catCount >= 1 && numCount >= 1) {
                     status = 'ideal'
                     reason = `${fields.numeric[0]} quartiles by ${fields.categorical[0]}`
                 } else if (numCount >= 1) {
                     status = 'possible'
-                    reason = 'Single-group quartile summary'
+                    reason = 'Quartile summary'
                 } else {
                     status = 'disabled'
                     reason = 'Needs at least one numeric field'
@@ -220,19 +248,19 @@ export function evaluateChartCompatibility(ctx) {
             case 'pie':
                 if (isSingle) {
                     status = 'disabled'
-                    reason = 'Switch scope to Layer or Viewport to break down categories'
+                    reason = 'Switch scope to All in Layer or Viewport to break down categories'
                 } else if (catCount >= 1) {
                     status = 'ideal'
-                    reason = `Category breakdown by ${fields.categorical[0]}`
+                    reason = `Breakdown by ${fields.categorical[0]}`
                 } else {
                     status = 'disabled'
-                    reason = 'Needs a categorical field to group slices'
+                    reason = 'Needs a text category field'
                 }
                 break
             case 'radar':
                 if (numCount >= 3) {
                     status = 'ideal'
-                    reason = `Multi-attribute fingerprint across ${numCount} numeric fields`
+                    reason = `Compare ${numCount} numeric fields`
                 } else {
                     status = 'disabled'
                     reason = 'Needs at least 3 numeric fields'
@@ -241,10 +269,10 @@ export function evaluateChartCompatibility(ctx) {
             case 'parallel':
                 if (isSingle && !hasArray) {
                     status = 'disabled'
-                    reason = 'Needs multiple features to compare multivariate patterns'
+                    reason = 'Needs multiple features'
                 } else if (numCount >= 3) {
                     status = 'ideal'
-                    reason = `Brush across ${numCount} numeric axes simultaneously`
+                    reason = `Brush across ${numCount} numeric axes`
                 } else {
                     status = 'disabled'
                     reason = 'Needs at least 3 numeric fields'
@@ -256,10 +284,10 @@ export function evaluateChartCompatibility(ctx) {
                     reason = 'Needs multiple directional observations'
                 } else if (numCount >= 1) {
                     status = 'possible'
-                    reason = 'Best for angle/bearing (0–360°) + magnitude fields'
+                    reason = 'Angle (0–360°) + magnitude'
                 } else {
                     status = 'disabled'
-                    reason = 'Needs at least one numeric angle field'
+                    reason = 'Needs at least one numeric field'
                 }
                 break
             case 'heatmap':
@@ -268,7 +296,7 @@ export function evaluateChartCompatibility(ctx) {
                     reason = 'Needs multiple features across X × Y'
                 } else if (numCount + catCount >= 2) {
                     status = 'possible'
-                    reason = '2D X × Y density / value matrix'
+                    reason = '2D X × Y matrix'
                 } else {
                     status = 'disabled'
                     reason = 'Needs at least 2 fields'
@@ -279,13 +307,13 @@ export function evaluateChartCompatibility(ctx) {
             case 'sankey':
                 if (isSingle) {
                     status = 'disabled'
-                    reason = 'Requires multiple features across categorical ranks'
+                    reason = 'Requires multiple features'
                 } else if (catCount >= 2) {
                     status = 'possible'
                     reason = `Hierarchy from ${fields.categorical.slice(0, 3).join(' → ')}`
                 } else {
                     status = 'disabled'
-                    reason = 'Needs 2+ categorical fields for hierarchy/flow'
+                    reason = 'Needs 2+ text category fields'
                 }
                 break
             default:
@@ -301,8 +329,9 @@ export function evaluateChartCompatibility(ctx) {
 }
 
 /**
- * Generate a ready-to-plot graph config with smart default field mappings
- * for a given chart type and inspected layer fields.
+ * Generate a normalized, ready-to-plot graph config with smart defaults.
+ * Sets both `chartType` and `type` and `source: 'geojson'` so GraphRenderer
+ * and acquireGraphData load immediately without needing an extra normalization pass.
  */
 export function buildDefaultConfigForType(type, fields, base = {}) {
     const f = fields || inspectLayerFields([])
@@ -314,7 +343,8 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     const cfg = {
         title: base.title || `${type.charAt(0).toUpperCase() + type.slice(1)} Graph`,
         type,
-        source: base.source || 'features',
+        chartType: type,
+        source: base.source && base.source !== 'features' ? base.source : 'geojson',
         scope: base.scope || 'layer',
         dimOthers: true,
         panOnClick: false,
@@ -323,14 +353,20 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     if (type === 'scatter') {
         cfg.xField = base.xField || numOrCoord[0] || '$lon'
         cfg.yField = base.yField || numOrCoord[1] || '$lat'
-        if (base.colorField || cat[0]) cfg.colorField = base.colorField || cat[0]
-        cfg.title = base.title || `${cfg.xField} vs ${cfg.yField}`
+        if (base.colorField !== undefined) {
+            if (base.colorField) cfg.colorField = base.colorField
+        } else if (cat[0]) {
+            cfg.colorField = cat[0]
+        }
+        cfg.title =
+            base.title ||
+            `${formatFieldLabel(cfg.xField)} vs ${formatFieldLabel(cfg.yField)}`
     } else if (type === 'histogram') {
         cfg.valueField = base.valueField || numOrCoord[0] || '$lon'
-        cfg.title = base.title || `${cfg.valueField} Distribution`
+        cfg.title = base.title || `${formatFieldLabel(cfg.valueField)} Distribution`
     } else if (type === 'line') {
-        if (time[0]) {
-            cfg.xField = base.xField || time[0]
+        if (time[0] && !base.xField) {
+            cfg.xField = time[0]
             cfg.temporalMode = 'over-time'
             cfg.timeField = time[0]
         } else {
@@ -338,7 +374,9 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         }
         cfg.yField = base.yField || numOrCoord[1] || numOrCoord[0] || '$lat'
         if (base.seriesField) cfg.seriesField = base.seriesField
-        cfg.title = base.title || `${cfg.yField} over ${cfg.xField}`
+        cfg.title =
+            base.title ||
+            `${formatFieldLabel(cfg.yField)} over ${formatFieldLabel(cfg.xField)}`
     } else if (type === 'bar') {
         if (cat[0]) {
             cfg.groupBy = base.groupBy || cat[0]
@@ -353,12 +391,12 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     } else if (type === 'boxplot') {
         cfg.categoryField = base.categoryField || cat[0] || ''
         cfg.valueField = base.valueField || numOrCoord[0] || '$lon'
-        cfg.title = base.title || `${cfg.valueField} Box Plot`
+        cfg.title = base.title || `${formatFieldLabel(cfg.valueField)} Box Plot`
     } else if (type === 'pie') {
         cfg.categoryField = base.categoryField || cat[0] || '$id'
         cfg.groupBy = cfg.categoryField
         cfg.aggregate = 'count'
-        cfg.title = base.title || `${cfg.categoryField} Breakdown`
+        cfg.title = base.title || `${formatFieldLabel(cfg.categoryField)} Breakdown`
     } else if (type === 'radar' || type === 'parallel') {
         cfg.fields =
             Array.isArray(base.fields) && base.fields.length >= 2
@@ -370,12 +408,14 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     } else if (type === 'polar') {
         cfg.xField = base.xField || numOrCoord[0] || '$lon'
         if (numOrCoord[1]) cfg.yField = base.yField || numOrCoord[1]
-        cfg.title = base.title || `${cfg.xField} Polar`
+        cfg.title = base.title || `${formatFieldLabel(cfg.xField)} Polar`
     } else if (type === 'heatmap') {
         cfg.xField = base.xField || cat[0] || numOrCoord[0] || '$lon'
         cfg.yField = base.yField || cat[1] || numOrCoord[1] || '$lat'
         cfg.valueField = base.valueField || num[0] || ''
-        cfg.title = base.title || `${cfg.xField} × ${cfg.yField} Heatmap`
+        cfg.title =
+            base.title ||
+            `${formatFieldLabel(cfg.xField)} × ${formatFieldLabel(cfg.yField)}`
     } else if (type === 'sunburst' || type === 'treemap' || type === 'sankey') {
         cfg.hierarchyFields =
             Array.isArray(base.hierarchyFields) && base.hierarchyFields.length >= 2
@@ -391,38 +431,65 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
 
 /**
  * Render the compact, context-aware Graph Builder UI inside `container`.
- * Used for both State 2 ("+ New Graph" ad-hoc tab) and State 3 ("⚙ Edit" drawer).
- *
- * @param {jQuery} container
- * @param {object} opts
- * @param {Array<{ name: string, displayName: string, on: boolean, features: object[], layerData: object }>} opts.layers
- * @param {string|null} [opts.initialLayerName]
- * @param {object|null} [opts.initialConfig]
- * @param {boolean} [opts.hasFeature]
- * @param {boolean} [opts.isEditMode]
- * @param {(result: { layerName: string, config: object }) => void} opts.onApply
- * @param {() => void} [opts.onCancel]
+ * Returns a controller `{ updateSelection, refreshLayers }` so live map clicks
+ * or layer loads update the builder cleanly without corrupting state.
  */
 export function renderGraphBuilder(container, opts) {
-    const layers = Array.isArray(opts?.layers) ? opts.layers : []
-    const hasFeature = Boolean(opts?.hasFeature)
+    let layers = Array.isArray(opts?.layers) ? opts.layers : []
+    let hasFeature = Boolean(opts?.hasFeature)
+    let featureLabel = opts?.featureLabel || null
+    let featureLayerName = opts?.featureLayerName || null
     const isEditMode = Boolean(opts?.isEditMode)
+    let loadingLayer = false
 
     let selectedLayerName =
         opts?.initialLayerName &&
         layers.some((l) => l.name === opts.initialLayerName)
             ? opts.initialLayerName
-            : layers[0]?.name || ''
+            : layers.find((l) => l.on && l.features.length > 0)?.name ||
+              layers[0]?.name ||
+              ''
 
     const getLayerEntry = () =>
         layers.find((l) => l.name === selectedLayerName) || null
 
-    let scope = opts?.initialConfig?.scope || (hasFeature ? 'layer' : 'layer')
+    let scope = opts?.initialConfig?.scope || 'layer'
     if (scope === 'feature' && !hasFeature) scope = 'layer'
 
     let currentConfig = opts?.initialConfig
-        ? { ...opts.initialConfig, scope }
+        ? {
+              ...opts.initialConfig,
+              chartType:
+                  opts.initialConfig.chartType ||
+                  opts.initialConfig.type ||
+                  'scatter',
+              type:
+                  opts.initialConfig.chartType ||
+                  opts.initialConfig.type ||
+                  'scatter',
+              source:
+                  opts.initialConfig.source &&
+                  opts.initialConfig.source !== 'features'
+                      ? opts.initialConfig.source
+                      : 'geojson',
+              scope,
+          }
         : null
+
+    function emitLiveChange() {
+        if (isEditMode && typeof opts?.onLiveChange === 'function' && currentConfig) {
+            opts.onLiveChange({
+                layerName: selectedLayerName,
+                config: {
+                    ...currentConfig,
+                    chartType: currentConfig.chartType || currentConfig.type || 'scatter',
+                    type: currentConfig.chartType || currentConfig.type || 'scatter',
+                    source: currentConfig.source || 'geojson',
+                    scope,
+                },
+            })
+        }
+    }
 
     function ensureConfigForLayer(keepType = false) {
         const entry = getLayerEntry()
@@ -434,8 +501,8 @@ export function renderGraphBuilder(container, opts) {
             isTemporal: Boolean(entry?.layerData?.time?.enabled),
         })
         const chosenType =
-            keepType && currentConfig?.type
-                ? currentConfig.type
+            keepType && (currentConfig?.chartType || currentConfig?.type)
+                ? currentConfig.chartType || currentConfig.type
                 : compat.find((c) => c.status !== 'disabled')?.id || 'scatter'
         currentConfig = buildDefaultConfigForType(chosenType, fields, {
             ...(keepType && currentConfig ? currentConfig : {}),
@@ -449,21 +516,24 @@ export function renderGraphBuilder(container, opts) {
 
     function render() {
         container.empty()
-        const wrap = $('<div>').attr('class', 'viewerGraphBuilder')
+        const wrap = $('<div>').attr(
+            'class',
+            'viewerGraphBuilder' + (isEditMode ? ' editDocked' : '')
+        )
 
         const header = $('<div>').attr('class', 'viewerBuilderHeader')
         header.append(
             $('<span>')
                 .attr('class', 'viewerBuilderTitle')
-                .text(isEditMode ? 'Edit Graph Configuration' : 'Build Ad-Hoc Graph')
+                .text(isEditMode ? 'Edit Graph (Live Preview)' : 'Build Graph')
         )
         if (typeof opts?.onCancel === 'function') {
             header.append(
                 $('<button>')
                     .attr('type', 'button')
                     .attr('class', 'viewerActBtn')
-                    .html('&times;')
-                    .attr('title', 'Close')
+                    .text(isEditMode ? 'Done' : '×')
+                    .attr('title', isEditMode ? 'Close editor' : 'Close')
                     .on('click', () => opts.onCancel())
             )
         }
@@ -473,9 +543,7 @@ export function renderGraphBuilder(container, opts) {
             wrap.append(
                 $('<div>')
                     .attr('class', 'viewerBuilderEmpty')
-                    .text(
-                        'No vector or query layers are available in this mission yet.'
-                    )
+                    .text('No vector or query layers are available in this mission.')
             )
             container.append(wrap)
             return
@@ -490,25 +558,41 @@ export function renderGraphBuilder(container, opts) {
             isTemporal: Boolean(entry?.layerData?.time?.enabled),
         })
 
-        // Step 1: Layer selector (hidden/locked in Edit mode if single layer)
+        // Step 1: Layer selector (in New Graph mode)
         if (!isEditMode) {
             const row1 = $('<div>').attr('class', 'viewerBuilderRow')
             row1.append(
-                $('<label>').attr('class', 'viewerBuilderLabel').text('1. Layer')
+                $('<label>').attr('class', 'viewerBuilderLabel').text('Layer')
             )
             const layerSel = $('<select>').attr('class', 'viewerBuilderSelect')
             layers.forEach((l) => {
+                const statusTxt =
+                    l.features.length > 0
+                        ? `${l.features.length} features`
+                        : l.on
+                        ? '0 features'
+                        : 'off — loads on select'
                 layerSel.append(
                     $('<option>')
                         .attr('value', l.name)
                         .prop('selected', l.name === selectedLayerName)
-                        .text(
-                            `${l.displayName}${l.on ? '' : ' (off)'} · ${l.features.length} features`
-                        )
+                        .text(`${l.displayName} (${statusTxt})`)
                 )
             })
-            layerSel.on('change', function () {
+            layerSel.on('change', async function () {
                 selectedLayerName = $(this).val()
+                const picked = getLayerEntry()
+                if (
+                    picked &&
+                    !picked.on &&
+                    typeof opts?.onEnsureLayerLoaded === 'function'
+                ) {
+                    loadingLayer = true
+                    render()
+                    const refreshed = await opts.onEnsureLayerLoaded(selectedLayerName)
+                    if (Array.isArray(refreshed)) layers = refreshed
+                    loadingLayer = false
+                }
                 currentConfig = null
                 ensureConfigForLayer(false)
                 render()
@@ -517,29 +601,46 @@ export function renderGraphBuilder(container, opts) {
             wrap.append(row1)
         }
 
-        // Step 2: Scope buttons
+        // Step 2: Scope buttons + live selected-feature pill
         const row2 = $('<div>').attr('class', 'viewerBuilderRow')
-        row2.append(
-            $('<label>')
-                .attr('class', 'viewerBuilderLabel')
-                .text(isEditMode ? 'Scope' : '2. Scope')
-        )
-        const scopeGroup = $('<div>').attr('class', 'viewerActionGroup')
+        row2.append($('<label>').attr('class', 'viewerBuilderLabel').text('Scope'))
+        const scopeWrap = $('<div>').css({
+            display: 'flex',
+            'align-items': 'center',
+            gap: '6px',
+            'flex-wrap': 'wrap',
+        })
+        const scopeGroup = $('<div>').attr('class', 'viewerSegGroup')
+        const featureMatchesLayer =
+            hasFeature &&
+            (!featureLayerName || featureLayerName === selectedLayerName)
         ;[
-            { id: 'layer', label: 'All in Layer', disabled: false, tip: 'Plot all features in this layer' },
-            { id: 'viewport', label: 'Viewport', disabled: false, tip: 'Plot features visible inside the current map view' },
+            {
+                id: 'layer',
+                label: 'Layer',
+                disabled: false,
+                tip: 'Plot all features in this layer',
+            },
+            {
+                id: 'viewport',
+                label: 'Viewport',
+                disabled: false,
+                tip: 'Plot features visible inside the current map view',
+            },
             {
                 id: 'feature',
                 label: 'Feature',
-                disabled: !hasFeature,
-                tip: hasFeature
-                    ? 'Plot only the currently selected feature'
-                    : 'Select a feature on the map to enable Feature scope',
+                disabled: !featureMatchesLayer,
+                tip: featureMatchesLayer
+                    ? `Plot only the selected feature (${featureLabel || 'active'})`
+                    : hasFeature
+                    ? `Selected feature is from ${featureLayerName} — click a feature in this layer`
+                    : 'Click a feature on the map to enable Feature scope',
             },
         ].forEach((sc) => {
             const btn = $('<button>')
                 .attr('type', 'button')
-                .attr('class', 'viewerActBtn' + (scope === sc.id ? ' active' : ''))
+                .attr('class', scope === sc.id ? 'active' : '')
                 .prop('disabled', sc.disabled)
                 .attr('title', sc.tip)
                 .text(sc.label)
@@ -547,25 +648,35 @@ export function renderGraphBuilder(container, opts) {
                     if (sc.disabled) return
                     scope = sc.id
                     currentConfig = { ...currentConfig, scope }
+                    emitLiveChange()
                     render()
                 })
             scopeGroup.append(btn)
         })
-        row2.append(scopeGroup)
+        scopeWrap.append(scopeGroup)
+        if (hasFeature && featureLabel) {
+            scopeWrap.append(
+                $('<span>')
+                    .attr('class', 'viewerSelectedPill')
+                    .text(
+                        featureMatchesLayer
+                            ? `Selected: ${featureLabel}`
+                            : `Map selection: ${featureLabel} (${featureLayerName})`
+                    )
+            )
+        }
+        row2.append(scopeWrap)
         wrap.append(row2)
 
-        // Step 3: Compatible Chart Type Card Grid
+        // Step 3: Visual Chart Type Card Grid (mini SVG icons)
         const chartSection = $('<div>').attr('class', 'viewerBuilderSection')
         chartSection.append(
-            $('<div>')
-                .attr('class', 'viewerBuilderSectionLabel')
-                .html(
-                    `${isEditMode ? 'Chart Type' : '3. Chart Type'} <span class="viewerBuilderHint">(${fields.numeric.length} numeric · ${fields.categorical.length} categorical${fields.temporal.length ? ` · ${fields.temporal.length} time` : ''})</span>`
-                )
+            $('<div>').attr('class', 'viewerBuilderSectionLabel').text('Chart Type')
         )
         const grid = $('<div>').attr('class', 'viewerChartCardGrid')
         compat.forEach((ct) => {
-            const isSel = currentConfig?.type === ct.id
+            const activeType = currentConfig?.chartType || currentConfig?.type
+            const isSel = activeType === ct.id
             const card = $('<button>')
                 .attr('type', 'button')
                 .attr(
@@ -579,48 +690,45 @@ export function renderGraphBuilder(container, opts) {
                     currentConfig = buildDefaultConfigForType(ct.id, fields, {
                         scope,
                     })
+                    emitLiveChange()
                     render()
                 })
-            card.append($('<span>').attr('class', 'viewerChartCardName').text(ct.label))
             card.append(
                 $('<span>')
-                    .attr('class', 'viewerChartCardBadge')
-                    .text(
-                        ct.status === 'ideal'
-                            ? 'fit'
-                            : ct.status === 'possible'
-                            ? 'ok'
-                            : 'n/a'
-                    )
+                    .attr('class', 'viewerChartCardIcon')
+                    .html(CHART_ICONS[ct.id] || '')
+            )
+            card.append(
+                $('<span>').attr('class', 'viewerChartCardName').text(ct.label)
             )
             grid.append(card)
         })
         chartSection.append(grid)
         wrap.append(chartSection)
 
-        // Step 4: Dynamic Field Dropdowns for the chosen chart type
+        // Step 4: Field Mapping with friendly names & color-coded type pill
         const fieldsBox = $('<div>').attr('class', 'viewerBuilderSection')
         fieldsBox.append(
-            $('<div>')
-                .attr('class', 'viewerBuilderSectionLabel')
-                .text(isEditMode ? 'Field Mapping' : '4. Field Mapping')
+            $('<div>').attr('class', 'viewerBuilderSectionLabel').text('Fields')
         )
 
+        const kindMap = new Map(fields.all.map((f) => [f.name, f.kind]))
         const allOptions = fields.all.map((f) => ({
             value: f.name,
-            label: `${f.name} (${f.kind})`,
+            label: formatFieldLabel(f.name),
+            kind: f.kind,
         }))
 
         const addFieldSelect = (label, key, allowEmpty = false) => {
-            const r = $('<div>').attr('class', 'viewerBuilderRow')
+            const r = $('<div>').attr('class', 'viewerBuilderFieldRow')
             r.append($('<label>').attr('class', 'viewerBuilderLabel').text(label))
             const sel = $('<select>').attr('class', 'viewerBuilderSelect')
             if (allowEmpty) {
-                sel.append($('<option>').attr('value', '').text('— None —'))
+                sel.append($('<option>').attr('value', '').text('None'))
             }
             const cur = currentConfig?.[key] || ''
             if (cur && !allOptions.some((o) => o.value === cur)) {
-                sel.append($('<option>').attr('value', cur).text(cur))
+                sel.append($('<option>').attr('value', cur).text(formatFieldLabel(cur)))
             }
             allOptions.forEach((o) => {
                 sel.append(
@@ -630,108 +738,149 @@ export function renderGraphBuilder(container, opts) {
                         .text(o.label)
                 )
             })
+            const badge = $('<span>').attr('class', 'viewerFieldTypeBadge')
+            const syncBadge = (fieldVal) => {
+                const k = kindMap.get(fieldVal)
+                const meta = k ? KIND_LABELS[k] : null
+                if (meta) {
+                    badge
+                        .text(meta.label)
+                        .css({
+                            color: meta.color,
+                            'border-color': meta.color,
+                            display: 'inline-block',
+                        })
+                } else {
+                    badge.css('display', 'none').text('')
+                }
+            }
+            syncBadge(cur)
             sel.on('change', function () {
                 const v = $(this).val()
                 currentConfig = { ...currentConfig, [key]: v || undefined }
+                syncBadge(v)
+                emitLiveChange()
             })
-            r.append(sel)
+            r.append(sel, badge)
             fieldsBox.append(r)
         }
 
-        const t = currentConfig?.type || 'scatter'
+        const t = currentConfig?.chartType || currentConfig?.type || 'scatter'
         if (t === 'scatter') {
             addFieldSelect('X Axis', 'xField', false)
             addFieldSelect('Y Axis', 'yField', false)
             addFieldSelect('Color By', 'colorField', true)
         } else if (t === 'histogram') {
-            addFieldSelect('Value Field', 'valueField', false)
+            addFieldSelect('Value', 'valueField', false)
         } else if (t === 'line') {
             addFieldSelect('X / Time', 'xField', false)
             addFieldSelect('Y Axis', 'yField', false)
-            addFieldSelect('Series By', 'seriesField', true)
+            addFieldSelect('Series', 'seriesField', true)
         } else if (t === 'bar') {
             addFieldSelect('Group By', 'groupBy', true)
             addFieldSelect('Y Value', 'yField', true)
         } else if (t === 'boxplot') {
             addFieldSelect('Category', 'categoryField', true)
-            addFieldSelect('Value Field', 'valueField', false)
+            addFieldSelect('Value', 'valueField', false)
         } else if (t === 'pie') {
             addFieldSelect('Category', 'categoryField', false)
         } else if (t === 'polar') {
-            addFieldSelect('Angle Field', 'xField', false)
+            addFieldSelect('Angle', 'xField', false)
             addFieldSelect('Radius', 'yField', true)
         } else if (t === 'heatmap') {
             addFieldSelect('X Axis', 'xField', false)
             addFieldSelect('Y Axis', 'yField', false)
             addFieldSelect('Value', 'valueField', true)
         } else if (t === 'radar' || t === 'parallel') {
-            const info = $('<div>')
-                .attr('class', 'viewerBuilderHint')
-                .text(
-                    `Using numeric fields: ${(currentConfig.fields || []).join(', ') || 'none'}`
-                )
-            fieldsBox.append(info)
+            fieldsBox.append(
+                $('<div>')
+                    .attr('class', 'viewerBuilderHint')
+                    .text(
+                        `Axes: ${(currentConfig.fields || []).map(formatFieldLabel).join(', ') || 'none'}`
+                    )
+            )
         } else if (t === 'sunburst' || t === 'treemap' || t === 'sankey') {
-            const info = $('<div>')
-                .attr('class', 'viewerBuilderHint')
-                .text(
-                    `Hierarchy ranks: ${(currentConfig.hierarchyFields || []).join(' → ') || 'none'}`
-                )
-            fieldsBox.append(info)
+            fieldsBox.append(
+                $('<div>')
+                    .attr('class', 'viewerBuilderHint')
+                    .text(
+                        `Levels: ${(currentConfig.hierarchyFields || []).join(' → ') || 'none'}`
+                    )
+            )
         }
-
-        // Title input
-        const titleRow = $('<div>').attr('class', 'viewerBuilderRow')
-        titleRow.append($('<label>').attr('class', 'viewerBuilderLabel').text('Title'))
-        const titleInput = $('<input>')
-            .attr('type', 'text')
-            .attr('class', 'viewerBuilderInput')
-            .val(currentConfig?.title || '')
-            .on('input', function () {
-                currentConfig = { ...currentConfig, title: $(this).val() }
-            })
-        titleRow.append(titleInput)
-        fieldsBox.append(titleRow)
 
         wrap.append(fieldsBox)
 
-        // Footer actions: Plot + Copy JSON
-        const footer = $('<div>').attr('class', 'viewerBuilderFooter')
-        const applyBtn = $('<button>')
-            .attr('type', 'button')
-            .attr('class', 'viewerActBtn active')
-            .css({ flex: 1, padding: '6px 10px' })
-            .text(isEditMode ? 'Apply Changes' : 'Plot Graph →')
-            .on('click', () => {
-                if (typeof opts?.onApply === 'function') {
-                    opts.onApply({
-                        layerName: selectedLayerName,
-                        config: { ...currentConfig, scope },
-                    })
-                }
-            })
-        const copyBtn = $('<button>')
-            .attr('type', 'button')
-            .attr('class', 'viewerActBtn gold')
-            .attr(
-                'title',
-                'Copy variables.graphs[] JSON config to paste into Configure'
+        // Pre-plot data readiness feedback + primary button
+        if (!isEditMode) {
+            const count = entry?.features?.length || 0
+            const readyMsg = loadingLayer
+                ? 'Loading layer features...'
+                : count > 0
+                ? `Ready · ${count} ${count === 1 ? 'feature' : 'features'} available`
+                : entry?.on
+                ? 'This layer currently has 0 features loaded.'
+                : 'Layer is off — it will turn on when you plot.'
+            wrap.append(
+                $('<div>')
+                    .attr(
+                        'class',
+                        'viewerBuilderReadiness ' +
+                            (count > 0 ? 'ok' : loadingLayer ? 'loading' : 'warn')
+                    )
+                    .text(readyMsg)
             )
-            .text('Copy JSON')
-            .on('click', function () {
-                const json = JSON.stringify(currentConfig, null, 2)
-                if (navigator.clipboard?.writeText) {
-                    navigator.clipboard.writeText(json).catch(() => {})
-                }
-                const $b = $(this)
-                $b.text('✓ Copied')
-                setTimeout(() => $b.text('Copy JSON'), 1400)
-            })
-        footer.append(applyBtn, copyBtn)
-        wrap.append(footer)
+
+            const footer = $('<div>').attr('class', 'viewerBuilderFooter')
+            footer.append(
+                $('<button>')
+                    .attr('type', 'button')
+                    .attr('class', 'viewerActBtn active')
+                    .css({ flex: 1, padding: '6px 10px' })
+                    .text('Plot Graph →')
+                    .on('click', () => {
+                        if (typeof opts?.onApply === 'function') {
+                            opts.onApply({
+                                layerName: selectedLayerName,
+                                config: {
+                                    ...currentConfig,
+                                    chartType:
+                                        currentConfig.chartType ||
+                                        currentConfig.type ||
+                                        'scatter',
+                                    type:
+                                        currentConfig.chartType ||
+                                        currentConfig.type ||
+                                        'scatter',
+                                    source: currentConfig.source || 'geojson',
+                                    scope,
+                                },
+                            })
+                        }
+                    })
+            )
+            wrap.append(footer)
+        }
 
         container.append(wrap)
     }
 
     render()
+
+    return {
+        updateSelection(next) {
+            hasFeature = Boolean(next?.hasFeature)
+            featureLabel = next?.featureLabel || null
+            featureLayerName = next?.featureLayerName || null
+            if (!hasFeature && scope === 'feature') {
+                scope = 'layer'
+                if (currentConfig) currentConfig = { ...currentConfig, scope: 'layer' }
+            }
+            render()
+        },
+        refreshLayers(nextLayers) {
+            if (Array.isArray(nextLayers)) layers = nextLayers
+            render()
+        },
+    }
 }

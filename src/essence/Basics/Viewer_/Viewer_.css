@@ -560,34 +560,55 @@
     margin-top: 4px;
 }
 
-/* State 2: Ad-Hoc Graph Builder & Inline Edit Overlay */
+/* State 2: Ad-Hoc Graph Builder & Live-Preview Docked Edit Overlay */
+#viewerCanvasArea.builderDocked {
+    flex-direction: column;
+}
+#viewerCanvasArea.builderDocked #viewerPrimaryPane {
+    flex: 1;
+    min-height: 150px;
+}
 #viewerBuilderOverlay {
     position: absolute;
     inset: 0;
-    background: rgba(15, 16, 16, 0.96);
+    background: rgba(15, 16, 16, 0.97);
     z-index: 20;
     overflow-y: auto;
     padding: 12px;
     justify-content: center;
     align-items: flex-start;
 }
+#viewerBuilderOverlay.docked {
+    position: relative;
+    inset: auto;
+    order: -1;
+    flex: 0 0 auto;
+    max-height: 46%;
+    border-bottom: 1px solid var(--color-c, #08aeea);
+    background: var(--color-a-5, #0f1010);
+    padding: 8px 10px;
+}
 .viewerGraphBuilder {
     width: 100%;
     max-width: 440px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
     color: var(--color-f, #e2e5e7);
+}
+.viewerGraphBuilder.editDocked {
+    max-width: none;
+    gap: 6px;
 }
 .viewerBuilderHeader {
     display: flex;
     align-items: center;
     justify-content: space-between;
     border-bottom: 1px solid var(--color-a1, #3a3e40);
-    padding-bottom: 6px;
+    padding-bottom: 5px;
 }
 .viewerBuilderTitle {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
@@ -595,9 +616,32 @@
 }
 .viewerBuilderRow {
     display: grid;
-    grid-template-columns: 78px 1fr;
+    grid-template-columns: 68px 1fr;
     align-items: center;
     gap: 8px;
+}
+.viewerBuilderFieldRow {
+    display: grid;
+    grid-template-columns: 68px 1fr auto;
+    align-items: center;
+    gap: 6px;
+}
+.viewerFieldTypeBadge {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 1px 5px;
+    border: 1px solid var(--color-a1, #3a3e40);
+    background: rgba(255, 255, 255, 0.03);
+    min-width: 34px;
+    text-align: center;
+}
+.viewerSelectedPill {
+    font-size: 10.5px;
+    color: #38d39f;
+    background: rgba(56, 211, 159, 0.12);
+    border: 1px solid rgba(56, 211, 159, 0.35);
+    padding: 1px 6px;
 }
 .viewerBuilderLabel {
     font-size: 11px;
@@ -617,7 +661,7 @@
 .viewerBuilderSection {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
 }
 .viewerBuilderSectionLabel {
     font-size: 10.5px;
@@ -635,30 +679,40 @@
 }
 .viewerChartCardGrid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 5px;
 }
 .viewerChartCard {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    gap: 4px;
+    justify-content: center;
+    gap: 3px;
     background: var(--color-a, #1d1f20);
     border: 1px solid var(--color-a1, #3a3e40);
     color: var(--color-f, #e2e5e7);
-    padding: 5px 6px;
-    font-size: 10.5px;
+    padding: 5px 4px;
+    font-size: 10px;
     cursor: pointer;
-    text-align: left;
+    text-align: center;
 }
-.viewerChartCard.ideal {
-    border-left: 2px solid #38d39f;
+.viewerChartCard:hover:not(:disabled) {
+    border-color: var(--color-a5, #9ca3a8);
+    background: var(--color-a1-5, #2c2f30);
 }
-.viewerChartCard.possible {
-    border-left: 2px solid var(--color-h, #dbb658);
+.viewerChartCardIcon {
+    display: block;
+    width: 34px;
+    height: 20px;
+    color: var(--color-a5, #9ca3a8);
+}
+.viewerChartCardIcon svg {
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 .viewerChartCard.disabled {
-    opacity: 0.35;
+    opacity: 0.3;
     cursor: not-allowed;
 }
 .viewerChartCard.selected {
@@ -667,16 +721,28 @@
     color: #fff;
     font-weight: 600;
 }
-.viewerChartCardBadge {
-    font-size: 9px;
-    text-transform: uppercase;
-    color: var(--color-a5, #9ca3a8);
+.viewerBuilderReadiness {
+    font-size: 11px;
+    padding: 5px 8px;
+    border: 1px solid var(--color-a1, #3a3e40);
+}
+.viewerBuilderReadiness.ok {
+    color: #38d39f;
+    border-color: rgba(56, 211, 159, 0.35);
+    background: rgba(56, 211, 159, 0.08);
+}
+.viewerBuilderReadiness.warn {
+    color: var(--color-h, #dbb658);
+    border-color: rgba(219, 182, 88, 0.35);
+    background: rgba(219, 182, 88, 0.08);
+}
+.viewerBuilderReadiness.loading {
+    color: var(--color-c, #08aeea);
 }
 .viewerBuilderFooter {
     display: flex;
     gap: 6px;
-    border-top: 1px solid var(--color-a1, #3a3e40);
-    padding-top: 8px;
+    padding-top: 2px;
 }
 .viewerBuilderEmpty {
     font-size: 11.5px;

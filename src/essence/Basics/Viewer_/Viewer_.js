@@ -25,6 +25,25 @@ let splitRenderer = null
 let splitMode = false
 let splitGraphIndex = -1
 let resizeObserver = null
+let builderController = null
+
+function getFeatureDisplayName(feature) {
+    if (!feature?.properties) return null
+    return (
+        feature.properties.name ||
+        feature.properties.title ||
+        feature.properties.id ||
+        feature.id ||
+        null
+    )
+}
+
+function isBuilderOpen() {
+    return Boolean(
+        Viewer_.builderOverlay &&
+            Viewer_.builderOverlay.css('display') !== 'none'
+    )
+}
 
 function getItemTag(item) {
     if (!item) return 'ITEM'
@@ -106,7 +125,7 @@ function createHostApi() {
                 Viewer_.changeImages(feature, layer)
             }
         },
-        openGraphEditor: (item, onApply) => {
+        openGraphEditor: (item, onApply, onLiveChange) => {
             openBuilderOverlay({
                 initialLayerName:
                     item?.layerName ||
@@ -115,6 +134,7 @@ function createHostApi() {
                 initialConfig: item?.config || null,
                 isEditMode: true,
                 onApply,
+                onLiveChange,
             })
         },
     }
@@ -231,9 +251,17 @@ async function activateGraphLayer(entry) {
 }
 
 function closeBuilderOverlay() {
+    builderController = null
     if (Viewer_.builderOverlay) {
-        Viewer_.builderOverlay.css('display', 'none').empty()
+        Viewer_.builderOverlay
+            .removeClass('docked')
+            .css('display', 'none')
+            .empty()
     }
+    if (Viewer_.canvasArea) {
+        Viewer_.canvasArea.removeClass('builderDocked')
+    }
+    if (host) host.resize()
 }
 
 function openBuilderOverlay(opts = {}) {
@@ -243,18 +271,50 @@ function openBuilderOverlay(opts = {}) {
         opts.initialLayerName ||
         Viewer_.items?.[Viewer_.lastImageId]?.layerName ||
         Viewer_.layer?.options?.layerName ||
+        layers.find((l) => l.on && l.features.length > 0)?.name ||
         layers.find((l) => l.on)?.name ||
         layers[0]?.name ||
         null
 
-    Viewer_.builderOverlay.css('display', 'flex').empty()
-    renderGraphBuilder(Viewer_.builderOverlay, {
+    const isEditMode = Boolean(opts.isEditMode)
+    Viewer_.builderOverlay
+        .toggleClass('docked', isEditMode)
+        .css('display', 'flex')
+        .empty()
+    if (Viewer_.canvasArea) {
+        Viewer_.canvasArea.toggleClass('builderDocked', isEditMode)
+    }
+    if (isEditMode && host) {
+        setTimeout(() => host.resize(), 0)
+    }
+
+    builderController = renderGraphBuilder(Viewer_.builderOverlay, {
         layers,
         initialLayerName: currentLayerName,
         initialConfig: opts.initialConfig || null,
         hasFeature: Boolean(Viewer_.feature),
-        isEditMode: Boolean(opts.isEditMode),
+        featureLabel: getFeatureDisplayName(Viewer_.feature),
+        featureLayerName: Viewer_.layer?.options?.layerName || null,
+        isEditMode,
         onCancel: closeBuilderOverlay,
+        onEnsureLayerLoaded: async (layerName) => {
+            const layerData = L_.layers?.data?.[layerName]
+            if (
+                layerData &&
+                !L_.layers.on?.[layerName] &&
+                typeof L_.toggleLayer === 'function'
+            ) {
+                try {
+                    await L_.toggleLayer(layerData)
+                } catch (e) {}
+            }
+            return collectMissionVectorLayers()
+        },
+        onLiveChange: (payload) => {
+            if (typeof opts.onLiveChange === 'function') {
+                opts.onLiveChange(payload)
+            }
+        },
         onApply: async ({ layerName, config }) => {
             closeBuilderOverlay()
             if (typeof opts.onApply === 'function') {
@@ -271,12 +331,21 @@ function openBuilderOverlay(opts = {}) {
                     await L_.toggleLayer(layerData)
                 } catch (e) {}
             }
+            const normalizedCfg = {
+                ...config,
+                chartType: config.chartType || config.type || 'scatter',
+                type: config.chartType || config.type || 'scatter',
+                source:
+                    config.source && config.source !== 'features'
+                        ? config.source
+                        : 'geojson',
+            }
             const newItem = {
                 type: 'graph',
                 graphId: `adhoc-${Date.now()}`,
-                name: config.title || `${config.type} Graph`,
+                name: normalizedCfg.title || `${normalizedCfg.chartType} Graph`,
                 layerName,
-                config,
+                config: normalizedCfg,
                 adhoc: true,
             }
             const nextItems = [...(Viewer_.items || []), newItem]
@@ -672,10 +741,43 @@ var Viewer_ = {
         if (splitMode) renderSplitPane()
     },
 
+    onFeatureDeselect: function () {
+        this.feature = null
+        this.layer = null
+        if (isBuilderOpen() && builderController) {
+            builderController.updateSelection({
+                hasFeature: false,
+                featureLabel: null,
+                featureLayerName: null,
+            })
+            return
+        }
+        const hasAdhoc = (this.items || []).some((it) => it?.adhoc)
+        if (!hasAdhoc) {
+            this.clearImage()
+        } else {
+            this.highlight(null)
+        }
+    },
+
     // images is [ { 'url': '', 'name': '', 'isPanoramic': false }, ... ]
     // Combines feature imagery with any graphs configured on the layer.
     changeImages: function (feature, layer) {
         const layerName = layer?.options?.layerName || null
+
+        // If the Ad-Hoc Graph Builder is open, update its live selection context
+        // instead of clobbering the Viewer behind the builder overlay.
+        if (isBuilderOpen() && builderController) {
+            Viewer_.feature = feature
+            Viewer_.layer = layer
+            builderController.updateSelection({
+                hasFeature: Boolean(feature),
+                featureLabel: getFeatureDisplayName(feature),
+                featureLayerName: layerName,
+            })
+            return
+        }
+
         const layerData = layerName ? L_.layers?.data?.[layerName] : null
         let images = L_.propertiesToImages(
             feature.properties,
