@@ -9,8 +9,8 @@ The Sites Tool lets mission curators define a searchable list of single sites an
 ### Interface
 
 - **Filter bar**: Type to filter across site names, subtitles, subsite names, and descriptions. Use the **All / Tours / Sites** pill to narrow by multi-stop tours or single sites.
-- **Detail drawer**: Click any item to slide open its detail view and fly the map to that location. Click the dimmed left edge, **All Sites**, or press `Esc` to return to the list.
-- **Subsite stepper**: For multi-stop tours, use the `<` and `>` buttons, the stop dropdown, progress segments, map pins, or keyboard `←` / `→` arrows to step through subsites.
+- **Detail drawer**: Click any item to slide open its detail view and fly the map to that location. Click the dimmed left edge or **All Sites** to return to the list.
+- **Subsite stepper**: For multi-stop tours, use the `<` and `>` buttons, the stop dropdown, progress segments, or map pins to step through subsites.
 - **Image lightbox**: Click a stop's image to view it enlarged.
 - **Copy Link**: Copies a deep link (`?tools=SitesTool$...`) that reopens MMGIS directly at the active site and stop.
 

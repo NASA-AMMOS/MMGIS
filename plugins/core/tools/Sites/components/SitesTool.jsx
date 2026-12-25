@@ -313,29 +313,6 @@ export default function SitesToolApp({
         [activeSite, clampedStopIdx, hasSubsites, visitSiteStop]
     )
 
-    // Keyboard navigation when detail drawer is open
-    useEffect(() => {
-        if (!drawerOpen) return
-        const onKeyDown = (event) => {
-            if (lightboxOpen) return
-            const tag = event.target?.tagName
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-
-            if (event.key === 'Escape') {
-                event.preventDefault()
-                handleCloseDrawer()
-            } else if (event.key === 'ArrowLeft' && hasSubsites) {
-                event.preventDefault()
-                handleStep(-1)
-            } else if (event.key === 'ArrowRight' && hasSubsites) {
-                event.preventDefault()
-                handleStep(1)
-            }
-        }
-        window.addEventListener('keydown', onKeyDown)
-        return () => window.removeEventListener('keydown', onKeyDown)
-    }, [drawerOpen, handleCloseDrawer, handleStep, hasSubsites, lightboxOpen])
-
     const handleCopyLink = useCallback(() => {
         if (!activeSite || !activeStop) return
         const token = encodeToolState(
@@ -601,7 +578,7 @@ export default function SitesToolApp({
                                             <i className="mdi mdi-link-variant mdi-16px" />
                                         </IconButton>
                                     </Tooltip>
-                                    <Tooltip content="Close site (Esc)" placement="bottom">
+                                    <Tooltip content="Close site" placement="bottom">
                                         <IconButton
                                             size="sm"
                                             aria-label="Close site"
@@ -620,7 +597,7 @@ export default function SitesToolApp({
                                     <IconButton
                                         size="md"
                                         aria-label="Previous subsite"
-                                        title="Previous subsite (←)"
+                                        title="Previous subsite"
                                         disabled={clampedStopIdx === 0}
                                         onClick={() => handleStep(-1)}
                                     >
@@ -640,7 +617,7 @@ export default function SitesToolApp({
                                     <IconButton
                                         size="md"
                                         aria-label="Next subsite"
-                                        title="Next subsite (→)"
+                                        title="Next subsite"
                                         disabled={
                                             clampedStopIdx >=
                                             activeSite.subsites.length - 1
@@ -747,11 +724,6 @@ export default function SitesToolApp({
                             >
                                 ← All Sites
                             </Button>
-                            {hasSubsites && (
-                                <span className="st-kbdHint">
-                                    <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Esc</kbd> back
-                                </span>
-                            )}
                         </div>
                     </section>
                 </>
@@ -770,7 +742,9 @@ export default function SitesToolApp({
                     className="st-lightboxPopup"
                 >
                     <div className="st-lightboxHeader">
-                        <Modal.Title>{activeStop?.name || 'Image'}</Modal.Title>
+                        <Modal.Title className="st-lightboxTitle">
+                            {activeStop?.name || 'Image'}
+                        </Modal.Title>
                         <IconButton
                             size="sm"
                             aria-label="Close image"
@@ -779,11 +753,13 @@ export default function SitesToolApp({
                             <i className="mdi mdi-close mdi-16px" />
                         </IconButton>
                     </div>
-                    <img
-                        className="st-lightboxImg"
-                        src={stopImageUrl}
-                        alt={activeStop?.name || ''}
-                    />
+                    <div className="st-lightboxBody">
+                        <img
+                            className="st-lightboxImg"
+                            src={stopImageUrl}
+                            alt={activeStop?.name || ''}
+                        />
+                    </div>
                     {activeStop?.imageCaption && (
                         <div className="st-lightboxCaption">
                             {activeStop.imageCaption}
