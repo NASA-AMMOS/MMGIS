@@ -14,6 +14,7 @@ import { createGifRenderer } from './renderers/GifRenderer'
 import { createGraphRenderer } from './renderers/GraphRenderer'
 import defaultGraphRegistry from './graph/GraphRegistry'
 import { layerGraphsToItems } from './graph/GraphConfig'
+import { renderGraphBuilder } from './graph/GraphBuilder'
 
 import './Viewer_.css'
 
@@ -105,7 +106,265 @@ function createHostApi() {
                 Viewer_.changeImages(feature, layer)
             }
         },
+        openGraphEditor: (item, onApply) => {
+            openBuilderOverlay({
+                initialLayerName:
+                    item?.layerName ||
+                    Viewer_.layer?.options?.layerName ||
+                    null,
+                initialConfig: item?.config || null,
+                isEditMode: true,
+                onApply,
+            })
+        },
     }
+}
+
+function extractLayerFeatures(layerName) {
+    if (!layerName) return []
+    const uuid =
+        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
+    const leafletLayer =
+        L_.layers?.layer?.[layerName] ||
+        (uuid ? L_.layers?.layer?.[uuid] : null)
+    const out = []
+    const walk = (grp) => {
+        if (!grp) return
+        if (grp.feature) {
+            out.push(grp.feature)
+            return
+        }
+        if (typeof grp.eachLayer === 'function') {
+            grp.eachLayer((sub) => walk(sub))
+        }
+    }
+    walk(leafletLayer)
+    if (out.length === 0 && Array.isArray(leafletLayer?._sourceGeoJSON?.features)) {
+        return leafletLayer._sourceGeoJSON.features
+    }
+    return out
+}
+
+function collectMissionGraphLayers() {
+    if (!L_.layers?.data) return []
+    const results = []
+    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
+        if (!layerData || typeof layerData !== 'object') continue
+        const graphs = layerGraphsToItems(layerData, layerName)
+        if (graphs.length > 0) {
+            results.push({
+                name: layerName,
+                displayName: layerData.display_name || layerName,
+                on: Boolean(L_.layers.on?.[layerName]),
+                layerData,
+                graphs,
+            })
+        }
+    }
+    return results
+}
+
+function collectMissionVectorLayers() {
+    if (!L_.layers?.data) return []
+    const results = []
+    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
+        if (!layerData || typeof layerData !== 'object') continue
+        if (!['vector', 'vectortile', 'query'].includes(layerData.type)) continue
+        results.push({
+            name: layerName,
+            displayName: layerData.display_name || layerName,
+            on: Boolean(L_.layers.on?.[layerName]),
+            layerData,
+            features: extractLayerFeatures(layerName),
+        })
+    }
+    return results
+}
+
+async function zoomToLayerExtent(layerName, layerData) {
+    const map = Viewer_.Map_?.map
+    if (!map) return
+    const uuid =
+        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
+    const rendered =
+        L_.layers?.layer?.[layerName] ||
+        (uuid ? L_.layers?.layer?.[uuid] : null)
+    try {
+        if (typeof rendered?.getBounds === 'function') {
+            const b = rendered.getBounds()
+            if (b && typeof b.isValid === 'function' && b.isValid()) {
+                map.fitBounds(b, { padding: [32, 32], maxZoom: 15 })
+                return
+            }
+        }
+    } catch (e) {}
+    if (Array.isArray(layerData?.boundingBox) && layerData.boundingBox.length === 4) {
+        const [w, s, e, n] = layerData.boundingBox.map(Number)
+        if ([w, s, e, n].every(Number.isFinite)) {
+            map.fitBounds(
+                [
+                    [s, w],
+                    [n, e],
+                ],
+                { padding: [32, 32], maxZoom: 15 }
+            )
+        }
+    }
+}
+
+async function activateGraphLayer(entry) {
+    if (!entry) return
+    if (!L_.layers.on?.[entry.name] && typeof L_.toggleLayer === 'function') {
+        try {
+            await L_.toggleLayer(entry.layerData)
+        } catch (e) {}
+    }
+    await zoomToLayerExtent(entry.name, entry.layerData)
+    const graphItems = layerGraphsToItems(entry.layerData, entry.name)
+    if (graphItems.length > 0) {
+        Viewer_.setItems(graphItems, {
+            feature: null,
+            layer: null,
+            initialIndex: 0,
+        })
+    }
+}
+
+function closeBuilderOverlay() {
+    if (Viewer_.builderOverlay) {
+        Viewer_.builderOverlay.css('display', 'none').empty()
+    }
+}
+
+function openBuilderOverlay(opts = {}) {
+    if (!Viewer_.builderOverlay) return
+    const layers = collectMissionVectorLayers()
+    const currentLayerName =
+        opts.initialLayerName ||
+        Viewer_.items?.[Viewer_.lastImageId]?.layerName ||
+        Viewer_.layer?.options?.layerName ||
+        layers.find((l) => l.on)?.name ||
+        layers[0]?.name ||
+        null
+
+    Viewer_.builderOverlay.css('display', 'flex').empty()
+    renderGraphBuilder(Viewer_.builderOverlay, {
+        layers,
+        initialLayerName: currentLayerName,
+        initialConfig: opts.initialConfig || null,
+        hasFeature: Boolean(Viewer_.feature),
+        isEditMode: Boolean(opts.isEditMode),
+        onCancel: closeBuilderOverlay,
+        onApply: async ({ layerName, config }) => {
+            closeBuilderOverlay()
+            if (typeof opts.onApply === 'function') {
+                opts.onApply({ layerName, config })
+                return
+            }
+            const layerData = L_.layers?.data?.[layerName]
+            if (
+                layerData &&
+                !L_.layers.on?.[layerName] &&
+                typeof L_.toggleLayer === 'function'
+            ) {
+                try {
+                    await L_.toggleLayer(layerData)
+                } catch (e) {}
+            }
+            const newItem = {
+                type: 'graph',
+                graphId: `adhoc-${Date.now()}`,
+                name: config.title || `${config.type} Graph`,
+                layerName,
+                config,
+                adhoc: true,
+            }
+            const nextItems = [...(Viewer_.items || []), newItem]
+            Viewer_.setItems(nextItems, {
+                feature: Viewer_.feature || null,
+                layer: Viewer_.layer || null,
+                initialIndex: nextItems.length - 1,
+            })
+        },
+    })
+}
+
+function renderGraphsLanding() {
+    if (!Viewer_.imageIntro) return
+    Viewer_.imageIntro.empty()
+    const graphLayers = collectMissionGraphLayers()
+    const vectorLayers = collectMissionVectorLayers()
+
+    const wrap = $('<div>').attr('class', 'viewerLanding')
+    if (graphLayers.length > 0) {
+        wrap.append(
+            $('<div>')
+                .attr('class', 'viewerLandingTitle')
+                .text(`Graph-Enabled Layers (${graphLayers.length})`)
+        )
+        wrap.append(
+            $('<div>')
+                .attr('class', 'viewerLandingSub')
+                .text(
+                    'Click a layer to turn it on, zoom to its full extent, and open its graphs.'
+                )
+        )
+        const list = $('<div>').attr('class', 'viewerLandingList')
+        graphLayers.forEach((entry) => {
+            const types = Array.from(
+                new Set(entry.graphs.map((g) => g.config?.type || 'graph'))
+            ).join(', ')
+            const row = $('<button>')
+                .attr('type', 'button')
+                .attr('class', 'viewerLandingRow')
+                .on('click', () => activateGraphLayer(entry))
+            const left = $('<div>').attr('class', 'viewerLandingRowInfo')
+            left.append(
+                $('<div>')
+                    .attr('class', 'viewerLandingRowName')
+                    .text(entry.displayName)
+            )
+            left.append(
+                $('<div>')
+                    .attr('class', 'viewerLandingRowMeta')
+                    .text(
+                        `${entry.graphs.length} ${
+                            entry.graphs.length === 1 ? 'graph' : 'graphs'
+                        } · ${types}`
+                    )
+            )
+            const badge = $('<span>')
+                .attr(
+                    'class',
+                    'viewerLandingBadge ' + (entry.on ? 'on' : 'off')
+                )
+                .text(entry.on ? 'ON · Zoom →' : 'OFF · Turn On & Zoom →')
+            row.append(left, badge)
+            list.append(row)
+        })
+        wrap.append(list)
+    } else {
+        wrap.append(
+            $('<div>')
+                .attr('class', 'viewerLandingSub')
+                .text('Select any imagery- or graph-enabled feature on the map.')
+        )
+    }
+
+    if (vectorLayers.length > 0) {
+        const actions = $('<div>').attr('class', 'viewerLandingActions')
+        actions.append(
+            $('<button>')
+                .attr('type', 'button')
+                .attr('class', 'viewerActBtn gold')
+                .css({ width: '100%', padding: '6px 10px' })
+                .text('+ Build Ad-Hoc Graph from Any Layer')
+                .on('click', () => openBuilderOverlay())
+        )
+        wrap.append(actions)
+    }
+
+    Viewer_.imageIntro.append(wrap)
 }
 
 var Viewer_ = {
@@ -175,7 +434,16 @@ var Viewer_ = {
             .on('click', () => {
                 toggleSplitMode()
             })
-        chromeRight.append(this.splitToggleBtn)
+        this.newGraphBtn = $('<button>')
+            .attr('id', 'viewerNewGraphBtn')
+            .attr('type', 'button')
+            .attr('class', 'viewerActBtn gold')
+            .attr('title', 'Build an ad-hoc graph from any vector or query layer')
+            .text('+ Graph')
+            .on('click', () => {
+                openBuilderOverlay()
+            })
+        chromeRight.append(this.newGraphBtn, this.splitToggleBtn)
         this.chromeTop.append(this.tabStrip).append(chromeRight)
         this.viewer.append(this.chromeTop)
 
@@ -225,20 +493,16 @@ var Viewer_ = {
                 position: 'absolute',
                 width: '100%',
                 height: '100%',
+                overflow: 'auto',
             })
         this.primaryPane.append(this.imageIntro)
 
-        const introMessage = $('<div>')
-            .css({
-                position: 'absolute',
-                top: '50%',
-                left: '50%',
-                transform: 'translateX(-50%) translateY(-50%)',
-                width: '220px',
-                'text-align': 'center',
-            })
-            .html('To begin, select any imagery- or graph-enabled feature.')
-        this.imageIntro.append(introMessage)
+        this.builderOverlay = $('<div>')
+            .attr('id', 'viewerBuilderOverlay')
+            .css({ display: 'none' })
+        this.canvasArea.append(this.builderOverlay)
+
+        renderGraphsLanding()
 
         this.lookupPath = L_.missionPath + 'Data/mosaic_parameters.csv'
 
@@ -251,8 +515,10 @@ var Viewer_ = {
                 if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
                 hostApi.setActionStripVisible(false)
                 hostApi.setStatusBar(null, null)
+                closeBuilderOverlay()
+                renderGraphsLanding()
                 hostApi.setIntroVisible(true)
-                if (Viewer_.chromeTop) Viewer_.chromeTop.css('display', 'none')
+                updateDropdown([], 0)
                 setSplitMode(false)
             },
             onBeforeShow: (item) => {
@@ -353,11 +619,15 @@ var Viewer_ = {
     clearImage: function () {
         this.images = []
         this.items = []
+        this.feature = null
+        this.layer = null
         this.lastImageId = null
+        closeBuilderOverlay()
         if (host) {
             host.clear()
         } else {
             if (this.baseToolbar) this.baseToolbar.css('display', 'none')
+            renderGraphsLanding()
             if (this.imageIntro) this.imageIntro.css('display', 'block')
         }
     },
@@ -485,7 +755,8 @@ var Viewer_ = {
             this.wasInitialized &&
             (!Viewer_.items || Viewer_.items.length === 0)
         ) {
-            this.loadDefaultLayerGraphs()
+            renderGraphsLanding()
+            updateDropdown([], 0)
         }
         if (host) {
             host.resize()
@@ -819,8 +1090,11 @@ function updateDropdown(items, selectedIndex) {
     items = items || []
 
     const hasItems = items.length > 0
+    const graphLayers = !hasItems ? collectMissionGraphLayers() : []
+    const vectorLayers = !hasItems ? collectMissionVectorLayers() : []
+    const showChrome = hasItems || graphLayers.length > 0 || vectorLayers.length > 0
     if (Viewer_.chromeTop) {
-        Viewer_.chromeTop.css('display', hasItems ? 'flex' : 'none')
+        Viewer_.chromeTop.css('display', showChrome ? 'flex' : 'none')
     }
 
     const noImageryName = 'No Imagery'
@@ -836,7 +1110,21 @@ function updateDropdown(items, selectedIndex) {
     // Render VSCode-style Band 1 item tabs (drag-and-drop reorderable)
     if (Viewer_.tabStrip) {
         Viewer_.tabStrip.empty()
-        if (hasItems) {
+        if (!hasItems && (graphLayers.length > 0 || vectorLayers.length > 0)) {
+            const landingTab = $('<button>')
+                .attr('type', 'button')
+                .attr('class', 'viewerTabItem active')
+                .attr('title', 'Graph-enabled layers and ad-hoc graph builder')
+                .on('click', () => {
+                    closeBuilderOverlay()
+                    renderGraphsLanding()
+                })
+            landingTab.append(
+                $('<span>').attr('class', 'viewerTabTag').text('GRAPH')
+            )
+            landingTab.append($('<span>').text('Graphs'))
+            Viewer_.tabStrip.append(landingTab)
+        } else if (hasItems) {
             items.forEach((elm, idx) => {
                 const btn = $('<button>')
                     .attr('type', 'button')

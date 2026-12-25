@@ -18,6 +18,11 @@ import {
     normalizeGraphSpec,
     layerGraphsToItems,
 } from '../../src/essence/Basics/Viewer_/graph/GraphConfig.js'
+import {
+    inspectLayerFields,
+    evaluateChartCompatibility,
+    buildDefaultConfigForType,
+} from '../../src/essence/Basics/Viewer_/graph/GraphBuilder.js'
 
 const SAMPLE_FEATURES = [
     {
@@ -771,5 +776,52 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             ['a']
         )
         expect(styled.children[1].itemStyle.color).toBe('#10b981')
+    })
+
+    test('GraphBuilder inspects fields, evaluates compatibility, and generates default configs', () => {
+        const fields = inspectLayerFields(SAMPLE_FEATURES)
+        expect(fields.numeric).toEqual(expect.arrayContaining(['sol', 'temp', 'humidity']))
+        expect(fields.categorical).toEqual(expect.arrayContaining(['site_id', 'taxon_id']))
+        expect(fields.temporal).toEqual(expect.arrayContaining(['time', 'end_time']))
+
+        const layerCompat = evaluateChartCompatibility({
+            fields,
+            scope: 'layer',
+            hasFeature: false,
+            isTemporal: true,
+        })
+        const scatterLayer = layerCompat.find((c) => c.id === 'scatter')
+        const lineLayer = layerCompat.find((c) => c.id === 'line')
+        expect(scatterLayer.status).toBe('ideal')
+        expect(lineLayer.status).toBe('ideal')
+
+        const fieldsNoArray = { ...fields, array: [] }
+        const featureCompat = evaluateChartCompatibility({
+            fields: fieldsNoArray,
+            scope: 'feature',
+            hasFeature: true,
+            isTemporal: false,
+        })
+        expect(featureCompat.find((c) => c.id === 'scatter').status).toBe('disabled')
+        expect(featureCompat.find((c) => c.id === 'histogram').status).toBe('disabled')
+        expect(featureCompat.find((c) => c.id === 'radar').status).toBe('ideal')
+
+        // When a feature has an arrayProperty (spectra), scatter/line remain valid on feature scope
+        const featureWithArrayCompat = evaluateChartCompatibility({
+            fields,
+            scope: 'feature',
+            hasFeature: true,
+            isTemporal: false,
+        })
+        expect(featureWithArrayCompat.find((c) => c.id === 'scatter').status).not.toBe('disabled')
+
+        const scatterCfg = buildDefaultConfigForType('scatter', fields, { scope: 'layer' })
+        expect(scatterCfg.type).toBe('scatter')
+        expect(scatterCfg.xField).toBeTruthy()
+        expect(scatterCfg.yField).toBeTruthy()
+
+        const lineCfg = buildDefaultConfigForType('line', fields, { scope: 'layer' })
+        expect(lineCfg.temporalMode).toBe('over-time')
+        expect(lineCfg.xField).toBe('time')
     })
 })

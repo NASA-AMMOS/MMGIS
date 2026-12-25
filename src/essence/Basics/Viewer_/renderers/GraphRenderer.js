@@ -787,7 +787,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
             const leftGroup = $('<div>').attr('class', 'viewerActionGroup')
             const config = currentItem?.config || {}
-            const activeScope = config.scope || 'layer'
+            const hasFeature = Boolean(activeFeature)
+            let activeScope = config.scope || 'layer'
+            if (activeScope === 'feature' && !hasFeature) {
+                activeScope = 'layer'
+                if (currentItem?.config) {
+                    currentItem.config = { ...currentItem.config, scope: 'layer' }
+                }
+            }
             const supportedScopes = Array.isArray(typeDef?.supportedScopes)
                 ? typeDef.supportedScopes
                 : ['layer', 'viewport', 'feature']
@@ -795,17 +802,22 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             const scopeTitles = {
                 layer: 'Layer scope: plot all features in this layer',
                 viewport: 'Viewport scope: plot only features inside the current map view',
-                feature: 'Feature scope: plot only the currently selected feature',
+                feature: hasFeature
+                    ? 'Feature scope: plot only the currently selected feature'
+                    : 'Select a feature on the map to enable Feature scope',
             }
             const scopeSeg = $('<div>').attr('class', 'viewerSegGroup')
             supportedScopes.forEach((sc) => {
+                const isDisabled = sc === 'feature' && !hasFeature
                 scopeSeg.append(
                     $('<button>')
                         .attr('type', 'button')
                         .attr('class', sc === activeScope ? 'active' : '')
+                        .prop('disabled', isDisabled)
                         .attr('title', scopeTitles[sc] || `Switch chart scope to ${sc}`)
                         .text(sc)
                         .on('click', () => {
+                            if (isDisabled) return
                             if (!currentItem?.config || currentItem.config.scope === sc) return
                             currentItem.config = { ...currentItem.config, scope: sc }
                             brushedIds = new Set()
@@ -816,49 +828,95 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             leftGroup.append(scopeSeg)
 
             if (canCompare) {
-                leftGroup.append(
-                    $('<button>')
-                        .attr('type', 'button')
-                        .attr('class', 'viewerActBtn gold')
-                        .attr(
-                            'title',
-                            'Freeze the current selection or viewport as a pinned series to compare against another selection'
-                        )
-                        .text('+ Pin Selection')
-                        .on('click', pinCurrentSelection)
-                )
-
                 const availableOverlays = listOverlayableLayers(
                     getCurrentLayerName(),
                     config
                 ).filter((l) => !overlayLayerNames.includes(l.name))
-                if (availableOverlays.length > 0) {
-                    const overlaySel = $('<select>')
-                        .attr('class', 'viewerActSelect')
+
+                const compareWrap = $('<div>').attr('class', 'viewerCompareWrap')
+                const compareBtn = $('<button>')
+                    .attr('type', 'button')
+                    .attr('class', 'viewerActBtn gold')
+                    .attr(
+                        'title',
+                        'Pin a snapshot of the current view/selection or overlay another compatible layer'
+                    )
+                    .text('Compare ▾')
+                const compareMenu = $('<div>')
+                    .attr('class', 'viewerCompareMenu')
+                    .css('display', 'none')
+
+                compareMenu.append(
+                    $('<div>')
+                        .attr('class', 'viewerCompareSection')
+                        .text('Snapshot Current Data')
+                )
+                compareMenu.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', 'viewerCompareItem')
                         .attr(
                             'title',
-                            'Overlay another compatible layer as a second colored dataset on this chart'
+                            'Freeze the current selection, viewport, or time slice so you can pan/select elsewhere and compare'
                         )
-                    overlaySel.append(
-                        $('<option>').attr('value', '').text('+ Overlay layer')
+                        .text('+ Pin Snapshot')
+                        .on('click', () => {
+                            compareMenu.css('display', 'none')
+                            pinCurrentSelection()
+                        })
+                )
+
+                if (availableOverlays.length > 0) {
+                    compareMenu.append(
+                        $('<div>')
+                            .attr('class', 'viewerCompareSection')
+                            .text('Overlay Compatible Layer')
                     )
                     availableOverlays.forEach((l) => {
-                        overlaySel.append(
-                            $('<option>')
-                                .attr('value', l.name)
-                                .text(`${l.displayName} (${l.count})`)
+                        compareMenu.append(
+                            $('<button>')
+                                .attr('type', 'button')
+                                .attr('class', 'viewerCompareItem')
+                                .text(`+ ${l.displayName} (${l.count})`)
+                                .on('click', () => {
+                                    compareMenu.css('display', 'none')
+                                    if (!overlayLayerNames.includes(l.name)) {
+                                        overlayLayerNames = [...overlayLayerNames, l.name]
+                                        loadAndRender()
+                                    }
+                                })
                         )
                     })
-                    overlaySel.on('change', function () {
-                        const chosen = $(this).val()
-                        if (!chosen) return
-                        if (!overlayLayerNames.includes(chosen)) {
-                            overlayLayerNames = [...overlayLayerNames, chosen]
-                            loadAndRender()
-                        }
-                    })
-                    leftGroup.append(overlaySel)
                 }
+
+                if (comparisonGroups.length > 0 || overlayLayerNames.length > 0) {
+                    compareMenu.append(
+                        $('<button>')
+                            .attr('type', 'button')
+                            .attr('class', 'viewerCompareItem danger')
+                            .text('Clear All Comparisons')
+                            .on('click', () => {
+                                compareMenu.css('display', 'none')
+                                comparisonGroups = []
+                                overlayLayerNames = []
+                                loadAndRender()
+                            })
+                    )
+                }
+
+                compareBtn.on('click', (e) => {
+                    e.stopPropagation()
+                    const isOpen = compareMenu.css('display') !== 'none'
+                    compareMenu.css('display', isOpen ? 'none' : 'flex')
+                })
+                $(document)
+                    .off('click.viewerCompareMenu')
+                    .on('click.viewerCompareMenu', () => {
+                        $('.viewerCompareMenu').css('display', 'none')
+                    })
+
+                compareWrap.append(compareBtn, compareMenu)
+                leftGroup.append(compareWrap)
 
                 overlayLayerNames.forEach((ovName) => {
                     const ovColor = stableColorForKey(`overlay-${ovName}`)
@@ -893,22 +951,46 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                     leftGroup.append(chipBtn)
                 })
 
-                if (comparisonGroups.length > 0) {
-                    leftGroup.append(
-                        $('<button>')
-                            .attr('type', 'button')
-                            .attr('class', 'viewerActBtn danger')
-                            .attr('title', 'Clear all pinned comparison selections')
-                            .text(`Clear Pins (${comparisonGroups.length})`)
-                            .on('click', () => {
-                                comparisonGroups = []
-                                renderOption()
-                            })
-                    )
-                }
+                comparisonGroups.forEach((grp) => {
+                    const pinColor = grp.color || stableColorForKey(grp.id)
+                    const pinChip = $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', 'viewerActBtn overlayChip')
+                        .css({
+                            'border-color': pinColor,
+                            color: pinColor,
+                        })
+                        .attr('title', `Remove pinned snapshot: ${grp.label}`)
+                        .text(`× ${grp.label}`)
+                        .on('click', () => {
+                            comparisonGroups = comparisonGroups.filter(
+                                (g) => g.id !== grp.id
+                            )
+                            renderOption()
+                        })
+                    leftGroup.append(pinChip)
+                })
             }
 
             const rightGroup = $('<div>').attr('class', 'viewerActionGroup')
+            if (typeof hostApi?.openGraphEditor === 'function') {
+                rightGroup.append(
+                    $('<button>')
+                        .attr('type', 'button')
+                        .attr('class', 'viewerActBtn')
+                        .attr('title', 'Edit chart type, scope, or X/Y fields live')
+                        .text('⚙ Edit')
+                        .on('click', () => {
+                            hostApi.openGraphEditor(currentItem, ({ config: nextCfg }) => {
+                                if (!currentItem) return
+                                currentItem.config = { ...currentItem.config, ...nextCfg }
+                                if (nextCfg.title) currentItem.name = nextCfg.title
+                                brushedIds = new Set()
+                                loadAndRender()
+                            })
+                        })
+                )
+            }
             if (currentData?.kind === 'table' && currentData.rows?.length > 0) {
                 const csvBtn = $('<button>')
                     .attr('type', 'button')
