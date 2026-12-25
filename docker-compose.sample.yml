@@ -7,6 +7,8 @@ services:
         condition: service_healthy
         restart: true
     env_file: .env
+    environment:
+      - MMGIS_COMPUTE_SECRET=${MMGIS_COMPUTE_SECRET:-}
     ports:
       # Set MMGIS_BIND_HOST=127.0.0.1 in .env when fronting MMGIS with --profile nginx
       - "${MMGIS_BIND_HOST:-0.0.0.0}:8888:8888"
