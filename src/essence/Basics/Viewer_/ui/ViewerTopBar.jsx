@@ -1,6 +1,7 @@
 import React from 'react'
 import {
     Button,
+    Chip,
     IconButton,
     IconTextButton,
     Select,
@@ -8,15 +9,23 @@ import {
 } from '../../../../design-system/components'
 
 /**
- * Band 1 of the Viewer Panel chrome.
- * Supports breadcrumb drill-down navigation with back arrows for the Graph flow:
- *   Layers  /  <Layer Name>  /  [Item Select ▾]
- * Uses MMGIS design-system Select (onValueChange) for switching items and Pane 2.
+ * Option 1 Fixed Multi-Renderer Viewer Top Chrome:
+ *   Row 1 (Fixed Mode Strip): Always anchored in the same position at the top.
+ *          Shows only media renderers present on the feature (hides empty media tabs),
+ *          and ALWAYS shows GRAPH (since ad-hoc graphs are always an option).
+ *   Row 2 (Per-Renderer Sub-Bar): Breadcrumbs / item Select (scoped to activeMode) / 2-Pane split.
  */
 export default function ViewerTopBar({
+    visibleModes = [],
+    activeMode = 'graph',
+    savedPreferredMode = null,
+    showModeChooser = false,
+    modeFallbackInfo = null,
+    onSelectMode,
+    onShowModeChooser,
     breadcrumbs = [],
     onBack,
-    items = [],
+    modeItems = [],
     activeIndex = 0,
     onSelectItem,
     canSplit = false,
@@ -24,121 +33,214 @@ export default function ViewerTopBar({
     onToggleSplit,
     splitGraphIndex = -1,
     onChangeSplitIndex,
-    getItemTag,
+    graphOptions = [],
 }) {
-    const hasItems = items.length > 0
+    const hasModeItems = modeItems.length > 0
     const hasBreadcrumbs = breadcrumbs.length > 0
+    const showSubBar =
+        !showModeChooser &&
+        (hasBreadcrumbs || hasModeItems || canSplit || Boolean(modeFallbackInfo))
 
-    const itemOptions = items.map((item, idx) => {
-        const tag = getItemTag ? getItemTag(item) : ''
-        const label = item?.name || `Item ${idx + 1}`
-        return {
-            value: String(idx),
-            label: tag ? `[${tag}] ${label}` : label,
-        }
-    })
+    const itemOptions = modeItems.map(({ item, idx }, pos) => ({
+        value: String(idx),
+        label: item?.name || `Item ${pos + 1}`,
+    }))
 
-    const graphOptions = items
-        .map((item, idx) => ({ item, idx }))
-        .filter(({ item }) => item && item.type === 'graph')
-        .map(({ item, idx }) => ({
-            value: String(idx),
-            label: item.name || `Graph ${idx + 1}`,
-        }))
+    const activePosInMode = modeItems.findIndex(({ idx }) => idx === activeIndex)
 
     return (
-        <div className="viewerTopBarInner">
-            <div className="viewerTopBarLeft">
-                {hasBreadcrumbs && (
-                    <nav className="viewerBreadcrumbNav" aria-label="Graph navigation">
-                        {onBack && (
-                            <Tooltip content="Go back">
-                                <IconButton
-                                    icon="mdi-arrow-left"
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label="Go back"
-                                    onClick={onBack}
-                                />
-                            </Tooltip>
-                        )}
-                        {breadcrumbs.map((crumb, idx) => {
-                            const isLast = idx === breadcrumbs.length - 1
+        <div className="viewerChromeStack">
+            {/* Band 1: Fixed Top Mode Strip (never jumps around) */}
+            {visibleModes.length > 0 && (
+                <div
+                    className="viewerModeStrip"
+                    role="tablist"
+                    aria-label="Viewer render modes"
+                >
+                    <div className="viewerModeStripPills">
+                        {visibleModes.map((m) => {
+                            const isActive =
+                                !showModeChooser && activeMode === m.id
+                            const isSaved = savedPreferredMode === m.id
+                            const tip =
+                                m.id === 'graph' && m.count === 0
+                                    ? `Graphs — build an ad-hoc graph${
+                                          isSaved ? ' (saved default)' : ''
+                                      }`
+                                    : `${m.label} (${m.count})${
+                                          isSaved ? ' — saved default' : ''
+                                      }`
                             return (
-                                <React.Fragment key={`${crumb.label}-${idx}`}>
-                                    {idx > 0 && (
-                                        <span className="viewerBreadcrumbSep">/</span>
-                                    )}
-                                    {crumb.onClick ? (
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="viewerBreadcrumbBtn"
-                                            onClick={crumb.onClick}
-                                        >
-                                            {crumb.label}
-                                        </Button>
-                                    ) : (
-                                        <span
-                                            className={
-                                                isLast
-                                                    ? 'viewerBreadcrumbCurrent'
-                                                    : 'viewerBreadcrumbText'
-                                            }
-                                            title={crumb.label}
-                                        >
-                                            {crumb.label}
-                                        </span>
-                                    )}
-                                </React.Fragment>
+                                <Tooltip key={m.id} content={tip}>
+                                    <Button
+                                        size="sm"
+                                        variant={isActive ? 'primary' : 'ghost'}
+                                        className={`viewerModePill${
+                                            isActive ? ' active' : ''
+                                        }`}
+                                        role="tab"
+                                        aria-selected={isActive}
+                                        onClick={() => onSelectMode?.(m.id)}
+                                    >
+                                        <i className={`mdi ${m.icon} mdi-14px`} />
+                                        <span>{m.tag}</span>
+                                        {m.count > 0 && (
+                                            <span className="viewerModeCount">
+                                                {m.count}
+                                            </span>
+                                        )}
+                                    </Button>
+                                </Tooltip>
                             )
                         })}
-                        {hasItems && <span className="viewerBreadcrumbSep">/</span>}
-                    </nav>
-                )}
-
-                {hasItems && (
-                    <div className="viewerItemSelectWrap">
-                        <Select
-                            value={String(activeIndex)}
-                            onValueChange={(val) => {
-                                if (val != null) onSelectItem(Number(val))
-                            }}
-                            options={itemOptions}
-                            aria-label="Select viewer item"
-                        />
                     </div>
-                )}
-            </div>
 
-            <div className="viewerTopBarRight">
-                {canSplit && splitMode && graphOptions.length > 1 && (
-                    <div className="viewerSplitSelectWrap">
-                        <Select
-                            value={String(splitGraphIndex)}
-                            onValueChange={(val) => {
-                                if (val != null) onChangeSplitIndex(Number(val))
-                            }}
-                            options={graphOptions}
-                            placeholder="Pane 2"
-                            aria-label="Select second pane graph"
-                        />
+                    {visibleModes.length >= 2 && onShowModeChooser && (
+                        <Tooltip content="Show all available modes for this feature">
+                            <Button
+                                size="sm"
+                                variant={showModeChooser ? 'primary' : 'ghost'}
+                                className="viewerModeAllBtn"
+                                onClick={onShowModeChooser}
+                            >
+                                All
+                            </Button>
+                        </Tooltip>
+                    )}
+                </div>
+            )}
+
+            {/* Band 2: Per-Renderer Sub-Bar */}
+            {showSubBar && (
+                <div className="viewerTopBarInner">
+                    <div className="viewerTopBarLeft">
+                        {hasBreadcrumbs && (
+                            <nav
+                                className="viewerBreadcrumbNav"
+                                aria-label="Graph navigation"
+                            >
+                                {onBack && (
+                                    <Tooltip content="Go back">
+                                        <IconButton
+                                            icon="mdi-arrow-left"
+                                            size="sm"
+                                            variant="ghost"
+                                            aria-label="Go back"
+                                            onClick={onBack}
+                                        />
+                                    </Tooltip>
+                                )}
+                                {breadcrumbs.map((crumb, idx) => {
+                                    const isLast =
+                                        idx === breadcrumbs.length - 1
+                                    return (
+                                        <React.Fragment
+                                            key={`${crumb.label}-${idx}`}
+                                        >
+                                            {idx > 0 && (
+                                                <span className="viewerBreadcrumbSep">
+                                                    /
+                                                </span>
+                                            )}
+                                            {crumb.onClick ? (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="viewerBreadcrumbBtn"
+                                                    onClick={crumb.onClick}
+                                                >
+                                                    {crumb.label}
+                                                </Button>
+                                            ) : (
+                                                <span
+                                                    className={
+                                                        isLast
+                                                            ? 'viewerBreadcrumbCurrent'
+                                                            : 'viewerBreadcrumbText'
+                                                    }
+                                                    title={crumb.label}
+                                                >
+                                                    {crumb.label}
+                                                </span>
+                                            )}
+                                        </React.Fragment>
+                                    )
+                                })}
+                                {hasModeItems && (
+                                    <span className="viewerBreadcrumbSep">/</span>
+                                )}
+                            </nav>
+                        )}
+
+                        {!hasBreadcrumbs && hasModeItems && (
+                            <Chip size="sm" variant="neutral">
+                                {(activePosInMode >= 0 ? activePosInMode : 0) +
+                                    1}{' '}
+                                / {modeItems.length}
+                            </Chip>
+                        )}
+
+                        {hasModeItems && (
+                            <div className="viewerItemSelectWrap">
+                                <Select
+                                    value={String(activeIndex)}
+                                    onValueChange={(val) => {
+                                        if (val != null)
+                                            onSelectItem(Number(val))
+                                    }}
+                                    options={itemOptions}
+                                    aria-label="Select viewer item"
+                                />
+                            </div>
+                        )}
+
+                        {modeFallbackInfo && (
+                            <Tooltip
+                                content={`This feature has no ${modeFallbackInfo.preferredLabel}. Your ${modeFallbackInfo.preferredLabel} preference is kept for the next matching feature.`}
+                            >
+                                <span>
+                                    <Chip size="sm" variant="warning">
+                                        No {modeFallbackInfo.preferredLabel} ·
+                                        showing {modeFallbackInfo.fallbackLabel}
+                                    </Chip>
+                                </span>
+                            </Tooltip>
+                        )}
                     </div>
-                )}
 
-                {canSplit && (
-                    <Tooltip content="Toggle 2-pane split view to display two graphs side by side">
-                        <IconTextButton
-                            icon="mdi-view-split-vertical"
-                            size="sm"
-                            variant={splitMode ? 'primary' : 'secondary'}
-                            onClick={onToggleSplit}
-                        >
-                            2-Pane
-                        </IconTextButton>
-                    </Tooltip>
-                )}
-            </div>
+                    <div className="viewerTopBarRight">
+                        {canSplit && splitMode && graphOptions.length > 1 && (
+                            <div className="viewerSplitSelectWrap">
+                                <Select
+                                    value={String(splitGraphIndex)}
+                                    onValueChange={(val) => {
+                                        if (val != null)
+                                            onChangeSplitIndex(Number(val))
+                                    }}
+                                    options={graphOptions}
+                                    placeholder="Pane 2"
+                                    aria-label="Select second pane graph"
+                                />
+                            </div>
+                        )}
+
+                        {canSplit && (
+                            <Tooltip content="Toggle 2-pane split view to display two graphs side by side">
+                                <IconTextButton
+                                    icon="mdi-view-split-vertical"
+                                    size="sm"
+                                    variant={
+                                        splitMode ? 'primary' : 'secondary'
+                                    }
+                                    onClick={onToggleSplit}
+                                >
+                                    2-Pane
+                                </IconTextButton>
+                            </Tooltip>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

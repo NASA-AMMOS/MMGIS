@@ -187,6 +187,14 @@ export function createViewerHost(callbacks = {}) {
         return nextRenderer
     }
 
+    function hideActive() {
+        if (activeRenderer) {
+            activeRenderer.hide?.()
+            activeRenderer = null
+        }
+        activeItem = null
+    }
+
     function clear() {
         if (activeRenderer) {
             activeRenderer.hide?.()
@@ -238,6 +246,7 @@ export function createViewerHost(callbacks = {}) {
         mountRenderer,
         setItems,
         activateIndex,
+        hideActive,
         clear,
         highlight,
         resize,

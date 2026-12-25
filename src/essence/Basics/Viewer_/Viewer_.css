@@ -1193,3 +1193,137 @@
     flex: 1;
     justify-content: center !important;
 }
+
+/* =========================================================================
+   Option 1: Fixed Top Mode Strip + One-Time Multi-Renderer Chooser
+   ========================================================================= */
+.viewerChromeStack {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    box-sizing: border-box;
+}
+.viewerModeStrip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 8px;
+    min-height: 34px;
+    background: var(--color-a-5, #0f1010);
+    border-bottom: 1px solid var(--color-a1, #26292b);
+    box-sizing: border-box;
+}
+.viewerModeStripPills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-width: 0;
+    flex: 1;
+}
+.viewerModeStripPills::-webkit-scrollbar {
+    display: none;
+}
+.viewerModePill {
+    flex-shrink: 0;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.03em;
+}
+.viewerModeCount {
+    font-size: 10px;
+    opacity: 0.8;
+    font-weight: 500;
+}
+.viewerModeAllBtn {
+    flex-shrink: 0;
+    padding: 2px 8px !important;
+    font-size: 11px !important;
+}
+.viewerModeChooser {
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 560px;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+.viewerModeChooserHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+.viewerModeChooserTitle {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-f, #f2f4f5);
+    margin-bottom: 4px;
+}
+.viewerModeChooserSub {
+    font-size: 12px;
+    color: var(--color-a5, #b4bcc2);
+    line-height: 1.4;
+}
+.viewerModeChooserGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 8px;
+}
+.viewerModeChooserCard {
+    width: 100%;
+    height: auto !important;
+    padding: 10px 12px !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    background: var(--color-a, #1d1f20) !important;
+    border: 1px solid var(--color-a2, #3a3e40) !important;
+    border-radius: 6px !important;
+    text-align: left;
+    gap: 10px;
+}
+.viewerModeChooserCard:hover {
+    border-color: var(--color-c, #08aeea) !important;
+    background: var(--color-a1, #26292b) !important;
+}
+.viewerModeChooserCardLeft {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.viewerModeChooserIcon {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    background: rgba(8, 174, 234, 0.12);
+    color: var(--color-c, #08aeea);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.viewerModeChooserMeta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.viewerModeChooserCardTitle {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-f, #f2f4f5);
+}
+.viewerModeChooserCardDesc {
+    font-size: 11px;
+    color: var(--color-a5, #b4bcc2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

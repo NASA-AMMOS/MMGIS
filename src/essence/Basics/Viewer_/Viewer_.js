@@ -16,11 +16,64 @@ import defaultGraphRegistry from './graph/GraphRegistry'
 import { layerGraphsToItems } from './graph/GraphConfig'
 import ViewerTopBar from './ui/ViewerTopBar'
 import ViewerGraphsLanding from './ui/ViewerGraphsLanding'
+import ViewerModeChooser from './ui/ViewerModeChooser'
 import GraphBuilderView from './ui/GraphBuilderView'
 
 import './Viewer_.css'
 
 let L = window.L
+
+const VIEWER_MODES = [
+    {
+        id: 'image',
+        tag: 'IMG',
+        label: 'Image',
+        icon: 'mdi-image-outline',
+        desc: 'High-res OpenSeadragon imagery',
+    },
+    {
+        id: 'photosphere',
+        tag: '360',
+        label: '360°',
+        icon: 'mdi-sphere',
+        desc: 'Interactive panoramic photosphere',
+    },
+    {
+        id: 'model',
+        tag: '3D',
+        label: '3D Model',
+        icon: 'mdi-cube-outline',
+        desc: 'Interactive 3D model',
+    },
+    {
+        id: 'pdf',
+        tag: 'PDF',
+        label: 'PDF',
+        icon: 'mdi-file-pdf-box',
+        desc: 'Document & field log',
+    },
+    {
+        id: 'video',
+        tag: 'VID',
+        label: 'Video',
+        icon: 'mdi-video-outline',
+        desc: 'Video playback',
+    },
+    {
+        id: 'gif',
+        tag: 'GIF',
+        label: 'GIF',
+        icon: 'mdi-file-gif-box',
+        desc: 'Animated loop',
+    },
+    {
+        id: 'graph',
+        tag: 'GRAPH',
+        label: 'Graphs',
+        icon: 'mdi-chart-scatter-plot',
+        desc: 'Prebuilt & ad-hoc ECharts',
+    },
+]
 
 let host = null
 let splitRenderer = null
@@ -32,6 +85,45 @@ let landingRoot = null
 let builderRoot = null
 let builderState = null
 let navSelectedLayerName = null
+let savedPreferredMode = null
+let activeMode = 'graph'
+let showModeChooser = false
+let modeFallbackInfo = null
+let showingGraphLandingWithItems = false
+
+function classifyItemMode(item) {
+    if (!item) return 'image'
+    if (item.type === 'graph') return 'graph'
+    if (item.isPanoramic) return 'photosphere'
+    if (item.isModel) return 'model'
+    const ext = item.url ? F_.getExtension(item.url).toLowerCase() : ''
+    if (ext === 'pdf') return 'pdf'
+    if (['mp4', 'webm', 'ogg', 'mov'].includes(ext)) return 'video'
+    if (ext === 'gif') return 'gif'
+    return 'image'
+}
+
+function getModeMeta(modeId) {
+    return VIEWER_MODES.find((m) => m.id === modeId) || VIEWER_MODES[0]
+}
+
+/**
+ * Option 1 rule: hide media tabs when count === 0,
+ * ALWAYS show GRAPH because ad-hoc graphs are always an option.
+ */
+function computeVisibleModes(items) {
+    const counts = {}
+    ;(items || []).forEach((it) => {
+        const m = classifyItemMode(it)
+        counts[m] = (counts[m] || 0) + 1
+    })
+    return VIEWER_MODES.filter(
+        (m) => m.id === 'graph' || (counts[m.id] || 0) > 0
+    ).map((m) => ({
+        ...m,
+        count: counts[m.id] || 0,
+    }))
+}
 
 function getFeatureDisplayName(feature) {
     if (!feature?.properties) return null
@@ -49,18 +141,6 @@ function isBuilderOpen() {
         Viewer_.builderOverlay &&
             Viewer_.builderOverlay.css('display') !== 'none'
     )
-}
-
-function getItemTag(item) {
-    if (!item) return 'ITEM'
-    if (item.type === 'graph') return 'GRAPH'
-    if (item.isPanoramic) return '360'
-    if (item.isModel) return '3D'
-    const ext = item.url ? F_.getExtension(item.url).toLowerCase() : ''
-    if (ext === 'pdf') return 'PDF'
-    if (['mp4', 'webm', 'ogg', 'mov'].includes(ext)) return 'VID'
-    if (ext === 'gif') return 'GIF'
-    return 'IMG'
 }
 
 function createHostApi() {
@@ -365,12 +445,102 @@ async function activateGraphLayer(entry, initialIndex = 0) {
     }
 }
 
+function hideActiveRendererForOverlay() {
+    if (host) host.hideActive()
+    if (Viewer_.baseToolbar) Viewer_.baseToolbar.css('display', 'none')
+    if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
+    if (Viewer_.actionStrip) Viewer_.actionStrip.css('display', 'none')
+    if (Viewer_.statusBar) Viewer_.statusBar.css('display', 'none')
+    if (splitMode) setSplitMode(false)
+}
+
+function renderModeChooserOverlay() {
+    if (!Viewer_.imageIntro) return
+    const modes = computeVisibleModes(Viewer_.items || [])
+    const featureName = getFeatureDisplayName(Viewer_.feature)
+    const layerName = Viewer_.layer?.options?.layerName || null
+    const layerDisplayName = getLayerDisplayLabel(layerName)
+
+    if (!landingRoot) {
+        landingRoot = createRoot(Viewer_.imageIntro[0])
+    }
+    landingRoot.render(
+        React.createElement(ViewerModeChooser, {
+            featureName,
+            layerDisplayName,
+            modes,
+            onSelectMode: (modeId) => selectViewerMode(modeId),
+        })
+    )
+    Viewer_.imageIntro.css('display', 'block')
+}
+
+function openModeChooser() {
+    showModeChooser = true
+    showingGraphLandingWithItems = false
+    activeMode = null
+    modeFallbackInfo = null
+    closeBuilderOverlay()
+    hideActiveRendererForOverlay()
+    renderModeChooserOverlay()
+    updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+}
+
+function selectViewerMode(modeId) {
+    if (!modeId) return
+    const items = Viewer_.items || []
+    if (Viewer_.feature) {
+        savedPreferredMode = modeId
+    }
+    activeMode = modeId
+    showModeChooser = false
+    modeFallbackInfo = null
+    showingGraphLandingWithItems = false
+    closeBuilderOverlay()
+
+    const matchingIdx = items.findIndex((it) => classifyItemMode(it) === modeId)
+    if (matchingIdx >= 0) {
+        if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'none')
+        Viewer_.setItems(items, {
+            feature: Viewer_.feature || null,
+            layer: Viewer_.layer || null,
+            initialIndex: matchingIdx,
+        })
+        return
+    }
+
+    // No prebuilt items for this mode (e.g., GRAPH clicked on a media-only feature)
+    if (modeId === 'graph') {
+        showingGraphLandingWithItems = items.length > 0
+        navSelectedLayerName =
+            Viewer_.layer?.options?.layerName || navSelectedLayerName || null
+        hideActiveRendererForOverlay()
+        renderGraphsLanding()
+        if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
+        updateDropdown(items, Viewer_.lastImageId || 0)
+    }
+}
+
 function navigateToLayersList() {
     navSelectedLayerName = null
+    showModeChooser = false
+    modeFallbackInfo = null
+    activeMode = 'graph'
     closeBuilderOverlay()
-    if (Viewer_.items && Viewer_.items.length > 0) {
+    const hasMedia = (Viewer_.items || []).some(
+        (it) => classifyItemMode(it) !== 'graph'
+    )
+    if (hasMedia) {
+        showingGraphLandingWithItems = true
+        hideActiveRendererForOverlay()
+        renderGraphsLanding()
+        if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
+        updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+    } else if (Viewer_.items && Viewer_.items.length > 0) {
+        showingGraphLandingWithItems = false
         Viewer_.clearImage()
     } else {
+        showingGraphLandingWithItems = false
         renderGraphsLanding()
         updateDropdown([], 0)
     }
@@ -378,10 +548,24 @@ function navigateToLayersList() {
 
 function navigateToLayerGraphs(layerName) {
     navSelectedLayerName = layerName || null
+    showModeChooser = false
+    modeFallbackInfo = null
+    activeMode = 'graph'
     closeBuilderOverlay()
-    if (Viewer_.items && Viewer_.items.length > 0) {
+    const hasMedia = (Viewer_.items || []).some(
+        (it) => classifyItemMode(it) !== 'graph'
+    )
+    if (hasMedia) {
+        showingGraphLandingWithItems = true
+        hideActiveRendererForOverlay()
+        renderGraphsLanding()
+        if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
+        updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+    } else if (Viewer_.items && Viewer_.items.length > 0) {
+        showingGraphLandingWithItems = false
         Viewer_.clearImage()
     } else {
+        showingGraphLandingWithItems = false
         renderGraphsLanding()
         updateDropdown([], 0)
     }
@@ -761,6 +945,10 @@ var Viewer_ = {
         this.feature = null
         this.layer = null
         this.lastImageId = null
+        showModeChooser = false
+        showingGraphLandingWithItems = false
+        modeFallbackInfo = null
+        activeMode = 'graph'
         closeBuilderOverlay()
         if (host) {
             host.clear()
@@ -794,6 +982,17 @@ var Viewer_ = {
             initialIndex = L_.FUTURES.viewerImg
             setLocAfter = true
             L_.FUTURES.viewerImg = null
+        }
+
+        showModeChooser = false
+        showingGraphLandingWithItems = false
+        if (list[initialIndex]) {
+            activeMode = classifyItemMode(list[initialIndex])
+        } else {
+            activeMode = 'graph'
+        }
+        if (Viewer_.imageIntro && list.length > 0) {
+            Viewer_.imageIntro.css('display', 'none')
         }
 
         updateDropdown(list, initialIndex)
@@ -871,30 +1070,126 @@ var Viewer_ = {
             return
         }
 
-        // If the user is currently viewing a graph from the same layer, keep
-        // that graph selected across feature clicks so canReuse updates
-        // highlight/selection smoothly instead of jumping back to index 0.
-        let initialIndex = 0
+        const visibleModes = computeVisibleModes(combined)
         const currentItem =
             Viewer_.lastImageId != null
                 ? Viewer_.items?.[Viewer_.lastImageId]
                 : null
-        if (currentItem?.type === 'graph' && currentItem.graphId) {
-            const matchingIdx = combined.findIndex(
-                (it) =>
-                    it.type === 'graph' && it.graphId === currentItem.graphId
-            )
-            if (matchingIdx >= 0) {
-                initialIndex = matchingIdx
+
+        const findBestIndexForMode = (modeId) => {
+            if (
+                modeId === 'graph' &&
+                currentItem?.type === 'graph' &&
+                currentItem.graphId
+            ) {
+                const sameGraphIdx = combined.findIndex(
+                    (it) =>
+                        it.type === 'graph' &&
+                        it.graphId === currentItem.graphId
+                )
+                if (sameGraphIdx >= 0) return sameGraphIdx
+            }
+            return combined.findIndex((it) => classifyItemMode(it) === modeId)
+        }
+
+        // Case 1: Only GRAPH mode available (no media on this feature)
+        if (visibleModes.length === 1) {
+            modeFallbackInfo = null
+            showModeChooser = false
+            showingGraphLandingWithItems = false
+            activeMode = 'graph'
+            if (graphItems.length > 0) {
+                const idx = Math.max(0, findBestIndexForMode('graph'))
+                Viewer_.setItems(combined, { feature, layer, initialIndex: idx })
+            } else {
+                Viewer_.items = []
+                Viewer_.images = []
+                Viewer_.feature = feature
+                Viewer_.layer = layer
+                Viewer_.lastImageId = null
+                navSelectedLayerName = layerName
+                hideActiveRendererForOverlay()
+                renderGraphsLanding()
+                if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
+                updateDropdown([], 0)
+            }
+            return
+        }
+
+        // Case 2: 2+ modes available (at least 1 media mode + GRAPH)
+        // 2a. First time hitting a multi-renderer feature -> show one-time chooser
+        if (!savedPreferredMode) {
+            Viewer_.items = combined
+            Viewer_.images = combined
+            Viewer_.feature = feature
+            Viewer_.layer = layer
+            Viewer_.lastImageId = 0
+            showModeChooser = true
+            showingGraphLandingWithItems = false
+            activeMode = null
+            modeFallbackInfo = null
+            hideActiveRendererForOverlay()
+            renderModeChooserOverlay()
+            updateDropdown(combined, 0)
+            return
+        }
+
+        // 2b. Saved preference exists: use it if available, else temporary fallback
+        //     without overwriting savedPreferredMode.
+        const hasSavedMode = visibleModes.some(
+            (m) => m.id === savedPreferredMode
+        )
+        let targetMode = savedPreferredMode
+        if (hasSavedMode) {
+            modeFallbackInfo = null
+        } else {
+            const fallbackEntry =
+                visibleModes.find((m) => m.count > 0) || visibleModes[0]
+            targetMode = fallbackEntry.id
+            modeFallbackInfo = {
+                preferredMode: savedPreferredMode,
+                preferredLabel: getModeMeta(savedPreferredMode).label,
+                fallbackMode: targetMode,
+                fallbackLabel: getModeMeta(targetMode).label,
             }
         }
 
-        Viewer_.setItems(combined, { feature, layer, initialIndex })
+        const targetIdx = findBestIndexForMode(targetMode)
+        if (targetIdx >= 0) {
+            Viewer_.setItems(combined, {
+                feature,
+                layer,
+                initialIndex: targetIdx,
+            })
+        } else if (targetMode === 'graph') {
+            // Saved preference is 'graph', feature has media + 0 prebuilt graphs:
+            // show Graphs landing for this layer (ad-hoc ready) while preserving
+            // combined items so Band 1 media pills still switch immediately.
+            Viewer_.items = combined
+            Viewer_.images = combined
+            Viewer_.feature = feature
+            Viewer_.layer = layer
+            Viewer_.lastImageId = 0
+            activeMode = 'graph'
+            showModeChooser = false
+            showingGraphLandingWithItems = true
+            navSelectedLayerName = layerName
+            hideActiveRendererForOverlay()
+            renderGraphsLanding()
+            if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
+            updateDropdown(combined, 0)
+        }
     },
 
     changeImage: function (imageId, setLocAfter) {
         if (!this.wasInitialized || !host) return
         Viewer_.lastImageId = imageId
+        showModeChooser = false
+        showingGraphLandingWithItems = false
+        if (Viewer_.items?.[imageId]) {
+            activeMode = classifyItemMode(Viewer_.items[imageId])
+        }
+        if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'none')
         updateDropdown(Viewer_.items, imageId)
         host.activateIndex(imageId, {
             feature: Viewer_.feature,
@@ -1224,9 +1519,14 @@ function updateDropdown(items, selectedIndex) {
     items = items || []
     if (!Viewer_.chromeTop) return
 
+    const visibleModes = computeVisibleModes(items)
     const hasItems = items.length > 0
-    const allLayers = !hasItems ? collectAllGraphableLayers() : []
-    const showChrome = hasItems || allLayers.length > 0 || isBuilderOpen()
+    const allLayers =
+        !hasItems || showingGraphLandingWithItems
+            ? collectAllGraphableLayers()
+            : []
+    const showChrome =
+        hasItems || allLayers.length > 0 || isBuilderOpen() || showModeChooser
     Viewer_.chromeTop.css('display', showChrome ? 'flex' : 'none')
     if (!showChrome) return
 
@@ -1238,71 +1538,115 @@ function updateDropdown(items, selectedIndex) {
         selectedIndex = 0
     }
 
+    const effectiveMode = showModeChooser
+        ? null
+        : activeMode ||
+          (items[selectedIndex]
+              ? classifyItemMode(items[selectedIndex])
+              : 'graph')
+
     const graphIndices = getGraphItemIndices(items)
-    const activeItem = items[selectedIndex]
+    const activeItem =
+        showingGraphLandingWithItems || showModeChooser
+            ? null
+            : items[selectedIndex]
     const canSplit =
-        graphIndices.length >= 2 && activeItem && activeItem.type === 'graph'
+        effectiveMode === 'graph' &&
+        !showingGraphLandingWithItems &&
+        !showModeChooser &&
+        graphIndices.length >= 2 &&
+        activeItem &&
+        activeItem.type === 'graph'
 
     // Breadcrumb trail for the Graph drill-down workflow:
     //   Step 1 (Pick Layer):          Layers
     //   Step 2 (Layer's Graphs):      ←  Layers / <Layer>
     //   Step 3a (Ad-Hoc Builder):     ←  Layers / <Layer> / Ad-Hoc
-    //   Step 3b (Active Graph item):  ←  Layers / <Layer>   + [Item Select]
+    //   Step 3b (Active Graph item):  ←  Layers / <Layer>   + [Graph Select]
     let breadcrumbs = []
     let onBack = null
     const builderOpen = isBuilderOpen()
 
-    if (builderOpen && !builderState?.isEditMode) {
-        const bLayer =
-            builderState?.initialLayerName || navSelectedLayerName || null
-        breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
-        if (bLayer) {
-            breadcrumbs.push({
-                label: getLayerDisplayLabel(bLayer),
-                onClick: () => navigateToLayerGraphs(bLayer),
-            })
-            onBack = () => navigateToLayerGraphs(bLayer)
-        } else {
-            onBack = navigateToLayersList
-        }
-        breadcrumbs.push({ label: 'Ad-Hoc' })
-    } else if (!hasItems) {
-        if (navSelectedLayerName) {
-            breadcrumbs = [
-                { label: 'Layers', onClick: navigateToLayersList },
-                { label: getLayerDisplayLabel(navSelectedLayerName) },
-            ]
-            onBack = navigateToLayersList
-        } else {
-            breadcrumbs = [{ label: 'Layers' }]
-            onBack = null
-        }
-    } else if (activeItem?.type === 'graph') {
-        const activeLayerName =
-            activeItem.layerName ||
-            Viewer_.layer?.options?.layerName ||
-            navSelectedLayerName ||
-            null
-        breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
-        if (activeLayerName) {
-            breadcrumbs.push({
-                label: getLayerDisplayLabel(activeLayerName),
-                onClick: () => navigateToLayerGraphs(activeLayerName),
-            })
-            onBack = () => navigateToLayerGraphs(activeLayerName)
-        } else {
-            onBack = navigateToLayersList
+    if (!showModeChooser && effectiveMode === 'graph') {
+        if (builderOpen && !builderState?.isEditMode) {
+            const bLayer =
+                builderState?.initialLayerName || navSelectedLayerName || null
+            breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
+            if (bLayer) {
+                breadcrumbs.push({
+                    label: getLayerDisplayLabel(bLayer),
+                    onClick: () => navigateToLayerGraphs(bLayer),
+                })
+                onBack = () => navigateToLayerGraphs(bLayer)
+            } else {
+                onBack = navigateToLayersList
+            }
+            breadcrumbs.push({ label: 'Ad-Hoc' })
+        } else if (!hasItems || showingGraphLandingWithItems) {
+            if (navSelectedLayerName) {
+                breadcrumbs = [
+                    { label: 'Layers', onClick: navigateToLayersList },
+                    { label: getLayerDisplayLabel(navSelectedLayerName) },
+                ]
+                onBack = navigateToLayersList
+            } else {
+                breadcrumbs = [{ label: 'Layers' }]
+                onBack = null
+            }
+        } else if (activeItem?.type === 'graph') {
+            const activeLayerName =
+                activeItem.layerName ||
+                Viewer_.layer?.options?.layerName ||
+                navSelectedLayerName ||
+                null
+            breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
+            if (activeLayerName) {
+                breadcrumbs.push({
+                    label: getLayerDisplayLabel(activeLayerName),
+                    onClick: () => navigateToLayerGraphs(activeLayerName),
+                })
+                onBack = () => navigateToLayerGraphs(activeLayerName)
+            } else {
+                onBack = navigateToLayersList
+            }
         }
     }
+
+    // Scope Band 2 item Select to ONLY items belonging to the active mode
+    const modeItems =
+        showModeChooser ||
+        showingGraphLandingWithItems ||
+        (builderOpen && !builderState?.isEditMode) ||
+        !effectiveMode
+            ? []
+            : items
+                  .map((item, idx) => ({ item, idx }))
+                  .filter(({ item }) => classifyItemMode(item) === effectiveMode)
+
+    const graphOptions = items
+        .map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => item && item.type === 'graph')
+        .map(({ item, idx }) => ({
+            value: String(idx),
+            label: item.name || `Graph ${idx + 1}`,
+        }))
 
     if (!topBarRoot) {
         topBarRoot = createRoot(Viewer_.chromeTop[0])
     }
     topBarRoot.render(
         React.createElement(ViewerTopBar, {
+            visibleModes,
+            activeMode: effectiveMode,
+            savedPreferredMode,
+            showModeChooser,
+            modeFallbackInfo,
+            onSelectMode: (modeId) => selectViewerMode(modeId),
+            onShowModeChooser:
+                visibleModes.length >= 2 ? () => openModeChooser() : null,
             breadcrumbs,
             onBack,
-            items: builderOpen && !builderState?.isEditMode ? [] : items,
+            modeItems,
             activeIndex: selectedIndex,
             onSelectItem: (idx) => {
                 if (idx !== Viewer_.lastImageId) {
@@ -1318,7 +1662,7 @@ function updateDropdown(items, selectedIndex) {
                 renderSplitPane()
                 updateDropdown(items, selectedIndex)
             },
-            getItemTag,
+            graphOptions,
         })
     )
 }
