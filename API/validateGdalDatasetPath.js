@@ -145,7 +145,7 @@ function validateGdalDatasetPath(rawPath) {
         "Remote dataset paths are not allowed. Ask a site administrator to allowlist the prefix via GDAL_ALLOWED_REMOTE_PREFIXES.",
     };
   }
-  return { decoded, resolved: raw };
+  return { decoded, resolved: raw, remote: true };
 }
 
 module.exports = validateGdalDatasetPath;

@@ -5,6 +5,10 @@
 require("dotenv").config();
 const express = require("express");
 const router = express.Router();
+const { sameOriginOnly } = require("../../../../../API/connections/routes");
+router.use((req, res, next) =>
+  req.method !== "GET" && req.method !== "HEAD" ? sameOriginOnly(req, res, next) : next(),
+);
 
 const logger = require("../../../../../API/logger");
 const websocket = require("../../../../../API/websocket.js");

@@ -98,6 +98,14 @@ HTTP/HTTPS binding, URL prefixes, cookies, CORS, and Content Security Policy set
 | `ROOT_PATH` | string | `""` | Set MMGIS to be deployed under a subpath. For example if serving at the subpath 'https://{domain}/path/where/I/serve/mmgis' is desired, set `ROOT_PATH=/path/where/I/serve/mmgis`. Should always begin with a `/`. If no subpath, leave blank. |
 | `EXTERNAL_ROOT_PATH` | string | `""` | Tell MMGIS that it's already deployed under a subpath. For example if already proxying to the subpath 'https://{domain}/path/where/I/serve/mmgis' is desired, set `EXTERNAL_ROOT_PATH=/path/where/I/serve/mmgis`. This differs from ROOT_PATH in that MMGIS will not place any of its endpoints under this path but will still query as if it did. Should always begin with a `/`. If `ROOT_PATH` is also set, requests will use `EXTERNAL_ROOT_PATH` + `ROOT_PATH`. If no external subpath, leave blank. |
 | `WEBSOCKET_ROOT_PATH` | string | `""` | Overrides ROOT_PATH's use when the client connects via websocket. Websocket url: `${ws_protocol}://${window.location.host}${WEBSOCKET_ROOT_PATH \|\| ROOT_PATH \|\| ''}/` |
+| `MMGIS_BIND_HOST` | string | `0.0.0.0` | Host bind address for Docker Compose port `8888`. Set to `127.0.0.1` when fronting MMGIS with `--profile nginx` so port `8888` is not directly reachable externally |
+| `MMGIS_UPSTREAM_SCHEME` | string | `http` | Upstream protocol used by the optional Nginx Compose profile (`http` or `https` when MMGIS runs with `HTTPS=true`) |
+| `NGINX_SSL_CERT` | string | `server.crt` | Certificate filename inside `./ssl` used by `nginx/https.conf.template` when Nginx terminates TLS |
+| `NGINX_SSL_KEY` | string | `server.key` | Private key filename inside `./ssl` used by `nginx/https.conf.template` when Nginx terminates TLS |
+| `NGINX_AUTH_SECRET` | string | `""` | Optional shared secret forwarded in `X-MMGIS-Internal-Auth` by Nginx `/_mmgis_auth` subrequests and verified by `/_internal/nginx-auth` |
+| `MAX_COMPUTE_CONCURRENCY` | integer | `max(1, CPUs - 1)` | Maximum simultaneous Python/GDAL/SPICE subprocesses allowed by MMGIS's compute queue |
+| `MAX_COMPUTE_QUEUE` | integer | `32` | Maximum waiting requests queued behind `MAX_COMPUTE_CONCURRENCY` before returning HTTP `503` with `Retry-After: 5` |
+| `COMPUTE_TIMEOUT_MS` | integer | `180000` (3 min) | Per-job subprocess timeout in milliseconds for compute-queued Python/GDAL/SPICE tools |
 
 ### `CORS_ORIGINS`
 

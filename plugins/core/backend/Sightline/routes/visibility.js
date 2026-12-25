@@ -1,12 +1,13 @@
 const express = require("express");
 const router = express.Router();
-const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { authorize } = require("../../../../../API/permissions/authorize");
 const { spawn } = require("child_process");
 const path = require("path");
 const zlib = require("zlib");
 
 const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
+const { runWithSlot, computeEnv } = require("../../../../../API/computeQueue");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 
 const rootDir = `${__dirname}/../../../../..`;
@@ -17,7 +18,11 @@ const scriptsDir = path.join(__dirname, "..", "scripts");
 // azimuth at the DEM's native resolution and reports whether the source is
 // above the local horizon. Independent of the sightmap's viewport-dependent
 // grid, and supports a denser temporal sampling than the sweep itself.
-router.post("/visibility", authorize("site.view"), computeLimiter, function (req, res) {
+router.post(
+  "/visibility",
+  authorize.inHandler("site.view", "mission.view on DEM path"),
+  computeLimiter,
+  async function (req, res) {
   if (
     req.body.dem == null ||
     req.body.lat == null ||
@@ -70,13 +75,25 @@ router.post("/visibility", authorize("site.view"), computeLimiter, function (req
 
   const lat = Number(req.body.lat);
   const lng = Number(req.body.lng);
-  const height = Number(req.body.height || 0);
-  const planetRadius = Number(req.body.planetRadius || 0);
-  const maxRadius = Math.min(Number(req.body.maxRadius || 500000), 500000);
-  const minSkipRadius = Number(req.body.minSkipRadius || 0);
+  const height = Number(req.body.height ?? 0);
+  const planetRadius = Number(req.body.planetRadius ?? 0);
+  const rawMaxRadius = Number(req.body.maxRadius ?? 500000);
+  const minSkipRadius = Number(req.body.minSkipRadius ?? 0);
+  const customAz = req.body.customAz != null ? Number(req.body.customAz) : 0;
+  const customEl = req.body.customEl != null ? Number(req.body.customEl) : 0;
 
-  if ([lat, lng, height, planetRadius, maxRadius, minSkipRadius].some((v) => !isFinite(v))) {
-    return res.status(400).json({ error: true, message: "All numeric parameters must be finite numbers" });
+  if (
+    [lat, lng, height, planetRadius, rawMaxRadius, minSkipRadius, customAz, customEl].some((v) => !isFinite(v)) ||
+    rawMaxRadius <= 0 ||
+    minSkipRadius < 0 ||
+    planetRadius < 0
+  ) {
+    return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
+  }
+  const maxRadius = Math.min(rawMaxRadius, 500000);
+
+  if (!(await validateMissionsPath.canViewMissionsPath(req, pathResult))) {
+    return res.status(403).json({ error: true, message: "Forbidden" });
   }
 
   const payloadObj = {
@@ -91,8 +108,8 @@ router.post("/visibility", authorize("site.view"), computeLimiter, function (req
     maxRadius: maxRadius,
     minSkipRadius: minSkipRadius,
     isCustom: String(req.body.isCustom || "false"),
-    customAz: Number(req.body.customAz || 0),
-    customEl: Number(req.body.customEl || 0),
+    customAz: customAz,
+    customEl: customEl,
     startTime: String(req.body.startTime),
     endTime: String(req.body.endTime),
     stepSeconds: stepSec,
@@ -101,76 +118,96 @@ router.post("/visibility", authorize("site.view"), computeLimiter, function (req
 
   const timeoutMs = Math.max(120000, Math.min(frameCount * 200, 300000));
 
-  const child = spawn("python", [path.join(scriptsDir, "visibility.py")], {
-    cwd: rootDir,
-    timeout: timeoutMs,
-  });
+  runWithSlot(req, res, (release) => {
+    const child = spawn("python", [path.join(scriptsDir, "visibility.py")], {
+      cwd: rootDir,
+      timeout: timeoutMs,
+      env: computeEnv(),
+    });
 
-  // If the client aborts the request (e.g. a sweep is cancelled), kill the
-  // Python process so it does not keep computing to completion (or up to the
-  // spawn timeout) with its output discarded.
-  res.on("close", () => {
-    if (!child.killed) {
-      try {
-        child.kill();
-      } catch (_) {}
-    }
-  });
+    // If the client aborts the request (e.g. a sweep is cancelled), kill the
+    // Python process so it does not keep computing to completion (or up to the
+    // spawn timeout) with its output discarded.
+    const killChild = () => {
+      if (!child.killed) {
+        try {
+          child.kill();
+        } catch (_) {}
+      }
+    };
+    res.on("close", () => {
+      if (!res.writableEnded) killChild();
+    });
 
-  let stderr = "";
-  child.stderr.on("data", (data) => {
-    if (stderr.length < 1024 * 1024) stderr += data;
-  });
-  child.on("error", (err) => {
-    logger("error", "visibility spawn failure:", "server", null, err);
-    if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
-  });
-  child.stdin.on("error", (err) => {
-    logger("error", "visibility stdin error:", "server", null, err);
-  });
-  child.stdin.write(payload);
-  child.stdin.end();
+    let stderr = "";
+    child.stderr.on("data", (data) => {
+      if (stderr.length < 1024 * 1024) stderr += data;
+    });
+    child.on("error", (err) => {
+      release();
+      logger("error", "visibility spawn failure:", "server", null, err);
+      if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+    });
+    child.stdin.on("error", (err) => {
+      logger("error", "visibility stdin error:", "server", null, err);
+    });
+    child.stdin.write(payload);
+    child.stdin.end();
 
-  const MAX_STDOUT = 64 * 1024 * 1024;
-  let stdout = "";
-  let overflow = false;
-  child.stdout.on("data", (data) => {
-    if (overflow) return;
-    if (stdout.length + data.length > MAX_STDOUT) {
-      overflow = true;
-      child.kill();
-      logger("error", "visibility output exceeded limit — killed process", "server");
-      return;
-    }
-    stdout += data;
-  });
-  child.on("close", (code) => {
-    if (overflow) {
-      if (!res.headersSent) res.status(413).json({ error: true, message: "Visibility output too large" });
-      return;
-    }
-    if (code !== 0) {
-      logger("error", "visibility failure:", "server", null, stderr || stdout);
-      try {
-        const parsed = JSON.parse(stdout);
-        if (parsed.error && !res.headersSent) return res.status(400).json(parsed);
-      } catch (_) {}
-      if (!res.headersSent) return res.status(400).json({ error: true, message: "visibility computation failed" });
-      return;
-    }
-    try {
-      const parsed = JSON.parse(stdout);
-      if (parsed.error) {
-        logger("error", "visibility error:", "server", null, parsed.message);
-        if (!res.headersSent) return res.status(400).json(parsed);
+    const MAX_STDOUT = 64 * 1024 * 1024;
+    const chunks = [];
+    let totalBytes = 0;
+    let overflow = false;
+    child.stdout.on("data", (data) => {
+      if (overflow) return;
+      if (totalBytes + data.length > MAX_STDOUT) {
+        overflow = true;
+        killChild();
+        logger("error", "visibility output exceeded limit — killed process", "server");
         return;
       }
+      chunks.push(data);
+      totalBytes += data.length;
+    });
+    child.on("close", (code) => {
+      release();
+      if (overflow) {
+        if (!res.headersSent) res.status(413).json({ error: true, message: "Visibility output too large" });
+        return;
+      }
+      const outBuf = Buffer.concat(chunks, totalBytes);
+      if (code !== 0) {
+        const preview = outBuf.subarray(0, 4096).toString("utf8");
+        logger("error", "visibility failure:", "server", null, stderr || preview);
+        try {
+          const parsed = JSON.parse(outBuf.toString("utf8"));
+          if (parsed.error && !res.headersSent) return res.status(400).json(parsed);
+        } catch (_) {}
+        if (!res.headersSent) return res.status(400).json({ error: true, message: "visibility computation failed" });
+        return;
+      }
+      if (outBuf.length < 65536) {
+        try {
+          const parsed = JSON.parse(outBuf.toString("utf8"));
+          if (parsed.error) {
+            logger("error", "visibility error:", "server", null, parsed.message);
+            if (!res.headersSent) return res.status(400).json(parsed);
+            return;
+          }
+        } catch (e) {
+          logger("error", "visibility parse error:", "server", null, outBuf.subarray(0, 500).toString("utf8"));
+          if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to parse visibility result" });
+          return;
+        }
+      }
       const acceptGzip = (req.headers["accept-encoding"] || "").includes("gzip");
-      const body = JSON.stringify(parsed);
       if (acceptGzip) {
-        zlib.gzip(Buffer.from(body), (err, compressed) => {
+        zlib.gzip(outBuf, (err, compressed) => {
           if (err || res.headersSent) {
-            if (!res.headersSent) res.json(parsed);
+            if (!res.headersSent) {
+              res.setHeader("Content-Type", "application/json");
+              res.send(outBuf);
+            }
             return;
           }
           res.setHeader("Content-Type", "application/json");
@@ -178,12 +215,12 @@ router.post("/visibility", authorize("site.view"), computeLimiter, function (req
           res.send(compressed);
         });
       } else {
-        if (!res.headersSent) res.json(parsed);
+        if (!res.headersSent) {
+          res.setHeader("Content-Type", "application/json");
+          res.send(outBuf);
+        }
       }
-    } catch (e) {
-      logger("error", "visibility parse error:", "server", null, stdout.substring(0, 500));
-      if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to parse visibility result" });
-    }
+    });
   });
 });
 

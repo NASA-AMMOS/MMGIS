@@ -53,6 +53,28 @@ const websocket = {
     const wss = new WebSocket.Server({ noServer: true, maxPayload: 64 * 1024 });
     websocket.wss = wss;
     const { getRequestHost, isOriginAllowed } = require("./origin");
+    const principalModule = require("./permissions/principal");
+    let viewerGen = 0;
+    principalModule.onInvalidate(() => {
+      viewerGen++;
+    });
+    if (typeof principalModule.onSessionInvalidate === "function") {
+      principalModule.onSessionInvalidate(({ sessionId, userId } = {}) => {
+        if (!sessionId && userId == null) {
+          viewerGen++;
+          return;
+        }
+        for (const client of wss.clients) {
+          if (
+            (sessionId && client.mmgisSessionId === sessionId) ||
+            (!sessionId && userId != null && client.mmgisUserId && client.mmgisUserId() === userId)
+          ) {
+            if (client.mmgisRevoke) client.mmgisRevoke();
+            else if (client.mmgisInvalidateViewer) client.mmgisInvalidateViewer();
+          }
+        }
+      });
+    }
 
     // Sends each mission's updates only to clients that can view that mission
     wss.broadcast = function broadcast(data, isBinary) {
@@ -88,6 +110,20 @@ const websocket = {
     };
 
     wss.on("connection", (ws, request) => {
+      ws.on("error", (err) => {
+        logger(
+          "warn",
+          `WebSocket client error (from ${
+            request.headers["x-forwarded-for"] || request.socket.remoteAddress
+          })`,
+          "websocket",
+          request,
+          err,
+        );
+        try {
+          ws.terminate();
+        } catch (_) {}
+      });
       ws.on("message", (message) => {
         logger(
           "warn",
@@ -160,10 +196,31 @@ const websocket = {
               }
               store.get(request.sessionID, (err, s) => resolve(err || !s ? {} : s));
             });
-          // Resolved again on every broadcast, so removed access and deleted accounts apply at once
+          // Resolved again after a short TTL or on permission invalidation, so removed access and deleted accounts apply promptly
+          const VIEWER_CACHE_TTL = 5 * 1000;
+          let cachedViewer = null;
+          let cachedViewerTs = 0;
+          let cachedViewerGen = -1;
+          let socketViewerGen = 0;
+          let cachedSocketGen = -1;
+          let revoked = false;
           const viewer = async () => {
+            if (revoked) {
+              return { authenticated: false, kind: "guest", roles: [], scopes: [] };
+            }
+            const now = Date.now();
+            if (
+              cachedViewer &&
+              cachedViewerGen === viewerGen &&
+              cachedSocketGen === socketViewerGen &&
+              now - cachedViewerTs < VIEWER_CACHE_TTL
+            ) {
+              return cachedViewer;
+            }
+            const gen = viewerGen;
+            const sockGen = socketViewerGen;
             const session = await currentSession();
-            return require("./permissions/principal").resolvePrincipal({
+            const resolved = await principalModule.resolvePrincipal({
               headers: request.headers,
               url: request.url,
               originalUrl: request.url,
@@ -171,6 +228,13 @@ const websocket = {
               identity: identity || savedProxyIdentity(session) || undefined,
               invalidJwtHeader: Boolean(wsReq.invalidJwtHeader),
             });
+            if (gen === viewerGen && sockGen === socketViewerGen) {
+              cachedViewer = resolved;
+              cachedViewerTs = Date.now();
+              cachedViewerGen = gen;
+              cachedSocketGen = sockGen;
+            }
+            return resolved;
           };
           const p = await viewer();
 
@@ -182,6 +246,25 @@ const websocket = {
 
           wss.handleUpgrade(request, socket, head, function done(ws) {
             ws.mmgisViewer = viewer;
+            ws.mmgisSessionId = request.sessionID || null;
+            ws.mmgisUserId = () =>
+              cachedViewer && cachedViewer.userId != null
+                ? cachedViewer.userId
+                : null;
+            ws.mmgisInvalidateViewer = () => {
+              socketViewerGen++;
+              cachedViewer = null;
+              cachedViewerTs = 0;
+            };
+            ws.mmgisRevoke = () => {
+              revoked = true;
+              socketViewerGen++;
+              cachedViewer = null;
+              cachedViewerTs = 0;
+              try {
+                ws.close(1008, "Session logged out");
+              } catch (_) {}
+            };
             wss.emit("connection", ws, request);
           });
         };

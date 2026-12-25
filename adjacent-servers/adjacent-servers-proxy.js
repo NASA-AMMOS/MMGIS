@@ -1,13 +1,99 @@
+const http = require("http");
 const {
   createProxyMiddleware,
   responseInterceptor,
 } = require("http-proxy-middleware");
+
+const proxyAgent = new http.Agent({
+  keepAlive: true,
+  maxSockets: Infinity,
+  maxFreeSockets: 128,
+});
 const bodyParser = require("body-parser");
 
 const logger = require("../API/logger");
+const siteAccess = require("../API/permissions/siteAccess");
 const createTitilerUrlValidator = require("./validateTitilerUrl");
 const createTitilerExpressionValidator = require("./validateTitilerExpression");
-const { routedPath, stripCredentials, forwardParsedBody } = require("./proxyPath");
+const {
+  routedPath,
+  stripCredentials,
+  stripRequestCredentials,
+  forwardParsedBody,
+} = require("./proxyPath");
+
+// Tile coordinate endpoints return binary raster/vector payloads (PNG/WebP/MVT/TIFF) that never
+// contain Swagger/JSON URLs to rewrite; stream them directly instead of buffering in Node.
+// Metadata paths under /tiles/ (e.g. tilejson.json) still go through the URL-rewriting proxy.
+function isBinaryTilePath(reqPath) {
+  const clean = (reqPath || "").split("?")[0];
+  if (!clean.includes("/tiles/") || /\.(json|html|xml)$/i.test(clean)) {
+    return false;
+  }
+  const parts = clean.split("/").filter(Boolean);
+  if (parts.length < 4) return false;
+  const tilesIdx = parts.indexOf("tiles");
+  if (tilesIdx < 0 || tilesIdx > parts.length - 4) return false;
+  const z = parts[parts.length - 3];
+  const x = parts[parts.length - 2];
+  const y = parts[parts.length - 1];
+  return (
+    /^\d+$/.test(z) &&
+    /^\d+$/.test(x) &&
+    /^\d+(?:@\d+x)?(?:\.[a-z0-9]+)?$/i.test(y)
+  );
+}
+
+function shouldEnforcePrivateCache(req) {
+  if (!siteAccess.guestsAllowed()) return true;
+  return Boolean(
+    req &&
+      (req.headers?.cookie ||
+        req.headers?.authorization ||
+        (req.principal && req.principal.kind !== "anonymous"))
+  );
+}
+
+function enforcePrivateCacheIfProtected(proxyRes, req) {
+  if (!shouldEnforcePrivateCache(req)) return;
+  const cc = proxyRes.headers["cache-control"];
+  if (cc && /\bpublic\b/i.test(cc)) {
+    proxyRes.headers["cache-control"] = cc.replace(/\bpublic\b/gi, "private");
+  }
+}
+
+function createStreamingOrRewriteProxy(routePath, pathKey, target, extraOpts = {}, extraOn = {}) {
+  const baseOpts = {
+    target,
+    changeOrigin: true,
+    agent: proxyAgent,
+    pathRewrite: {
+      [`^${process.env.ROOT_PATH || ""}/${routePath}`]: "",
+    },
+    ...extraOpts,
+  };
+  const streamProxy = createProxyMiddleware({
+    ...baseOpts,
+    on: {
+      proxyReq: extraOn.proxyReq || stripCredentials,
+      proxyRes: enforcePrivateCacheIfProtected,
+    },
+  });
+  const rewriteProxy = createProxyMiddleware({
+    ...baseOpts,
+    selfHandleResponse: true,
+    on: {
+      proxyReq: extraOn.proxyReq || stripCredentials,
+      proxyRes: createSwaggerInterceptor(pathKey, target),
+    },
+  });
+  return (req, res, next) => {
+    stripRequestCredentials(req);
+    return isBinaryTilePath(req.path)
+      ? streamProxy(req, res, next)
+      : rewriteProxy(req, res, next);
+  };
+}
 
 function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjacentServers) {
   ///////////////////////////
@@ -20,18 +106,7 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     app.use(
       `${process.env.ROOT_PATH || ""}/stac`,
       ensureUserForAdjacentServers("stac"),
-      createProxyMiddleware({
-        target: stacTarget,
-        changeOrigin: true,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/stac`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
-          proxyReq: stripCredentials,
-          proxyRes: createSwaggerInterceptor("stac", stacTarget),
-        },
-      })
+      createStreamingOrRewriteProxy("stac", "stac", stacTarget)
     );
   }
 
@@ -43,18 +118,7 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     app.use(
       `${process.env.ROOT_PATH || ""}/tipg`,
       ensureUserForAdjacentServers("tipg"),
-      createProxyMiddleware({
-        target: tipgTarget,
-        changeOrigin: true,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/tipg`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
-          proxyReq: stripCredentials,
-          proxyRes: createSwaggerInterceptor("tipg", tipgTarget),
-        },
-      })
+      createStreamingOrRewriteProxy("tipg", "tipg", tipgTarget)
     );
   }
 
@@ -78,9 +142,12 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
           return;
         }
 
-        // /cog/stac is always admin-only regardless of SITE_ACCESS
+        // /cog/stac is always admin-only regardless of SITE_ACCESS, and still
+        // enforces same-origin CSRF protection and adjacent-server policy.
         if (url.includes('/cog/stac')) {
-          ensureAdmin()(req, res, next);
+          ensureAdmin()(req, res, () =>
+            ensureUserForAdjacentServers("titiler")(req, res, next)
+          );
           return;
         }
 
@@ -91,22 +158,20 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
       bodyParser.json({ limit: "10mb" }),
       bodyParser.urlencoded({ limit: "10mb", extended: true }),
       validateTitilerUrl, // URL validation middleware (SSRF prevention)
+      createTitilerUrlValidator.validateTitilerMissionAccess, // Mission-level RBAC on /Missions/ URLs
       validateTitilerExpression, // band-math token allowlist
-      createProxyMiddleware({
-        target: titilerTarget,
-        changeOrigin: true,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/titiler`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
+      createStreamingOrRewriteProxy(
+        "titiler",
+        "titiler",
+        titilerTarget,
+        {},
+        {
           proxyReq: (proxyReq, req) => {
             stripCredentials(proxyReq);
             forwardParsedBody(proxyReq, req);
           },
-          proxyRes: createSwaggerInterceptor("titiler", titilerTarget),
-        },
-      })
+        }
+      )
     );
   }
 
@@ -118,24 +183,21 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     app.use(
       `${process.env.ROOT_PATH || ""}/titilerpgstac`,
       ensureUserForAdjacentServers("titiler-pgstac"),
+      bodyParser.json({ limit: "10mb" }),
+      bodyParser.urlencoded({ limit: "10mb", extended: true }),
       createTitilerExpressionValidator(),
-      createProxyMiddleware({
-        target: titilerpgstacTarget,
-        changeOrigin: true,
-        timeout: 30000,
-        proxyTimeout: 30000,
-        pathRewrite: {
-          [`^${process.env.ROOT_PATH || ""}/titilerpgstac`]: "",
-        },
-        selfHandleResponse: true,
-        on: {
-          proxyReq: stripCredentials,
-          proxyRes: createSwaggerInterceptor(
-            "titilerpgstac",
-            titilerpgstacTarget
-          ),
-        },
-      })
+      createStreamingOrRewriteProxy(
+        "titilerpgstac",
+        "titilerpgstac",
+        titilerpgstacTarget,
+        { timeout: 30000, proxyTimeout: 30000 },
+        {
+          proxyReq: (proxyReq, req) => {
+            stripCredentials(proxyReq);
+            forwardParsedBody(proxyReq, req);
+          },
+        }
+      )
     );
   }
 
@@ -255,6 +317,16 @@ function setupCustomAdjacentServer(app, isDocker, ensureAdmin, ensureUserForAdja
 
 const createSwaggerInterceptor = (path, target) => {
   return responseInterceptor(async (responseBuffer, proxyRes, req, res) => {
+    enforcePrivateCacheIfProtected(proxyRes, req);
+    if (shouldEnforcePrivateCache(req)) {
+      const cc = res.getHeader("cache-control");
+      if (cc && /\bpublic\b/i.test(String(cc))) {
+        res.setHeader(
+          "cache-control",
+          String(cc).replace(/\bpublic\b/gi, "private")
+        );
+      }
+    }
     let finalReturn = responseBuffer;
     let newResponse;
     const requestPath = req.originalUrl.split("?")[0];
@@ -299,13 +371,25 @@ const createSwaggerInterceptor = (path, target) => {
     if (
       res.get("Content-Type") &&
       (res.get("Content-Type").includes("json") ||
-        res.get("Content-Type").includes("html"))
+        res.get("Content-Type").includes("html") ||
+        res.get("Content-Type").includes("xml"))
     ) {
       newResponse = newResponse || responseBuffer.toString("utf8");
-      newResponse = newResponse.replaceAll(
-        target,
-        `${req.protocol}://${req.get("host")}/${path}`
-      );
+      const rootPrefix =
+        (process.env.EXTERNAL_ROOT_PATH || "") + (process.env.ROOT_PATH || "");
+      const rawHost = String(req.get("host") || "").trim();
+      const safeHost =
+        /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost) ||
+        /^\[[0-9a-fA-F:]+\](:\d{1,5})?$/.test(rawHost)
+          ? rawHost
+          : "";
+      const safeProto =
+        req.protocol === "http" || req.protocol === "https" ? req.protocol : "";
+      const replacement =
+        safeProto && safeHost
+          ? `${safeProto}://${safeHost}${rootPrefix}/${path}`
+          : `${rootPrefix}/${path}`;
+      newResponse = newResponse.replaceAll(target, replacement);
     }
 
     return newResponse || finalReturn;
@@ -313,3 +397,5 @@ const createSwaggerInterceptor = (path, target) => {
 };
 
 module.exports = initAdjacentServersProxy;
+module.exports.isBinaryTilePath = isBinaryTilePath;
+module.exports.enforcePrivateCacheIfProtected = enforcePrivateCacheIfProtected;

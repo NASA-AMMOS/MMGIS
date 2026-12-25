@@ -224,12 +224,57 @@ function buildBody(webhookBody, injectableVariables) {
   }
 }
 
+const dns = require("dns");
+const net = require("net");
+
+function isBlockedIp(ip) {
+  if (!ip || typeof ip !== "string") return true;
+  const cleaned = ip.toLowerCase().replace(/^::ffff:/, "");
+  if (net.isIPv4(cleaned)) {
+    const parts = cleaned.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (net.isIPv6(cleaned)) {
+    if (cleaned === "::" || cleaned === "::1") return true;
+    if (cleaned.startsWith("fc") || cleaned.startsWith("fd")) return true;
+    if (/^fe[89ab]/.test(cleaned)) return true;
+    return false;
+  }
+  return true;
+}
+
+async function isSafeWebhookUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  const host = (parsed.hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost")) return false;
+  if (net.isIP(host)) return !isBlockedIp(host);
+  try {
+    const addrs = await dns.promises.lookup(host, { all: true });
+    if (!addrs || addrs.length === 0) return false;
+    return addrs.every((a) => !isBlockedIp(a.address));
+  } catch {
+    return false;
+  }
+}
+
 function buildUrl(url, injectableVariables) {
-  var updatedUrl = url;
-  var match;
-  while (null !== (match = INJECT_REGEX.exec(updatedUrl))) {
-    var variable = match[1];
-    if (!injectableVariables.hasOwnProperty(variable)) {
+  // Single-pass replacement + URI-encoding prevents infinite loops (e.g. file named "{file_name}")
+  // and URL path/authority injection from user-controlled fields.
+  return String(url).replace(/\{([^}]*)\}/g, (full, variable) => {
+    if (!Object.prototype.hasOwnProperty.call(injectableVariables, variable)) {
       logger(
         "error",
         "The variable '" + variable + "' is not an injectable variable",
@@ -237,24 +282,34 @@ function buildUrl(url, injectableVariables) {
         null,
         "The variable '" + variable + "' is not an injectable variable"
       );
+      return encodeURIComponent(String(injectableVariables[variable]));
     }
 
-    // Stringify if the injectable variable is an object
     var newVariable = injectableVariables[variable];
     if (typeof newVariable === "object" && newVariable !== null) {
       newVariable = JSON.stringify(newVariable);
     }
 
-    updatedUrl = updatedUrl.replace(match[0], newVariable);
-  }
-  return updatedUrl;
+    return encodeURIComponent(String(newVariable));
+  });
 }
 
-function pushToRemote(url, type, header, body) {
+async function pushToRemote(url, type, header, body) {
+  if (!(await isSafeWebhookUrl(url))) {
+    logger(
+      "warn",
+      "Blocked webhook request to disallowed/internal URL: " + url,
+      "Webhooks",
+      null,
+      "Disallowed webhook URL"
+    );
+    return;
+  }
   fetch(url, {
     method: type,
     headers: header,
     body: JSON.stringify(body),
+    redirect: "manual",
   })
     .then((res) => {
       if (!res.ok) {
