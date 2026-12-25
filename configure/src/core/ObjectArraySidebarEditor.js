@@ -287,15 +287,10 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     justifyContent: "space-between",
     gap: "8px",
-    padding: "7px 10px",
-    cursor: "pointer",
+    padding: "4px 8px",
     borderRadius: "4px",
     "&:hover": {
       background: theme.palette.swatches?.grey?.[950] || "#f8f9fa",
-    },
-    "&:focus-visible": {
-      outline: `2px solid ${theme.palette.accent?.main || "#08aeea"}`,
-      outlineOffset: "-2px",
     },
   },
   accSummaryLeft: {
@@ -304,6 +299,19 @@ const useStyles = makeStyles((theme) => ({
     gap: "6px",
     minWidth: 0,
     flex: 1,
+    padding: "3px 2px",
+    margin: 0,
+    border: "none",
+    background: "transparent",
+    textAlign: "left",
+    cursor: "pointer",
+    color: "inherit",
+    font: "inherit",
+    borderRadius: "3px",
+    "&:focus-visible": {
+      outline: `2px solid ${theme.palette.accent?.main || "#08aeea"}`,
+      outlineOffset: "2px",
+    },
   },
   accBody: {
     padding: "12px",
@@ -823,20 +831,13 @@ export function ObjectArrayAccordionEditor({
               key={idx}
               className={`${c.accRow} ${isOpen ? c.accRowOpen : ""}`}
             >
-              <Box
-                role="button"
-                tabIndex={0}
-                aria-expanded={isOpen}
-                className={c.accSummary}
-                onClick={() => setExpandedIdx(isOpen ? -1 : idx)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setExpandedIdx(isOpen ? -1 : idx);
-                  }
-                }}
-              >
-                <Box className={c.accSummaryLeft}>
+              <Box className={c.accSummary}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  className={c.accSummaryLeft}
+                  onClick={() => setExpandedIdx(isOpen ? -1 : idx)}
+                >
                   {isOpen ? (
                     <ExpandMoreIcon sx={{ fontSize: 16, color: "inherit", opacity: 0.75 }} />
                   ) : (
@@ -865,11 +866,8 @@ export function ObjectArrayAccordionEditor({
                       />
                     );
                   })}
-                </Box>
-                <Box
-                  className={c.listItemActions}
-                  onClick={(e) => e.stopPropagation()}
-                >
+                </button>
+                <Box className={c.listItemActions}>
                   <Tooltip title="Move up" placement="top">
                     <span>
                       <IconButton

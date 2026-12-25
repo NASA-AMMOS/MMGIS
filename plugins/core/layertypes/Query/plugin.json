@@ -856,7 +856,10 @@
                     "showIf": {
                       "field": "source",
                       "equals": "geojson"
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "dataset",
@@ -890,7 +893,10 @@
                     "showIf": {
                       "field": "source",
                       "equals": "dataset"
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "geodataset",
@@ -925,7 +931,10 @@
                         "heatmap",
                         "imageOverlay"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "yField",
@@ -944,7 +953,10 @@
                         "heatmap",
                         "imageOverlay"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "valueField",
@@ -963,7 +975,10 @@
                         "sunburst",
                         "sankey"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "seriesField",
@@ -980,7 +995,10 @@
                         "bar",
                         "polar"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "colorField",
@@ -995,7 +1013,10 @@
                         "scatter",
                         "imageOverlay"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "sizeField",
@@ -1010,7 +1031,10 @@
                         "scatter",
                         "imageOverlay"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "labelField",
@@ -1028,7 +1052,10 @@
                         "tree",
                         "imageOverlay"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "groupBy",
@@ -1043,7 +1070,10 @@
                         "bar",
                         "boxplot"
                       ]
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "aggregate",
@@ -1089,7 +1119,10 @@
                     "showIf": {
                       "field": "chartType",
                       "equals": "pie"
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "angleField",
@@ -1101,7 +1134,10 @@
                     "showIf": {
                       "field": "chartType",
                       "equals": "polar"
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "bins",
@@ -1155,7 +1191,10 @@
                     "showIf": {
                       "field": "chartType",
                       "equals": "sankey"
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "targetField",
@@ -1167,7 +1206,10 @@
                     "showIf": {
                       "field": "chartType",
                       "equals": "sankey"
-                    }
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "imageUrl",
@@ -1206,7 +1248,10 @@
                     "description": "Optional timestamp property enabling TimeControl playback sync and vertical time cursor.",
                     "type": "searchdropdown",
                     "optionsFrom": "layerProperties",
-                    "width": 4
+                    "width": 4,
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "includeZero",
