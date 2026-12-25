@@ -153,11 +153,24 @@ function extractLayerFeatures(layerName) {
     const leafletLayer =
         L_.layers?.layer?.[layerName] ||
         (uuid ? L_.layers?.layer?.[uuid] : null)
+    const layerData =
+        L_.layers?.data?.[layerName] ||
+        (uuid ? L_.layers?.data?.[uuid] : null)
     const out = []
     const walk = (grp) => {
         if (!grp) return
         if (grp.feature) {
-            out.push(grp.feature)
+            const mapColor =
+                grp.options?.fillColor ||
+                grp.options?.color ||
+                grp.feature.properties?.style?.fillColor ||
+                grp.feature.properties?.style?.color ||
+                layerData?.style?.fillColor ||
+                layerData?.style?.color ||
+                null
+            out.push(
+                mapColor ? { ...grp.feature, _mapColor: mapColor } : grp.feature
+            )
             return
         }
         if (typeof grp.eachLayer === 'function') {
@@ -219,8 +232,58 @@ async function zoomToLayerExtent(layerName, layerData) {
     }
 }
 
-function collectAllGraphableLayers() {
+function resolveLayerKey(nameOrKey) {
+    if (!nameOrKey || !L_.layers?.data) return nameOrKey
+    if (L_.layers.data[nameOrKey]) return nameOrKey
+    for (const [key, ld] of Object.entries(L_.layers.data)) {
+        if (!ld || typeof ld !== 'object') continue
+        if (ld.name === nameOrKey || ld.display_name === nameOrKey) {
+            return key
+        }
+    }
+    return nameOrKey
+}
+
+function collectMultiLayerGraphs() {
     if (!L_.layers?.data) return []
+    const results = []
+    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
+        if (!layerData || typeof layerData !== 'object') continue
+        const graphs = layerGraphsToItems(layerData, layerName)
+        graphs.forEach((g, graphIdx) => {
+            const overlays = Array.isArray(g.config?.overlayLayers)
+                ? g.config.overlayLayers.filter(Boolean).map(resolveLayerKey)
+                : []
+            if (overlays.length === 0) return
+            const layerNames = Array.from(new Set([layerName, ...overlays]))
+            const layerDisplayNames = layerNames.map(
+                (n) =>
+                    L_.layers?.data?.[n]?.display_name ||
+                    L_.layers?.data?.[n]?.name ||
+                    n
+            )
+            results.push({
+                id: `${layerName}::${g.graphId || graphIdx}`,
+                primaryLayerName: layerName,
+                primaryLayerData: layerData,
+                graphIndex: graphIdx,
+                graph: g,
+                layerNames,
+                layerDisplayNames,
+            })
+        })
+    }
+    return results
+}
+
+function collectAllGraphableLayers(multiLayerGraphs = null) {
+    if (!L_.layers?.data) return []
+    const multi = multiLayerGraphs || collectMultiLayerGraphs()
+    const multiParticipantSet = new Set()
+    multi.forEach((mg) =>
+        mg.layerNames.forEach((n) => multiParticipantSet.add(n))
+    )
+
     const results = []
     for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
         if (!layerData || typeof layerData !== 'object') continue
@@ -229,18 +292,24 @@ function collectAllGraphableLayers() {
             layerData.type
         )
         if (!isVector && graphs.length === 0) continue
+        const isOn = Boolean(L_.layers.on?.[layerName])
+        const hasPrebuilt =
+            graphs.length > 0 || multiParticipantSet.has(layerName)
+        // Show only active (ON) layers and layers with prebuilt graphs
+        if (!isOn && !hasPrebuilt) continue
+
         const features = isVector ? extractLayerFeatures(layerName) : []
         results.push({
             layerName,
             name: layerName,
             displayName: layerData.display_name || layerName,
-            isOn: Boolean(L_.layers.on?.[layerName]),
+            isOn,
             featureCount: features.length,
             layerData,
             graphs,
         })
     }
-    // Graph-enabled layers first, then enabled vector layers, then alphabetical
+    // Graph-enabled layers first, then active (ON) layers, then alphabetical
     results.sort((a, b) => {
         if (b.graphs.length !== a.graphs.length) {
             return b.graphs.length - a.graphs.length
@@ -249,6 +318,31 @@ function collectAllGraphableLayers() {
         return a.displayName.localeCompare(b.displayName)
     })
     return results
+}
+
+async function activateMultiLayerGraph(mg) {
+    if (!mg) return
+    navSelectedLayerName = mg.primaryLayerName
+    for (const ln of mg.layerNames) {
+        const ld = L_.layers?.data?.[ln]
+        if (ld && !L_.layers.on?.[ln] && typeof L_.toggleLayer === 'function') {
+            try {
+                await L_.toggleLayer(ld)
+            } catch (e) {}
+        }
+    }
+    await zoomToLayerExtent(mg.primaryLayerName, mg.primaryLayerData)
+    const graphItems = layerGraphsToItems(
+        mg.primaryLayerData,
+        mg.primaryLayerName
+    )
+    if (graphItems.length > 0) {
+        Viewer_.setItems(graphItems, {
+            feature: Viewer_.feature || null,
+            layer: Viewer_.layer || null,
+            initialIndex: Math.min(mg.graphIndex || 0, graphItems.length - 1),
+        })
+    }
 }
 
 async function activateGraphLayer(entry, initialIndex = 0) {
@@ -420,7 +514,8 @@ function openBuilderOverlay(opts = {}) {
 
 function renderGraphsLanding() {
     if (!Viewer_.imageIntro) return
-    const layers = collectAllGraphableLayers()
+    const multiLayerGraphs = collectMultiLayerGraphs()
+    const layers = collectAllGraphableLayers(multiLayerGraphs)
     const selectedLayer = navSelectedLayerName
         ? layers.find((l) => l.layerName === navSelectedLayerName) || null
         : null
@@ -434,6 +529,7 @@ function renderGraphsLanding() {
     landingRoot.render(
         React.createElement(ViewerGraphsLanding, {
             layers,
+            multiLayerGraphs,
             selectedLayer,
             onSelectLayer: (entry) => {
                 navSelectedLayerName = entry.layerName
@@ -441,6 +537,7 @@ function renderGraphsLanding() {
                 updateDropdown([], 0)
             },
             onSelectGraph: (entry, idx) => activateGraphLayer(entry, idx),
+            onSelectMultiLayerGraph: (mg) => activateMultiLayerGraph(mg),
             onOpenAdhoc: (layerName) =>
                 openBuilderOverlay({ layerName }),
         })

@@ -10,9 +10,8 @@ import {
 /**
  * Band 1 of the Viewer Panel chrome.
  * Supports breadcrumb drill-down navigation with back arrows for the Graph flow:
- *   Layers  →  <Layer Name>  →  <Active Graph / Ad-Hoc Builder>
- * And uses the MMGIS design-system Select dropdown for switching between items
- * (images, 3D, graphs, etc.) plus 2-Pane split controls when 2+ graphs exist.
+ *   Layers  /  <Layer Name>  /  [Item Select ▾]
+ * Uses MMGIS design-system Select (onValueChange) for switching items and Pane 2.
  */
 export default function ViewerTopBar({
     breadcrumbs = [],
@@ -70,7 +69,7 @@ export default function ViewerTopBar({
                                     {idx > 0 && (
                                         <span className="viewerBreadcrumbSep">/</span>
                                     )}
-                                    {crumb.onClick && !isLast ? (
+                                    {crumb.onClick ? (
                                         <Button
                                             variant="ghost"
                                             size="sm"
@@ -94,6 +93,7 @@ export default function ViewerTopBar({
                                 </React.Fragment>
                             )
                         })}
+                        {hasItems && <span className="viewerBreadcrumbSep">/</span>}
                     </nav>
                 )}
 
@@ -101,9 +101,10 @@ export default function ViewerTopBar({
                     <div className="viewerItemSelectWrap">
                         <Select
                             value={String(activeIndex)}
-                            onChange={(val) => onSelectItem(Number(val))}
+                            onValueChange={(val) => {
+                                if (val != null) onSelectItem(Number(val))
+                            }}
                             options={itemOptions}
-                            size="sm"
                             aria-label="Select viewer item"
                         />
                     </div>
@@ -115,9 +116,10 @@ export default function ViewerTopBar({
                     <div className="viewerSplitSelectWrap">
                         <Select
                             value={String(splitGraphIndex)}
-                            onChange={(val) => onChangeSplitIndex(Number(val))}
+                            onValueChange={(val) => {
+                                if (val != null) onChangeSplitIndex(Number(val))
+                            }}
                             options={graphOptions}
-                            size="sm"
                             placeholder="Pane 2"
                             aria-label="Select second pane graph"
                         />

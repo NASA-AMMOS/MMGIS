@@ -2,21 +2,71 @@ import React from 'react'
 import { Button, Chip } from '../../../../design-system/components'
 import { CHART_ICONS } from '../graph/GraphBuilder'
 
+function MultiLayerGraphCard({ entry, onClick }) {
+    const chartType =
+        entry.graph?.config?.chartType || entry.graph?.config?.type || 'scatter'
+    const iconSvg = CHART_ICONS[chartType] || CHART_ICONS.scatter
+    const layerNames = (entry.layerDisplayNames || []).join(' + ')
+
+    return (
+        <Button
+            variant="ghost"
+            size="md"
+            className="viewerLandingRowBtn viewerLandingMultiCard"
+            onClick={() => onClick(entry)}
+        >
+            <div className="viewerLandingRowLeft">
+                <span
+                    className="viewerLandingChartIcon viewerLandingMultiIcon"
+                    dangerouslySetInnerHTML={{ __html: iconSvg }}
+                />
+                <div className="viewerLandingRowMeta">
+                    <div className="viewerLandingRowTitle">
+                        {entry.graph?.name ||
+                            entry.graph?.config?.title ||
+                            `${chartType} Graph`}
+                    </div>
+                    <div className="viewerLandingRowSub">
+                        {layerNames} · {chartType}
+                    </div>
+                </div>
+            </div>
+            <div className="viewerLandingRowRight">
+                <Chip size="sm" variant="warning">
+                    Multi-Layer
+                </Chip>
+                <span className="viewerLandingChevron">→</span>
+            </div>
+        </Button>
+    )
+}
+
 /**
  * Two-step drill-down landing screen for the Viewer Graph workflow:
- *   Step 1 (selectedLayer == null): Pick Layer
- *   Step 2 (selectedLayer != null): Available graphs for that layer + Ad-Hoc Graph at the bottom
+ *   Step 1 (selectedLayer == null): Pick Layer (ON layers + layers with prebuilt graphs)
+ *                                   + clearly badged Multi-Layer Graph cards
+ *   Step 2 (selectedLayer != null): Layer's prebuilt graphs (including any multi-layer graphs
+ *                                   it participates in) + styled Ad-Hoc Graph card at the bottom
  */
 export default function ViewerGraphsLanding({
     layers = [],
+    multiLayerGraphs = [],
     selectedLayer = null,
     onSelectLayer,
     onSelectGraph,
+    onSelectMultiLayerGraph,
     onOpenAdhoc,
 }) {
-    // Step 2: Layer's available graphs + Ad-Hoc at the bottom
+    // Step 2: Layer's available graphs + Ad-Hoc card at the bottom
     if (selectedLayer) {
-        const graphs = selectedLayer.graphs || []
+        const singleGraphs = (selectedLayer.graphs || []).filter(
+            (g) => !(g.config?.overlayLayers?.length > 0)
+        )
+        const layerMultiGraphs = multiLayerGraphs.filter((mg) =>
+            mg.layerNames.includes(selectedLayer.layerName)
+        )
+        const totalGraphs = singleGraphs.length + layerMultiGraphs.length
+
         return (
             <div className="viewerGraphsLanding">
                 <div className="viewerLandingHeader">
@@ -24,27 +74,33 @@ export default function ViewerGraphsLanding({
                         {selectedLayer.displayName}
                     </div>
                     <div className="viewerLandingSubtitle">
-                        {graphs.length > 0
-                            ? 'Choose a configured graph or build an ad-hoc graph below.'
+                        {totalGraphs > 0
+                            ? 'Choose a pre-configured graph or build an ad-hoc graph below.'
                             : 'No pre-configured graphs on this layer yet. Build an ad-hoc graph below.'}
                     </div>
                 </div>
 
-                {graphs.length > 0 && (
+                {totalGraphs > 0 && (
                     <div className="viewerLandingList">
-                        {graphs.map((g, idx) => {
+                        {singleGraphs.map((g, idx) => {
                             const chartType =
                                 g.config?.chartType || g.config?.type || 'scatter'
                             const iconSvg =
                                 CHART_ICONS[chartType] || CHART_ICONS.scatter
                             const scope = g.config?.scope || 'layer'
+                            const realIdx = (selectedLayer.graphs || []).indexOf(g)
                             return (
                                 <Button
                                     key={g.graphId || `${selectedLayer.layerName}-${idx}`}
                                     variant="ghost"
                                     size="md"
                                     className="viewerLandingRowBtn"
-                                    onClick={() => onSelectGraph(selectedLayer, idx)}
+                                    onClick={() =>
+                                        onSelectGraph(
+                                            selectedLayer,
+                                            realIdx >= 0 ? realIdx : idx
+                                        )
+                                    }
                                 >
                                     <div className="viewerLandingRowLeft">
                                         <span
@@ -68,39 +124,64 @@ export default function ViewerGraphsLanding({
                                 </Button>
                             )
                         })}
+
+                        {layerMultiGraphs.map((mg) => (
+                            <MultiLayerGraphCard
+                                key={mg.id}
+                                entry={mg}
+                                onClick={onSelectMultiLayerGraph}
+                            />
+                        ))}
                     </div>
                 )}
 
                 <div className="viewerLandingDivider" />
 
-                <div className="viewerLandingFooter">
-                    <Button
-                        variant="primary"
-                        size="md"
-                        className="viewerLandingAdhocBtn"
-                        onClick={() => onOpenAdhoc(selectedLayer.layerName)}
-                    >
-                        + Build Ad-Hoc Graph
-                    </Button>
-                </div>
+                <Button
+                    variant="ghost"
+                    size="md"
+                    className="viewerLandingRowBtn viewerLandingAdhocCard"
+                    onClick={() => onOpenAdhoc(selectedLayer.layerName)}
+                >
+                    <div className="viewerLandingRowLeft">
+                        <span className="viewerLandingAdhocIcon">
+                            <i className="mdi mdi-brush mdi-18px" />
+                        </span>
+                        <div className="viewerLandingRowMeta">
+                            <div className="viewerLandingRowTitle">
+                                Build Ad-Hoc Graph
+                            </div>
+                            <div className="viewerLandingRowSub">
+                                Pick chart type and axes from {selectedLayer.displayName}
+                            </div>
+                        </div>
+                    </div>
+                    <span className="viewerLandingChevron">→</span>
+                </Button>
             </div>
         )
     }
 
-    // Step 1: Pick Layer
+    // Step 1: Pick Layer (only ON layers and layers with prebuilt graphs)
     return (
         <div className="viewerGraphsLanding">
             <div className="viewerLandingHeader">
                 <div className="viewerLandingTitle">Pick a Layer to Graph</div>
                 <div className="viewerLandingSubtitle">
-                    Select any vector layer to view its graphs or create an ad-hoc chart.
+                    Showing active (ON) layers and layers with prebuilt graphs. Turn on another layer in the Layers tool to graph it.
                 </div>
             </div>
 
             {layers.length > 0 ? (
                 <div className="viewerLandingList">
                     {layers.map((entry) => {
-                        const graphCount = entry.graphs?.length || 0
+                        const ownCount = entry.graphs?.length || 0
+                        const multiCount = multiLayerGraphs.filter(
+                            (mg) =>
+                                mg.primaryLayerName !== entry.layerName &&
+                                mg.layerNames.includes(entry.layerName)
+                        ).length
+                        const graphCount = ownCount + multiCount
                         return (
                             <Button
                                 key={entry.layerName}
@@ -115,14 +196,12 @@ export default function ViewerGraphsLanding({
                                     </div>
                                     <div className="viewerLandingRowSub">
                                         {graphCount > 0
-                                            ? `${graphCount} ${
+                                            ? `${graphCount} prebuilt ${
                                                   graphCount === 1
                                                       ? 'graph'
                                                       : 'graphs'
                                               }`
-                                            : entry.isOn
-                                            ? `${entry.featureCount} features · ad-hoc`
-                                            : 'off · ad-hoc'}
+                                            : `${entry.featureCount} features · ad-hoc`}
                                     </div>
                                 </div>
                                 <div className="viewerLandingRowRight">
@@ -140,8 +219,25 @@ export default function ViewerGraphsLanding({
                 </div>
             ) : (
                 <div className="viewerLandingEmpty">
-                    No vector layers are available in this mission.
+                    No active vector layers or prebuilt graphs found. Turn on a vector layer in the Layers tool to graph it.
                 </div>
+            )}
+
+            {multiLayerGraphs.length > 0 && (
+                <>
+                    <div className="viewerLandingSectionLabel">
+                        Multi-Layer Graphs
+                    </div>
+                    <div className="viewerLandingList">
+                        {multiLayerGraphs.map((mg) => (
+                            <MultiLayerGraphCard
+                                key={mg.id}
+                                entry={mg}
+                                onClick={onSelectMultiLayerGraph}
+                            />
+                        ))}
+                    </div>
+                </>
             )}
         </div>
     )
