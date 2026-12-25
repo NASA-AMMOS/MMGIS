@@ -57,7 +57,7 @@ export default function ViewerGraphsLanding({
     onSelectMultiLayerGraph,
     onOpenAdhoc,
 }) {
-    // Step 2: Layer's available graphs + Ad-Hoc card at the bottom
+    // Step 2: Layer's available graphs + optional Custom Graph card at the bottom
     if (selectedLayer) {
         const singleGraphs = (selectedLayer.graphs || []).filter(
             (g) => !(g.config?.overlayLayers?.length > 0)
@@ -66,6 +66,7 @@ export default function ViewerGraphsLanding({
             mg.layerNames.includes(selectedLayer.layerName)
         )
         const totalGraphs = singleGraphs.length + layerMultiGraphs.length
+        const customEnabled = Boolean(selectedLayer.customGraphsEnabled)
 
         return (
             <div className="viewerGraphsLanding">
@@ -74,9 +75,11 @@ export default function ViewerGraphsLanding({
                         {selectedLayer.displayName}
                     </div>
                     <div className="viewerLandingSubtitle">
-                        {totalGraphs > 0
-                            ? 'Choose a pre-configured graph or build an ad-hoc graph below.'
-                            : 'No pre-configured graphs on this layer yet. Build an ad-hoc graph below.'}
+                        {totalGraphs > 0 && customEnabled
+                            ? 'Choose a preset graph or build a custom graph below.'
+                            : totalGraphs > 0
+                            ? 'Choose a preset graph below.'
+                            : 'Build a custom graph from this layer below.'}
                     </div>
                 </div>
 
@@ -135,40 +138,47 @@ export default function ViewerGraphsLanding({
                     </div>
                 )}
 
-                <div className="viewerLandingDivider" />
+                {customEnabled && (
+                    <>
+                        {totalGraphs > 0 && (
+                            <div className="viewerLandingDivider" />
+                        )}
 
-                <Button
-                    variant="ghost"
-                    size="md"
-                    className="viewerLandingRowBtn viewerLandingAdhocCard"
-                    onClick={() => onOpenAdhoc(selectedLayer.layerName)}
-                >
-                    <span className="viewerLandingRowLeft">
-                        <span className="viewerLandingAdhocIcon">
-                            <i className="mdi mdi-brush mdi-18px" />
-                        </span>
-                        <span className="viewerLandingRowMeta">
-                            <span className="viewerLandingRowTitle">
-                                Build Ad-Hoc Graph
+                        <Button
+                            variant="ghost"
+                            size="md"
+                            className="viewerLandingRowBtn viewerLandingAdhocCard"
+                            onClick={() => onOpenAdhoc(selectedLayer.layerName)}
+                        >
+                            <span className="viewerLandingRowLeft">
+                                <span className="viewerLandingAdhocIcon">
+                                    <i className="mdi mdi-brush mdi-18px" />
+                                </span>
+                                <span className="viewerLandingRowMeta">
+                                    <span className="viewerLandingRowTitle">
+                                        Build Custom Graph
+                                    </span>
+                                    <span className="viewerLandingRowSub">
+                                        Pick chart type and axes from{' '}
+                                        {selectedLayer.displayName}
+                                    </span>
+                                </span>
                             </span>
-                            <span className="viewerLandingRowSub">
-                                Pick chart type and axes from {selectedLayer.displayName}
-                            </span>
-                        </span>
-                    </span>
-                    <span className="viewerLandingChevron">→</span>
-                </Button>
+                            <span className="viewerLandingChevron">→</span>
+                        </Button>
+                    </>
+                )}
             </div>
         )
     }
 
-    // Step 1: Pick Layer (only ON layers and layers with prebuilt graphs)
+    // Step 1: Pick Layer (layers with preset graphs or Custom Graphs enabled)
     return (
         <div className="viewerGraphsLanding">
             <div className="viewerLandingHeader">
                 <div className="viewerLandingTitle">Pick a Layer to Graph</div>
                 <div className="viewerLandingSubtitle">
-                    Showing active (ON) layers and layers with prebuilt graphs. Turn on another layer in the Layers tool to graph it.
+                    Showing layers with preset graphs or Custom Graphs enabled.
                 </div>
             </div>
 
@@ -196,16 +206,18 @@ export default function ViewerGraphsLanding({
                                     </span>
                                     <span className="viewerLandingRowSub">
                                         {graphCount > 0
-                                            ? `${graphCount} prebuilt ${
+                                            ? `${graphCount} preset ${
                                                   graphCount === 1
                                                       ? 'graph'
                                                       : 'graphs'
                                               }`
-                                            : `${entry.featureCount} ${
+                                            : entry.featureCount > 0
+                                            ? `${entry.featureCount} ${
                                                   entry.featureCount === 1
                                                       ? 'feature'
                                                       : 'features'
-                                              } · ad-hoc`}
+                                              } · custom graph`
+                                            : 'Custom graphs enabled'}
                                     </span>
                                 </span>
                                 <span className="viewerLandingRowRight">
@@ -223,7 +235,7 @@ export default function ViewerGraphsLanding({
                 </div>
             ) : (
                 <div className="viewerLandingEmpty">
-                    No active vector layers or prebuilt graphs found. Turn on a vector layer in the Layers tool to graph it.
+                    No layers with preset graphs or Custom Graphs enabled. Enable them in Configure → Layer → Graphs.
                 </div>
             )}
 

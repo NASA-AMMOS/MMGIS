@@ -1227,8 +1227,20 @@
         "name": "Graphs",
         "rows": [
           {
-            "name": "Layer Graphs",
-            "description": "Configure ECharts graphs for the Viewer panel (stored in variables.graphs[]). Fields adapt dynamically to each chart type.",
+            "name": "Custom Graphs",
+            "components": [
+              {
+                "field": "variables.customGraphsEnabled",
+                "name": "Enable this layer for Custom Graphs",
+                "description": "Allow users to build custom graphs for this layer in the Viewer panel and list it in the Viewer Graphs tab.",
+                "type": "switch",
+                "defaultChecked": false,
+                "width": 12
+              }
+            ]
+          },
+          {
+            "name": "Preset Graphs",
             "components": [
               {
                 "field": "variables.graphs",
@@ -1239,14 +1251,13 @@
                 "itemLabelField": "title",
                 "itemMetaFields": [
                   "chartType",
-                  "scope",
-                  "source"
+                  "scope"
                 ],
                 "idField": "id",
                 "idPrefix": "graph",
                 "layout": "sidebar",
-                "infoBlurb": "Prebuilt ECharts graphs stored in <code>variables.graphs[]</code>. Users can open these from the Viewer Panel alongside Ad-Hoc graphs.",
-                "emptyText": "No graphs configured yet. Click \"Add Graph\" in the sidebar to define a prebuilt graph for this layer.",
+                "infoBlurb": "Preset ECharts graphs stored in <code>variables.graphs[]</code>. Users can open these from the Viewer panel.",
+                "emptyText": "No preset graphs configured yet. Click \"Add Graph\" in the sidebar to define one for this layer.",
                 "description": "Array of prebuilt ECharts graph specifications for the Viewer Panel.",
                 "type": "objectarray",
                 "width": 12,

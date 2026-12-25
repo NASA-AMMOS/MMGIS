@@ -55,7 +55,7 @@ export default function ViewerModeChooser({
                             size="sm"
                             variant={m.count > 0 ? 'default' : 'accent'}
                         >
-                            {m.count > 0 ? m.count : 'Ad-Hoc'}
+                            {m.count > 0 ? m.count : 'Custom'}
                         </Chip>
                     </Button>
                 ))}

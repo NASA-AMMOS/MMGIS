@@ -3,6 +3,16 @@
  * into Viewer items compatible with ViewerHost & GraphRenderer.
  */
 
+export function isLayerCustomGraphsEnabled(layerData) {
+    return Boolean(layerData?.variables?.customGraphsEnabled === true)
+}
+
+export function isLayerGraphable(layerData, layerName) {
+    if (!layerData || typeof layerData !== 'object') return false
+    if (isLayerCustomGraphsEnabled(layerData)) return true
+    return layerGraphsToItems(layerData, layerName).length > 0
+}
+
 export function normalizeGraphSpec(spec, index, layerName, layerTime = null) {
     if (!spec || typeof spec !== 'object') return null
     if (spec.enabled === false) return null

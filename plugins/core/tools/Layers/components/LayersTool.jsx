@@ -27,6 +27,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
 import Viewer_ from '@basics/Viewer_/Viewer_'
+import { isLayerGraphable } from '@basics/Viewer_/graph/GraphConfig'
 import ToolController_ from '@basics/ToolController_/ToolController_'
 import LayerTypeRegistry from '@basics/Layers_/registry/LayerTypeRegistry'
 import Filtering from '@basics/Layers_/Filtering/Filtering'
@@ -1717,7 +1718,11 @@ function SettingsPage({
                         Visible
                     </Checkbox>
                     <div className="lt-actionButtons">
-                        {LayerTypeRegistry.category(layer?.type) === 'vector' && (
+                        {LayerTypeRegistry.category(layer?.type) === 'vector' &&
+                            isLayerGraphable(
+                                L_.layers?.data?.[layer.name] || layer,
+                                layer.name
+                            ) && (
                             <ToolTip label="Graph layer">
                                 <IconButton
                                     size="sm"

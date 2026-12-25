@@ -148,7 +148,7 @@ export default function ViewerTopBar({
                             const isSaved = savedPreferredMode === m.id
                             const tip =
                                 m.id === 'graph' && m.count === 0
-                                    ? `Graphs — build an ad-hoc graph${
+                                    ? `Graphs — build a custom graph${
                                           isSaved ? ' (saved default)' : ''
                                       }`
                                     : `${m.label} (${m.count})${

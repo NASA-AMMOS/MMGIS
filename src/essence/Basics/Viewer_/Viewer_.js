@@ -14,7 +14,11 @@ import { createVideoRenderer } from './renderers/VideoRenderer'
 import { createGifRenderer } from './renderers/GifRenderer'
 import { createGraphRenderer } from './renderers/GraphRenderer'
 import defaultGraphRegistry from './graph/GraphRegistry'
-import { layerGraphsToItems } from './graph/GraphConfig'
+import {
+    layerGraphsToItems,
+    isLayerCustomGraphsEnabled,
+    isLayerGraphable,
+} from './graph/GraphConfig'
 import ViewerTopBar from './ui/ViewerTopBar'
 import ViewerGraphsLanding from './ui/ViewerGraphsLanding'
 import ViewerModeChooser from './ui/ViewerModeChooser'
@@ -72,7 +76,7 @@ const VIEWER_MODES = [
         tag: 'GRAPH',
         label: 'Graphs',
         icon: 'mdi-chart-scatter-plot',
-        desc: 'Prebuilt & ad-hoc interactive charts',
+        desc: 'Preset & custom interactive charts',
     },
 ]
 
@@ -109,9 +113,18 @@ function getModeMeta(modeId) {
     return VIEWER_MODES.find((m) => m.id === modeId) || VIEWER_MODES[0]
 }
 
+function hasAnyGraphableLayer() {
+    if (!L_.layers?.data) return false
+    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
+        if (isLayerGraphable(layerData, layerName)) return true
+    }
+    return false
+}
+
 /**
- * Option 1 rule: hide media tabs when count === 0,
- * ALWAYS show GRAPH because ad-hoc graphs are always an option.
+ * Option 1 rule: hide media tabs when count === 0;
+ * show GRAPH whenever the active feature has graph items OR any layer in the
+ * mission has preset graphs or Custom Graphs enabled.
  */
 function computeVisibleModes(items) {
     const counts = {}
@@ -119,8 +132,9 @@ function computeVisibleModes(items) {
         const m = classifyItemMode(it)
         counts[m] = (counts[m] || 0) + 1
     })
-    return VIEWER_MODES.filter(
-        (m) => m.id === 'graph' || (counts[m.id] || 0) > 0
+    const showGraph = (counts.graph || 0) > 0 || hasAnyGraphableLayer()
+    return VIEWER_MODES.filter((m) =>
+        m.id === 'graph' ? showGraph : (counts[m.id] || 0) > 0
     ).map((m) => ({
         ...m,
         count: counts[m.id] || 0,
@@ -564,8 +578,9 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
         const isOn = Boolean(L_.layers.on?.[layerName])
         const hasPrebuilt =
             graphs.length > 0 || multiParticipantSet.has(layerName)
-        // Show only active (ON) layers and layers with prebuilt graphs
-        if (!isOn && !hasPrebuilt) continue
+        const customGraphsEnabled = isLayerCustomGraphsEnabled(layerData)
+        // Show only layers with preset graphs or Custom Graphs enabled
+        if (!hasPrebuilt && !customGraphsEnabled) continue
 
         const features = isVector ? extractLayerFeatures(layerName) : []
         results.push({
@@ -573,6 +588,7 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
             name: layerName,
             displayName: layerData.display_name || layerName,
             isOn,
+            customGraphsEnabled,
             featureCount: features.length,
             layerData,
             graphs,
@@ -1912,7 +1928,7 @@ function updateDropdown(items, selectedIndex) {
             } else {
                 onBack = navigateToLayersList
             }
-            breadcrumbs.push({ label: 'Ad-Hoc' })
+            breadcrumbs.push({ label: 'Custom Graph' })
         } else if (!hasItems || showingGraphLandingWithItems) {
             if (navSelectedLayerName) {
                 breadcrumbs = [

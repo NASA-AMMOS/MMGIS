@@ -223,15 +223,35 @@ const useStyles = makeStyles((theme) => ({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "8px",
+    gap: "10px",
     paddingBottom: "10px",
-    marginBottom: "14px",
-    borderBottom: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
+    marginBottom: "12px",
   },
   detailTitle: {
-    fontSize: "15px",
-    fontWeight: 600,
+    fontSize: "18px",
+    fontWeight: 700,
+    letterSpacing: "-0.01em",
+    lineHeight: 1.3,
     color: theme.palette.swatches?.grey?.[100] || "#1d1f20",
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+  },
+  detailIndexBadge: {
+    fontSize: "12px",
+    fontWeight: 700,
+    fontFamily: "monospace",
+    padding: "2px 7px",
+    borderRadius: "4px",
+    background: theme.palette.swatches?.grey?.[850] || "#ebebeb",
+    color: theme.palette.swatches?.grey?.[300] || "#3a3e40",
+    border: `1px solid ${theme.palette.swatches?.grey?.[750] || "#d4d4d4"}`,
+  },
+  detailCard: {
+    background: theme.palette.swatches?.grey?.[950] || "#f8f9fa",
+    border: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
+    borderRadius: "6px",
+    padding: "16px 18px",
   },
   emptyState: {
     flex: 1,
@@ -632,8 +652,9 @@ export default function ObjectArraySidebarEditor({
         {selectedItem ? (
           <>
             <Box className={c.detailHeader}>
-              <Typography className={c.detailTitle}>
-                #{safeIdx + 1} — {getItemLabel(selectedItem, safeIdx)}
+              <Typography component="h3" className={c.detailTitle}>
+                <span className={c.detailIndexBadge}>#{safeIdx + 1}</span>
+                <span>{getItemLabel(selectedItem, safeIdx)}</span>
               </Typography>
               <Button
                 size="small"
@@ -644,32 +665,34 @@ export default function ObjectArraySidebarEditor({
                 Delete
               </Button>
             </Box>
-            <Grid
-              container
-              spacing={3}
-              direction="row"
-              justifyContent="left"
-              alignItems="flex-start"
-            >
-              {com.object
-                .map((icom, idx2) => [icom, idx2])
-                .filter(([icom]) =>
-                  passesShowIf(icom, (field) => itemValue(selectedItem, field))
-                )
-                .map(([icom, idx2]) => (
-                  <Grid
-                    item
-                    xs={12}
-                    sm={icom.width >= 12 ? 12 : 6}
-                    md={icom.width || 4}
-                    lg={icom.width || 4}
-                    xl={icom.width || 4}
-                    key={`${safeIdx}-${idx2}`}
-                  >
-                    {renderField(icom, idx2, selectedItem, safeIdx)}
-                  </Grid>
-                ))}
-            </Grid>
+            <Box className={c.detailCard}>
+              <Grid
+                container
+                spacing={3}
+                direction="row"
+                justifyContent="left"
+                alignItems="flex-start"
+              >
+                {com.object
+                  .map((icom, idx2) => [icom, idx2])
+                  .filter(([icom]) =>
+                    passesShowIf(icom, (field) => itemValue(selectedItem, field))
+                  )
+                  .map(([icom, idx2]) => (
+                    <Grid
+                      item
+                      xs={12}
+                      sm={icom.width >= 12 ? 12 : 6}
+                      md={icom.width || 4}
+                      lg={icom.width || 4}
+                      xl={icom.width || 4}
+                      key={`${safeIdx}-${idx2}`}
+                    >
+                      {renderField(icom, idx2, selectedItem, safeIdx)}
+                    </Grid>
+                  ))}
+              </Grid>
+            </Box>
           </>
         ) : (
           <Box className={c.emptyState}>

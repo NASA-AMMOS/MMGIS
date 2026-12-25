@@ -18,6 +18,8 @@ import defaultGraphRegistry, {
 import {
     normalizeGraphSpec,
     layerGraphsToItems,
+    isLayerCustomGraphsEnabled,
+    isLayerGraphable,
 } from '../../src/essence/Basics/Viewer_/graph/GraphConfig.js'
 import {
     inspectLayerFields,
@@ -1053,5 +1055,47 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             'TestLayer'
         )
         expect(items.map((i) => i.graphId)).toEqual(['g1', 'g3'])
+    })
+
+    test('isLayerCustomGraphsEnabled and isLayerGraphable gate custom graphs and preset-only layers', () => {
+        const plainLayer = { name: 'Plain', type: 'vector', variables: {} }
+        expect(isLayerCustomGraphsEnabled(plainLayer)).toBe(false)
+        expect(isLayerGraphable(plainLayer, 'Plain')).toBe(false)
+
+        const customOnlyLayer = {
+            name: 'CustomOnly',
+            type: 'vector',
+            variables: { customGraphsEnabled: true },
+        }
+        expect(isLayerCustomGraphsEnabled(customOnlyLayer)).toBe(true)
+        expect(isLayerGraphable(customOnlyLayer, 'CustomOnly')).toBe(true)
+
+        const presetOnlyLayer = {
+            name: 'PresetOnly',
+            type: 'vector',
+            variables: {
+                graphs: [{ id: 'p1', title: 'Preset', chartType: 'line' }],
+            },
+        }
+        expect(isLayerCustomGraphsEnabled(presetOnlyLayer)).toBe(false)
+        expect(isLayerGraphable(presetOnlyLayer, 'PresetOnly')).toBe(true)
+
+        const disabledPresetOnly = {
+            name: 'DisabledPreset',
+            type: 'vector',
+            variables: {
+                graphs: [
+                    {
+                        id: 'p2',
+                        title: 'Disabled',
+                        chartType: 'line',
+                        enabled: false,
+                    },
+                ],
+            },
+        }
+        expect(isLayerGraphable(disabledPresetOnly, 'DisabledPreset')).toBe(
+            false
+        )
     })
 })

@@ -515,7 +515,8 @@
                         "xLabel": "Sample Depth (m)",
                         "yLabel": "Porosity (%)"
                       }
-                    ]
+                    ],
+                    "customGraphsEnabled": true
                   }
                 }
               ],
@@ -1655,7 +1656,8 @@
                     "connectAllPoints": false
                   }
                 },
-                "hideMainFeature": false
+                "hideMainFeature": false,
+                "customGraphsEnabled": true
               },
               "description": "Search stress fixture: 1200 points with unique `name` values (geo_0000..geo_1199). Global Search autocomplete must reach every value, including those beyond the old 1000-row sample."
             }
@@ -2907,7 +2909,8 @@
                         "xLabel": "Vertex Index",
                         "yLabel": "Elevation (m)"
                       }
-                    ]
+                    ],
+                    "customGraphsEnabled": true
                   },
                   "description": ""
                 }
