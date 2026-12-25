@@ -11,6 +11,7 @@ const TIER1_THRESHOLD = 200
 const TIER2_THRESHOLD = 25
 const DEFAULT_MAX_HEIGHT = 240
 const MAX_REMOTE_CACHE = 120
+const REMOTE_ERROR_COOLDOWN_MS = 4000
 const MIN_LEFT_RAIL_WIDTH = 165
 
 const LAYER_PALETTE = [
@@ -180,7 +181,8 @@ const TimeUITracks = {
     _remoteInflight: new Set(),
     _remoteDebounceTimer: null,
     _remotePending: new Map(), // cacheKey -> { name, layerObj, winStart, winEnd, bounds }
-    _remoteErrors: new Set(), // transient errors (never cached permanently)
+    _remoteErrors: new Map(), // cacheKey -> failedAtMs (transient cooldown, never cached permanently)
+    _remoteRetryTimer: null,
     _localParseCache: new Map(), // name -> { srcRef, len, startProp, endProp, parsed }
     _renderRaf: null,
     _renderThrottleTimer: null,
@@ -326,20 +328,31 @@ const TimeUITracks = {
 
     _isFeatureGeomInBounds(feature, bounds) {
         if (!bounds || !feature?.geometry?.coordinates) return true
-        const geom = feature.geometry
-        const coords = geom.coordinates
-        const testCoord = (c) => {
-            if (!Array.isArray(c) || c.length < 2) return false
+        const coords = feature.geometry.coordinates
+        let minLon = Infinity
+        let maxLon = -Infinity
+        let minLat = Infinity
+        let maxLat = -Infinity
+        const scan = (c) => {
+            if (!Array.isArray(c) || c.length === 0) return
             if (typeof c[0] === 'number' && typeof c[1] === 'number') {
-                return bounds.contains([c[1], c[0]])
+                if (c[0] < minLon) minLon = c[0]
+                if (c[0] > maxLon) maxLon = c[0]
+                if (c[1] < minLat) minLat = c[1]
+                if (c[1] > maxLat) maxLat = c[1]
+                return
             }
-            for (let i = 0; i < c.length; i++) {
-                if (testCoord(c[i])) return true
-            }
-            return false
+            for (let i = 0; i < c.length; i++) scan(c[i])
         }
         try {
-            return testCoord(coords)
+            scan(coords)
+            if (!Number.isFinite(minLon)) return true
+            return (
+                maxLon >= bounds.getWest() &&
+                minLon <= bounds.getEast() &&
+                maxLat >= bounds.getSouth() &&
+                minLat <= bounds.getNorth()
+            )
         } catch (_e) {
             return true
         }
@@ -507,6 +520,24 @@ const TimeUITracks = {
         }, 180)
     },
 
+    _recordRemoteError(cacheKey) {
+        this._remoteErrors.set(cacheKey, Date.now())
+        if (!this._remoteRetryTimer) {
+            this._remoteRetryTimer = setTimeout(() => {
+                this._remoteRetryTimer = null
+                const now = Date.now()
+                for (const [k, ts] of this._remoteErrors.entries()) {
+                    if (now - ts >= REMOTE_ERROR_COOLDOWN_MS) {
+                        this._remoteErrors.delete(k)
+                    }
+                }
+                if (this._timeUI?.isExpanded && this._timeUI?.activeTab === 'tracks') {
+                    this.renderThrottled()
+                }
+            }, REMOTE_ERROR_COOLDOWN_MS + 100)
+        }
+    },
+
     _executeRemoteFetch(cacheKey, { name, layerObj, winStart, winEnd, bounds }) {
         if (_isGeodatasetLayer(layerObj)) {
             this._remoteInflight.add(cacheKey)
@@ -533,7 +564,7 @@ const TimeUITracks = {
                     this._remoteInflight.delete(cacheKey)
                     this._remoteErrors.delete(cacheKey)
                     if (res?.status === 'failure') {
-                        this._remoteErrors.add(cacheKey)
+                        this._recordRemoteError(cacheKey)
                         this.renderThrottled()
                         return
                     }
@@ -549,7 +580,7 @@ const TimeUITracks = {
                 () => {
                     // Never poison _remoteCache on transient errors or HTTP 429
                     this._remoteInflight.delete(cacheKey)
-                    this._remoteErrors.add(cacheKey)
+                    this._recordRemoteError(cacheKey)
                     this.renderThrottled()
                 }
             )
@@ -573,15 +604,32 @@ const TimeUITracks = {
                         this._remoteErrors.delete(cacheKey)
                         const normalized = Array.isArray(times)
                             ? times
-                                  .map((entry) => ({
-                                      t: new Date(entry?.t).getTime(),
-                                      n:
+                                  .map((entry) => {
+                                      const rawCount =
                                           entry?.total != null
-                                              ? parseInt(entry.total, 10) || 1
+                                              ? entry.total
                                               : entry?.n != null
-                                                ? parseInt(entry.n, 10) || 1
-                                                : 1,
-                                  }))
+                                                ? entry.n
+                                                : null
+                                      const n =
+                                          typeof rawCount === 'number' &&
+                                          Number.isFinite(rawCount)
+                                              ? Math.max(1, Math.round(rawCount))
+                                              : typeof rawCount === 'string' &&
+                                                  /^\d+$/.test(rawCount.trim())
+                                                ? Math.max(
+                                                      1,
+                                                      parseInt(
+                                                          rawCount.trim(),
+                                                          10
+                                                      )
+                                                  )
+                                                : 1
+                                      return {
+                                          t: new Date(entry?.t).getTime(),
+                                          n,
+                                      }
+                                  })
                                   .filter((e) => Number.isFinite(e.t))
                             : []
                         const total = normalized.reduce((acc, e) => acc + e.n, 0)
@@ -595,7 +643,7 @@ const TimeUITracks = {
                     })
                     .catch(() => {
                         this._remoteInflight.delete(cacheKey)
-                        this._remoteErrors.add(cacheKey)
+                        this._recordRemoteError(cacheKey)
                         this.renderThrottled()
                     })
             }
@@ -617,8 +665,12 @@ const TimeUITracks = {
         if (this._remoteInflight.has(cacheKey)) {
             return { loading: true, mode: 'bins', total: 0, times: [], features: [] }
         }
-        if (this._remoteErrors.has(cacheKey)) {
-            return { loading: false, mode: 'bins', total: 0, times: [], features: [], error: true }
+        const failedAt = this._remoteErrors.get(cacheKey)
+        if (failedAt != null) {
+            if (Date.now() - failedAt < REMOTE_ERROR_COOLDOWN_MS) {
+                return { loading: false, mode: 'bins', total: 0, times: [], features: [], error: true }
+            }
+            this._remoteErrors.delete(cacheKey)
         }
 
         const isGd = _isGeodatasetLayer(layerObj)
@@ -1018,9 +1070,16 @@ const TimeUITracks = {
                 const canExpand = t.mode === 'rows' && t.items.length > 0
                 const isExp = canExpand && this._expandedLayers.has(t.name)
                 const barTextColor = _contrastTextColor(t.color)
+                const layerUrl = t.layerObj.url || ''
+                const hasQueryableHistUrl =
+                    LayerTypeRegistry.providesTimeHistogram(t.layerObj.type) &&
+                    typeof layerUrl === 'string' &&
+                    (layerUrl.indexOf('stac-collection:') === 0 ||
+                        (!F_.isUrlAbsolute(layerUrl) &&
+                            layerUrl.indexOf('{t}') !== -1))
                 const hasAvailabilitySource =
                     _isGeodatasetLayer(t.layerObj) ||
-                    LayerTypeRegistry.providesTimeHistogram(t.layerObj.type) ||
+                    hasQueryableHistUrl ||
                     Boolean(
                         t.layerObj.time?.startProp || t.layerObj.time?.endProp
                     )

@@ -102,10 +102,14 @@ test.describe('Polished TimeUI feature parity and layout structure', () => {
     })
 
     test('Tracks hardens remote caching, scroll/viewport sync, unfiltered local vectors, and keyboard access', () => {
-        // Debounced remote queue + bounded LRU cache + never poison cache on error
+        // Debounced remote queue + bounded LRU cache + transient error cooldown (never permanent)
         expect(TRACKS_JS).toContain('_scheduleRemoteQueue')
         expect(TRACKS_JS).toContain('MAX_REMOTE_CACHE')
-        expect(TRACKS_JS).toContain('_remoteErrors.add(cacheKey)')
+        expect(TRACKS_JS).toContain('REMOTE_ERROR_COOLDOWN_MS')
+        expect(TRACKS_JS).toContain('_recordRemoteError')
+        // Bbox intersection for out-of-selection local vector geometries + numeric tile counts
+        expect(TRACKS_JS).toContain('maxLon >= bounds.getWest()')
+        expect(TRACKS_JS).toContain('/^\\d+$/.test(rawCount.trim())')
         // Delegated listeners + scrollTop preservation
         expect(TRACKS_JS).toContain('_bindRootDelegatedEvents')
         expect(TRACKS_JS).toContain('prevScrollTop')

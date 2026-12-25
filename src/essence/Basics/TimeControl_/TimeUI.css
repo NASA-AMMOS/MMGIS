@@ -1266,6 +1266,9 @@
 .mmgisInspKv strong.in-range {
     color: #16a34a;
 }
+[data-theme-tone='light'] .mmgisInspKv strong.in-range {
+    color: #15803d;
+}
 .mmgisInspKv strong.out-range {
     color: var(--color-h);
 }
@@ -1403,4 +1406,32 @@
     background: var(--color-o);
     color: #fff;
     font-weight: 700;
+}
+
+/* Responsive fallback for narrow desktop-UA viewports (<= 600px) */
+@media (max-width: 600px) {
+    #mmgisTimeUI:not(.mobile) #mmgisTimeUITopBar {
+        flex-wrap: wrap;
+        height: auto;
+    }
+    #mmgisTimeUI:not(.mobile) #mmgisTimeUILeftGroup,
+    #mmgisTimeUI:not(.mobile) #mmgisTimeUIRightGroup {
+        flex: 1 1 auto;
+        min-width: 0;
+        border-right: none;
+        border-left: none;
+    }
+    #mmgisTimeUI:not(.mobile) .mmgisTimeUIInput,
+    #mmgisTimeUI:not(.mobile) #mmgisTimeUIEndWrapper,
+    #mmgisTimeUI:not(.mobile) .mmgisTimeUIModeBadge {
+        flex: 1 1 100px;
+        width: auto;
+        min-width: 0;
+    }
+    #mmgisTimeUI:not(.mobile) #mmgisTimeUITimeline {
+        flex: 1 0 100%;
+        order: 3;
+        height: 44px;
+        border-top: 1px solid var(--color-a1);
+    }
 }

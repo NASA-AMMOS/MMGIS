@@ -1152,10 +1152,11 @@ const TimeUI = {
             } else if (idx === 1) {
                 if (isMobile) {
                     $('#mmgisTimeUIPlay').css('display', 'none')
+                    $('#mmgisTimeUIRate').css('display', 'none')
                 } else {
                     $('#mmgisTimeUIPopoverPlay').css('display', 'none')
+                    $('#mmgisTimeUIRate').css('display', 'flex')
                 }
-                $('#mmgisTimeUIRate').css('display', 'none')
                 $('#mmgisTimeUIBottomPrevious').css('display', 'inline-flex')
                 $('#mmgisTimeUIBottomNext').css('display', 'inline-flex')
             }
@@ -3156,16 +3157,22 @@ const TimeUI = {
         const leftBtn = $('.timeUIRangeShiftLeft')
         const rightBtn = $('.timeUIRangeShiftRight')
 
+        const sliderW = $('#mmgisTimeUITimeline').innerWidth() || 500
         if (leftBtn.length && handles[0]) {
             const leftHandle = $(handles[0])
             const leftPos = leftHandle.position().left
-            leftBtn.css('left', `${leftPos - 14}px`)
+            const clampedLeft = Math.max(4, Math.min(sliderW - 22, leftPos - 14))
+            leftBtn.css('left', `${clampedLeft}px`)
         }
 
         if (rightBtn.length && handles[1]) {
             const rightHandle = $(handles[1])
             const rightPos = rightHandle.position().left
-            rightBtn.css('left', `${rightPos + 24}px`)
+            const clampedRight = Math.max(
+                24,
+                Math.min(sliderW - 20, rightPos + 24)
+            )
+            rightBtn.css('left', `${clampedRight}px`)
         }
     },
     _refreshHistogramDebounced(delay = 3000) {
@@ -3732,7 +3739,7 @@ const TimeUI = {
         // Width-aware tick thinning: enforce minimum pixel gap so labels NEVER overlap
         const minLabelGap = tlWidth < 320 ? 46 : 56
         const measuredBadgeW = $unitEl[0]?.offsetWidth || (tlWidth < 300 ? 44 : 88)
-        const rightGuard = measuredBadgeW + 10
+        const rightGuard = measuredBadgeW + 44
         let lastLabelPx = -999
 
         const fragments = []
@@ -3868,6 +3875,12 @@ function interfaceWithMMWebGIS() {
 
         // Clear any pending histogram refresh timeout
         clearTimeout(TimeUI._histogramRefreshTimeout)
+
+        if (TimeUI._timelineResizeObserver) {
+            TimeUI._timelineResizeObserver.disconnect()
+            TimeUI._timelineResizeObserver = null
+        }
+        $(document).off('.timeUITune')
 
         const tools = $('#tools')
 
