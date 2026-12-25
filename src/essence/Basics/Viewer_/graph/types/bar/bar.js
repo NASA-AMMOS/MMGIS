@@ -93,16 +93,16 @@ export function buildBarOption(data, selection = {}, config = {}) {
                   }
                 : undefined,
         grid: {
-            left: 56,
+            left: 68,
             right: 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? 58
-                    : 40
+                    ? 66
+                    : 44
                 : seriesList.length > 1
-                ? 38
-                : 20,
-            bottom: 44,
+                ? 44
+                : 24,
+            bottom: 52,
         },
         ...axes,
         series: seriesList,

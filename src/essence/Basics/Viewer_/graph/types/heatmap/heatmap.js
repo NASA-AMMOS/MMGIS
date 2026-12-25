@@ -14,7 +14,11 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
     const xField = config.xField
     const yField = config.yField
-    const valueField = config.valueField || config.sizeField || config.zField
+    const rawValueField = config.valueField || config.sizeField || config.zField
+    const valueField =
+        typeof rawValueField === 'string' && rawValueField.trim().length > 0
+            ? rawValueField.trim()
+            : null
     const activeIds = getActiveFeatureIdSet(selection, config)
 
     const xCats = []

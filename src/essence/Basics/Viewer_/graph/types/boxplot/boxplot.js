@@ -35,7 +35,7 @@ export function computeBoxStats(values) {
 
 export function buildBoxplotOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
-    const catField = config.categoryField || config.xField || null
+    const catField = config.categoryField || config.groupBy || config.xField || null
     const valField = config.valueField || config.yField
     const activeIds = getActiveFeatureIdSet(selection, config)
     const compGroups = resolveComparisonGroups(data, selection)
@@ -124,10 +124,10 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
     return {
         ...baseThemeOption(config),
         grid: {
-            left: 56,
+            left: 68,
             right: 20,
-            top: config.title ? 40 : 20,
-            bottom: 44,
+            top: config.title ? 44 : 24,
+            bottom: 52,
         },
         ...axes,
         series,

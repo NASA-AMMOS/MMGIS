@@ -5,6 +5,7 @@ import L from 'leaflet'
 import * as echarts from 'echarts'
 import F_ from '../../Formulae_/Formulae_'
 import L_ from '../../Layers_/Layers_'
+import LayerTypeRegistry from '../../Layers_/registry/LayerTypeRegistry'
 import TimeControl from '../../TimeControl_/TimeControl'
 import {
     acquireGraphData,
@@ -18,7 +19,7 @@ import {
     GraphEmptyState,
 } from '../ui/GraphControls'
 
-const TIME_SUBSCRIPTION_ID = 'viewer_graph_renderer'
+let rendererInstanceSeq = 0
 const COMPARABLE_CHART_TYPES = new Set([
     'line',
     'scatter',
@@ -232,7 +233,7 @@ function listOverlayableLayers(excludeLayerName, config) {
     const results = []
     Object.entries(allData).forEach(([key, layerData]) => {
         if (!layerData || typeof layerData !== 'object') return
-        if (!['vector', 'vectortile', 'query'].includes(layerData.type)) return
+        if (LayerTypeRegistry.category(layerData.type) !== 'vector') return
         const id = layerData.name || key
         if (!id || seen.has(id)) return
         if (
@@ -349,6 +350,7 @@ function rowsToCsv(rows) {
 
 export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) {
     const isSplitPane = Boolean(opts.isSplitPane)
+    const timeSubscriptionId = `viewer_graph_renderer_${isSplitPane ? 'split' : 'primary'}_${++rendererInstanceSeq}`
     let container = null
     let chartEl = null
     let compareBarEl = null
@@ -357,6 +359,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let statusRoot = null
     let actionRoot = null
     let actionRootEl = null
+    let actionMountDiv = null
+    let selectionActionsRoot = null
+    let selectionActionsDiv = null
+    let layerUpdateDebounceTimer = null
     let chart = null
     let hostApi = null
 
@@ -491,6 +497,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             }
             if (nextCfg.title) currentItem.name = nextCfg.title
             brushedIds = new Set()
+            setupListeners(currentItem.config)
             loadAndRender()
         }
         hostApi.openGraphEditor(currentItem, applyConfig, applyConfig)
@@ -722,6 +729,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
         if (isClick && matchedLayers.length === 1) {
             hoverHighlightActive = false
+            mapFocusActive = false
+            restoreDimmedSublayers()
             L_.setActiveFeature(matchedLayers[0])
             if (typeof matchedLayers[0].bringToFront === 'function') {
                 matchedLayers[0].bringToFront()
@@ -749,61 +758,62 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             return
         }
 
+        const config = currentItem?.config || {}
         const shownCount = Array.isArray(currentData.rows) ? currentData.rows.length : 0
         const totalCount =
             typeof currentData.totalCount === 'number' && currentData.totalCount > 0
                 ? currentData.totalCount
                 : shownCount
         const selectedCount = brushedIds.size
+        const isExpandedRows = Boolean(config.arrayProperty || config.expandCoordProperties)
 
         const labelText =
             selectedCount > 0
                 ? `${selectedCount} / ${totalCount} selected`
+                : isExpandedRows
+                ? `${shownCount} row${shownCount === 1 ? '' : 's'}`
                 : shownCount !== totalCount
                 ? `Showing ${shownCount} / ${totalCount}`
                 : `${shownCount} feature${shownCount === 1 ? '' : 's'}`
 
         const actions = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center' })
 
-        if (selectedCount > 0) {
-            const mountDiv = document.createElement('div')
-            const root = createRoot(mountDiv)
-            root.render(
-                React.createElement(GraphStatusActions, {
-                    onZoom: () => {
-                        const layerName = getCurrentLayerName()
-                        if (!layerName) return
-                        const { matched } = findLayersByIds(layerName, brushedIds)
-                        fitMapToLayers(hostApi?.getMap(), matched)
-                    },
-                    onClear: () => {
-                        brushedIds = new Set()
-                        if (chart) {
-                            try {
-                                chart.dispatchAction({ type: 'brush', areas: [] })
-                            } catch {
-                                // Ignore if chart has no brush component
-                            }
-                        }
-                        restoreMapHighlight(true)
-                        updateSelectionBar()
-                    },
-                })
+        if (selectedCount > 0 || mapFocusActive) {
+            if (!selectionActionsDiv) {
+                selectionActionsDiv = document.createElement('div')
+                selectionActionsRoot = createRoot(selectionActionsDiv)
+            }
+            const onZoom =
+                selectedCount > 0
+                    ? () => {
+                          const layerName = getCurrentLayerName()
+                          if (!layerName) return
+                          const { matched } = findLayersByIds(layerName, brushedIds)
+                          fitMapToLayers(hostApi?.getMap(), matched)
+                      }
+                    : () => restoreMapHighlight(true)
+            const onClear =
+                selectedCount > 0
+                    ? () => {
+                          brushedIds = new Set()
+                          if (chart) {
+                              try {
+                                  chart.dispatchAction({ type: 'brush', areas: [] })
+                              } catch {
+                                  // Ignore if chart has no brush component
+                              }
+                          }
+                          restoreMapHighlight(true)
+                          updateSelectionBar()
+                      }
+                    : () => {
+                          restoreMapHighlight(true)
+                          updateSelectionBar()
+                      }
+            selectionActionsRoot.render(
+                React.createElement(GraphStatusActions, { onZoom, onClear })
             )
-            actions.append(mountDiv)
-        } else if (mapFocusActive) {
-            const mountDiv = document.createElement('div')
-            const root = createRoot(mountDiv)
-            root.render(
-                React.createElement(GraphStatusActions, {
-                    onZoom: () => restoreMapHighlight(true),
-                    onClear: () => {
-                        restoreMapHighlight(true)
-                        updateSelectionBar()
-                    },
-                })
-            )
-            actions.append(mountDiv)
+            actions.append(selectionActionsDiv)
         }
 
         if (useHostStatus) {
@@ -811,7 +821,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             const color = selectedCount > 0 ? 'var(--color-h, #dbb658)' : 'var(--color-a5, #b4b8bb)'
             const weight = selectedCount > 0 ? '700' : '400'
             const layerDisplay = getLayerDisplayName(getCurrentLayerName())
-            const config = currentItem?.config || {}
             const activeFeatLabel = activeFeature
                 ? (config.labelField &&
                       getProp(activeFeature.properties, config.labelField)) ||
@@ -821,23 +830,39 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                   activeFeature.id ||
                   null
                 : null
-            const parts = []
+            const statusNode = $('<span>').css({
+                display: 'inline-flex',
+                'align-items': 'center',
+                gap: '6px',
+            })
+            let hasPrev = false
+            const appendSep = () => {
+                if (hasPrev) {
+                    statusNode.append($('<span>').text('·').css('opacity', 0.45))
+                }
+                hasPrev = true
+            }
             if (layerDisplay && layerDisplay !== 'Current') {
-                parts.push(
-                    `<span style="color:var(--color-f,#fff);font-weight:600;">${layerDisplay}</span>`
+                appendSep()
+                statusNode.append(
+                    $('<span>')
+                        .text(layerDisplay)
+                        .css({ color: 'var(--color-f, #fff)', 'font-weight': '600' })
                 )
             }
             if (activeFeatLabel != null && String(activeFeatLabel).trim()) {
-                parts.push(
-                    `<span style="color:var(--color-c,#08aeea);">${String(
-                        activeFeatLabel
-                    )}</span>`
+                appendSep()
+                statusNode.append(
+                    $('<span>')
+                        .text(String(activeFeatLabel))
+                        .css({ color: 'var(--color-c, #08aeea)' })
                 )
             }
-            parts.push(
-                `<span style="color:${color};font-weight:${weight};">${labelText}</span>`
+            appendSep()
+            statusNode.append(
+                $('<span>').text(labelText).css({ color, 'font-weight': weight })
             )
-            hostApi.setStatusBar(parts.join(' <span style="opacity:0.45;">·</span> '), actions)
+            hostApi.setStatusBar(statusNode, actions)
             return
         }
 
@@ -947,13 +972,25 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                   }))
                 : []
 
-            if (actionRootEl !== actionSlot[0]) {
+            if (
+                !actionRoot ||
+                actionRootEl !== actionSlot[0] ||
+                !actionMountDiv ||
+                !actionSlot[0].contains(actionMountDiv)
+            ) {
+                if (actionRoot) {
+                    try {
+                        actionRoot.unmount()
+                    } catch {
+                        // Ignore unmount errors
+                    }
+                }
                 actionSlot.empty()
-                const mountDiv = document.createElement('div')
-                mountDiv.style.width = '100%'
-                actionSlot[0].appendChild(mountDiv)
+                actionMountDiv = document.createElement('div')
+                actionMountDiv.style.width = '100%'
+                actionSlot[0].appendChild(actionMountDiv)
                 actionRootEl = actionSlot[0]
-                actionRoot = createRoot(mountDiv)
+                actionRoot = createRoot(actionMountDiv)
             }
 
             actionRoot.render(
@@ -966,6 +1003,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                         }
                         currentItem.config = { ...currentItem.config, scope: sc }
                         brushedIds = new Set()
+                        setupListeners(currentItem.config)
                         loadAndRender()
                     },
                     canCompare,
@@ -1049,44 +1087,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         }
 
         if (!compareBarEl) return
-        if (!canCompare) {
-            compareBarEl.css('display', 'none').empty()
-            return
-        }
-
-        compareBarEl.css('display', 'flex').empty()
-        const btnStyle = {
-            background: 'rgba(30, 30, 30, 0.88)',
-            color: '#ddd',
-            border: '1px solid #555',
-            'border-radius': '3px',
-            padding: '2px 7px',
-            'font-size': '11px',
-            cursor: 'pointer',
-        }
-
-        compareBarEl.append(
-            $('<button>')
-                .attr('type', 'button')
-                .attr('title', 'Pin current selection to compare against another selection')
-                .css(btnStyle)
-                .text('+ Pin')
-                .on('click', pinCurrentSelection)
-        )
-
-        if (comparisonGroups.length > 0) {
-            compareBarEl.append(
-                $('<button>')
-                    .attr('type', 'button')
-                    .attr('title', 'Clear pinned comparison selections')
-                    .css({ ...btnStyle, color: '#ff8a8a', 'border-color': '#664' })
-                    .text(`Clear (${comparisonGroups.length})`)
-                    .on('click', () => {
-                        comparisonGroups = []
-                        renderOption()
-                    })
-            )
-        }
+        compareBarEl.css('display', 'none').empty()
     }
 
     function renderOption() {
@@ -1109,7 +1110,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             (currentData.kind === 'tree' && !currentData.root)
         ) {
             instance.clear()
-            setStatus('No data available for this selection.', true)
+            const layerDisplay = getLayerDisplayName(getCurrentLayerName())
+            const isFeatureScoped =
+                (config.scope || 'feature') === 'feature' && !activeFeature
+            const emptyMsg = isFeatureScoped
+                ? `Click a feature on ${layerDisplay} to view this graph.`
+                : 'No data available for this selection.'
+            setStatus(emptyMsg, !isFeatureScoped)
             return
         }
 
@@ -1117,6 +1124,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const resolvedConfig = config.imageUrl
             ? { ...config, imageUrl: resolveMissionUrl(config.imageUrl) }
             : config
+        const activeFeatName =
+            (config.scope || 'feature') === 'feature' && activeFeature
+                ? (config.labelField &&
+                      getProp(activeFeature.properties, config.labelField)) ||
+                  activeFeature.properties?.name ||
+                  activeFeature.properties?.title ||
+                  null
+                : null
         const option = registry.buildOption(
             chartType,
             currentData,
@@ -1125,7 +1140,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 hoveredFeature,
                 timeState: getCurrentTimeState(),
                 comparisonGroups: allComparisonGroups,
-                currentLabel: getLayerDisplayName(getCurrentLayerName()),
+                currentLabel:
+                    (activeFeatName && String(activeFeatName)) ||
+                    getLayerDisplayName(getCurrentLayerName()),
             },
             resolvedConfig
         )
@@ -1214,6 +1231,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         } catch (err) {
             if (token !== requestToken) return
             console.error('Viewer GraphRenderer failed to load data:', err)
+            currentData = null
+            overlayGroups = []
             hostApi?.setLoading('Loading', false)
             if (chart) chart.clear()
             setStatus(err?.message || 'Failed to load graph data.')
@@ -1221,8 +1240,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     }
 
     function teardownListeners() {
+        if (layerUpdateDebounceTimer) {
+            clearTimeout(layerUpdateDebounceTimer)
+            layerUpdateDebounceTimer = null
+        }
         if (TimeControl?.unsubscribe) {
-            TimeControl.unsubscribe(TIME_SUBSCRIPTION_ID)
+            TimeControl.unsubscribe(timeSubscriptionId)
         }
         const map = hostApi?.getMap()?.map
         if (map && moveEndHandler) {
@@ -1243,7 +1266,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
         const temporalMode = config.temporalMode || 'none'
         if ((temporalMode !== 'none' || config.layerTimeEnabled) && TimeControl?.subscribe) {
-            TimeControl.subscribe(TIME_SUBSCRIPTION_ID, () => {
+            TimeControl.subscribe(timeSubscriptionId, () => {
                 loadAndRender()
             })
         }
@@ -1257,16 +1280,25 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         }
 
         if (typeof document !== 'undefined') {
+            const norm = (name) =>
+                name && typeof L_.asLayerUUID === 'function'
+                    ? L_.asLayerUUID(name)
+                    : name
             layerDataUpdatedHandler = (e) => {
-                const updatedLayer = e?.detail?.layerName
+                const updatedLayer = norm(e?.detail?.layerName)
                 if (!updatedLayer) return
-                const activeLayer =
-                    currentCtx?.layerName || currentItem?.layerName
-                if (
-                    updatedLayer === activeLayer ||
-                    overlayLayerNames.includes(updatedLayer)
-                ) {
-                    loadAndRender()
+                const activeLayer = norm(getCurrentLayerName())
+                const matchesOverlay = overlayLayerNames.some(
+                    (ov) => norm(ov) === updatedLayer
+                )
+                if (updatedLayer === activeLayer || matchesOverlay) {
+                    if (layerUpdateDebounceTimer) {
+                        clearTimeout(layerUpdateDebounceTimer)
+                    }
+                    layerUpdateDebounceTimer = setTimeout(() => {
+                        layerUpdateDebounceTimer = null
+                        loadAndRender()
+                    }, 30)
                 }
             }
             document.addEventListener(
@@ -1346,12 +1378,36 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         renderOption()
     }
 
+    function unmountAuxRoots() {
+        if (actionRoot) {
+            try {
+                actionRoot.unmount()
+            } catch {
+                // Ignore unmount errors
+            }
+            actionRoot = null
+            actionRootEl = null
+            actionMountDiv = null
+        }
+        if (selectionActionsRoot) {
+            try {
+                selectionActionsRoot.unmount()
+            } catch {
+                // Ignore unmount errors
+            }
+            selectionActionsRoot = null
+            selectionActionsDiv = null
+        }
+    }
+
     function hide() {
         requestToken += 1
+        hostApi?.setLoading('Loading', false)
         brushedIds = new Set()
         hoveredFeature = null
         restoreMapHighlight(true)
         teardownListeners()
+        unmountAuxRoots()
         if (container) container.css('display', 'none')
     }
 
@@ -1363,6 +1419,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
     function dispose() {
         hide()
+        if (statusRoot) {
+            try {
+                statusRoot.unmount()
+            } catch {
+                // Ignore unmount errors
+            }
+            statusRoot = null
+        }
         if (chart) {
             chart.dispose()
             chart = null

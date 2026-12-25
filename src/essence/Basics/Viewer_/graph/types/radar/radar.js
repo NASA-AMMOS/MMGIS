@@ -22,7 +22,9 @@ function computeMedian(values) {
 
 export function buildRadarOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
-    const dims = resolveFieldList(config.indicators || config.yFields || config.dimensions)
+    const dims = resolveFieldList(
+        config.indicators || config.yFields || config.dimensions || config.fields
+    )
     const labelField = config.labelField || config.idField || null
     const activeIds = getActiveFeatureIdSet(selection, config)
     const compGroups = resolveComparisonGroups(data, selection)

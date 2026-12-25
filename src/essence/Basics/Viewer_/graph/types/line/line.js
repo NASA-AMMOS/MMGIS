@@ -168,6 +168,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
     }
 
     const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
+    const showSliderZoom = rows.length > 20
     return {
         ...baseThemeOption(config),
         tooltip: {
@@ -177,33 +178,36 @@ export function buildLineOption(data, selection = {}, config = {}) {
         legend:
             seriesList.length > 1
                 ? {
-                      top: config.title ? 30 : 8,
+                      type: 'scroll',
+                      top: config.title ? 32 : 8,
                       textStyle: { color: '#ccc', fontSize: 11 },
                   }
                 : undefined,
         grid: {
-            left: 56,
+            left: 68,
             right: 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? 58
-                    : 40
+                    ? 66
+                    : 44
                 : seriesList.length > 1
-                ? 38
-                : 20,
-            bottom: 48,
+                ? 44
+                : 24,
+            bottom: showSliderZoom ? 74 : 52,
         },
-        dataZoom: [
-            { type: 'inside', xAxisIndex: 0 },
-            {
-                type: 'slider',
-                xAxisIndex: 0,
-                height: 16,
-                bottom: 6,
-                borderColor: '#444',
-                textStyle: { color: '#aaa' },
-            },
-        ],
+        dataZoom: showSliderZoom
+            ? [
+                  { type: 'inside', xAxisIndex: 0 },
+                  {
+                      type: 'slider',
+                      xAxisIndex: 0,
+                      height: 16,
+                      bottom: 6,
+                      borderColor: '#444',
+                      textStyle: { color: '#aaa' },
+                  },
+              ]
+            : [{ type: 'inside', xAxisIndex: 0 }],
         ...axes,
         series: seriesList,
     }

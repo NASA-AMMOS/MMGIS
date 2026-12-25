@@ -15,7 +15,9 @@ import {
 
 export function buildParallelOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
-    const dims = resolveFieldList(config.dimensions || config.yFields)
+    const dims = resolveFieldList(
+        config.dimensions || config.yFields || config.fields
+    )
     const activeIds = getActiveFeatureIdSet(selection, config)
     const hoveredIds = getHoveredFeatureIdSet(selection, config)
     const compGroups = resolveComparisonGroups(data, selection)

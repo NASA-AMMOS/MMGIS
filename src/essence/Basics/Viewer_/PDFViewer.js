@@ -34,36 +34,18 @@ const ReactPDF = (props) => {
         .getBoundingClientRect()
     const pageWidth = bcr ? bcr.width - 40 : null
     return (
-        <div ref={ref}>
-            <Document file={pdfPath} onLoadSuccess={onDocumentLoadSuccess}>
-                <Page
-                    pageNumber={pageNumber}
-                    scale={zoomLevels[zoom]}
-                    width={pageWidth}
-                    onRenderSuccess={() => {
-                        const container =
-                            document.getElementById('pdfViewerWrapper')
-                        const isOverflowing =
-                            container.scrollWidth > container.clientWidth
-                        const doc = document.getElementsByClassName(
-                            'react-pdf__Document'
-                        )[0]
-                        if (doc)
-                            doc.style.justifyContent = isOverflowing
-                                ? 'start'
-                                : 'center'
-                    }}
-                />
-            </Document>
+        <div ref={ref} style={{ position: 'relative' }}>
             <div
                 style={{
-                    position: 'fixed',
-                    top: '40px',
-                    left: bcr ? `${bcr.left + 6}px` : '46px',
+                    position: 'sticky',
+                    top: '6px',
+                    left: '6px',
                     display: 'flex',
                     height: '30px',
-                    justifyContent: 'center',
-                    zIndex: 999999,
+                    padding: '0 6px',
+                    marginBottom: '6px',
+                    justifyContent: 'flex-start',
+                    zIndex: 10,
                 }}
             >
                 <div
@@ -211,6 +193,27 @@ const ReactPDF = (props) => {
                     </div>
                 </div>
             </div>
+            <Document file={pdfPath} onLoadSuccess={onDocumentLoadSuccess}>
+                <Page
+                    pageNumber={pageNumber}
+                    scale={zoomLevels[zoom]}
+                    width={pageWidth}
+                    onRenderSuccess={() => {
+                        const container =
+                            document.getElementById('pdfViewerWrapper')
+                        if (!container) return
+                        const isOverflowing =
+                            container.scrollWidth > container.clientWidth
+                        const doc = document.getElementsByClassName(
+                            'react-pdf__Document'
+                        )[0]
+                        if (doc)
+                            doc.style.justifyContent = isOverflowing
+                                ? 'start'
+                                : 'center'
+                    }}
+                />
+            </Document>
         </div>
     )
 }

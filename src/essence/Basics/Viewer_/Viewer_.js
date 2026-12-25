@@ -3,6 +3,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
+import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
 
 import { createViewerHost } from './ViewerHost'
 import { createImageRenderer } from './renderers/ImageRenderer'
@@ -85,6 +86,7 @@ let landingRoot = null
 let builderRoot = null
 let builderState = null
 let navSelectedLayerName = null
+let navRequestToken = 0
 let savedPreferredMode = null
 let activeMode = 'graph'
 let showModeChooser = false
@@ -173,14 +175,21 @@ function createHostApi() {
             if (!Viewer_.actionStrip) return
             Viewer_.actionStrip.css('display', visible ? 'flex' : 'none')
         },
-        setStatusBar: (leftHtml, rightEl) => {
+        setStatusBar: (leftContent, rightEl) => {
             if (!Viewer_.statusBar) return
-            if (!leftHtml && !rightEl) {
+            if (!leftContent && !rightEl) {
                 Viewer_.statusBar.css('display', 'none')
                 return
             }
             Viewer_.statusBar.css('display', 'flex')
-            if (Viewer_.statusLeft) Viewer_.statusLeft.html(leftHtml || '')
+            if (Viewer_.statusLeft) {
+                Viewer_.statusLeft.empty()
+                if (typeof leftContent === 'string') {
+                    Viewer_.statusLeft.text(leftContent)
+                } else if (leftContent) {
+                    Viewer_.statusLeft.append(leftContent)
+                }
+            }
             if (Viewer_.statusRight) {
                 Viewer_.statusRight.empty()
                 if (rightEl) Viewer_.statusRight.append(rightEl)
@@ -332,7 +341,7 @@ function collectMissionVectorLayers() {
     const results = []
     for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
         if (!layerData || typeof layerData !== 'object') continue
-        if (!['vector', 'vectortile', 'query'].includes(layerData.type)) continue
+        if (LayerTypeRegistry.category(layerData.type) !== 'vector') continue
         results.push({
             name: layerName,
             displayName: layerData.display_name || layerName,
@@ -431,9 +440,7 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
     for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
         if (!layerData || typeof layerData !== 'object') continue
         const graphs = layerGraphsToItems(layerData, layerName)
-        const isVector = ['vector', 'vectortile', 'query'].includes(
-            layerData.type
-        )
+        const isVector = LayerTypeRegistry.category(layerData.type) === 'vector'
         if (!isVector && graphs.length === 0) continue
         const isOn = Boolean(L_.layers.on?.[layerName])
         const hasPrebuilt =
@@ -465,6 +472,7 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
 
 async function activateMultiLayerGraph(mg) {
     if (!mg) return
+    const token = ++navRequestToken
     navSelectedLayerName = mg.primaryLayerName
     for (const ln of mg.layerNames) {
         const ld = L_.layers?.data?.[ln]
@@ -472,17 +480,21 @@ async function activateMultiLayerGraph(mg) {
             try {
                 await L_.toggleLayer(ld)
             } catch (e) {}
+            if (token !== navRequestToken) return
         }
     }
     await zoomToLayerExtent(mg.primaryLayerName, mg.primaryLayerData)
+    if (token !== navRequestToken) return
     const graphItems = layerGraphsToItems(
         mg.primaryLayerData,
         mg.primaryLayerName
     )
     if (graphItems.length > 0) {
+        const activeFeat = Viewer_.feature || L_.activeFeature?.feature || null
+        const activeLayer = Viewer_.layer || L_.activeFeature?.layer || null
         Viewer_.setItems(graphItems, {
-            feature: Viewer_.feature || null,
-            layer: Viewer_.layer || null,
+            feature: activeFeat,
+            layer: activeLayer,
             initialIndex: Math.min(mg.graphIndex || 0, graphItems.length - 1),
         })
     }
@@ -490,19 +502,31 @@ async function activateMultiLayerGraph(mg) {
 
 async function activateGraphLayer(entry, initialIndex = 0) {
     if (!entry) return
+    const token = ++navRequestToken
     const layerName = entry.layerName || entry.name
     navSelectedLayerName = layerName
     if (!L_.layers.on?.[layerName] && typeof L_.toggleLayer === 'function') {
         try {
             await L_.toggleLayer(entry.layerData)
         } catch (e) {}
+        if (token !== navRequestToken) return
     }
     await zoomToLayerExtent(layerName, entry.layerData)
+    if (token !== navRequestToken) return
     const graphItems = layerGraphsToItems(entry.layerData, layerName)
     if (graphItems.length > 0) {
+        const candidateFeat = Viewer_.feature || L_.activeFeature?.feature || null
+        const candidateLayer = Viewer_.layer || L_.activeFeature?.layer || null
+        const candidateLayerName =
+            candidateLayer?.options?.layerName || L_.activeFeature?.layerName || null
+        const norm = (n) =>
+            n && typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(n) : n
+        const sameLayer =
+            candidateFeat &&
+            (!candidateLayerName || norm(candidateLayerName) === norm(layerName))
         Viewer_.setItems(graphItems, {
-            feature: Viewer_.feature || null,
-            layer: Viewer_.layer || null,
+            feature: sameLayer ? candidateFeat : null,
+            layer: sameLayer ? candidateLayer : null,
             initialIndex: Math.min(initialIndex, graphItems.length - 1),
         })
     }
@@ -660,6 +684,14 @@ function closeBuilderOverlay() {
     if (Viewer_.canvasArea) {
         Viewer_.canvasArea.removeClass('builderDocked')
     }
+    if (
+        Viewer_.imageIntro &&
+        (!Viewer_.items ||
+            Viewer_.items.length === 0 ||
+            showingGraphLandingWithItems)
+    ) {
+        Viewer_.imageIntro.css('display', 'block')
+    }
     if (host) host.resize()
     updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
 }
@@ -688,6 +720,9 @@ function openBuilderOverlay(opts = {}) {
         null
 
     const isEditMode = Boolean(opts.isEditMode)
+    if (!isEditMode && Viewer_.imageIntro) {
+        Viewer_.imageIntro.css('display', 'none')
+    }
     Viewer_.builderOverlay
         .toggleClass('docked', isEditMode)
         .css('display', 'flex')
@@ -698,18 +733,25 @@ function openBuilderOverlay(opts = {}) {
         setTimeout(() => host.resize(), 0)
     }
 
+    const activeFeat = Viewer_.feature || L_.activeFeature?.feature || null
+    const activeFeatLayer = Viewer_.layer || L_.activeFeature?.layer || null
+    const activeFeatLayerName =
+        activeFeatLayer?.options?.layerName ||
+        L_.activeFeature?.layerName ||
+        null
+
     builderState = {
         layers,
         initialLayerName: currentLayerName,
         initialConfig: opts.initialConfig || null,
-        hasFeature: Boolean(Viewer_.feature),
+        hasFeature: Boolean(activeFeat),
         selectedFeature: enrichFeatureForGraph(
-            Viewer_.feature || null,
-            Viewer_.layer?.options?.layerName || currentLayerName
+            activeFeat,
+            activeFeatLayerName || currentLayerName
         ),
         mapInstance: Viewer_.Map_?.map || null,
-        featureLabel: getFeatureDisplayName(Viewer_.feature),
-        featureLayerName: Viewer_.layer?.options?.layerName || null,
+        featureLabel: getFeatureDisplayName(activeFeat),
+        featureLayerName: activeFeatLayerName,
         isEditMode,
         onCancel: closeBuilderOverlay,
         onEnsureLayerLoaded: async (layerName) => {
@@ -823,7 +865,7 @@ function renderGraphsLanding() {
             onSelectLayer: (entry) => {
                 navSelectedLayerName = entry.layerName
                 renderGraphsLanding()
-                updateDropdown([], 0)
+                updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
             },
             onSelectGraph: (entry, idx) => activateGraphLayer(entry, idx),
             onSelectMultiLayerGraph: (mg) => activateMultiLayerGraph(mg),
@@ -1159,11 +1201,23 @@ var Viewer_ = {
             renderActiveBuilder()
             return
         }
+        const activeItem =
+            this.lastImageId != null ? this.items?.[this.lastImageId] : null
+        const isLayerScopedGraph =
+            activeItem?.type === 'graph' &&
+            (activeItem.config?.scope === 'layer' ||
+                activeItem.config?.scope === 'viewport')
         const hasAdhoc = (this.items || []).some((it) => it?.adhoc)
-        if (!hasAdhoc) {
+        if (!hasAdhoc && !isLayerScopedGraph) {
             this.clearImage()
         } else {
             this.highlight(null)
+            if (isLayerScopedGraph && host) {
+                host.updateSelection(activeItem, {
+                    feature: null,
+                    layer: null,
+                })
+            }
         }
     },
 
@@ -1324,6 +1378,7 @@ var Viewer_ = {
     changeImage: function (imageId, setLocAfter) {
         if (!this.wasInitialized || !host) return
         Viewer_.lastImageId = imageId
+        modeFallbackInfo = null
         showModeChooser = false
         showingGraphLandingWithItems = false
         if (Viewer_.items?.[imageId]) {
@@ -1364,6 +1419,8 @@ var Viewer_ = {
     invalidateSize: function () {
         if (
             this.wasInitialized &&
+            !isBuilderOpen() &&
+            !showModeChooser &&
             (!Viewer_.items || Viewer_.items.length === 0)
         ) {
             renderGraphsLanding()
@@ -1611,10 +1668,10 @@ function setSplitMode(enabled) {
     if (!splitMode && splitRenderer) {
         splitRenderer.hide?.()
     }
+    refreshSplitControls(Viewer_.items, Viewer_.lastImageId)
     if (splitMode) {
         renderSplitPane()
     }
-    refreshSplitControls(Viewer_.items, Viewer_.lastImageId)
     setTimeout(() => {
         if (host) host.resize()
         if (splitMode && splitRenderer) splitRenderer.resize?.()

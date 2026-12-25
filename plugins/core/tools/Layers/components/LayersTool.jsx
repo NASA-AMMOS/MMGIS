@@ -1717,9 +1717,7 @@ function SettingsPage({
                         Visible
                     </Checkbox>
                     <div className="lt-actionButtons">
-                        {['vector', 'vectortile', 'query'].includes(
-                            layer?.type
-                        ) && (
+                        {LayerTypeRegistry.category(layer?.type) === 'vector' && (
                             <ToolTip label="Graph layer">
                                 <IconButton
                                     size="sm"

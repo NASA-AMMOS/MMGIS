@@ -931,6 +931,7 @@
     min-width: 0;
 }
 .viewerLandingRowTitle {
+    display: block;
     font-size: 12.5px;
     font-weight: 600;
     color: var(--color-f, #f2f4f5);
@@ -939,6 +940,7 @@
     text-overflow: ellipsis;
 }
 .viewerLandingRowSub {
+    display: block;
     font-size: 11px;
     color: var(--color-a5, #9ca3a8);
 }
@@ -1221,6 +1223,12 @@
     border-bottom: 1px solid var(--color-a1, #26292b);
     box-sizing: border-box;
 }
+.viewerModeStripScrollBtn {
+    flex: 0 0 auto;
+    width: 22px !important;
+    height: 22px !important;
+    padding: 0 !important;
+}
 .viewerModeStripTabs {
     display: flex;
     align-items: center;
@@ -1229,6 +1237,22 @@
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
+}
+.viewerGraphActionBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    width: 100%;
+    padding: 1px 0;
+}
+.viewerGraphActionGroup {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
 }
 .viewerModeStripTabs::-webkit-scrollbar {
     display: none;

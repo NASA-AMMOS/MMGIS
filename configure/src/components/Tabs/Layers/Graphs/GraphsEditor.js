@@ -242,6 +242,7 @@ export default function GraphsEditor({ layer, updateConfiguration }) {
   const legacyInteractionGraph = layer?.variables?.interactions?.viewerGraph;
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [jsonError, setJsonError] = useState(null);
+  const [csvDrafts, setCsvDrafts] = useState({});
 
   const safeIndex =
     graphs.length === 0 ? -1 : Math.min(selectedIndex, graphs.length - 1);
@@ -572,14 +573,17 @@ export default function GraphsEditor({ layer, updateConfiguration }) {
                 variant="filled"
                 value={
                   selected.source === "dataset"
-                    ? selected.datasetName || ""
-                    : selected.geodatasetName || ""
+                    ? selected.dataset || selected.datasetName || ""
+                    : selected.geodataset || selected.geodatasetName || ""
                 }
                 onChange={(e) =>
                   patchSelected(
                     selected.source === "dataset"
-                      ? { datasetName: e.target.value }
-                      : { geodatasetName: e.target.value }
+                      ? { dataset: e.target.value, datasetName: undefined }
+                      : {
+                          geodataset: e.target.value,
+                          geodatasetName: undefined,
+                        }
                   )
                 }
               />
@@ -640,6 +644,11 @@ export default function GraphsEditor({ layer, updateConfiguration }) {
                 );
               }
               if (field.type === "csv") {
+                const draftKey = `${safeIndex}:${field.key}`;
+                const displayVal =
+                  Object.prototype.hasOwnProperty.call(csvDrafts, draftKey)
+                    ? csvDrafts[draftKey]
+                    : formatCsvValue(val);
                 return (
                   <TextField
                     key={field.key}
@@ -647,12 +656,22 @@ export default function GraphsEditor({ layer, updateConfiguration }) {
                     size="small"
                     variant="filled"
                     placeholder={field.placeholder || ""}
-                    value={formatCsvValue(val)}
-                    onChange={(e) =>
+                    value={displayVal}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setCsvDrafts((prev) => ({ ...prev, [draftKey]: raw }));
+                    }}
+                    onBlur={(e) => {
+                      const raw = e.target.value;
                       patchSelected({
-                        [field.key]: parseCsvValue(e.target.value),
-                      })
-                    }
+                        [field.key]: parseCsvValue(raw),
+                      });
+                      setCsvDrafts((prev) => {
+                        const next = { ...prev };
+                        delete next[draftKey];
+                        return next;
+                      });
+                    }}
                   />
                 );
               }

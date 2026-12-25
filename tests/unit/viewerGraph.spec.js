@@ -894,4 +894,107 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(dsFields.numeric).toContain('sample_depth_m')
         expect(dsFields.numeric).toContain('porosity_pct')
     })
+
+    test('numeric string X values infer value axis and includeZero only affects Y axis', () => {
+        const rows = [
+            { featureId: '1', values: { depth: '2', porosity: '18.4' } },
+            { featureId: '2', values: { depth: '12.5', porosity: '21.0' } },
+            { featureId: '3', values: { depth: '35', porosity: '14.2' } },
+        ]
+        const optScaled = defaultGraphRegistry.buildOption(
+            'line',
+            { kind: 'table', rows },
+            {},
+            { xField: 'depth', yField: 'porosity' }
+        )
+        expect(optScaled.xAxis.type).toBe('value')
+        expect(optScaled.xAxis.scale).toBe(true)
+        expect(optScaled.yAxis.scale).toBe(true)
+
+        const optIncludeZero = defaultGraphRegistry.buildOption(
+            'scatter',
+            { kind: 'table', rows },
+            {},
+            { xField: 'depth', yField: 'porosity', includeZero: true }
+        )
+        expect(optIncludeZero.xAxis.scale).toBe(true)
+        expect(optIncludeZero.yAxis.scale).toBeUndefined()
+    })
+
+    test('GraphBuilder defaults produce valid options for bar, boxplot, radar, parallel, and heatmap', () => {
+        const features = [
+            {
+                type: 'Feature',
+                properties: {
+                    id: 1,
+                    rock: 'Basalt',
+                    grade: 'High',
+                    fe: 12.4,
+                    si: 48.2,
+                    al: 14.1,
+                    mg: 6.8,
+                },
+                geometry: { type: 'Point', coordinates: [-122.4, 37.8] },
+            },
+            {
+                type: 'Feature',
+                properties: {
+                    id: 2,
+                    rock: 'Granite',
+                    grade: 'Low',
+                    fe: 3.1,
+                    si: 71.0,
+                    al: 13.5,
+                    mg: 1.2,
+                },
+                geometry: { type: 'Point', coordinates: [-122.5, 37.9] },
+            },
+            {
+                type: 'Feature',
+                properties: {
+                    id: 3,
+                    rock: 'Basalt',
+                    grade: 'Medium',
+                    fe: 10.2,
+                    si: 49.5,
+                    al: 14.9,
+                    mg: 7.1,
+                },
+                geometry: { type: 'Point', coordinates: [-122.3, 37.7] },
+            },
+        ]
+        const fields = inspectLayerFields(features)
+        const rows = featuresToRows(features, {})
+        const data = { kind: 'table', rows }
+
+        const barCfg = buildDefaultConfigForType('bar', fields)
+        expect(barCfg.aggregate).toBe('sum')
+        expect(barCfg.yField).not.toBe('id')
+        const barOpt = defaultGraphRegistry.buildOption('bar', data, {}, barCfg)
+        expect(barOpt.series[0].data.some((d) => d.value > 3)).toBe(true)
+
+        const boxOpt = defaultGraphRegistry.buildOption(
+            'boxplot',
+            data,
+            {},
+            { groupBy: 'rock', valueField: 'fe' }
+        )
+        expect(boxOpt.xAxis.data).toEqual(['Basalt', 'Granite'])
+
+        const radarCfg = buildDefaultConfigForType('radar', fields)
+        const radarOpt = defaultGraphRegistry.buildOption('radar', data, {}, radarCfg)
+        expect(radarOpt.radar.indicator.length).toBeGreaterThanOrEqual(3)
+
+        const parCfg = buildDefaultConfigForType('parallel', fields)
+        const parOpt = defaultGraphRegistry.buildOption('parallel', data, {}, parCfg)
+        expect(parOpt.parallelAxis.length).toBeGreaterThanOrEqual(3)
+
+        const heatOpt = defaultGraphRegistry.buildOption(
+            'heatmap',
+            data,
+            {},
+            { xField: 'rock', yField: 'grade', valueField: '' }
+        )
+        expect(heatOpt.series[0].data.length).toBe(3)
+    })
 })

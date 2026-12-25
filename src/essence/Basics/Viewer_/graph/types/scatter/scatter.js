@@ -198,21 +198,22 @@ export function buildScatterOption(data, selection = {}, config = {}) {
         legend:
             seriesList.length > 1
                 ? {
-                      top: config.title ? 30 : 8,
+                      type: 'scroll',
+                      top: config.title ? 32 : 8,
                       textStyle: { color: '#ccc', fontSize: 11 },
                   }
                 : undefined,
         grid: {
-            left: 56,
-            right: visualMap ? 60 : 20,
+            left: 68,
+            right: visualMap ? 64 : 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? 58
-                    : 40
+                    ? 66
+                    : 44
                 : seriesList.length > 1
-                ? 38
-                : 20,
-            bottom: 44,
+                ? 44
+                : 24,
+            bottom: 52,
         },
         ...axes,
         series: seriesList,

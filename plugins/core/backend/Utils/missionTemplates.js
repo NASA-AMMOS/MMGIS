@@ -307,15 +307,6 @@ async function setupReferenceDatasets(missionName, blueprintSourcePath) {
         const filePath = path.join(datasetsDir, file);
 
         try {
-            const existing = await Datasets.findOne({ where: { name: datasetName } });
-            if (existing) {
-                await sequelize.query(
-                    `DROP TABLE IF EXISTS ${Utils.forceAlphaNumUnder(existing.dataValues.table)};`,
-                    { replacements: {} }
-                );
-                await Datasets.destroy({ where: { name: datasetName } });
-            }
-
             const rows = await csvtojson().fromFile(filePath);
             if (!rows || rows.length === 0) continue;
             const columns = Object.keys(rows[0]);

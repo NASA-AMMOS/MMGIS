@@ -153,6 +153,8 @@ export default function GraphBuilderView({
     const [viewportTick, setViewportTick] = useState(0)
     const previewElRef = useRef(null)
     const previewChartRef = useRef(null)
+    const userChoseFlatRowsRef = useRef(false)
+    const lastAutoFeatRef = useRef(null)
 
     useEffect(() => {
         setLayers(initialLayers)
@@ -211,6 +213,7 @@ export default function GraphBuilderView({
         (nextVal) => {
             const arrayProperty =
                 nextVal && nextVal !== '__none__' ? nextVal : null
+            userChoseFlatRowsRef.current = !arrayProperty
             const nextFields = inspectLayerFields(
                 inspectionFeatures,
                 currentLayer?.layerData,
@@ -243,6 +246,10 @@ export default function GraphBuilderView({
     // coord_properties, or linked Postgres dataset plots immediately.
     useEffect(() => {
         if (!selectedFeature) return
+        if (lastAutoFeatRef.current !== selectedFeature) {
+            lastAutoFeatRef.current = selectedFeature
+            userChoseFlatRowsRef.current = false
+        }
         const featFields = inspectLayerFields(
             [selectedFeature],
             currentLayer?.layerData,
@@ -254,6 +261,7 @@ export default function GraphBuilderView({
         if (
             scope === 'feature' &&
             !config.arrayProperty &&
+            !userChoseFlatRowsRef.current &&
             populatedSources.length > 0
         ) {
             const preferred =
@@ -405,8 +413,22 @@ export default function GraphBuilderView({
     }
 
     const handleSelectChart = (ctId) => {
+        const validFieldNames = new Set([
+            ...(fields.all || []).map((f) => f.name),
+            ...(fields.virtual || ['$lon', '$lat']),
+        ])
+        const preserveX =
+            config.xField && validFieldNames.has(config.xField)
+                ? config.xField
+                : undefined
+        const preserveY =
+            config.yField && validFieldNames.has(config.yField)
+                ? config.yField
+                : undefined
         const nextCfg = buildDefaultConfigForType(ctId, fields, {
             scope,
+            xField: preserveX,
+            yField: preserveY,
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
         })
@@ -417,6 +439,15 @@ export default function GraphBuilderView({
     const handleFieldChange = (key, val) => {
         const cleanVal = val === '__none__' || !val ? undefined : val
         const nextCfg = { ...config, [key]: cleanVal }
+        if (chartType === 'bar' && key === 'yField') {
+            nextCfg.aggregate = cleanVal ? 'sum' : 'count'
+        }
+        if (key === 'groupBy') {
+            nextCfg.categoryField = cleanVal
+        }
+        if (key === 'categoryField') {
+            nextCfg.groupBy = cleanVal
+        }
         // Keep title synced for default ad-hoc titles
         const xVal = nextCfg.xField || nextCfg.valueField || nextCfg.groupBy || nextCfg.categoryField
         const yVal = nextCfg.yField
@@ -544,16 +575,22 @@ export default function GraphBuilderView({
                 { ...config, title: '' }
             )
             if (option) {
+                const isCartesian = Boolean(option.xAxis && option.yAxis)
                 const chartOption = {
                     ...option,
                     title: undefined,
-                    grid: {
-                        left: 52,
-                        right: 20,
-                        top: 20,
-                        bottom: 42,
-                        containLabel: true,
-                    },
+                    ...(isCartesian
+                        ? {
+                              grid: {
+                                  ...(option.grid || {}),
+                                  left: 60,
+                                  right: option.visualMap ? 60 : 20,
+                                  top: option.legend ? 36 : 20,
+                                  bottom: Array.isArray(option.dataZoom) && option.dataZoom.length > 1 ? 68 : 44,
+                                  containLabel: true,
+                              },
+                          }
+                        : {}),
                 }
                 chart.setOption(chartOption, true)
                 chart.resize()

@@ -15,28 +15,28 @@ function MultiLayerGraphCard({ entry, onClick }) {
             className="viewerLandingRowBtn viewerLandingMultiCard"
             onClick={() => onClick(entry)}
         >
-            <div className="viewerLandingRowLeft">
+            <span className="viewerLandingRowLeft">
                 <span
                     className="viewerLandingChartIcon viewerLandingMultiIcon"
                     dangerouslySetInnerHTML={{ __html: iconSvg }}
                 />
-                <div className="viewerLandingRowMeta">
-                    <div className="viewerLandingRowTitle">
+                <span className="viewerLandingRowMeta">
+                    <span className="viewerLandingRowTitle">
                         {entry.graph?.name ||
                             entry.graph?.config?.title ||
                             `${chartType} Graph`}
-                    </div>
-                    <div className="viewerLandingRowSub">
+                    </span>
+                    <span className="viewerLandingRowSub">
                         {layerNames} · {chartType}
-                    </div>
-                </div>
-            </div>
-            <div className="viewerLandingRowRight">
+                    </span>
+                </span>
+            </span>
+            <span className="viewerLandingRowRight">
                 <Chip size="sm" variant="warning">
                     Multi-Layer
                 </Chip>
                 <span className="viewerLandingChevron">→</span>
-            </div>
+            </span>
         </Button>
     )
 }
@@ -102,24 +102,24 @@ export default function ViewerGraphsLanding({
                                         )
                                     }
                                 >
-                                    <div className="viewerLandingRowLeft">
+                                    <span className="viewerLandingRowLeft">
                                         <span
                                             className="viewerLandingChartIcon"
                                             dangerouslySetInnerHTML={{
                                                 __html: iconSvg,
                                             }}
                                         />
-                                        <div className="viewerLandingRowMeta">
-                                            <div className="viewerLandingRowTitle">
+                                        <span className="viewerLandingRowMeta">
+                                            <span className="viewerLandingRowTitle">
                                                 {g.name ||
                                                     g.config?.title ||
                                                     `${chartType} Graph`}
-                                            </div>
-                                            <div className="viewerLandingRowSub">
+                                            </span>
+                                            <span className="viewerLandingRowSub">
                                                 {chartType} · {scope} scope
-                                            </div>
-                                        </div>
-                                    </div>
+                                            </span>
+                                        </span>
+                                    </span>
                                     <span className="viewerLandingChevron">→</span>
                                 </Button>
                             )
@@ -143,19 +143,19 @@ export default function ViewerGraphsLanding({
                     className="viewerLandingRowBtn viewerLandingAdhocCard"
                     onClick={() => onOpenAdhoc(selectedLayer.layerName)}
                 >
-                    <div className="viewerLandingRowLeft">
+                    <span className="viewerLandingRowLeft">
                         <span className="viewerLandingAdhocIcon">
                             <i className="mdi mdi-brush mdi-18px" />
                         </span>
-                        <div className="viewerLandingRowMeta">
-                            <div className="viewerLandingRowTitle">
+                        <span className="viewerLandingRowMeta">
+                            <span className="viewerLandingRowTitle">
                                 Build Ad-Hoc Graph
-                            </div>
-                            <div className="viewerLandingRowSub">
+                            </span>
+                            <span className="viewerLandingRowSub">
                                 Pick chart type and axes from {selectedLayer.displayName}
-                            </div>
-                        </div>
-                    </div>
+                            </span>
+                        </span>
+                    </span>
                     <span className="viewerLandingChevron">→</span>
                 </Button>
             </div>
@@ -190,21 +190,25 @@ export default function ViewerGraphsLanding({
                                 className="viewerLandingRowBtn"
                                 onClick={() => onSelectLayer(entry)}
                             >
-                                <div className="viewerLandingRowMeta">
-                                    <div className="viewerLandingRowTitle">
+                                <span className="viewerLandingRowMeta">
+                                    <span className="viewerLandingRowTitle">
                                         {entry.displayName}
-                                    </div>
-                                    <div className="viewerLandingRowSub">
+                                    </span>
+                                    <span className="viewerLandingRowSub">
                                         {graphCount > 0
                                             ? `${graphCount} prebuilt ${
                                                   graphCount === 1
                                                       ? 'graph'
                                                       : 'graphs'
                                               }`
-                                            : `${entry.featureCount} features · ad-hoc`}
-                                    </div>
-                                </div>
-                                <div className="viewerLandingRowRight">
+                                            : `${entry.featureCount} ${
+                                                  entry.featureCount === 1
+                                                      ? 'feature'
+                                                      : 'features'
+                                              } · ad-hoc`}
+                                    </span>
+                                </span>
+                                <span className="viewerLandingRowRight">
                                     <Chip
                                         size="sm"
                                         variant={entry.isOn ? 'success' : 'default'}
@@ -212,7 +216,7 @@ export default function ViewerGraphsLanding({
                                         {entry.isOn ? 'ON' : 'OFF'}
                                     </Chip>
                                     <span className="viewerLandingChevron">→</span>
-                                </div>
+                                </span>
                             </Button>
                         )
                     })}

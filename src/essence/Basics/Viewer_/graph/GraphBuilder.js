@@ -455,7 +455,13 @@ export function evaluateChartCompatibility(ctx) {
  */
 export function buildDefaultConfigForType(type, fields, base = {}) {
     const f = fields || inspectLayerFields([])
-    const num = f.numeric || []
+    const rawNum = f.numeric || []
+    const isIdLike = (name) =>
+        /^(id|fid|gid|objectid|ogc_fid|_id|index)$/i.test(String(name || ''))
+    const num = [
+        ...rawNum.filter((n) => !isIdLike(n)),
+        ...rawNum.filter((n) => isIdLike(n)),
+    ]
     const cat = f.categorical || []
     const time = f.temporal || []
     const numOrCoord = [...num, ...(f.virtual || ['$lon', '$lat'])]
@@ -504,16 +510,26 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     } else if (type === 'bar') {
         if (cat[0]) {
             cfg.groupBy = base.groupBy || cat[0]
-            cfg.aggregate = base.aggregate || 'count'
             cfg.xField = cfg.groupBy
-            if (num[0]) cfg.yField = base.yField || num[0]
-            cfg.title = base.title || `Count by ${cfg.groupBy}`
+            const chosenY = base.yField || num[0] || ''
+            if (chosenY) {
+                cfg.yField = chosenY
+                cfg.aggregate = base.aggregate || 'sum'
+                cfg.title =
+                    base.title ||
+                    `${formatFieldLabel(chosenY)} by ${formatFieldLabel(cfg.groupBy)}`
+            } else {
+                cfg.aggregate = base.aggregate || 'count'
+                cfg.title =
+                    base.title || `Count by ${formatFieldLabel(cfg.groupBy)}`
+            }
         } else {
             cfg.xField = base.xField || numOrCoord[0] || '$id'
             cfg.yField = base.yField || numOrCoord[0] || '$lon'
         }
     } else if (type === 'boxplot') {
-        cfg.categoryField = base.categoryField || cat[0] || ''
+        cfg.categoryField = base.categoryField || base.groupBy || cat[0] || ''
+        cfg.groupBy = cfg.categoryField
         cfg.valueField = base.valueField || numOrCoord[0] || '$lon'
         cfg.title = base.title || `${formatFieldLabel(cfg.valueField)} Box Plot`
     } else if (type === 'pie') {
@@ -526,6 +542,8 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
             Array.isArray(base.fields) && base.fields.length >= 2
                 ? base.fields
                 : num.slice(0, 6)
+        if (type === 'radar') cfg.indicators = cfg.fields
+        if (type === 'parallel') cfg.dimensions = cfg.fields
         cfg.title =
             base.title ||
             `${type === 'radar' ? 'Radar' : 'Parallel'} (${cfg.fields.length} fields)`

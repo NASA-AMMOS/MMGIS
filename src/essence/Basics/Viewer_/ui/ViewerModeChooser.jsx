@@ -26,7 +26,7 @@ export default function ViewerModeChooser({
                         is remembered for the next feature you click.
                     </div>
                 </div>
-                <Chip size="sm" variant="info">
+                <Chip size="sm" variant="accent">
                     One-time chooser
                 </Chip>
             </div>
@@ -55,7 +55,7 @@ export default function ViewerModeChooser({
                         </div>
                         <Chip
                             size="sm"
-                            variant={m.count > 0 ? 'neutral' : 'info'}
+                            variant={m.count > 0 ? 'default' : 'accent'}
                         >
                             {m.count > 0 ? m.count : 'Ad-Hoc'}
                         </Chip>

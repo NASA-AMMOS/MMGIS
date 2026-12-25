@@ -732,13 +732,6 @@ export function updateVectorLayer(L_, layerName, inputData, keepLastN, stopLoops
         L_.syncSublayerData(layerName)
         L_.globeLithoLayerHelper(L_.layers.layer[layerName])
         L_.setLayerOpacity(layerName, L_.layers.opacity[layerName])
-        if (typeof document !== 'undefined') {
-            document.dispatchEvent(
-                new CustomEvent('layerDataUpdated', {
-                    detail: { layerName },
-                })
-            )
-        }
     } else {
         console.warn(
             'Warning: Unable to update vector layer as it does not exist: ' +

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef, useState, useEffect, useCallback } from 'react'
 import {
     Button,
     Chip,
@@ -35,6 +35,56 @@ export default function ViewerTopBar({
     onChangeSplitIndex,
     graphOptions = [],
 }) {
+    const tabsRef = useRef(null)
+    const [canScrollLeft, setCanScrollLeft] = useState(false)
+    const [canScrollRight, setCanScrollRight] = useState(false)
+
+    const updateTabOverflow = useCallback(() => {
+        const el = tabsRef.current
+        if (!el) {
+            setCanScrollLeft(false)
+            setCanScrollRight(false)
+            return
+        }
+        setCanScrollLeft(el.scrollLeft > 2)
+        setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+    }, [])
+
+    useEffect(() => {
+        updateTabOverflow()
+        const el = tabsRef.current
+        if (!el) return
+        const ro =
+            typeof ResizeObserver !== 'undefined'
+                ? new ResizeObserver(updateTabOverflow)
+                : null
+        if (ro) ro.observe(el)
+        return () => {
+            if (ro) ro.disconnect()
+        }
+    }, [visibleModes.length, updateTabOverflow])
+
+    const scrollTabs = (dir) => {
+        const el = tabsRef.current
+        if (!el) return
+        el.scrollBy({ left: dir * 120, behavior: 'smooth' })
+    }
+
+    const handleTabKeyDown = (e, idx) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+        e.preventDefault()
+        const nextIdx =
+            e.key === 'ArrowRight'
+                ? (idx + 1) % visibleModes.length
+                : (idx - 1 + visibleModes.length) % visibleModes.length
+        const nextMode = visibleModes[nextIdx]
+        if (nextMode) {
+            onSelectMode?.(nextMode.id)
+            const btns = tabsRef.current?.querySelectorAll('[role="tab"]')
+            if (btns?.[nextIdx]) btns[nextIdx].focus()
+        }
+    }
+
     const hasModeItems = modeItems.length > 0
     const hasBreadcrumbs = breadcrumbs.length > 0
     const showSubBar =
@@ -57,8 +107,22 @@ export default function ViewerTopBar({
                     role="tablist"
                     aria-label="Viewer render modes"
                 >
-                    <div className="viewerModeStripTabs">
-                        {visibleModes.map((m) => {
+                    {canScrollLeft && (
+                        <IconButton
+                            size="sm"
+                            aria-label="Scroll modes left"
+                            className="viewerModeScrollBtn"
+                            onClick={() => scrollTabs(-1)}
+                        >
+                            <i className="mdi mdi-chevron-left mdi-16px" />
+                        </IconButton>
+                    )}
+                    <div
+                        className="viewerModeStripTabs"
+                        ref={tabsRef}
+                        onScroll={updateTabOverflow}
+                    >
+                        {visibleModes.map((m, idx) => {
                             const isActive =
                                 !showModeChooser && activeMode === m.id
                             const isSaved = savedPreferredMode === m.id
@@ -77,10 +141,19 @@ export default function ViewerTopBar({
                                         variant={isActive ? 'primary' : 'ghost'}
                                         role="tab"
                                         aria-selected={isActive}
+                                        tabIndex={
+                                            isActive ||
+                                            (showModeChooser && idx === 0)
+                                                ? 0
+                                                : -1
+                                        }
                                         className={`viewerModeTab${
                                             isActive ? ' active' : ''
                                         }`}
                                         onClick={() => onSelectMode?.(m.id)}
+                                        onKeyDown={(e) =>
+                                            handleTabKeyDown(e, idx)
+                                        }
                                     >
                                         <i className={`mdi ${m.icon} mdi-14px`} />
                                         <span>{m.label}</span>
@@ -90,7 +163,7 @@ export default function ViewerTopBar({
                                                 variant={
                                                     isActive
                                                         ? 'accent'
-                                                        : 'neutral'
+                                                        : 'default'
                                                 }
                                                 className="viewerModeTabCount"
                                             >
@@ -102,6 +175,16 @@ export default function ViewerTopBar({
                             )
                         })}
                     </div>
+                    {canScrollRight && (
+                        <IconButton
+                            size="sm"
+                            aria-label="Scroll modes right"
+                            className="viewerModeScrollBtn"
+                            onClick={() => scrollTabs(1)}
+                        >
+                            <i className="mdi mdi-chevron-right mdi-16px" />
+                        </IconButton>
+                    )}
 
                     {visibleModes.length >= 2 && onShowModeChooser && (
                         <Tooltip content="Show all available modes for this feature">
@@ -181,7 +264,7 @@ export default function ViewerTopBar({
                         )}
 
                         {!hasBreadcrumbs && hasModeItems && (
-                            <Chip size="sm" variant="neutral">
+                            <Chip size="sm" variant="default">
                                 {(activePosInMode >= 0 ? activePosInMode : 0) +
                                     1}{' '}
                                 / {modeItems.length}

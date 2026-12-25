@@ -57,8 +57,17 @@ export function createViewerHost(callbacks = {}) {
         }
 
         if (existingIdx >= 0) {
+            const prev = renderers[existingIdx].renderer
+            if (activeRenderer === prev) {
+                prev.hide?.()
+                activeRenderer = null
+                activeItem = null
+            }
+            if (mountedIds.has(renderer.id)) {
+                prev.dispose?.()
+                mountedIds.delete(renderer.id)
+            }
             renderers[existingIdx] = entry
-            mountedIds.delete(renderer.id)
         } else {
             renderers.push(entry)
         }

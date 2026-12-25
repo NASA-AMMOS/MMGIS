@@ -101,7 +101,8 @@ export function baseThemeOption(config = {}) {
 
 export function cartesianAxes(config = {}, xType = 'category', options = {}) {
     const isHorizontal = Boolean(config.horizontal)
-    const scaleValueAxes =
+    const scaleX = Boolean(options.scaleValueAxes)
+    const scaleY =
         Boolean(options.scaleValueAxes) && config.includeZero !== true
     const xKey = config.xField || config.timeField || ''
     const yKey = Array.isArray(config.yFields)
@@ -115,10 +116,10 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
     const yType = config.yType || 'value'
     const primaryAxis = {
         type: xType,
-        scale: scaleValueAxes && xType === 'value' ? true : undefined,
+        scale: scaleX && xType === 'value' ? true : undefined,
         name: formatFieldLabel(xKey, config.xLabel || xKey, config),
         nameLocation: 'middle',
-        nameGap: 26,
+        nameGap: 28,
         nameTextStyle: { color: '#aaa', fontSize: 11 },
         axisLine: { lineStyle: { color: '#555' } },
         axisLabel: { color: '#bbb', fontSize: 11 },
@@ -126,11 +127,11 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
     }
     const secondaryAxis = {
         type: yType,
-        scale: scaleValueAxes && yType === 'value' ? true : undefined,
+        scale: scaleY && yType === 'value' ? true : undefined,
         inverse: Boolean(config.invertY),
         name: formatFieldLabel(yKey, yBaseLabel, config),
         nameLocation: 'middle',
-        nameGap: 40,
+        nameGap: 50,
         nameTextStyle: { color: '#aaa', fontSize: 11 },
         axisLine: { lineStyle: { color: '#555' } },
         axisLabel: { color: '#bbb', fontSize: 11 },
@@ -318,9 +319,14 @@ export function inferXType(rows, config = {}) {
     const xField = config.xField || config.timeField
     if (config.timeField && xField === config.timeField) return 'time'
     if (!xField || !rows.length) return 'category'
-    const sample = getProp(rows[0].values, xField)
-    if (typeof sample === 'number') return 'value'
-    if (isIsoDateLike(sample)) return 'time'
+    const samples = []
+    for (let i = 0; i < rows.length && samples.length < 25; i++) {
+        const val = getProp(rows[i]?.values, xField)
+        if (val != null && val !== '') samples.push(val)
+    }
+    if (samples.length === 0) return 'category'
+    if (samples.every((s) => isIsoDateLike(s))) return 'time'
+    if (samples.every((s) => toFiniteNumber(s) != null)) return 'value'
     return 'category'
 }
 
