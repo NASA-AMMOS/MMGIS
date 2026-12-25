@@ -642,24 +642,6 @@
         ]
       },
       {
-        "name": "Graphs",
-        "rows": [
-          {
-            "name": "Layer Graphs",
-            "description": "Configure ECharts graphs for the Viewer panel (stored in variables.graphs[]). Fields adapt dynamically to each chart type.",
-            "components": [
-              {
-                "field": "variables.graphs",
-                "name": "Graphs",
-                "description": "",
-                "type": "graphs",
-                "width": 12
-              }
-            ]
-          }
-        ]
-      },
-      {
         "name": "Interactions",
         "rows": [
           {
@@ -675,6 +657,24 @@
                 "name": "Interactions",
                 "description": "",
                 "type": "interactions",
+                "width": 12
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Graphs",
+        "rows": [
+          {
+            "name": "Layer Graphs",
+            "description": "Configure ECharts graphs for the Viewer panel (stored in variables.graphs[]). Fields adapt dynamically to each chart type.",
+            "components": [
+              {
+                "field": "variables.graphs",
+                "name": "Graphs",
+                "description": "",
+                "type": "graphs",
                 "width": 12
               }
             ]
