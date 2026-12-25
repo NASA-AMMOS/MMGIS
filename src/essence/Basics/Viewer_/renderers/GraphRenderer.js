@@ -374,6 +374,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let overlayGroups = []
     let requestToken = 0
     let moveEndHandler = null
+    let layerDataUpdatedHandler = null
     const treeCache = new Map()
 
     function mount(viewerEl, host) {
@@ -1228,6 +1229,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             map.off('moveend', moveEndHandler)
             moveEndHandler = null
         }
+        if (layerDataUpdatedHandler && typeof document !== 'undefined') {
+            document.removeEventListener(
+                'layerDataUpdated',
+                layerDataUpdatedHandler
+            )
+            layerDataUpdatedHandler = null
+        }
     }
 
     function setupListeners(config) {
@@ -1246,6 +1254,25 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 loadAndRender()
             }
             map.on('moveend', moveEndHandler)
+        }
+
+        if (typeof document !== 'undefined') {
+            layerDataUpdatedHandler = (e) => {
+                const updatedLayer = e?.detail?.layerName
+                if (!updatedLayer) return
+                const activeLayer =
+                    currentCtx?.layerName || currentItem?.layerName
+                if (
+                    updatedLayer === activeLayer ||
+                    overlayLayerNames.includes(updatedLayer)
+                ) {
+                    loadAndRender()
+                }
+            }
+            document.addEventListener(
+                'layerDataUpdated',
+                layerDataUpdatedHandler
+            )
         }
     }
 

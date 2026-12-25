@@ -634,7 +634,20 @@ function navigateToLayerGraphs(layerName) {
     }
 }
 
+let builderLayerDataUpdatedHandler = null
+
+function teardownBuilderLayerListener() {
+    if (builderLayerDataUpdatedHandler && typeof document !== 'undefined') {
+        document.removeEventListener(
+            'layerDataUpdated',
+            builderLayerDataUpdatedHandler
+        )
+        builderLayerDataUpdatedHandler = null
+    }
+}
+
 function closeBuilderOverlay() {
+    teardownBuilderLayerListener()
     builderState = null
     if (builderRoot) {
         builderRoot.render(null)
@@ -661,6 +674,7 @@ function renderActiveBuilder() {
 
 function openBuilderOverlay(opts = {}) {
     if (!Viewer_.builderOverlay) return
+    teardownBuilderLayerListener()
     const layers = collectMissionVectorLayers()
     const currentLayerName =
         opts.layerName ||
@@ -759,6 +773,29 @@ function openBuilderOverlay(opts = {}) {
     }
     if (currentLayerName) {
         navSelectedLayerName = currentLayerName
+    }
+    if (typeof document !== 'undefined') {
+        builderLayerDataUpdatedHandler = (e) => {
+            if (!builderState) return
+            const updatedLayer = e?.detail?.layerName
+            if (!updatedLayer) return
+            const activeLayer =
+                builderState.initialLayerName || navSelectedLayerName
+            if (
+                updatedLayer === activeLayer ||
+                builderState.layers?.some((l) => l.name === updatedLayer)
+            ) {
+                builderState = {
+                    ...builderState,
+                    layers: collectMissionVectorLayers(),
+                }
+                renderActiveBuilder()
+            }
+        }
+        document.addEventListener(
+            'layerDataUpdated',
+            builderLayerDataUpdatedHandler
+        )
     }
     renderActiveBuilder()
     updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
