@@ -53,9 +53,17 @@ export function getFieldUnit(field, config = {}) {
     return null
 }
 
+const VIRTUAL_FIELD_LABELS = {
+    $lon: 'Longitude',
+    $lat: 'Latitude',
+    $depth: 'Depth',
+    $id: 'Feature ID',
+}
+
 export function formatFieldLabel(field, labelOverride, config = {}) {
-    const base = labelOverride || field || ''
-    if (!base) return ''
+    const rawBase = labelOverride || field || ''
+    if (!rawBase) return ''
+    const base = VIRTUAL_FIELD_LABELS[rawBase] || rawBase
     const unit = getFieldUnit(field, config)
     if (unit && !base.includes(`(${unit})`)) {
         return `${base} (${unit})`

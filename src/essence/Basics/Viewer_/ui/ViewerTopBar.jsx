@@ -130,12 +130,12 @@ export default function ViewerTopBar({
                                 {onBack && (
                                     <Tooltip content="Go back">
                                         <IconButton
-                                            icon="mdi-arrow-left"
                                             size="sm"
-                                            variant="ghost"
                                             aria-label="Go back"
                                             onClick={onBack}
-                                        />
+                                        >
+                                            <i className="mdi mdi-arrow-left mdi-16px" />
+                                        </IconButton>
                                     </Tooltip>
                                 )}
                                 {breadcrumbs.map((crumb, idx) => {
@@ -235,11 +235,11 @@ export default function ViewerTopBar({
                         {canSplit && (
                             <Tooltip content="Toggle 2-pane split view to display two graphs side by side">
                                 <IconTextButton
-                                    icon="mdi-view-split-vertical"
-                                    size="sm"
-                                    variant={
-                                        splitMode ? 'primary' : 'secondary'
+                                    icon={
+                                        <i className="mdi mdi-view-split-vertical mdi-14px" />
                                     }
+                                    size="sm"
+                                    active={splitMode}
                                     onClick={onToggleSplit}
                                 >
                                     2-Pane

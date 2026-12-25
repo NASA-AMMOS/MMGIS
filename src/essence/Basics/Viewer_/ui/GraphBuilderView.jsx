@@ -511,12 +511,12 @@ export default function GraphBuilderView({
                     <div className="viewerBuilderHeader">
                         <span className="viewerBuilderTitle">Edit Graph (Live)</span>
                         <IconButton
-                            icon="mdi-close"
                             size="sm"
-                            variant="ghost"
                             aria-label="Close graph editor"
                             onClick={onCancel}
-                        />
+                        >
+                            <i className="mdi mdi-close mdi-16px" />
+                        </IconButton>
                     </div>
                 )}
 
@@ -640,14 +640,14 @@ export default function GraphBuilderView({
                         {fieldSpec.x && fieldSpec.y && (
                             <Tooltip content="Swap X and Y axes">
                                 <IconButton
-                                    icon="mdi-swap-horizontal"
                                     size="sm"
-                                    variant="secondary"
                                     disabled={!canSwapXY}
                                     aria-label="Swap X and Y axes"
                                     className="viewerBuilderSwapBtn"
                                     onClick={handleSwapXY}
-                                />
+                                >
+                                    <i className="mdi mdi-swap-horizontal mdi-16px" />
+                                </IconButton>
                             </Tooltip>
                         )}
 
