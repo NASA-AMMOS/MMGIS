@@ -92,10 +92,15 @@ function getLayerGlobalCoordProperties(layerName, leafletLayer) {
     const attachments =
         L_.layers?.attachments?.[layerName] ||
         (uuid ? L_.layers?.attachments?.[uuid] : null)
-    const fromAttachment =
-        attachments?.coordinate_markers?.geojson?.coord_properties
-    if (Array.isArray(fromAttachment) && fromAttachment.length > 0) {
-        return fromAttachment
+    if (attachments && typeof attachments === 'object') {
+        for (const att of Object.values(attachments)) {
+            if (
+                Array.isArray(att?.geojson?.coord_properties) &&
+                att.geojson.coord_properties.length > 0
+            ) {
+                return att.geojson.coord_properties
+            }
+        }
     }
     const fromSource = leafletLayer?._sourceGeoJSON?.coord_properties
     if (Array.isArray(fromSource) && fromSource.length > 0) {
