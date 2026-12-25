@@ -1,24 +1,21 @@
 ## Tool: Sites
 
-_Filterable sites and guided multi-stop tours with images, Markdown descriptions, and optional time navigation._
+_Explore featured locations and guided multi-stop tours on the map._
 
 ### Overview
 
-The Sites Tool lets mission curators define a searchable list of single sites and multi-stop tours. Selecting a site or tour opens a detail drawer that pans and zooms the map, optionally toggles layers and sets `TimeControl` to a target timestamp or range, displays curated imagery, and renders Markdown notes.
+The Sites tool lists curated locations and multi-stop tours for this mission. Choosing an item moves the map to that location and shows photos and notes about what you are looking at. Some sites and tour stops may also turn on helpful map layers or jump the timeline to a relevant date or time range.
 
-### Interface
+### Finding Sites & Tours
 
-- **Filter bar**: Type to filter across site names, subtitles, subsite names, and descriptions. Use the **All / Tours / Sites** pill to narrow by multi-stop tours or single sites.
-- **Detail drawer**: Click any item to slide open its detail view and fly the map to that location. Click the dimmed left edge or **All Sites** to return to the list.
-- **Subsite stepper**: For multi-stop tours, use the `<` and `>` buttons, the stop dropdown, progress segments, or map pins to step through subsites.
-- **Image lightbox**: Click a stop's image to view it enlarged.
-- **Copy Link**: Copies a deep link (`?tools=SitesTool$...`) that reopens MMGIS directly at the active site and stop.
+- **Search**: Type in the search box to find sites, tours, or individual tour stops by name or description.
+- **Filter**: Switch between **All**, **Tours** (multi-stop), and **Sites** (single locations).
+- **Reset view**: Click the home icon in the top-right corner to return to the mission overview.
 
-### Configuration
+### Exploring a Site or Tour
 
-| Variable | Description |
-|---|---|
-| `width` | Desktop panel width in pixels (default `350`) |
-| `flyTo` | Animate map pan/zoom with Leaflet `flyTo` (default `true`) |
-| `showMapPins` | Render numbered stop pins and route line on the 2D map (default `true`) |
-| `sites` | Array of site/tour objects (`name`, `code`, `subtitle`, `lat`, `lng`, `zoom`, `image`, `imageCaption`, `description`, `layers`, `time`, `startTime`, `endTime`, and optional `subsites`) |
+- **Step through a tour**: For multi-stop tours, move between stops using the **<** and **>** buttons, the stop dropdown menu, the progress bar, or the numbered pins on the map.
+- **Enlarge images**: Click any photo in the details panel to view it larger.
+- **Re-center**: Click the target icon in the header to move the map back to the current stop.
+- **Share a stop**: Click the link icon in the header to copy a link that opens directly to the current site or tour stop.
+- **Back to the list**: Click **All Sites** at the bottom (or the dimmed strip on the left edge) to return to the full list.
