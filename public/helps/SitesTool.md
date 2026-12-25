@@ -14,7 +14,7 @@ The Sites tool lists curated locations and multi-stop tours for this mission. Ch
 
 ### Exploring a Site or Tour
 
-- **Step through a tour**: For multi-stop tours, move between stops using the **<** and **>** buttons, the stop dropdown menu, the progress bar, or the numbered pins on the map.
+- **Step through a tour**: For multi-stop tours, move between stops using the previous and next arrow buttons, the stop dropdown menu, the progress bar, or the numbered pins on the map.
 - **Enlarge images**: Click any photo in the details panel to view it larger.
 - **Re-center**: Click the target icon in the header to move the map back to the current stop.
 - **Share a stop**: Click the link icon in the header to copy a link that opens directly to the current site or tour stop.
