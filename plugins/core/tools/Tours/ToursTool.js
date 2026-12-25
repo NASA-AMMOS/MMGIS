@@ -1,6 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import L_ from '@basics/Layers_/Layers_'
+import ToolController_ from '@basics/ToolController_/ToolController_'
+import useUIStore from '@basics/UserInterface_/store/uiStore'
 import ToursToolApp from './components/ToursTool'
 import { decodeToolState, encodeToolState, normalizeSites } from './helpers'
 
@@ -40,6 +42,21 @@ const ToursTool = {
             const decoded = decodeToolState(entry[1], sites)
             if (decoded) {
                 currentSelection = decoded
+                const openTool = () => {
+                    const idx =
+                        ToolController_.toolModuleNames.indexOf('ToursTool')
+                    if (idx >= 0 && ToolController_.UserInterface) {
+                        ToolController_.makeTool('ToursTool', idx)
+                        useUIStore
+                            .getState()
+                            .setActiveToolName(ToolController_.activeToolName)
+                    }
+                }
+                if (ToolController_.UserInterface) {
+                    openTool()
+                } else {
+                    setTimeout(openTool, 0)
+                }
             }
         }
     },
