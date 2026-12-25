@@ -281,6 +281,13 @@ function findParentCoordFeature(feature, layerName) {
         return coords.some((c) => matchesPt(c))
     }
 
+    const clickedName =
+        feature.properties?.name ||
+        feature.properties?.id ||
+        feature.id ||
+        null
+
+    let firstMatch = null
     for (const att of Object.values(attachments)) {
         const feats = att?.geojson?.features
         if (!Array.isArray(feats)) continue
@@ -289,13 +296,25 @@ function findParentCoordFeature(feature, layerName) {
             : null
         for (const f of feats) {
             if (!f?.geometry || f.geometry.type === 'Point') continue
+            const hasCoordProps =
+                Boolean(globalProps) ||
+                Array.isArray(f.properties?.coord_properties)
+            if (!hasCoordProps) continue
             if (matchesPt(f.geometry.coordinates)) {
-                return globalProps && !Array.isArray(f.properties?.coord_properties)
-                    ? { ...f, _coord_properties: globalProps }
-                    : f
+                const candidate =
+                    globalProps && !Array.isArray(f.properties?.coord_properties)
+                        ? { ...f, _coord_properties: globalProps }
+                        : f
+                const fName =
+                    f.properties?.name || f.properties?.id || f.id || null
+                if (clickedName && fName && String(fName) === String(clickedName)) {
+                    return candidate
+                }
+                if (!firstMatch) firstMatch = candidate
             }
         }
     }
+    if (firstMatch) return firstMatch
     const leafletLayer =
         L_.layers?.layer?.[layerName] ||
         (uuid ? L_.layers?.layer?.[uuid] : null)
@@ -303,6 +322,7 @@ function findParentCoordFeature(feature, layerName) {
         layerName,
         leafletLayer
     )
+    if (!globalCoordProps) return null
     let foundParent = null
     const walkParent = (grp) => {
         if (!grp || foundParent) return
@@ -324,26 +344,43 @@ function findParentCoordFeature(feature, layerName) {
     return foundParent
 }
 
-function enrichFeatureForGraph(feature, layerName) {
+function enrichFeatureForGraph(feature, layerName, clickedLayer = null) {
     if (!feature) return null
     const parentCoordFeat = findParentCoordFeature(feature, layerName)
-    if (parentCoordFeat) return parentCoordFeat
+    const baseFeature = parentCoordFeat || feature
     const uuid =
         typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
     const leafletLayer =
         L_.layers?.layer?.[layerName] ||
         (uuid ? L_.layers?.layer?.[uuid] : null)
+    const layerData =
+        L_.layers?.data?.[layerName] ||
+        (uuid ? L_.layers?.data?.[uuid] : null)
     const globalCoordProps = getLayerGlobalCoordProperties(
         layerName,
         leafletLayer
     )
-    if (
+    const mapColor =
+        baseFeature._mapColor ||
+        clickedLayer?._origStyle?.fillColor ||
+        clickedLayer?._origStyle?.color ||
+        baseFeature.properties?.style?.fillColor ||
+        baseFeature.properties?.style?.color ||
+        layerData?.style?.fillColor ||
+        layerData?.style?.color ||
+        null
+    const needsCoord =
         globalCoordProps &&
-        !Array.isArray(feature.properties?.coord_properties)
-    ) {
-        return { ...feature, _coord_properties: globalCoordProps }
+        !Array.isArray(baseFeature.properties?.coord_properties) &&
+        !baseFeature._coord_properties
+    if (needsCoord || (mapColor && !baseFeature._mapColor)) {
+        return {
+            ...baseFeature,
+            ...(mapColor ? { _mapColor: mapColor } : {}),
+            ...(needsCoord ? { _coord_properties: globalCoordProps } : {}),
+        }
     }
-    return feature
+    return baseFeature
 }
 
 function extractLayerFeatures(layerName) {
@@ -1300,7 +1337,8 @@ var Viewer_ = {
     changeImages: function (feature, layer) {
         navRequestToken += 1
         const layerName = layer?.options?.layerName || null
-        const enrichedFeature = enrichFeatureForGraph(feature, layerName) || feature
+        const enrichedFeature =
+            enrichFeatureForGraph(feature, layerName, layer) || feature
 
         // If the Ad-Hoc Graph Builder is open, update its live selection context
         // instead of clobbering the Viewer behind the builder overlay.
@@ -1333,7 +1371,8 @@ var Viewer_ = {
         // that's just annoying. So skip over it.
         if (
             Viewer_.feature &&
-            JSON.stringify(Viewer_.feature) === JSON.stringify(feature) &&
+            (JSON.stringify(Viewer_.feature) === JSON.stringify(enrichedFeature) ||
+                JSON.stringify(Viewer_.feature) === JSON.stringify(feature)) &&
             Viewer_.layer &&
             Viewer_.layer?.options?.layerName === layerName
         ) {

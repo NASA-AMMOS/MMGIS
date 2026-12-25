@@ -254,12 +254,16 @@ export default function GraphBuilderView({
             if (!arrayProperty) delete nextCfg.arrayProperty
             setConfig(nextCfg)
             if (isEditMode && typeof onLiveChange === 'function') {
-                onLiveChange({ ...nextCfg, scope })
+                onLiveChange({
+                    layerName: selectedLayerName,
+                    config: { ...nextCfg, scope },
+                })
             }
         },
         [
             inspectionFeatures,
             currentLayer,
+            selectedLayerName,
             chartType,
             scope,
             config.includeZero,
@@ -445,12 +449,21 @@ export default function GraphBuilderView({
             ...(fields.all || []).map((f) => f.name),
             ...(fields.virtual || ['$lon', '$lat']),
         ])
+        const targetSpec = getChartFieldSpec(ctId)
+        const numCoordNames = new Set([
+            ...(fields.numeric || []),
+            ...(fields.virtual || ['$lon', '$lat']),
+        ])
+        const targetXValid =
+            targetSpec.x?.pool === 'numCoord' ? numCoordNames : validFieldNames
+        const targetYValid =
+            targetSpec.y?.pool === 'numCoord' ? numCoordNames : validFieldNames
         const preserveX =
-            config.xField && validFieldNames.has(config.xField)
+            config.xField && targetXValid.has(config.xField)
                 ? config.xField
                 : undefined
         const preserveY =
-            config.yField && validFieldNames.has(config.yField)
+            config.yField && targetYValid.has(config.yField)
                 ? config.yField
                 : undefined
         const nextCfg = buildDefaultConfigForType(ctId, fields, {
@@ -505,6 +518,7 @@ export default function GraphBuilderView({
     const fieldSpec = getChartFieldSpec(chartType)
 
     const canSwapXY =
+        ['scatter', 'line', 'heatmap'].includes(chartType) &&
         Boolean(fieldSpec.x && fieldSpec.y) &&
         Boolean(config[fieldSpec.x.key]) &&
         Boolean(config[fieldSpec.y.key])
@@ -1033,6 +1047,7 @@ export default function GraphBuilderView({
                                 chartType
                             ) && (
                                 <Checkbox
+                                    showCheck
                                     checked={Boolean(config.includeZero)}
                                     onCheckedChange={(checked) => {
                                         const nextCfg = {

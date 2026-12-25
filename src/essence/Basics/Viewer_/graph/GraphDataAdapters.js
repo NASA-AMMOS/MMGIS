@@ -643,6 +643,11 @@ export async function acquireGraphData(config = {}, ctx = {}) {
             return { kind: 'table', rows: [] }
         }
 
+        const activeMapColor =
+            ctx.activeFeature?._mapColor ||
+            ctx.activeFeature?.properties?.style?.fillColor ||
+            ctx.activeFeature?.properties?.style?.color ||
+            null
         const rawRows = payload.body.map((item, idx) => {
             const values = item?.properties ? item.properties : item || {}
             return {
@@ -652,6 +657,7 @@ export async function acquireGraphData(config = {}, ctx = {}) {
                     getProp(values, config.idField) != null
                         ? String(getProp(values, config.idField))
                         : String(idx),
+                ...(activeMapColor ? { mapColor: activeMapColor } : {}),
             }
         })
         const rows = applyTemporalFilter(rawRows, config, ctx.timeState)

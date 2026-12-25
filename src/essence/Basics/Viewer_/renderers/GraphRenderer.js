@@ -1338,6 +1338,11 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         currentCtx = ctx
         activeFeature = ctx.feature || null
         hoveredFeature = null
+        const scope = item?.config?.scope || 'feature'
+        if (scope === 'feature') {
+            loadAndRender()
+            return
+        }
         const hasLoadedData =
             currentData &&
             ((currentData.kind === 'table' && currentData.rows.length > 0) ||

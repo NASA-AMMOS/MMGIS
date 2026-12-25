@@ -104,7 +104,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
     const isSingleFeatureDataset =
         config.scope === 'feature' || distinctFeatureIds.size === 1
 
-    const toPoint = (row, yKey) => {
+    const toPoint = (row, yKey, useRowMapColor = false) => {
         const rawX = getProp(row.values, xField)
         const x = formatPointValue(rawX, xType)
         const rawY = getProp(row.values, yKey)
@@ -123,7 +123,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
                           borderColor: '#fff',
                           borderWidth: 2,
                       }
-                    : row.mapColor
+                    : useRowMapColor && row.mapColor
                     ? { color: row.mapColor }
                     : undefined,
         }
@@ -200,7 +200,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 showSymbol: ordered.length <= 80,
                 markLine: first ? markLine : undefined,
                 markArea: first ? markArea : undefined,
-                data: ordered.map((row) => toPoint(row, yKey)),
+                data: ordered.map((row) => toPoint(row, yKey, true)),
             })
             first = false
         }
@@ -221,7 +221,9 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 showSymbol: ordered.length <= 80,
                 markLine: idx === 0 ? markLine : undefined,
                 markArea: idx === 0 ? markArea : undefined,
-                data: ordered.map((row) => toPoint(row, yKey)),
+                data: ordered.map((row) =>
+                    toPoint(row, yKey, idx === 0 && Boolean(singleColor))
+                ),
             })
         })
     }

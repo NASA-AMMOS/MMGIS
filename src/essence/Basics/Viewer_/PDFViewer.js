@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import { useResizeDetector } from 'react-resize-detector'
 
@@ -15,6 +15,7 @@ const ReactPDF = (props) => {
     const [pageNumber, setPageNumber] = useState(1)
     const zoomLevels = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5]
     const [zoom, setZoom] = useState(3)
+    const scrollRef = useRef(null)
 
     const { width, height, ref } = useResizeDetector({
         handleHeight: false,
@@ -202,7 +203,10 @@ const ReactPDF = (props) => {
                     </div>
                 </div>
             </div>
-            <div style={{ flex: '1 1 auto', overflow: 'auto', padding: '8px' }}>
+            <div
+                ref={scrollRef}
+                style={{ flex: '1 1 auto', overflow: 'auto', padding: '8px' }}
+            >
                 <Document file={pdfPath} onLoadSuccess={onDocumentLoadSuccess}>
                     <Page
                         pageNumber={pageNumber}
@@ -210,13 +214,14 @@ const ReactPDF = (props) => {
                         width={pageWidth}
                         onRenderSuccess={() => {
                             const container =
+                                scrollRef.current ||
                                 document.getElementById('pdfViewerWrapper')
                             if (!container) return
                             const isOverflowing =
                                 container.scrollWidth > container.clientWidth
-                            const doc = document.getElementsByClassName(
-                                'react-pdf__Document'
-                            )[0]
+                            const doc = container.querySelector(
+                                '.react-pdf__Document'
+                            )
                             if (doc)
                                 doc.style.justifyContent = isOverflowing
                                     ? 'start'
