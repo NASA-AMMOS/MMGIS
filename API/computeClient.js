@@ -202,7 +202,16 @@ async function stream(operation, payload, options = {}) {
   );
   if (res.statusCode >= 400) {
     const chunks = [];
-    for await (const c of res) chunks.push(c);
+    try {
+      for await (const c of res) chunks.push(c);
+    } catch (readErr) {
+      if (options.signal && options.signal.aborted) {
+        const abortErr = new Error("Compute request aborted");
+        abortErr.code = "ABORTED";
+        throw abortErr;
+      }
+      throw readErr;
+    }
     const err = new Error(
       `mmgis-compute stream ${operation} returned HTTP ${res.statusCode}`
     );

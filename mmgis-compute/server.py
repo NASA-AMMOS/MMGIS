@@ -117,9 +117,11 @@ class _ComputeHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     max_connections = 64
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, server_address, *args, **kwargs):
+        if isinstance(server_address, tuple) and ":" in str(server_address[0]):
+            self.address_family = socket.AF_INET6
         self._conn_sem = threading.BoundedSemaphore(self.max_connections)
-        super().__init__(*args, **kwargs)
+        super().__init__(server_address, *args, **kwargs)
 
     def process_request(self, request, client_address):
         if not self._conn_sem.acquire(blocking=False):
@@ -765,7 +767,10 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024, secret=""):
             if not secret:
                 return True
             provided = self.headers.get("X-Compute-Secret") or ""
-            if hmac.compare_digest(provided, secret):
+            if hmac.compare_digest(
+                provided.encode("utf-8", "surrogateescape"),
+                secret.encode("utf-8"),
+            ):
                 return True
             self._send_json(
                 401,

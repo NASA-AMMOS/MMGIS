@@ -55,7 +55,8 @@ def _validate_dem_path(dem_path):
         if ".." in dem_path or "file://" in dem_path.lower():
             raise ValueError("Disallowed remote DEM path")
         for prefix in _allowed_remote_prefixes():
-            if dem_path.startswith(prefix):
+            boundary = prefix if prefix.endswith("/") else prefix + "/"
+            if dem_path == prefix or dem_path.startswith(boundary):
                 return dem_path
         raise ValueError("Remote DEM path is not allowlisted")
 
