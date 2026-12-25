@@ -12,6 +12,7 @@ import {
     Tooltip,
 } from '@design/components'
 import {
+    addExternalLinkAttrs,
     encodeToolState,
     filterSites,
     formatCoordinates,
@@ -340,7 +341,7 @@ export default function SitesToolApp({
 
     const stopMarkdownHtml = useMemo(() => {
         if (!activeStop?.description) return ''
-        return safeHTML(marked.parse(activeStop.description))
+        return safeHTML(addExternalLinkAttrs(marked.parse(activeStop.description)))
     }, [activeStop?.description])
 
     const stopSelectOptions = useMemo(() => {

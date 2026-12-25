@@ -297,3 +297,14 @@ export function splitHighlightParts(text, query) {
 
     return parts.length ? parts : [{ text: str, match: false }]
 }
+
+export function addExternalLinkAttrs(html) {
+    if (typeof html !== 'string' || !html) return ''
+    return html.replace(/<a\b([^>]*)>/gi, (match, attrs) => {
+        if (!/\bhref\s*=/i.test(attrs)) return match
+        const cleaned = attrs
+            .replace(/\s+target\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+            .replace(/\s+rel\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        return `<a${cleaned} target="_blank" rel="noopener noreferrer">`
+    })
+}

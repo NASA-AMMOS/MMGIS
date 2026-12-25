@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import {
+    addExternalLinkAttrs,
     decodeToolState,
     encodeToolState,
     filterSites,
@@ -172,5 +173,23 @@ test.describe('SitesTool helpers @unit', () => {
             { text: 'Gate', match: true },
             { text: ' Bridge', match: false },
         ])
+    })
+
+    test('addExternalLinkAttrs sets target="_blank" and rel="noopener noreferrer" on links', () => {
+        expect(
+            addExternalLinkAttrs('<p><a href="https://nasa.gov">NASA</a></p>')
+        ).toBe(
+            '<p><a href="https://nasa.gov" target="_blank" rel="noopener noreferrer">NASA</a></p>'
+        )
+        expect(
+            addExternalLinkAttrs(
+                '<a href="https://nasa.gov" target="_self" rel="nofollow">NASA</a>'
+            )
+        ).toBe(
+            '<a href="https://nasa.gov" target="_blank" rel="noopener noreferrer">NASA</a>'
+        )
+        expect(addExternalLinkAttrs('<a id="anchor">Top</a>')).toBe(
+            '<a id="anchor">Top</a>'
+        )
     })
 })
