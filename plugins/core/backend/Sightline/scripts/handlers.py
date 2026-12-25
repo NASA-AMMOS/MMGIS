@@ -3,7 +3,70 @@
 import contextlib
 import io
 import math
+import os
+import re
 from datetime import datetime, timedelta
+from urllib.parse import urlparse
+
+_MISSIONS_ROOT = os.path.realpath(
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "..",
+        "..",
+        "..",
+        "..",
+        "..",
+        "Missions",
+    )
+)
+_VSI_PREFIX_RE = re.compile(r"^/vsi[a-z0-9_]+/", re.IGNORECASE)
+_REMOTE_SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
+
+
+def _allowed_remote_prefixes():
+    raw = os.environ.get("GDAL_ALLOWED_REMOTE_PREFIXES", "")
+    out = []
+    for entry in raw.split(","):
+        p = entry.strip()
+        if not p:
+            continue
+        # Require a host/bucket name after the scheme/vsi prefix
+        rest = p
+        while _VSI_PREFIX_RE.match(rest):
+            rest = _VSI_PREFIX_RE.sub("", rest, count=1)
+        if _REMOTE_SCHEME_RE.match(rest):
+            parsed = urlparse(rest)
+            if not parsed.hostname:
+                continue
+        else:
+            if not rest or rest.startswith("/"):
+                continue
+        out.append(p)
+    return out
+
+
+def _validate_dem_path(dem_path):
+    if not isinstance(dem_path, str) or not dem_path.strip():
+        raise ValueError("Invalid DEM path")
+    if "\x00" in dem_path or "<" in dem_path or "\r" in dem_path or "\n" in dem_path:
+        raise ValueError("Invalid DEM path")
+
+    if _VSI_PREFIX_RE.match(dem_path) or _REMOTE_SCHEME_RE.match(dem_path):
+        if ".." in dem_path or "file://" in dem_path.lower():
+            raise ValueError("Disallowed remote DEM path")
+        for prefix in _allowed_remote_prefixes():
+            if dem_path.startswith(prefix):
+                return dem_path
+        raise ValueError("Remote DEM path is not allowlisted")
+
+    resolved = os.path.realpath(dem_path)
+    try:
+        common = os.path.commonpath([_MISSIONS_ROOT, resolved])
+    except ValueError:
+        raise ValueError("DEM path must be inside Missions/")
+    if common != _MISSIONS_ROOT or resolved == _MISSIONS_ROOT:
+        raise ValueError("DEM path must be inside Missions/")
+    return resolved
 
 
 def _clear_spice_kernels():
@@ -16,7 +79,7 @@ def _clear_spice_kernels():
 
 
 def _parse_sightmap_args(payload):
-    dem_path = payload["dem"]
+    dem_path = _validate_dem_path(payload["dem"])
     obs_lat = float(payload["lat"])
     obs_lng = float(payload["lng"])
     obs_height = float(payload.get("height", 0))
@@ -236,10 +299,11 @@ def handle_visibility(payload):
             times_iso.append(base_iso + "Z")
         dt += step_td
 
+    dem_path = _validate_dem_path(payload["dem"])
     _clear_spice_kernels()
     try:
         return vis.compute_visibility_batch(
-            payload["dem"],
+            dem_path,
             float(payload["lat"]),
             float(payload["lng"]),
             float(payload.get("height", 0)),
@@ -264,7 +328,8 @@ def handle_horizonprofile(payload):
     from osgeo.gdalconst import GA_ReadOnly
     import HorizonProfile as hp
 
-    ds = gdal.Open(payload["path"], GA_ReadOnly)
+    dem_path = _validate_dem_path(payload["path"])
+    ds = gdal.Open(dem_path, GA_ReadOnly)
     if ds is None:
         raise ValueError("Could not open raster")
     band = ds.GetRasterBand(1)

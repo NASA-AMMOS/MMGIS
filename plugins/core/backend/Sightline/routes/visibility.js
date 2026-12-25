@@ -265,7 +265,7 @@ router.post(
       }
     })
     .catch((err) => {
-      if (err && err.code === "ABORTED") return;
+      if (ac.signal.aborted || (err && err.code === "ABORTED")) return;
       if (computeClient.isFallbackError(err)) {
         logger("warn", "mmgis-compute unavailable for visibility, falling back to local python:", "server", null, err.message);
         return runSubprocess();

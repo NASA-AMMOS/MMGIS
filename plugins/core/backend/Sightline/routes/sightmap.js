@@ -312,7 +312,7 @@ router.post(
         });
       })
       .catch((err) => {
-        if (err && err.code === "ABORTED") return;
+        if (ac.signal.aborted || (err && err.code === "ABORTED")) return;
         if (computeClient.isFallbackError(err)) {
           logger("warn", "mmgis-compute unavailable for sightmap_batch, falling back to local python:", "server", null, err.message);
           return runSubprocess();
@@ -356,7 +356,7 @@ router.post(
         }
       })
       .catch((err) => {
-        if (err && err.code === "ABORTED") return;
+        if (ac.signal.aborted || (err && err.code === "ABORTED")) return;
         if (computeClient.isFallbackError(err)) {
           logger("warn", "mmgis-compute unavailable for sightmap, falling back to local python:", "server", null, err.message);
           return runSubprocess();

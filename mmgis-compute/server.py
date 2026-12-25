@@ -13,6 +13,7 @@ Endpoints:
 import argparse
 import collections
 import hashlib
+import hmac
 import inspect
 import io
 import json
@@ -312,7 +313,7 @@ class ComputePool:
         self._cond = threading.Condition(self._lock)
         self._active = 0
         self._queued = 0
-        self._cache = {}       # key -> (ts, bytes)
+        self._cache = collections.OrderedDict()  # key -> (ts, bytes)
         self._inflight = {}    # key -> {"event": Event, "body": bytes|None, "error": Exception|None}
         self._cache_hits = 0
         self._cache_misses = 0
@@ -387,9 +388,12 @@ class ComputePool:
             now = time.monotonic()
             with self._lock:
                 cached = self._cache.get(key)
-                if cached and (now - cached[0]) < self.cache_ttl_s:
-                    self._cache_hits += 1
-                    return cached[1], "HIT"
+                if cached:
+                    if (now - cached[0]) < self.cache_ttl_s:
+                        self._cache.move_to_end(key)
+                        self._cache_hits += 1
+                        return cached[1], "HIT"
+                    self._cache.pop(key, None)
                 existing = self._inflight.get(key)
                 if existing is not None:
                     self._coalesced += 1
@@ -457,9 +461,19 @@ class ComputePool:
             if key is not None:
                 with self._lock:
                     if not is_error_payload:
-                        if len(self._cache) >= self.cache_max_entries:
-                            self._cache.clear()
-                        self._cache[key] = (time.monotonic(), body)
+                        now = time.monotonic()
+                        if key in self._cache:
+                            self._cache.move_to_end(key)
+                        self._cache[key] = (now, body)
+                        if len(self._cache) > self.cache_max_entries:
+                            expired = [
+                                k for k, (ts, _) in self._cache.items()
+                                if (now - ts) >= self.cache_ttl_s
+                            ]
+                            for k in expired:
+                                self._cache.pop(k, None)
+                            while len(self._cache) > self.cache_max_entries:
+                                self._cache.popitem(last=False)
                     inflight_entry["body"] = body
                     inflight_entry["event"].set()
                     self._inflight.pop(key, None)
@@ -578,7 +592,7 @@ class _HeaderInspectingReader:
         return getattr(self._buf, name)
 
 
-def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
+def make_handler(pool, max_body_bytes=4 * 1024 * 1024, secret=""):
     class ComputeRequestHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         disable_nagle_algorithm = True
@@ -747,8 +761,24 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
                             stack.append((v, depth + 1))
             return data
 
+        def _check_auth(self):
+            if not secret:
+                return True
+            provided = self.headers.get("X-Compute-Secret") or ""
+            if hmac.compare_digest(provided, secret):
+                return True
+            self._send_json(
+                401,
+                {"error": True, "message": "Unauthorized"},
+                {"Connection": "close"},
+            )
+            self.close_connection = True
+            return False
+
         def do_POST(self):
             if self._reject_bad_framing(allow_body=True):
+                return
+            if not self._check_auth():
                 return
             path = self.path.split("?", 1)[0]
             timeout_hdr = self.headers.get("X-Compute-Timeout-Ms")
@@ -905,7 +935,7 @@ def make_handler(pool, max_body_bytes=4 * 1024 * 1024):
 
 def main():
     parser = argparse.ArgumentParser(description="MMGIS persistent Python compute server")
-    parser.add_argument("--host", default=os.environ.get("MMGIS_COMPUTE_HOST", "0.0.0.0"))
+    parser.add_argument("--host", default=os.environ.get("MMGIS_COMPUTE_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=_parse_int("MMGIS_COMPUTE_PORT", 8885, 1))
     parser.add_argument(
         "--workers",
@@ -931,9 +961,10 @@ def main():
         idle_timeout_s=idle_timeout,
     )
     max_body_bytes = _parse_int("MMGIS_COMPUTE_MAX_BODY_BYTES", 4 * 1024 * 1024, 1024)
+    compute_secret = (os.environ.get("MMGIS_COMPUTE_SECRET") or "").strip()
     server = _ComputeHTTPServer(
         (args.host, args.port),
-        make_handler(pool, max_body_bytes=max_body_bytes),
+        make_handler(pool, max_body_bytes=max_body_bytes, secret=compute_secret),
     )
 
     def _shutdown(_signum, _frame):

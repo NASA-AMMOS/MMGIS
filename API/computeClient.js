@@ -9,6 +9,10 @@ function getComputeUrl() {
   return raw ? raw.replace(/\/+$/, "") : "";
 }
 
+function getComputeSecret() {
+  return (process.env.MMGIS_COMPUTE_SECRET || "").trim();
+}
+
 function isEnabled() {
   return Boolean(getComputeUrl());
 }
@@ -40,6 +44,9 @@ function requestRaw(method, pathSuffix, payload, options = {}) {
   const url = new URL(baseUrl + pathSuffix);
   const lib = url.protocol === "https:" ? https : http;
   const agent = url.protocol === "https:" ? httpsAgent : httpAgent;
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const secret =
+    options.secret !== undefined ? options.secret : getComputeSecret();
   const bodyBuf =
     payload !== undefined ? Buffer.from(JSON.stringify(payload), "utf8") : null;
 
@@ -54,13 +61,14 @@ function requestRaw(method, pathSuffix, payload, options = {}) {
       ? { "X-Compute-Timeout-Ms": String(options.timeoutMs) }
       : {}),
     ...(options.noCache ? { "X-Compute-No-Cache": "1" } : {}),
+    ...(secret ? { "X-Compute-Secret": secret } : {}),
   };
 
   return new Promise((resolve, reject) => {
     const req = lib.request(
       {
         protocol: url.protocol,
-        hostname: url.hostname,
+        hostname,
         port: url.port || (url.protocol === "https:" ? 443 : 80),
         path: url.pathname + url.search,
         method,
@@ -74,6 +82,12 @@ function requestRaw(method, pathSuffix, payload, options = {}) {
     const fail = (err) => {
       if (settled) return;
       settled = true;
+      if (options.signal && options.signal.aborted && (!err || err.code !== "ABORTED")) {
+        const abortErr = new Error("Compute request aborted");
+        abortErr.code = "ABORTED";
+        reject(abortErr);
+        return;
+      }
       reject(err);
     };
 
@@ -121,18 +135,47 @@ async function call(operation, payload, options = {}) {
   let total = 0;
   const maxBytes = options.maxBytes || 256 * 1024 * 1024;
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const rejectOnce = (err) => {
+      if (settled) return;
+      settled = true;
+      if (options.signal && options.signal.aborted && (!err || err.code !== "ABORTED")) {
+        const abortErr = new Error("Compute request aborted");
+        abortErr.code = "ABORTED";
+        reject(abortErr);
+        return;
+      }
+      reject(err);
+    };
+    const resolveOnce = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+
     res.on("data", (chunk) => {
       total += chunk.length;
       if (total > maxBytes) {
         res.destroy();
         const err = new Error("mmgis-compute response exceeded size limit");
         err.status = 413;
-        reject(err);
+        rejectOnce(err);
         return;
       }
       chunks.push(chunk);
     });
-    res.on("error", reject);
+    res.on("error", rejectOnce);
+    res.on("close", () => {
+      if (!settled) {
+        const err = new Error(
+          options.signal && options.signal.aborted
+            ? "Compute request aborted"
+            : "mmgis-compute response closed prematurely"
+        );
+        err.code = options.signal && options.signal.aborted ? "ABORTED" : "ECONNRESET";
+        rejectOnce(err);
+      }
+    });
     res.on("end", () => {
       const body = Buffer.concat(chunks, total);
       if (res.statusCode >= 400) {
@@ -142,10 +185,10 @@ async function call(operation, payload, options = {}) {
         err.status = res.statusCode;
         err.headers = res.headers;
         err.body = body;
-        reject(err);
+        rejectOnce(err);
         return;
       }
-      resolve({ status: res.statusCode, headers: res.headers, body });
+      resolveOnce({ status: res.statusCode, headers: res.headers, body });
     });
   });
 }
