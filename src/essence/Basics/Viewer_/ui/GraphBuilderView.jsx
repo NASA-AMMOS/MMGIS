@@ -197,40 +197,57 @@ export default function GraphBuilderView({
         }
     }, [chartType])
 
-    // Auto-load OFF layer when selected
+    // Auto-load OFF layer or wait for an ON layer whose features are still fetching asynchronously
     useEffect(() => {
         let cancelled = false
+        let timer = null
         if (
             currentLayer &&
-            !currentLayer.on &&
             currentLayer.features.length === 0 &&
             typeof onEnsureLayerLoaded === 'function'
         ) {
             setLoadingLayer(true)
-            Promise.resolve(onEnsureLayerLoaded(currentLayer.name))
-                .then((updated) => {
-                    if (cancelled) return
-                    if (Array.isArray(updated)) {
-                        setLayers(updated)
-                        const fresh = updated.find((l) => l.name === currentLayer.name)
-                        if (fresh) {
-                            const f = inspectLayerFields(fresh.features, fresh.layerData)
-                            setConfig((prev) =>
-                                buildDefaultConfigForType(
-                                    prev.chartType || prev.type || 'scatter',
-                                    f,
-                                    { scope }
-                                )
+            let attempts = 0
+            const checkLayer = () => {
+                if (cancelled) return
+                Promise.resolve(onEnsureLayerLoaded(currentLayer.name)).then(
+                    (updated) => {
+                        if (cancelled) return
+                        if (Array.isArray(updated)) {
+                            const fresh = updated.find(
+                                (l) => l.name === currentLayer.name
                             )
+                            if (fresh && fresh.features.length > 0) {
+                                setLayers(updated)
+                                const f = inspectLayerFields(
+                                    fresh.features,
+                                    fresh.layerData
+                                )
+                                setConfig((prev) =>
+                                    buildDefaultConfigForType(
+                                        prev.chartType || prev.type || 'scatter',
+                                        f,
+                                        { scope }
+                                    )
+                                )
+                                setLoadingLayer(false)
+                                return
+                            }
+                        }
+                        attempts += 1
+                        if (attempts < 20) {
+                            timer = setTimeout(checkLayer, 350)
+                        } else {
+                            setLoadingLayer(false)
                         }
                     }
-                })
-                .finally(() => {
-                    if (!cancelled) setLoadingLayer(false)
-                })
+                )
+            }
+            checkLayer()
         }
         return () => {
             cancelled = true
+            if (timer) clearTimeout(timer)
         }
     }, [currentLayer?.name]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -371,11 +388,13 @@ export default function GraphBuilderView({
                 bounds = null
             }
         }
-        return selectScopedFeatures(allFeatures, scope, {
-            feature: selectedFeature,
+        return selectScopedFeatures({
+            scope,
+            activeFeature: selectedFeature,
+            layerFeatures: allFeatures,
             bounds,
         })
-    }, [currentLayer, scope, selectedFeature, mapInstance, viewportTick])
+    }, [currentLayer, scope, selectedFeature, mapInstance, viewportTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const featCount = scopedFeatures.length
 
@@ -466,6 +485,11 @@ export default function GraphBuilderView({
                         ) : featCount > 0 ? (
                             <Chip size="sm" variant="success">
                                 {featCount} features
+                            </Chip>
+                        ) : (currentLayer?.features?.length || 0) > 0 &&
+                          scope === 'viewport' ? (
+                            <Chip size="sm" variant="warning">
+                                0 in viewport
                             </Chip>
                         ) : (
                             <Chip size="sm" variant="warning">

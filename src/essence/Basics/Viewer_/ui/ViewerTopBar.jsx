@@ -5,7 +5,6 @@ import {
     IconButton,
     IconTextButton,
     Select,
-    Tabs,
     Tooltip,
 } from '../../../../design-system/components'
 
@@ -51,26 +50,57 @@ export default function ViewerTopBar({
 
     return (
         <div className="viewerChromeStack">
-            {/* Band 1: Fixed Top Mode Tabs (never jumps around) */}
+            {/* Band 1: Fixed Top Mode Tabs — compact intrinsic width (Page 3 style) */}
             {visibleModes.length > 0 && (
                 <div
                     className="viewerModeStrip"
+                    role="tablist"
                     aria-label="Viewer render modes"
                 >
                     <div className="viewerModeStripTabs">
-                        <Tabs
-                            size="sm"
-                            value={showModeChooser ? '' : activeMode}
-                            onValueChange={(modeId) => onSelectMode?.(modeId)}
-                            tabs={visibleModes.map((m) => ({
-                                value: m.id,
-                                icon: m.icon,
-                                label:
-                                    m.count > 0
-                                        ? `${m.label} (${m.count})`
-                                        : m.label,
-                            }))}
-                        />
+                        {visibleModes.map((m) => {
+                            const isActive =
+                                !showModeChooser && activeMode === m.id
+                            const isSaved = savedPreferredMode === m.id
+                            const tip =
+                                m.id === 'graph' && m.count === 0
+                                    ? `Graphs — build an ad-hoc graph${
+                                          isSaved ? ' (saved default)' : ''
+                                      }`
+                                    : `${m.label} (${m.count})${
+                                          isSaved ? ' — saved default' : ''
+                                      }`
+                            return (
+                                <Tooltip key={m.id} content={tip}>
+                                    <Button
+                                        size="sm"
+                                        variant={isActive ? 'primary' : 'ghost'}
+                                        role="tab"
+                                        aria-selected={isActive}
+                                        className={`viewerModeTab${
+                                            isActive ? ' active' : ''
+                                        }`}
+                                        onClick={() => onSelectMode?.(m.id)}
+                                    >
+                                        <i className={`mdi ${m.icon} mdi-14px`} />
+                                        <span>{m.label}</span>
+                                        {m.count > 0 && (
+                                            <Chip
+                                                size="sm"
+                                                variant={
+                                                    isActive
+                                                        ? 'accent'
+                                                        : 'neutral'
+                                                }
+                                                className="viewerModeTabCount"
+                                            >
+                                                {m.count}
+                                            </Chip>
+                                        )}
+                                    </Button>
+                                </Tooltip>
+                            )
+                        })}
                     </div>
 
                     {visibleModes.length >= 2 && onShowModeChooser && (
@@ -81,7 +111,7 @@ export default function ViewerTopBar({
                                 className="viewerModeAllBtn"
                                 onClick={onShowModeChooser}
                             >
-                                All
+                                All {visibleModes.length}
                             </Button>
                         </Tooltip>
                     )}
