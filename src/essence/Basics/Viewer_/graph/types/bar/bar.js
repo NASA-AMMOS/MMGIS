@@ -63,6 +63,8 @@ export function buildBarOption(data, selection = {}, config = {}) {
                     featureId: row.featureId,
                     itemStyle: isActive
                         ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
+                        : yFields.length === 1 && row.mapColor
+                        ? { color: row.mapColor }
                         : undefined,
                 }
             }),

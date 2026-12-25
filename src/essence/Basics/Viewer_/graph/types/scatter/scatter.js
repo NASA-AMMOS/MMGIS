@@ -134,6 +134,18 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                 ? toFiniteNumber(getProp(row.values, colorField))
                 : null
 
+            const useFeatureMapColor =
+                !groupEntry.color &&
+                !useContinuousColor &&
+                !effectiveSeriesField &&
+                row.mapColor
+            const baseItemStyle = useFeatureMapColor
+                ? {
+                      color: row.mapColor,
+                      opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.9,
+                  }
+                : { opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.85 }
+
             points.push({
                 name: labelField
                     ? String(getProp(row.values, labelField) ?? row.featureId)
@@ -149,7 +161,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                               borderWidth: 2,
                               opacity: 1,
                           }
-                        : { opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.85 },
+                        : baseItemStyle,
             })
         }
 

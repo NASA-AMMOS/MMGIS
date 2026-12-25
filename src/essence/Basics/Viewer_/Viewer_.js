@@ -1,8 +1,8 @@
 import $ from 'jquery'
+import React from 'react'
+import { createRoot } from 'react-dom/client'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
-
-import Dropy from '../../../external/Dropy/dropy'
 
 import { createViewerHost } from './ViewerHost'
 import { createImageRenderer } from './renderers/ImageRenderer'
@@ -14,7 +14,9 @@ import { createGifRenderer } from './renderers/GifRenderer'
 import { createGraphRenderer } from './renderers/GraphRenderer'
 import defaultGraphRegistry from './graph/GraphRegistry'
 import { layerGraphsToItems } from './graph/GraphConfig'
-import { renderGraphBuilder } from './graph/GraphBuilder'
+import ViewerTopBar from './ui/ViewerTopBar'
+import ViewerGraphsLanding from './ui/ViewerGraphsLanding'
+import GraphBuilderView from './ui/GraphBuilderView'
 
 import './Viewer_.css'
 
@@ -25,7 +27,11 @@ let splitRenderer = null
 let splitMode = false
 let splitGraphIndex = -1
 let resizeObserver = null
-let builderController = null
+let topBarRoot = null
+let landingRoot = null
+let builderRoot = null
+let builderState = null
+let navSelectedLayerName = null
 
 function getFeatureDisplayName(feature) {
     if (!feature?.properties) return null
@@ -165,25 +171,6 @@ function extractLayerFeatures(layerName) {
     return out
 }
 
-function collectMissionGraphLayers() {
-    if (!L_.layers?.data) return []
-    const results = []
-    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
-        if (!layerData || typeof layerData !== 'object') continue
-        const graphs = layerGraphsToItems(layerData, layerName)
-        if (graphs.length > 0) {
-            results.push({
-                name: layerName,
-                displayName: layerData.display_name || layerName,
-                on: Boolean(L_.layers.on?.[layerName]),
-                layerData,
-                graphs,
-            })
-        }
-    }
-    return results
-}
-
 function collectMissionVectorLayers() {
     if (!L_.layers?.data) return []
     const results = []
@@ -232,43 +219,112 @@ async function zoomToLayerExtent(layerName, layerData) {
     }
 }
 
-async function activateGraphLayer(entry) {
+function collectAllGraphableLayers() {
+    if (!L_.layers?.data) return []
+    const results = []
+    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
+        if (!layerData || typeof layerData !== 'object') continue
+        const graphs = layerGraphsToItems(layerData, layerName)
+        const isVector = ['vector', 'vectortile', 'query'].includes(
+            layerData.type
+        )
+        if (!isVector && graphs.length === 0) continue
+        const features = isVector ? extractLayerFeatures(layerName) : []
+        results.push({
+            layerName,
+            name: layerName,
+            displayName: layerData.display_name || layerName,
+            isOn: Boolean(L_.layers.on?.[layerName]),
+            featureCount: features.length,
+            layerData,
+            graphs,
+        })
+    }
+    // Graph-enabled layers first, then enabled vector layers, then alphabetical
+    results.sort((a, b) => {
+        if (b.graphs.length !== a.graphs.length) {
+            return b.graphs.length - a.graphs.length
+        }
+        if (a.isOn !== b.isOn) return a.isOn ? -1 : 1
+        return a.displayName.localeCompare(b.displayName)
+    })
+    return results
+}
+
+async function activateGraphLayer(entry, initialIndex = 0) {
     if (!entry) return
-    if (!L_.layers.on?.[entry.name] && typeof L_.toggleLayer === 'function') {
+    const layerName = entry.layerName || entry.name
+    navSelectedLayerName = layerName
+    if (!L_.layers.on?.[layerName] && typeof L_.toggleLayer === 'function') {
         try {
             await L_.toggleLayer(entry.layerData)
         } catch (e) {}
     }
-    await zoomToLayerExtent(entry.name, entry.layerData)
-    const graphItems = layerGraphsToItems(entry.layerData, entry.name)
+    await zoomToLayerExtent(layerName, entry.layerData)
+    const graphItems = layerGraphsToItems(entry.layerData, layerName)
     if (graphItems.length > 0) {
         Viewer_.setItems(graphItems, {
-            feature: null,
-            layer: null,
-            initialIndex: 0,
+            feature: Viewer_.feature || null,
+            layer: Viewer_.layer || null,
+            initialIndex: Math.min(initialIndex, graphItems.length - 1),
         })
     }
 }
 
+function navigateToLayersList() {
+    navSelectedLayerName = null
+    closeBuilderOverlay()
+    if (Viewer_.items && Viewer_.items.length > 0) {
+        Viewer_.clearImage()
+    } else {
+        renderGraphsLanding()
+        updateDropdown([], 0)
+    }
+}
+
+function navigateToLayerGraphs(layerName) {
+    navSelectedLayerName = layerName || null
+    closeBuilderOverlay()
+    if (Viewer_.items && Viewer_.items.length > 0) {
+        Viewer_.clearImage()
+    } else {
+        renderGraphsLanding()
+        updateDropdown([], 0)
+    }
+}
+
 function closeBuilderOverlay() {
-    builderController = null
+    builderState = null
+    if (builderRoot) {
+        builderRoot.render(null)
+    }
     if (Viewer_.builderOverlay) {
         Viewer_.builderOverlay
             .removeClass('docked')
             .css('display', 'none')
-            .empty()
     }
     if (Viewer_.canvasArea) {
         Viewer_.canvasArea.removeClass('builderDocked')
     }
     if (host) host.resize()
+    updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+}
+
+function renderActiveBuilder() {
+    if (!Viewer_.builderOverlay || !builderState) return
+    if (!builderRoot) {
+        builderRoot = createRoot(Viewer_.builderOverlay[0])
+    }
+    builderRoot.render(React.createElement(GraphBuilderView, builderState))
 }
 
 function openBuilderOverlay(opts = {}) {
     if (!Viewer_.builderOverlay) return
     const layers = collectMissionVectorLayers()
     const currentLayerName =
+        opts.layerName ||
         opts.initialLayerName ||
+        navSelectedLayerName ||
         Viewer_.items?.[Viewer_.lastImageId]?.layerName ||
         Viewer_.layer?.options?.layerName ||
         layers.find((l) => l.on && l.features.length > 0)?.name ||
@@ -280,7 +336,6 @@ function openBuilderOverlay(opts = {}) {
     Viewer_.builderOverlay
         .toggleClass('docked', isEditMode)
         .css('display', 'flex')
-        .empty()
     if (Viewer_.canvasArea) {
         Viewer_.canvasArea.toggleClass('builderDocked', isEditMode)
     }
@@ -288,7 +343,7 @@ function openBuilderOverlay(opts = {}) {
         setTimeout(() => host.resize(), 0)
     }
 
-    builderController = renderGraphBuilder(Viewer_.builderOverlay, {
+    builderState = {
         layers,
         initialLayerName: currentLayerName,
         initialConfig: opts.initialConfig || null,
@@ -355,85 +410,41 @@ function openBuilderOverlay(opts = {}) {
                 initialIndex: nextItems.length - 1,
             })
         },
-    })
+    }
+    if (currentLayerName) {
+        navSelectedLayerName = currentLayerName
+    }
+    renderActiveBuilder()
+    updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
 }
 
 function renderGraphsLanding() {
     if (!Viewer_.imageIntro) return
-    Viewer_.imageIntro.empty()
-    const graphLayers = collectMissionGraphLayers()
-    const vectorLayers = collectMissionVectorLayers()
+    const layers = collectAllGraphableLayers()
+    const selectedLayer = navSelectedLayerName
+        ? layers.find((l) => l.layerName === navSelectedLayerName) || null
+        : null
+    if (navSelectedLayerName && !selectedLayer) {
+        navSelectedLayerName = null
+    }
 
-    const wrap = $('<div>').attr('class', 'viewerLanding')
-    if (graphLayers.length > 0) {
-        wrap.append(
-            $('<div>')
-                .attr('class', 'viewerLandingTitle')
-                .text(`Graph-Enabled Layers (${graphLayers.length})`)
-        )
-        wrap.append(
-            $('<div>')
-                .attr('class', 'viewerLandingSub')
-                .text(
-                    'Click a layer to turn it on, zoom to its full extent, and open its graphs.'
-                )
-        )
-        const list = $('<div>').attr('class', 'viewerLandingList')
-        graphLayers.forEach((entry) => {
-            const types = Array.from(
-                new Set(entry.graphs.map((g) => g.config?.type || 'graph'))
-            ).join(', ')
-            const row = $('<button>')
-                .attr('type', 'button')
-                .attr('class', 'viewerLandingRow')
-                .on('click', () => activateGraphLayer(entry))
-            const left = $('<div>').attr('class', 'viewerLandingRowInfo')
-            left.append(
-                $('<div>')
-                    .attr('class', 'viewerLandingRowName')
-                    .text(entry.displayName)
-            )
-            left.append(
-                $('<div>')
-                    .attr('class', 'viewerLandingRowMeta')
-                    .text(
-                        `${entry.graphs.length} ${
-                            entry.graphs.length === 1 ? 'graph' : 'graphs'
-                        } · ${types}`
-                    )
-            )
-            const badge = $('<span>')
-                .attr(
-                    'class',
-                    'viewerLandingBadge ' + (entry.on ? 'on' : 'off')
-                )
-                .text(entry.on ? 'ON · Zoom →' : 'OFF · Turn On & Zoom →')
-            row.append(left, badge)
-            list.append(row)
+    if (!landingRoot) {
+        landingRoot = createRoot(Viewer_.imageIntro[0])
+    }
+    landingRoot.render(
+        React.createElement(ViewerGraphsLanding, {
+            layers,
+            selectedLayer,
+            onSelectLayer: (entry) => {
+                navSelectedLayerName = entry.layerName
+                renderGraphsLanding()
+                updateDropdown([], 0)
+            },
+            onSelectGraph: (entry, idx) => activateGraphLayer(entry, idx),
+            onOpenAdhoc: (layerName) =>
+                openBuilderOverlay({ layerName }),
         })
-        wrap.append(list)
-    } else {
-        wrap.append(
-            $('<div>')
-                .attr('class', 'viewerLandingSub')
-                .text('Select any imagery- or graph-enabled feature on the map.')
-        )
-    }
-
-    if (vectorLayers.length > 0) {
-        const actions = $('<div>').attr('class', 'viewerLandingActions')
-        actions.append(
-            $('<button>')
-                .attr('type', 'button')
-                .attr('class', 'viewerActBtn gold')
-                .css({ width: '100%', padding: '6px 10px' })
-                .text('+ Build Ad-Hoc Graph from Any Layer')
-                .on('click', () => openBuilderOverlay())
-        )
-        wrap.append(actions)
-    }
-
-    Viewer_.imageIntro.append(wrap)
+    )
 }
 
 var Viewer_ = {
@@ -488,32 +499,12 @@ var Viewer_ = {
     init: function () {
         this.viewer = $('#viewer')
         this.viewer.empty()
+        topBarRoot = null
+        landingRoot = null
+        builderRoot = null
 
-        // Band 1: Unified Item Tab Strip
+        // Band 1: Unified Top Bar (React design-system Select + IconTextButtons)
         this.chromeTop = $('<div>').attr('id', 'viewerChromeTop')
-        this.tabStrip = $('<div>').attr('id', 'viewerTabStrip')
-        const chromeRight = $('<div>').attr('id', 'viewerChromeRight')
-        this.splitToggleBtn = $('<button>')
-            .attr('id', 'viewerSplitToggle')
-            .attr('type', 'button')
-            .attr('class', 'viewerActBtn')
-            .attr('title', 'Toggle 2-Pane Split Graphs')
-            .text('2-Pane')
-            .css('display', 'none')
-            .on('click', () => {
-                toggleSplitMode()
-            })
-        this.newGraphBtn = $('<button>')
-            .attr('id', 'viewerNewGraphBtn')
-            .attr('type', 'button')
-            .attr('class', 'viewerActBtn gold')
-            .attr('title', 'Build an ad-hoc graph from any vector or query layer')
-            .text('+ Graph')
-            .on('click', () => {
-                openBuilderOverlay()
-            })
-        chromeRight.append(this.newGraphBtn, this.splitToggleBtn)
-        this.chromeTop.append(this.tabStrip).append(chromeRight)
         this.viewer.append(this.chromeTop)
 
         // Band 2: Renderer-Specific Action Strip
@@ -526,26 +517,8 @@ var Viewer_ = {
         this.canvasArea = $('<div>').attr('id', 'viewerCanvasArea')
         this.primaryPane = $('<div>').attr('id', 'viewerPrimaryPane')
         this.splitPane = $('<div>').attr('id', 'viewerSplitPane')
-        const splitHdr = $('<div>').attr('id', 'viewerSplitPaneHeader')
-        this.splitPaneSelect = $('<select>').attr('id', 'viewerSplitPaneSelect')
-        this.splitPaneSelect.on('change', () => {
-            const idx = Number(this.splitPaneSelect.val())
-            if (Number.isFinite(idx)) {
-                splitGraphIndex = idx
-                renderSplitPane()
-            }
-        })
-        const splitClose = $('<button>')
-            .attr('type', 'button')
-            .attr('class', 'viewerActBtn')
-            .html('&times;')
-            .attr('title', 'Close Split Pane')
-            .on('click', () => {
-                setSplitMode(false)
-            })
-        splitHdr.append(this.splitPaneSelect).append(splitClose)
         this.splitPaneBody = $('<div>').attr('id', 'viewerSplitPaneBody')
-        this.splitPane.append(splitHdr).append(this.splitPaneBody)
+        this.splitPane.append(this.splitPaneBody)
         this.canvasArea.append(this.primaryPane).append(this.splitPane)
         this.viewer.append(this.canvasArea)
 
@@ -744,12 +717,14 @@ var Viewer_ = {
     onFeatureDeselect: function () {
         this.feature = null
         this.layer = null
-        if (isBuilderOpen() && builderController) {
-            builderController.updateSelection({
+        if (isBuilderOpen() && builderState) {
+            builderState = {
+                ...builderState,
                 hasFeature: false,
                 featureLabel: null,
                 featureLayerName: null,
-            })
+            }
+            renderActiveBuilder()
             return
         }
         const hasAdhoc = (this.items || []).some((it) => it?.adhoc)
@@ -767,14 +742,16 @@ var Viewer_ = {
 
         // If the Ad-Hoc Graph Builder is open, update its live selection context
         // instead of clobbering the Viewer behind the builder overlay.
-        if (isBuilderOpen() && builderController) {
+        if (isBuilderOpen() && builderState) {
             Viewer_.feature = feature
             Viewer_.layer = layer
-            builderController.updateSelection({
+            builderState = {
+                ...builderState,
                 hasFeature: Boolean(feature),
                 featureLabel: getFeatureDisplayName(feature),
                 featureLayerName: layerName,
-            })
+            }
+            renderActiveBuilder()
             return
         }
 
@@ -1072,19 +1049,15 @@ function getGraphItemIndices(items) {
 }
 
 function refreshSplitControls(items, selectedIndex) {
-    if (!Viewer_.splitToggleBtn) return
     const graphIndices = getGraphItemIndices(items)
     const activeItem = items?.[selectedIndex]
     const canSplit =
         graphIndices.length >= 2 && activeItem && activeItem.type === 'graph'
-    Viewer_.splitToggleBtn.css('display', canSplit ? 'inline-flex' : 'none')
-    Viewer_.splitToggleBtn.toggleClass('active', splitMode && canSplit)
-    Viewer_.splitToggleBtn.text(splitMode && canSplit ? '1-Pane' : '2-Pane')
     if (!canSplit && splitMode) {
         setSplitMode(false)
         return
     }
-    if (canSplit && Viewer_.splitPaneSelect) {
+    if (canSplit) {
         if (
             splitGraphIndex < 0 ||
             splitGraphIndex === selectedIndex ||
@@ -1094,17 +1067,8 @@ function refreshSplitControls(items, selectedIndex) {
                 graphIndices.find((idx) => idx !== selectedIndex) ??
                 graphIndices[0]
         }
-        Viewer_.splitPaneSelect.empty()
-        graphIndices.forEach((idx) => {
-            const it = items[idx]
-            Viewer_.splitPaneSelect.append(
-                $('<option>')
-                    .attr('value', String(idx))
-                    .text(it.name || `Graph ${idx + 1}`)
-                    .prop('selected', idx === splitGraphIndex)
-            )
-        })
     }
+    updateDropdown(items, selectedIndex)
 }
 
 function setSplitMode(enabled) {
@@ -1153,157 +1117,113 @@ function renderSplitPane() {
     })
 }
 
-let dragTabIndex = -1
-
-function moveItemTab(fromIdx, toIdx) {
-    const items = Viewer_.items
-    if (
-        !Array.isArray(items) ||
-        fromIdx === toIdx ||
-        fromIdx < 0 ||
-        toIdx < 0 ||
-        fromIdx >= items.length ||
-        toIdx >= items.length
-    ) {
-        return
-    }
-    const activeItem = items[Viewer_.lastImageId]
-    const splitItem =
-        splitGraphIndex >= 0 ? items[splitGraphIndex] : null
-
-    const [moved] = items.splice(fromIdx, 1)
-    items.splice(toIdx, 0, moved)
-    Viewer_.images = items
-
-    const nextActive = Math.max(0, items.indexOf(activeItem))
-    Viewer_.lastImageId = nextActive
-    if (splitItem) {
-        splitGraphIndex = items.indexOf(splitItem)
-    }
-    if (host) {
-        host.items = items
-        host.activeIndex = nextActive
-    }
-    updateDropdown(items, nextActive)
-    refreshSplitControls(items, nextActive)
+function getLayerDisplayLabel(layerName) {
+    if (!layerName) return null
+    const data = L_.layers?.data?.[layerName]
+    return data?.display_name || layerName
 }
 
 function updateDropdown(items, selectedIndex) {
     items = items || []
+    if (!Viewer_.chromeTop) return
 
     const hasItems = items.length > 0
-    const graphLayers = !hasItems ? collectMissionGraphLayers() : []
-    const vectorLayers = !hasItems ? collectMissionVectorLayers() : []
-    const showChrome = hasItems || graphLayers.length > 0 || vectorLayers.length > 0
-    if (Viewer_.chromeTop) {
-        Viewer_.chromeTop.css('display', showChrome ? 'flex' : 'none')
-    }
+    const allLayers = !hasItems ? collectAllGraphableLayers() : []
+    const showChrome = hasItems || allLayers.length > 0 || isBuilderOpen()
+    Viewer_.chromeTop.css('display', showChrome ? 'flex' : 'none')
+    if (!showChrome) return
 
-    const noImageryName = 'No Imagery'
-    const displayItems = hasItems ? items : [{ name: noImageryName }]
     if (
         typeof selectedIndex !== 'number' ||
         selectedIndex < 0 ||
-        selectedIndex >= displayItems.length
+        selectedIndex >= items.length
     ) {
         selectedIndex = 0
     }
 
-    // Render VSCode-style Band 1 item tabs (drag-and-drop reorderable)
-    if (Viewer_.tabStrip) {
-        Viewer_.tabStrip.empty()
-        if (!hasItems && (graphLayers.length > 0 || vectorLayers.length > 0)) {
-            const landingTab = $('<button>')
-                .attr('type', 'button')
-                .attr('class', 'viewerTabItem active')
-                .attr('title', 'Graph-enabled layers and ad-hoc graph builder')
-                .on('click', () => {
-                    closeBuilderOverlay()
-                    renderGraphsLanding()
-                })
-            landingTab.append(
-                $('<span>').attr('class', 'viewerTabTag').text('GRAPH')
-            )
-            landingTab.append($('<span>').text('Graphs'))
-            Viewer_.tabStrip.append(landingTab)
-        } else if (hasItems) {
-            items.forEach((elm, idx) => {
-                const btn = $('<button>')
-                    .attr('type', 'button')
-                    .attr('draggable', items.length > 1 ? 'true' : 'false')
-                    .attr(
-                        'class',
-                        'viewerTabItem' + (idx === selectedIndex ? ' active' : '')
-                    )
-                    .attr(
-                        'title',
-                        (elm.name || `Item ${idx + 1}`) +
-                            (items.length > 1 ? ' (drag to reorder)' : '')
-                    )
-                    .on('click', () => {
-                        if (idx !== Viewer_.lastImageId) {
-                            Viewer_.changeImage(idx)
-                        }
-                    })
-                    .on('dragstart', (e) => {
-                        dragTabIndex = idx
-                        btn.addClass('dragging')
-                        if (e.originalEvent?.dataTransfer) {
-                            e.originalEvent.dataTransfer.effectAllowed = 'move'
-                            e.originalEvent.dataTransfer.setData(
-                                'text/plain',
-                                String(idx)
-                            )
-                        }
-                    })
-                    .on('dragend', () => {
-                        dragTabIndex = -1
-                        Viewer_.tabStrip
-                            .find('.viewerTabItem')
-                            .removeClass('dragging dragOver')
-                    })
-                    .on('dragover', (e) => {
-                        if (dragTabIndex < 0 || dragTabIndex === idx) return
-                        e.preventDefault()
-                        btn.addClass('dragOver')
-                    })
-                    .on('dragleave', () => {
-                        btn.removeClass('dragOver')
-                    })
-                    .on('drop', (e) => {
-                        e.preventDefault()
-                        btn.removeClass('dragOver')
-                        if (dragTabIndex >= 0 && dragTabIndex !== idx) {
-                            const from = dragTabIndex
-                            dragTabIndex = -1
-                            moveItemTab(from, idx)
-                        }
-                    })
-                btn.append(
-                    $('<span>')
-                        .attr('class', 'viewerTabTag')
-                        .text(getItemTag(elm))
-                )
-                btn.append($('<span>').text(elm.name || `Item ${idx + 1}`))
-                Viewer_.tabStrip.append(btn)
+    const graphIndices = getGraphItemIndices(items)
+    const activeItem = items[selectedIndex]
+    const canSplit =
+        graphIndices.length >= 2 && activeItem && activeItem.type === 'graph'
+
+    // Breadcrumb trail for the Graph drill-down workflow:
+    //   Step 1 (Pick Layer):          Layers
+    //   Step 2 (Layer's Graphs):      ←  Layers / <Layer>
+    //   Step 3a (Ad-Hoc Builder):     ←  Layers / <Layer> / Ad-Hoc
+    //   Step 3b (Active Graph item):  ←  Layers / <Layer>   + [Item Select]
+    let breadcrumbs = []
+    let onBack = null
+    const builderOpen = isBuilderOpen()
+
+    if (builderOpen && !builderState?.isEditMode) {
+        const bLayer =
+            builderState?.initialLayerName || navSelectedLayerName || null
+        breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
+        if (bLayer) {
+            breadcrumbs.push({
+                label: getLayerDisplayLabel(bLayer),
+                onClick: () => navigateToLayerGraphs(bLayer),
             })
+            onBack = () => navigateToLayerGraphs(bLayer)
+        } else {
+            onBack = navigateToLayersList
+        }
+        breadcrumbs.push({ label: 'Ad-Hoc' })
+    } else if (!hasItems) {
+        if (navSelectedLayerName) {
+            breadcrumbs = [
+                { label: 'Layers', onClick: navigateToLayersList },
+                { label: getLayerDisplayLabel(navSelectedLayerName) },
+            ]
+            onBack = navigateToLayersList
+        } else {
+            breadcrumbs = [{ label: 'Layers' }]
+            onBack = null
+        }
+    } else if (activeItem?.type === 'graph') {
+        const activeLayerName =
+            activeItem.layerName ||
+            Viewer_.layer?.options?.layerName ||
+            navSelectedLayerName ||
+            null
+        breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
+        if (activeLayerName) {
+            breadcrumbs.push({
+                label: getLayerDisplayLabel(activeLayerName),
+                onClick: () => navigateToLayerGraphs(activeLayerName),
+            })
+            onBack = () => navigateToLayerGraphs(activeLayerName)
+        } else {
+            onBack = navigateToLayersList
         }
     }
 
-    // Show compact Dropy overflow selector when >4 items
-    const showOverflow = items.length > 4
-    $('#viewer_dropdownselector')
-        .css('display', showOverflow ? 'block' : 'none')
-        .html(
-            Dropy.construct(
-                displayItems.map((elm) => elm.name),
-                displayItems[selectedIndex].name,
-                selectedIndex
-            )
-        )
-    Dropy.init($('#viewer_dropdownselector'), function (idx) {
-        Viewer_.changeImage(idx)
-    })
+    if (!topBarRoot) {
+        topBarRoot = createRoot(Viewer_.chromeTop[0])
+    }
+    topBarRoot.render(
+        React.createElement(ViewerTopBar, {
+            breadcrumbs,
+            onBack,
+            items: builderOpen && !builderState?.isEditMode ? [] : items,
+            activeIndex: selectedIndex,
+            onSelectItem: (idx) => {
+                if (idx !== Viewer_.lastImageId) {
+                    Viewer_.changeImage(idx)
+                }
+            },
+            canSplit: canSplit && !(builderOpen && !builderState?.isEditMode),
+            splitMode: splitMode && canSplit,
+            onToggleSplit: () => toggleSplitMode(),
+            splitGraphIndex,
+            onChangeSplitIndex: (idx) => {
+                splitGraphIndex = idx
+                renderSplitPane()
+                updateDropdown(items, selectedIndex)
+            },
+            getItemTag,
+        })
+    )
 }
 
 export default Viewer_

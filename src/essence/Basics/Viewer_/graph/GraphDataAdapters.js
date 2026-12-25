@@ -260,6 +260,12 @@ export function featuresToRows(features, config = {}) {
             }
         }
 
+        const mapColor =
+            feature._mapColor ||
+            props?.style?.fillColor ||
+            props?.style?.color ||
+            null
+
         if (arrayProp) {
             const arr = getProp(enrichedProps, arrayProp)
             if (Array.isArray(arr)) {
@@ -269,11 +275,11 @@ export function featuresToRows(features, config = {}) {
                         elem && typeof elem === 'object' && !Array.isArray(elem)
                             ? { ...enrichedProps, ...elem }
                             : { ...enrichedProps, index: j, value: elem }
-                    rows.push({ values, feature, featureId })
+                    rows.push({ values, feature, featureId, mapColor })
                 }
             }
         } else {
-            rows.push({ values: enrichedProps, feature, featureId })
+            rows.push({ values: enrichedProps, feature, featureId, mapColor })
         }
     }
     return rows

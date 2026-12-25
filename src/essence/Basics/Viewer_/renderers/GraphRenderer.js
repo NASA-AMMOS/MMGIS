@@ -1,4 +1,6 @@
 import $ from 'jquery'
+import React from 'react'
+import { createRoot } from 'react-dom/client'
 import L from 'leaflet'
 import * as echarts from 'echarts'
 import F_ from '../../Formulae_/Formulae_'
@@ -10,6 +12,11 @@ import {
     getProp,
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
+import {
+    GraphActionBar,
+    GraphStatusActions,
+    GraphEmptyState,
+} from '../ui/GraphControls'
 
 const TIME_SUBSCRIPTION_ID = 'viewer_graph_renderer'
 const COMPARABLE_CHART_TYPES = new Set([
@@ -55,18 +62,59 @@ function walkFeatureSublayers(group, visitor, visited = new Set()) {
     }
 }
 
+function resolveSublayerMapColor(sub, layerData) {
+    const highlightColor = (
+        L_.configData?.look?.highlightcolor || 'red'
+    ).toLowerCase()
+    const candidates = [
+        sub?.options?.fillColor,
+        sub?.options?.color,
+        sub?.feature?.properties?.style?.fillColor,
+        sub?.feature?.properties?.style?.color,
+        layerData?.style?.fillColor,
+        layerData?.style?.color,
+    ]
+    for (const c of candidates) {
+        if (typeof c === 'string' && c.trim() && c.trim().toLowerCase() !== 'none') {
+            const norm = c.trim().toLowerCase()
+            if (norm !== highlightColor && norm !== '#ff0000' && norm !== 'red') {
+                return c.trim()
+            }
+        }
+    }
+    return layerData?.style?.fillColor || layerData?.style?.color || null
+}
+
 function getLeafletLayerFeatures(layerName) {
     const group = getLeafletLayerGroup(layerName)
     if (!group) return []
+    const layerData =
+        L_.layers?.data?.[layerName] ||
+        (typeof L_.asLayerUUID === 'function'
+            ? L_.layers?.data?.[L_.asLayerUUID(layerName)]
+            : null)
     const features = []
     walkFeatureSublayers(group, (sub) => {
-        features.push(sub.feature)
+        const mapColor = resolveSublayerMapColor(sub, layerData)
+        features.push(
+            mapColor ? { ...sub.feature, _mapColor: mapColor } : sub.feature
+        )
     })
     if (
         features.length === 0 &&
         Array.isArray(group._sourceGeoJSON?.features)
     ) {
-        return group._sourceGeoJSON.features
+        const fallbackColor =
+            layerData?.style?.fillColor || layerData?.style?.color || null
+        return fallbackColor
+            ? group._sourceGeoJSON.features.map((f) => ({
+                  ...f,
+                  _mapColor:
+                      f?.properties?.style?.fillColor ||
+                      f?.properties?.style?.color ||
+                      fallbackColor,
+              }))
+            : group._sourceGeoJSON.features
     }
     return features
 }
@@ -266,6 +314,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let compareBarEl = null
     let selectionBarEl = null
     let statusEl = null
+    let statusRoot = null
+    let actionRoot = null
+    let actionRootEl = null
     let chart = null
     let hostApi = null
 
@@ -365,26 +416,25 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     function setStatus(msg, showEditAction = false) {
         if (!statusEl) return
         if (msg) {
-            statusEl.empty().css({
+            statusEl.css({
                 display: 'flex',
-                'flex-direction': 'column',
-                'align-items': 'center',
-                gap: '8px',
                 'pointer-events': showEditAction ? 'auto' : 'none',
             })
-            statusEl.append($('<div>').text(msg))
-            if (showEditAction && typeof hostApi?.openGraphEditor === 'function') {
-                statusEl.append(
-                    $('<button>')
-                        .attr('type', 'button')
-                        .attr('class', 'viewerActBtn gold')
-                        .css({ padding: '4px 12px', 'font-size': '11px' })
-                        .text('Edit Graph')
-                        .on('click', () => openInlineEditor())
-                )
+            if (!statusRoot) {
+                statusRoot = createRoot(statusEl[0])
             }
+            statusRoot.render(
+                React.createElement(GraphEmptyState, {
+                    message: msg,
+                    canEdit:
+                        showEditAction &&
+                        typeof hostApi?.openGraphEditor === 'function',
+                    onEdit: () => openInlineEditor(),
+                })
+            )
         } else {
-            statusEl.css({ display: 'none', 'pointer-events': 'none' }).empty()
+            statusEl.css({ display: 'none', 'pointer-events': 'none' })
+            if (statusRoot) statusRoot.render(null)
         }
     }
 
@@ -675,43 +725,44 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const actions = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center' })
 
         if (selectedCount > 0) {
-            const zoomBtn = $('<button>')
-                .attr('type', 'button')
-                .attr('class', 'viewerActBtn')
-                .text('Zoom Map')
-                .on('click', () => {
-                    const layerName = getCurrentLayerName()
-                    if (!layerName) return
-                    const { matched } = findLayersByIds(layerName, brushedIds)
-                    fitMapToLayers(hostApi?.getMap(), matched)
-                })
-            const clearBtn = $('<button>')
-                .attr('type', 'button')
-                .attr('class', 'viewerActBtn danger')
-                .text('Clear')
-                .on('click', () => {
-                    brushedIds = new Set()
-                    if (chart) {
-                        try {
-                            chart.dispatchAction({ type: 'brush', areas: [] })
-                        } catch {
-                            // Ignore if chart has no brush component
+            const mountDiv = document.createElement('div')
+            const root = createRoot(mountDiv)
+            root.render(
+                React.createElement(GraphStatusActions, {
+                    onZoom: () => {
+                        const layerName = getCurrentLayerName()
+                        if (!layerName) return
+                        const { matched } = findLayersByIds(layerName, brushedIds)
+                        fitMapToLayers(hostApi?.getMap(), matched)
+                    },
+                    onClear: () => {
+                        brushedIds = new Set()
+                        if (chart) {
+                            try {
+                                chart.dispatchAction({ type: 'brush', areas: [] })
+                            } catch {
+                                // Ignore if chart has no brush component
+                            }
                         }
-                    }
-                    restoreMapHighlight(true)
-                    updateSelectionBar()
+                        restoreMapHighlight(true)
+                        updateSelectionBar()
+                    },
                 })
-            actions.append(zoomBtn, clearBtn)
+            )
+            actions.append(mountDiv)
         } else if (mapFocusActive) {
-            const resetBtn = $('<button>')
-                .attr('type', 'button')
-                .attr('class', 'viewerActBtn')
-                .text('Reset Map')
-                .on('click', () => {
-                    restoreMapHighlight(true)
-                    updateSelectionBar()
+            const mountDiv = document.createElement('div')
+            const root = createRoot(mountDiv)
+            root.render(
+                React.createElement(GraphStatusActions, {
+                    onZoom: () => restoreMapHighlight(true),
+                    onClear: () => {
+                        restoreMapHighlight(true)
+                        updateSelectionBar()
+                    },
                 })
-            actions.append(resetBtn)
+            )
+            actions.append(mountDiv)
         }
 
         if (useHostStatus) {
@@ -817,9 +868,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
         if (actionSlot) {
             if (compareBarEl) compareBarEl.css('display', 'none').empty()
-            actionSlot.empty()
-
-            const leftGroup = $('<div>').attr('class', 'viewerActionGroup')
             const config = currentItem?.config || {}
             const hasFeature = Boolean(activeFeature)
             let activeScope = config.scope || 'layer'
@@ -829,220 +877,110 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                     currentItem.config = { ...currentItem.config, scope: 'layer' }
                 }
             }
-            const supportedScopes = Array.isArray(typeDef?.supportedScopes)
-                ? typeDef.supportedScopes
-                : ['layer', 'viewport', 'feature']
 
-            const scopeTitles = {
-                layer: 'Layer scope: plot all features in this layer',
-                viewport: 'Viewport scope: plot only features inside the current map view',
-                feature: hasFeature
-                    ? 'Feature scope: plot only the currently selected feature'
-                    : 'Select a feature on the map to enable Feature scope',
+            const availableOverlays = canCompare
+                ? listOverlayableLayers(getCurrentLayerName(), config).filter(
+                      (l) => !overlayLayerNames.includes(l.name)
+                  )
+                : []
+
+            const overlayChips = canCompare
+                ? overlayLayerNames.map((ovName) => {
+                      const matchedGroup = overlayGroups.find(
+                          (g) => g.id === `overlay-${ovName}`
+                      )
+                      return {
+                          name: ovName,
+                          label: getLayerDisplayName(ovName),
+                          color: stableColorForKey(`overlay-${ovName}`),
+                          inViewCount: matchedGroup?.rows?.length || 0,
+                      }
+                  })
+                : []
+
+            const pinChips = canCompare
+                ? comparisonGroups.map((grp) => ({
+                      id: grp.id,
+                      label: grp.label,
+                      color: grp.color || stableColorForKey(grp.id),
+                  }))
+                : []
+
+            if (actionRootEl !== actionSlot[0]) {
+                actionSlot.empty()
+                const mountDiv = document.createElement('div')
+                mountDiv.style.width = '100%'
+                actionSlot[0].appendChild(mountDiv)
+                actionRootEl = actionSlot[0]
+                actionRoot = createRoot(mountDiv)
             }
-            const scopeSeg = $('<div>').attr('class', 'viewerSegGroup')
-            supportedScopes.forEach((sc) => {
-                const isDisabled = sc === 'feature' && !hasFeature
-                scopeSeg.append(
-                    $('<button>')
-                        .attr('type', 'button')
-                        .attr('class', sc === activeScope ? 'active' : '')
-                        .prop('disabled', isDisabled)
-                        .attr('title', scopeTitles[sc] || `Switch chart scope to ${sc}`)
-                        .text(sc)
-                        .on('click', () => {
-                            if (isDisabled) return
-                            if (!currentItem?.config || currentItem.config.scope === sc) return
-                            currentItem.config = { ...currentItem.config, scope: sc }
-                            brushedIds = new Set()
+
+            actionRoot.render(
+                React.createElement(GraphActionBar, {
+                    currentScope: activeScope,
+                    hasFeature,
+                    onChangeScope: (sc) => {
+                        if (!currentItem?.config || currentItem.config.scope === sc) {
+                            return
+                        }
+                        currentItem.config = { ...currentItem.config, scope: sc }
+                        brushedIds = new Set()
+                        loadAndRender()
+                    },
+                    canCompare,
+                    overlayChips,
+                    pinChips,
+                    availableOverlayLayers: availableOverlays,
+                    onPinSnapshot: () => pinCurrentSelection(),
+                    onAddOverlay: (ovName) => {
+                        if (!overlayLayerNames.includes(ovName)) {
+                            overlayLayerNames = [...overlayLayerNames, ovName]
                             loadAndRender()
-                        })
-                )
-            })
-            leftGroup.append(scopeSeg)
-
-            if (canCompare) {
-                const availableOverlays = listOverlayableLayers(
-                    getCurrentLayerName(),
-                    config
-                ).filter((l) => !overlayLayerNames.includes(l.name))
-
-                const compareWrap = $('<div>').attr('class', 'viewerCompareWrap')
-                const compareBtn = $('<button>')
-                    .attr('type', 'button')
-                    .attr('class', 'viewerActBtn gold')
-                    .attr(
-                        'title',
-                        'Pin a snapshot of the current view/selection or overlay another compatible layer'
-                    )
-                    .text('Compare ▾')
-                const compareMenu = $('<div>')
-                    .attr('class', 'viewerCompareMenu')
-                    .css('display', 'none')
-
-                compareMenu.append(
-                    $('<div>')
-                        .attr('class', 'viewerCompareSection')
-                        .text('Snapshot Current Data')
-                )
-                compareMenu.append(
-                    $('<button>')
-                        .attr('type', 'button')
-                        .attr('class', 'viewerCompareItem')
-                        .attr(
-                            'title',
-                            'Freeze the current selection, viewport, or time slice so you can pan/select elsewhere and compare'
+                        }
+                    },
+                    onRemoveOverlay: (ovName) => {
+                        overlayLayerNames = overlayLayerNames.filter(
+                            (n) => n !== ovName
                         )
-                        .text('+ Pin Snapshot')
-                        .on('click', () => {
-                            compareMenu.css('display', 'none')
-                            pinCurrentSelection()
-                        })
-                )
-
-                if (availableOverlays.length > 0) {
-                    compareMenu.append(
-                        $('<div>')
-                            .attr('class', 'viewerCompareSection')
-                            .text('Overlay Compatible Layer')
-                    )
-                    availableOverlays.forEach((l) => {
-                        compareMenu.append(
-                            $('<button>')
-                                .attr('type', 'button')
-                                .attr('class', 'viewerCompareItem')
-                                .text(`+ ${l.displayName} (${l.count})`)
-                                .on('click', () => {
-                                    compareMenu.css('display', 'none')
-                                    if (!overlayLayerNames.includes(l.name)) {
-                                        overlayLayerNames = [...overlayLayerNames, l.name]
-                                        loadAndRender()
-                                    }
-                                })
+                        loadAndRender()
+                    },
+                    onRemovePin: (pinId) => {
+                        comparisonGroups = comparisonGroups.filter(
+                            (g) => g.id !== pinId
                         )
-                    })
-                }
-
-                if (comparisonGroups.length > 0 || overlayLayerNames.length > 0) {
-                    compareMenu.append(
-                        $('<button>')
-                            .attr('type', 'button')
-                            .attr('class', 'viewerCompareItem danger')
-                            .text('Clear All Comparisons')
-                            .on('click', () => {
-                                compareMenu.css('display', 'none')
-                                comparisonGroups = []
-                                overlayLayerNames = []
-                                loadAndRender()
-                            })
-                    )
-                }
-
-                compareBtn.on('click', (e) => {
-                    e.stopPropagation()
-                    const isOpen = compareMenu.css('display') !== 'none'
-                    compareMenu.css('display', isOpen ? 'none' : 'flex')
-                })
-                $(document)
-                    .off('click.viewerCompareMenu')
-                    .on('click.viewerCompareMenu', () => {
-                        $('.viewerCompareMenu').css('display', 'none')
-                    })
-
-                compareWrap.append(compareBtn, compareMenu)
-                leftGroup.append(compareWrap)
-
-                overlayLayerNames.forEach((ovName) => {
-                    const ovColor = stableColorForKey(`overlay-${ovName}`)
-                    const ovGroup = overlayGroups.find(
-                        (g) => g.id === `overlay-${ovName}`
-                    )
-                    const rowCount = ovGroup?.rows?.length || 0
-                    const countSuffix =
-                        rowCount === 0
-                            ? config.scope === 'viewport'
-                                ? ' (0 in view)'
-                                : ' (0 matching)'
-                            : ` (${rowCount})`
-                    const chipBtn = $('<button>')
-                        .attr('type', 'button')
-                        .attr('class', 'viewerActBtn overlayChip')
-                        .css({
-                            'border-color': ovColor,
-                            color: ovColor,
-                        })
-                        .attr(
-                            'title',
-                            `Remove overlaid dataset: ${getLayerDisplayName(ovName)}`
-                        )
-                        .text(`× ${getLayerDisplayName(ovName)}${countSuffix}`)
-                        .on('click', () => {
-                            overlayLayerNames = overlayLayerNames.filter(
-                                (n) => n !== ovName
-                            )
-                            loadAndRender()
-                        })
-                    leftGroup.append(chipBtn)
-                })
-
-                comparisonGroups.forEach((grp) => {
-                    const pinColor = grp.color || stableColorForKey(grp.id)
-                    const pinChip = $('<button>')
-                        .attr('type', 'button')
-                        .attr('class', 'viewerActBtn overlayChip')
-                        .css({
-                            'border-color': pinColor,
-                            color: pinColor,
-                        })
-                        .attr('title', `Remove pinned snapshot: ${grp.label}`)
-                        .text(`× ${grp.label}`)
-                        .on('click', () => {
-                            comparisonGroups = comparisonGroups.filter(
-                                (g) => g.id !== grp.id
-                            )
-                            renderOption()
-                        })
-                    leftGroup.append(pinChip)
-                })
-            }
-
-            const rightGroup = $('<div>').attr('class', 'viewerActionGroup')
-            if (typeof hostApi?.openGraphEditor === 'function') {
-                rightGroup.append(
-                    $('<button>')
-                        .attr('type', 'button')
-                        .attr('class', 'viewerActBtn')
-                        .attr('title', 'Edit chart type, scope, or X/Y fields live')
-                        .text('⚙ Edit')
-                        .on('click', () => openInlineEditor())
-                )
-            }
-            if (currentData?.kind === 'table' && currentData.rows?.length > 0) {
-                const csvBtn = $('<button>')
-                    .attr('type', 'button')
-                    .attr('class', 'viewerActBtn')
-                    .attr('title', 'Download visible or selected chart rows as CSV')
-                    .text('↓ CSV')
-                    .on('click', () => {
+                        renderOption()
+                    },
+                    onClearAllComparisons: () => {
+                        comparisonGroups = []
+                        overlayLayerNames = []
+                        overlayGroups = []
+                        loadAndRender()
+                    },
+                    canEdit: typeof hostApi?.openGraphEditor === 'function',
+                    onOpenEdit: () => openInlineEditor(),
+                    canExportCsv:
+                        currentData?.kind === 'table' &&
+                        currentData.rows?.length > 0,
+                    onExportCsv: () => {
                         const rows =
                             brushedIds.size > 0
-                                ? currentData.rows.filter((r) => brushedIds.has(String(r.featureId)))
+                                ? currentData.rows.filter((r) =>
+                                      brushedIds.has(String(r.featureId))
+                                  )
                                 : currentData.rows
                         const csv = rowsToCsv(rows)
-                        const slug = (currentItem?.name || 'graph').replace(/[^a-z0-9_-]+/gi, '_')
-                        triggerDownload(`${slug}.csv`, csv, 'text/csv;charset=utf-8')
-                        csvBtn.text('✓ CSV')
-                        setTimeout(() => csvBtn.text('↓ CSV'), 1200)
-                    })
-                rightGroup.append(csvBtn)
-            }
-            if (chart) {
-                const pngBtn = $('<button>')
-                    .attr('type', 'button')
-                    .attr('class', 'viewerActBtn')
-                    .attr('title', 'Download chart snapshot as PNG image')
-                    .text('↓ PNG')
-                    .on('click', () => {
+                        const slug = (currentItem?.name || 'graph').replace(
+                            /[^a-z0-9_-]+/gi,
+                            '_'
+                        )
+                        triggerDownload(
+                            `${slug}.csv`,
+                            csv,
+                            'text/csv;charset=utf-8'
+                        )
+                    },
+                    canExportPng: Boolean(chart),
+                    onExportPng: () => {
                         try {
                             const dataUrl = chart.getDataURL({
                                 type: 'png',
@@ -1050,22 +988,21 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                                 backgroundColor: '#1d1f20',
                             })
                             const a = document.createElement('a')
-                            const slug = (currentItem?.name || 'graph').replace(/[^a-z0-9_-]+/gi, '_')
+                            const slug = (currentItem?.name || 'graph').replace(
+                                /[^a-z0-9_-]+/gi,
+                                '_'
+                            )
                             a.href = dataUrl
                             a.download = `${slug}.png`
                             document.body.appendChild(a)
                             a.click()
                             document.body.removeChild(a)
-                            pngBtn.text('✓ PNG')
-                            setTimeout(() => pngBtn.text('↓ PNG'), 1200)
                         } catch {
                             // Ignore export errors in headless environments
                         }
-                    })
-                rightGroup.append(pngBtn)
-            }
-
-            actionSlot.append(leftGroup, rightGroup)
+                    },
+                })
+            )
             hostApi?.setActionStripVisible?.(true)
             return
         }

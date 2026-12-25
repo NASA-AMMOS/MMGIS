@@ -22,7 +22,7 @@ export function formatFieldLabel(name) {
     return FRIENDLY_FIELD_NAMES[name] || name
 }
 
-const CHART_ICONS = {
+export const CHART_ICONS = {
     scatter:
         '<svg viewBox="0 0 36 22"><line x1="4" y1="19" x2="33" y2="19" stroke="currentColor" stroke-opacity=".35"/><line x1="4" y1="3" x2="4" y2="19" stroke="currentColor" stroke-opacity=".35"/><circle cx="10" cy="14" r="2.2" fill="#08aeea"/><circle cx="16" cy="9" r="2.2" fill="#08aeea"/><circle cx="22" cy="12" r="2.2" fill="#38d39f"/><circle cx="28" cy="6" r="2.2" fill="#38d39f"/></svg>',
     histogram:
@@ -353,10 +353,8 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     if (type === 'scatter') {
         cfg.xField = base.xField || numOrCoord[0] || '$lon'
         cfg.yField = base.yField || numOrCoord[1] || '$lat'
-        if (base.colorField !== undefined) {
-            if (base.colorField) cfg.colorField = base.colorField
-        } else if (cat[0]) {
-            cfg.colorField = cat[0]
+        if (base.colorField) {
+            cfg.colorField = base.colorField
         }
         cfg.title =
             base.title ||
