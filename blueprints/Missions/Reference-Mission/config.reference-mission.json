@@ -4293,7 +4293,7 @@
     },
     {
       "name": "Sites",
-      "icon": "pin",
+      "icon": "flag",
       "js": "SitesTool",
       "variables": {
         "width": 350,

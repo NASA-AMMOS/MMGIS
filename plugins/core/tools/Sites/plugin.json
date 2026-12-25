@@ -5,7 +5,7 @@
     "type": "tool",
     "tier": "core",
     "overridable": true,
-    "defaultIcon": "pin",
+    "defaultIcon": "flag",
     "description": "Filterable sites and guided multi-stop tours with optional subsites, images, Markdown descriptions, and time navigation.",
     "descriptionFull": {
         "title": "A filterable site and tour browser with optional multi-stop subsites, pan/zoom navigation, curated images, Markdown descriptions, and optional time jumping.",
