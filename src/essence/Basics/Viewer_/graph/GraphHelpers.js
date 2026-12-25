@@ -58,6 +58,7 @@ const VIRTUAL_FIELD_LABELS = {
     $lat: 'Latitude',
     $depth: 'Depth',
     $id: 'Feature ID',
+    $vertexIndex: 'Vertex Index',
 }
 
 export function formatFieldLabel(field, labelOverride, config = {}) {

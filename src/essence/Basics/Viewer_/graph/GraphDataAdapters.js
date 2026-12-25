@@ -230,15 +230,46 @@ export function applyTemporalFilter(rows, config = {}, timeState = null) {
     return rows
 }
 
+export function extractCoordVertices(geometry) {
+    const out = []
+    if (!geometry) return out
+    if (
+        geometry.type === 'GeometryCollection' &&
+        Array.isArray(geometry.geometries)
+    ) {
+        for (const g of geometry.geometries) {
+            out.push(...extractCoordVertices(g))
+        }
+        return out
+    }
+    const walk = (coords) => {
+        if (!Array.isArray(coords) || coords.length === 0) return
+        if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+            out.push(coords)
+            return
+        }
+        for (let i = 0; i < coords.length; i++) {
+            walk(coords[i])
+        }
+    }
+    walk(geometry.coordinates)
+    return out
+}
+
 /**
  * Converts GeoJSON features into normalized table rows.
- * Supports either one row per feature, or expanding an array property
- * (e.g. `feature.properties.measurements`) into multiple rows per feature.
+ * Supports:
+ * - One row per feature (default)
+ * - Expanding an array property (e.g. `measurements` or `_dataset.results`)
+ * - Expanding MMGIS Enhanced GeoJSON `coord_properties` vertices
+ *   (`arrayProperty: '$coord_properties'` or `expandCoordProperties: true`)
  */
 export function featuresToRows(features, config = {}) {
     const rows = []
     const list = Array.isArray(features) ? features : []
-    const arrayProp = config.arrayProperty || null
+    const arrayProp = config.expandCoordProperties
+        ? '$coord_properties'
+        : config.arrayProperty || null
     const idField = config.idField || config.nodeIdField || null
 
     for (let i = 0; i < list.length; i++) {
@@ -266,7 +297,36 @@ export function featuresToRows(features, config = {}) {
             props?.style?.color ||
             null
 
-        if (arrayProp) {
+        if (arrayProp === '$coord_properties') {
+            const coordProps =
+                (Array.isArray(props.coord_properties) && props.coord_properties) ||
+                (Array.isArray(feature._coord_properties) && feature._coord_properties) ||
+                (Array.isArray(config.coordProperties) && config.coordProperties) ||
+                null
+            const vertices = extractCoordVertices(feature.geometry)
+            for (let j = 0; j < vertices.length; j++) {
+                const v = vertices[j]
+                const values = {
+                    ...enrichedProps,
+                    $lon: v[0],
+                    $lat: v[1],
+                    $vertexIndex: j,
+                }
+                if (typeof v[2] === 'number') {
+                    values.$depth = v[2]
+                }
+                delete values.coord_properties
+                if (coordProps) {
+                    for (let k = 0; k < coordProps.length && k < v.length; k++) {
+                        const key = coordProps[k]
+                        if (typeof key === 'string' && key.trim()) {
+                            values[key.trim()] = v[k]
+                        }
+                    }
+                }
+                rows.push({ values, feature, featureId, mapColor })
+            }
+        } else if (arrayProp) {
             const arr = getProp(enrichedProps, arrayProp)
             if (Array.isArray(arr)) {
                 for (let j = 0; j < arr.length; j++) {

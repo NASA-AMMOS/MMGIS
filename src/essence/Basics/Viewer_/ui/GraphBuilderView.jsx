@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import * as echarts from 'echarts'
 import {
     Button,
@@ -165,11 +165,6 @@ export default function GraphBuilderView({
         [layers, selectedLayerName]
     )
 
-    const fields = useMemo(
-        () => inspectLayerFields(currentLayer?.features || [], currentLayer?.layerData),
-        [currentLayer]
-    )
-
     const [scope, setScope] = useState(() => {
         const s = initialConfig?.scope || 'layer'
         return s === 'feature' && !hasFeature ? 'layer' : s
@@ -183,13 +178,136 @@ export default function GraphBuilderView({
 
     const [config, setConfig] = useState(() => {
         const type = initialConfig?.chartType || initialConfig?.type || 'scatter'
-        return buildDefaultConfigForType(type, fields, {
+        const initFields = inspectLayerFields(
+            currentLayer?.features || [],
+            currentLayer?.layerData,
+            { arrayProperty: initialConfig?.arrayProperty || null }
+        )
+        return buildDefaultConfigForType(type, initFields, {
             ...(initialConfig || {}),
             scope: initialConfig?.scope || 'layer',
         })
     })
 
+    const inspectionFeatures = useMemo(() => {
+        const base = currentLayer?.features || []
+        if (selectedFeature) {
+            return [selectedFeature, ...base]
+        }
+        return base
+    }, [currentLayer, selectedFeature])
+
+    const fields = useMemo(
+        () =>
+            inspectLayerFields(inspectionFeatures, currentLayer?.layerData, {
+                arrayProperty: config.arrayProperty || null,
+            }),
+        [inspectionFeatures, currentLayer, config.arrayProperty]
+    )
+
     const chartType = config.chartType || config.type || 'scatter'
+
+    const handleArrayPropertyChange = useCallback(
+        (nextVal) => {
+            const arrayProperty =
+                nextVal && nextVal !== '__none__' ? nextVal : null
+            const nextFields = inspectLayerFields(
+                inspectionFeatures,
+                currentLayer?.layerData,
+                { arrayProperty }
+            )
+            const nextCfg = buildDefaultConfigForType(chartType, nextFields, {
+                scope,
+                arrayProperty,
+                includeZero: config.includeZero,
+            })
+            if (!arrayProperty) delete nextCfg.arrayProperty
+            setConfig(nextCfg)
+            if (isEditMode && typeof onLiveChange === 'function') {
+                onLiveChange({ ...nextCfg, scope })
+            }
+        },
+        [
+            inspectionFeatures,
+            currentLayer,
+            chartType,
+            scope,
+            config.includeZero,
+            isEditMode,
+            onLiveChange,
+        ]
+    )
+
+    // When a single feature is selected in Feature scope (or has newly-loaded _dataset.results),
+    // auto-pick its best expandable row source so clicking a feature with an array,
+    // coord_properties, or linked Postgres dataset plots immediately.
+    useEffect(() => {
+        if (!selectedFeature) return
+        const featFields = inspectLayerFields(
+            [selectedFeature],
+            currentLayer?.layerData,
+            { arrayProperty: config.arrayProperty || null }
+        )
+        const populatedSources = (featFields.rowSources || []).filter(
+            (rs) => rs.populated
+        )
+        if (
+            scope === 'feature' &&
+            !config.arrayProperty &&
+            populatedSources.length > 0
+        ) {
+            const preferred =
+                populatedSources.find((rs) => rs.id === '_dataset.results') ||
+                populatedSources.find((rs) => rs.id === '$coord_properties') ||
+                populatedSources[0]
+            if (preferred) {
+                const nextFields = inspectLayerFields(
+                    [selectedFeature],
+                    currentLayer?.layerData,
+                    { arrayProperty: preferred.id }
+                )
+                const nextCfg = buildDefaultConfigForType(
+                    chartType,
+                    nextFields,
+                    {
+                        scope: 'feature',
+                        arrayProperty: preferred.id,
+                        includeZero: config.includeZero,
+                    }
+                )
+                setConfig(nextCfg)
+            }
+        } else if (
+            config.arrayProperty === '_dataset.results' &&
+            populatedSources.some((rs) => rs.id === '_dataset.results')
+        ) {
+            const validNames = new Set(featFields.all.map((f) => f.name))
+            const needsRefresh =
+                (config.xField && !validNames.has(config.xField)) ||
+                (config.yField && !validNames.has(config.yField))
+            if (needsRefresh) {
+                const nextCfg = buildDefaultConfigForType(
+                    chartType,
+                    featFields,
+                    {
+                        scope,
+                        arrayProperty: '_dataset.results',
+                        includeZero: config.includeZero,
+                    }
+                )
+                setConfig(nextCfg)
+            }
+        }
+    }, [
+        selectedFeature,
+        scope,
+        currentLayer,
+        config.arrayProperty,
+        config.xField,
+        config.yField,
+        config.includeZero,
+        chartType,
+    ])
 
     // If initial chartType is outside the primary 5, auto-expand the chart drawer
     useEffect(() => {
@@ -287,7 +405,11 @@ export default function GraphBuilderView({
     }
 
     const handleSelectChart = (ctId) => {
-        const nextCfg = buildDefaultConfigForType(ctId, fields, { scope })
+        const nextCfg = buildDefaultConfigForType(ctId, fields, {
+            scope,
+            arrayProperty: config.arrayProperty || undefined,
+            includeZero: config.includeZero || undefined,
+        })
         setConfig(nextCfg)
         pushLive(nextCfg, scope)
     }
@@ -608,6 +730,28 @@ export default function GraphBuilderView({
                         </div>
                     )}
                 </div>
+
+                {/* Expandable Row Source (arrays, coord_properties, linked Postgres datasets) */}
+                {fields.rowSources && fields.rowSources.length > 0 && (
+                    <div className="viewerBuilderFieldCol">
+                        <span className="viewerBuilderLabel">Data Rows</span>
+                        <Select
+                            value={config.arrayProperty || '__none__'}
+                            onValueChange={handleArrayPropertyChange}
+                            options={[
+                                {
+                                    value: '__none__',
+                                    label: 'One row per feature',
+                                },
+                                ...fields.rowSources.map((rs) => ({
+                                    value: rs.id,
+                                    label: rs.label,
+                                })),
+                            ]}
+                            aria-label="Data Rows"
+                        />
+                    </div>
+                )}
 
                 {/* X Axis | Swap X/Y | Y Axis */}
                 {(fieldSpec.x || fieldSpec.y) && (

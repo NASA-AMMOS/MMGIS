@@ -226,6 +226,45 @@ function createHostApi() {
     }
 }
 
+function getLayerGlobalCoordProperties(layerName, leafletLayer) {
+    if (!layerName) return null
+    const uuid =
+        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
+    const attachments =
+        L_.layers?.attachments?.[layerName] ||
+        (uuid ? L_.layers?.attachments?.[uuid] : null)
+    const fromAttachment =
+        attachments?.coordinate_markers?.geojson?.coord_properties
+    if (Array.isArray(fromAttachment) && fromAttachment.length > 0) {
+        return fromAttachment
+    }
+    const fromSource = leafletLayer?._sourceGeoJSON?.coord_properties
+    if (Array.isArray(fromSource) && fromSource.length > 0) {
+        return fromSource
+    }
+    return null
+}
+
+function enrichFeatureForGraph(feature, layerName) {
+    if (!feature) return null
+    const uuid =
+        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
+    const leafletLayer =
+        L_.layers?.layer?.[layerName] ||
+        (uuid ? L_.layers?.layer?.[uuid] : null)
+    const globalCoordProps = getLayerGlobalCoordProperties(
+        layerName,
+        leafletLayer
+    )
+    if (
+        globalCoordProps &&
+        !Array.isArray(feature.properties?.coord_properties)
+    ) {
+        return { ...feature, _coord_properties: globalCoordProps }
+    }
+    return feature
+}
+
 function extractLayerFeatures(layerName) {
     if (!layerName) return []
     const uuid =
@@ -236,6 +275,10 @@ function extractLayerFeatures(layerName) {
     const layerData =
         L_.layers?.data?.[layerName] ||
         (uuid ? L_.layers?.data?.[uuid] : null)
+    const globalCoordProps = getLayerGlobalCoordProperties(
+        layerName,
+        leafletLayer
+    )
     const out = []
     const walk = (grp) => {
         if (!grp) return
@@ -248,9 +291,20 @@ function extractLayerFeatures(layerName) {
                 layerData?.style?.fillColor ||
                 layerData?.style?.color ||
                 null
-            out.push(
-                mapColor ? { ...grp.feature, _mapColor: mapColor } : grp.feature
-            )
+            const needsCoord =
+                globalCoordProps &&
+                !Array.isArray(grp.feature.properties?.coord_properties)
+            if (mapColor || needsCoord) {
+                out.push({
+                    ...grp.feature,
+                    ...(mapColor ? { _mapColor: mapColor } : {}),
+                    ...(needsCoord
+                        ? { _coord_properties: globalCoordProps }
+                        : {}),
+                })
+            } else {
+                out.push(grp.feature)
+            }
             return
         }
         if (typeof grp.eachLayer === 'function') {
@@ -259,7 +313,11 @@ function extractLayerFeatures(layerName) {
     }
     walk(leafletLayer)
     if (out.length === 0 && Array.isArray(leafletLayer?._sourceGeoJSON?.features)) {
-        return leafletLayer._sourceGeoJSON.features
+        return leafletLayer._sourceGeoJSON.features.map((f) =>
+            globalCoordProps && !Array.isArray(f?.properties?.coord_properties)
+                ? { ...f, _coord_properties: globalCoordProps }
+                : f
+        )
     }
     return out
 }
@@ -626,7 +684,10 @@ function openBuilderOverlay(opts = {}) {
         initialLayerName: currentLayerName,
         initialConfig: opts.initialConfig || null,
         hasFeature: Boolean(Viewer_.feature),
-        selectedFeature: Viewer_.feature || null,
+        selectedFeature: enrichFeatureForGraph(
+            Viewer_.feature || null,
+            Viewer_.layer?.options?.layerName || currentLayerName
+        ),
         mapInstance: Viewer_.Map_?.map || null,
         featureLabel: getFeatureDisplayName(Viewer_.feature),
         featureLayerName: Viewer_.layer?.options?.layerName || null,
@@ -1077,7 +1138,10 @@ var Viewer_ = {
             builderState = {
                 ...builderState,
                 hasFeature: Boolean(feature),
-                selectedFeature: feature || null,
+                selectedFeature: enrichFeatureForGraph(
+                    feature || null,
+                    layerName
+                ),
                 featureLabel: getFeatureDisplayName(feature),
                 featureLayerName: layerName,
             }

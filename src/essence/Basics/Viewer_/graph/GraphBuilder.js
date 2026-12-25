@@ -1,5 +1,6 @@
 import $ from 'jquery'
 import { toFiniteNumber } from './GraphHelpers'
+import { featuresToRows } from './GraphDataAdapters'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?/
 
@@ -8,6 +9,7 @@ const FRIENDLY_FIELD_NAMES = {
     $lat: 'Latitude',
     $depth: 'Depth',
     $id: 'Feature ID',
+    $vertexIndex: 'Vertex Index',
 }
 
 const KIND_LABELS = {
@@ -53,26 +55,140 @@ export const CHART_ICONS = {
 
 /**
  * Inspect an array of GeoJSON features and classify their property keys into
- * numeric, categorical, temporal, array, and virtual coordinate fields.
+ * numeric, categorical, temporal, array, virtual coordinate fields, and
+ * expandable single-feature row sources (array properties, Enhanced GeoJSON
+ * `coord_properties`, and MetadataCapturer `_dataset.results` / `_geodataset.results`).
  */
-export function inspectLayerFields(features = [], layerData = null) {
+export function inspectLayerFields(features = [], layerData = null, options = {}) {
     const sample = Array.isArray(features) ? features.slice(0, 200) : []
+    const arrayProperty = options?.arrayProperty || null
+
+    // 1. Detect expandable single-feature row sources on the raw features
+    const rowSources = []
+    let hasCoordProps = false
+    let hasDatasetRows = false
+    let hasGeodatasetRows = false
+    const rawArrayKeys = new Set()
+
+    for (const f of sample) {
+        const props = f?.properties || {}
+        if (
+            (Array.isArray(props.coord_properties) && props.coord_properties.length > 0) ||
+            (Array.isArray(f?._coord_properties) && f._coord_properties.length > 0)
+        ) {
+            hasCoordProps = true
+        }
+        if (
+            Array.isArray(props._dataset?.results) &&
+            props._dataset.results.length > 0
+        ) {
+            hasDatasetRows = true
+        }
+        if (
+            Array.isArray(props._geodataset?.results) &&
+            props._geodataset.results.length > 0
+        ) {
+            hasGeodatasetRows = true
+        }
+        for (const [key, val] of Object.entries(props)) {
+            if (
+                key.startsWith('_') ||
+                key === 'images' ||
+                key === 'style' ||
+                key === 'coord_properties'
+            ) {
+                continue
+            }
+            if (Array.isArray(val) && val.length > 0) {
+                rawArrayKeys.add(key)
+            }
+        }
+    }
+
+    const hasDatasetLinksConfig =
+        Array.isArray(layerData?.variables?.datasetLinks) &&
+        layerData.variables.datasetLinks.length > 0
+
+    if (hasDatasetRows || hasDatasetLinksConfig) {
+        const dsLabel = hasDatasetRows
+            ? 'Linked Dataset (loaded)'
+            : 'Linked Dataset (click a feature)'
+        rowSources.push({
+            id: '_dataset.results',
+            label: dsLabel,
+            kind: 'dataset',
+            populated: hasDatasetRows,
+        })
+    }
+    if (hasGeodatasetRows) {
+        rowSources.push({
+            id: '_geodataset.results',
+            label: 'Geodataset Details (loaded)',
+            kind: 'geodataset',
+            populated: true,
+        })
+    }
+    if (hasCoordProps) {
+        rowSources.push({
+            id: '$coord_properties',
+            label: 'Coordinate Vertices (coord_properties)',
+            kind: 'coords',
+            populated: true,
+        })
+    }
+    for (const key of rawArrayKeys) {
+        rowSources.push({
+            id: key,
+            label: `${key} (array)`,
+            kind: 'array',
+            populated: true,
+        })
+    }
+
+    // 2. Collect field stats either from expanded rows (when arrayProperty is active)
+    //    or directly from raw feature properties.
     const stats = new Map()
     let hasZ = false
 
-    for (const f of sample) {
-        const coords = f?.geometry?.coordinates
-        if (
-            Array.isArray(coords) &&
-            typeof coords[2] === 'number' &&
-            Number.isFinite(coords[2])
-        ) {
-            hasZ = true
+    const propObjects = []
+    if (arrayProperty) {
+        const expanded = featuresToRows(sample.slice(0, 50), { arrayProperty })
+        for (const row of expanded.slice(0, 400)) {
+            if (row?.values && typeof row.values === 'object') {
+                if (
+                    typeof row.values.$depth === 'number' &&
+                    Number.isFinite(row.values.$depth)
+                ) {
+                    hasZ = true
+                }
+                propObjects.push(row.values)
+            }
         }
-        const props = f?.properties
-        if (!props || typeof props !== 'object') continue
+    } else {
+        for (const f of sample) {
+            const coords = f?.geometry?.coordinates
+            if (
+                Array.isArray(coords) &&
+                typeof coords[2] === 'number' &&
+                Number.isFinite(coords[2])
+            ) {
+                hasZ = true
+            }
+            if (f?.properties && typeof f.properties === 'object') {
+                propObjects.push(f.properties)
+            }
+        }
+    }
+
+    for (const props of propObjects) {
         for (const [key, val] of Object.entries(props)) {
-            if (key.startsWith('_') || key === 'images' || key === 'style') {
+            if (
+                key.startsWith('_') ||
+                key.startsWith('$') ||
+                key === 'images' ||
+                key === 'style' ||
+                key === 'coord_properties'
+            ) {
                 continue
             }
             if (val === null || val === undefined || val === '') continue
@@ -124,6 +240,7 @@ export function inspectLayerFields(features = [], layerData = null) {
 
     const virtual = ['$lon', '$lat']
     if (hasZ) virtual.push('$depth')
+    if (arrayProperty === '$coord_properties') virtual.push('$vertexIndex')
 
     const all = [
         ...numeric.map((name) => ({ name, kind: 'number' })),
@@ -139,6 +256,7 @@ export function inspectLayerFields(features = [], layerData = null) {
         temporal,
         array,
         virtual,
+        rowSources,
         all,
         hasZ,
         featureCount: Array.isArray(features) ? features.length : 0,
@@ -171,7 +289,9 @@ export function evaluateChartCompatibility(ctx) {
     const numCount = fields.numeric.length
     const catCount = fields.categorical.length
     const timeCount = fields.temporal.length
-    const hasArray = fields.array.length > 0
+    const hasArray =
+        fields.array.length > 0 ||
+        (Array.isArray(fields.rowSources) && fields.rowSources.length > 0)
     const isTemporal = Boolean(ctx?.isTemporal) || timeCount > 0
 
     const results = BUILDER_CHART_TYPES.map((ct) => {
@@ -348,6 +468,12 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         scope: base.scope || 'layer',
         dimOthers: true,
         panOnClick: false,
+    }
+    if (base.arrayProperty) {
+        cfg.arrayProperty = base.arrayProperty
+    }
+    if (base.includeZero) {
+        cfg.includeZero = true
     }
 
     if (type === 'scatter') {

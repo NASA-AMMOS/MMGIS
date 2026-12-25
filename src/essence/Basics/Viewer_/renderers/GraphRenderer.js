@@ -85,6 +85,25 @@ function resolveSublayerMapColor(sub, layerData) {
     return layerData?.style?.fillColor || layerData?.style?.color || null
 }
 
+function getLayerGlobalCoordProperties(layerName, leafletLayer) {
+    if (!layerName) return null
+    const uuid =
+        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
+    const attachments =
+        L_.layers?.attachments?.[layerName] ||
+        (uuid ? L_.layers?.attachments?.[uuid] : null)
+    const fromAttachment =
+        attachments?.coordinate_markers?.geojson?.coord_properties
+    if (Array.isArray(fromAttachment) && fromAttachment.length > 0) {
+        return fromAttachment
+    }
+    const fromSource = leafletLayer?._sourceGeoJSON?.coord_properties
+    if (Array.isArray(fromSource) && fromSource.length > 0) {
+        return fromSource
+    }
+    return null
+}
+
 function getLeafletLayerFeatures(layerName) {
     const group = getLeafletLayerGroup(layerName)
     if (!group) return []
@@ -93,12 +112,21 @@ function getLeafletLayerFeatures(layerName) {
         (typeof L_.asLayerUUID === 'function'
             ? L_.layers?.data?.[L_.asLayerUUID(layerName)]
             : null)
+    const globalCoordProps = getLayerGlobalCoordProperties(layerName, group)
     const features = []
     walkFeatureSublayers(group, (sub) => {
         const mapColor = resolveSublayerMapColor(sub, layerData)
-        features.push(
-            mapColor ? { ...sub.feature, _mapColor: mapColor } : sub.feature
-        )
+        const needsCoord =
+            globalCoordProps && !Array.isArray(sub.feature?.properties?.coord_properties)
+        if (mapColor || needsCoord) {
+            features.push({
+                ...sub.feature,
+                ...(mapColor ? { _mapColor: mapColor } : {}),
+                ...(needsCoord ? { _coord_properties: globalCoordProps } : {}),
+            })
+        } else {
+            features.push(sub.feature)
+        }
     })
     if (
         features.length === 0 &&
@@ -106,15 +134,22 @@ function getLeafletLayerFeatures(layerName) {
     ) {
         const fallbackColor =
             layerData?.style?.fillColor || layerData?.style?.color || null
-        return fallbackColor
-            ? group._sourceGeoJSON.features.map((f) => ({
-                  ...f,
-                  _mapColor:
-                      f?.properties?.style?.fillColor ||
-                      f?.properties?.style?.color ||
-                      fallbackColor,
-              }))
-            : group._sourceGeoJSON.features
+        return group._sourceGeoJSON.features.map((f) => {
+            const mc =
+                f?.properties?.style?.fillColor ||
+                f?.properties?.style?.color ||
+                fallbackColor
+            const needsCoord =
+                globalCoordProps && !Array.isArray(f?.properties?.coord_properties)
+            if (mc || needsCoord) {
+                return {
+                    ...f,
+                    ...(mc ? { _mapColor: mc } : {}),
+                    ...(needsCoord ? { _coord_properties: globalCoordProps } : {}),
+                }
+            }
+            return f
+        })
     }
     return features
 }
@@ -1101,10 +1136,21 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const bounds = getMapBoundsObject(hostApi?.getMap())
         const timeState = getCurrentTimeState()
 
+        const activeGlobalCoordProps = getLayerGlobalCoordProperties(
+            layerName,
+            getLeafletLayerGroup(layerName)
+        )
+        const enrichedActiveFeature =
+            activeFeature &&
+            activeGlobalCoordProps &&
+            !Array.isArray(activeFeature.properties?.coord_properties)
+                ? { ...activeFeature, _coord_properties: activeGlobalCoordProps }
+                : activeFeature
+
         hostApi?.setLoading('Loading', true)
         try {
             const data = await acquireGraphData(config, {
-                activeFeature,
+                activeFeature: enrichedActiveFeature,
                 layerFeatures: getLeafletLayerFeatures(layerName),
                 bounds,
                 timeState,

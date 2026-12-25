@@ -3,6 +3,8 @@ const path = require('path');
 const logger = require('../../../../API/logger');
 const { v4: uuidv4 } = require('uuid');
 const { Geodatasets, makeNewGeodatasetTable } = require('../Geodatasets/models/geodatasets');
+const { Datasets, makeNewDatasetTable } = require('../Datasets/models/datasets');
+const csvtojson = require('csvtojson');
 const { sequelize } = require('../../../../API/connection');
 const Utils = require('../../../../API/utils.js');
 
@@ -91,6 +93,10 @@ async function createReferenceMission(missionName, variantKey) {
         // 5. Set up geodatasets from blueprint Geodatasets/ directory
         const geodatasetResult = await setupReferenceGeodatasets(missionName, sourcePath);
         logger('info', `Reference Mission geodatasets: ${geodatasetResult.created} created, ${geodatasetResult.errors} errors`, null, null);
+
+        // 5b. Set up tabular datasets from blueprint Datasets/ directory
+        const datasetResult = await setupReferenceDatasets(missionName, sourcePath);
+        logger('info', `Reference Mission datasets: ${datasetResult.created} created, ${datasetResult.errors} errors`, null, null);
 
         // 6. Set up STAC collections and items from blueprint STAC/ directory (if WITH_STAC=true)
         const stacResult = await setupReferenceSTAC(missionName, sourcePath);
@@ -263,6 +269,69 @@ async function setupReferenceGeodatasets(missionName, blueprintSourcePath) {
         } catch (err) {
             logger('error', `Failed to setup geodataset '${geodatasetName}': ${err.message}`, null, null);
             errors++;
+        }
+    }
+
+    return { created, errors };
+}
+
+/**
+ * Sets up tabular PostgreSQL datasets for a Reference Mission from its blueprint Datasets/ directory.
+ * Each .csv file in blueprints/Missions/Reference-Mission/Datasets/ becomes a
+ * dataset named "<mission_slug>_<filename_without_ext>" (e.g. "reference_mission_borehole_logs").
+ *
+ * @param {string} missionName - Mission name (e.g. "Reference-Mission")
+ * @param {string} [blueprintSourcePath] - Path to blueprint directory
+ * @returns {Promise<{created: number, errors: number}>}
+ */
+async function setupReferenceDatasets(missionName, blueprintSourcePath) {
+    const datasetsDir = blueprintSourcePath
+        ? path.join(blueprintSourcePath, 'Datasets')
+        : path.resolve('./blueprints/Missions/Reference-Mission/Datasets');
+    const missionSlug = missionName.toLowerCase();
+
+    try {
+        await fs.access(datasetsDir);
+    } catch {
+        logger('info', 'No Datasets directory in Reference-Mission blueprint, skipping dataset setup', null, null);
+        return { created: 0, errors: 0 };
+    }
+
+    const allFiles = await fs.readdir(datasetsDir);
+    const files = allFiles.filter(f => f.endsWith('.csv'));
+
+    let created = 0, errors = 0;
+    for (const file of files) {
+        const baseName = path.basename(file, '.csv');
+        const datasetName = `${missionSlug.replace(/-/g, '_')}_${baseName.replace(/-/g, '_')}`;
+        const filePath = path.join(datasetsDir, file);
+
+        try {
+            const existing = await Datasets.findOne({ where: { name: datasetName } });
+            if (existing) {
+                await sequelize.query(
+                    `DROP TABLE IF EXISTS ${Utils.forceAlphaNumUnder(existing.dataValues.table)};`,
+                    { replacements: {} }
+                );
+                await Datasets.destroy({ where: { name: datasetName } });
+            }
+
+            const rows = await csvtojson().fromFile(filePath);
+            if (!rows || rows.length === 0) continue;
+            const columns = Object.keys(rows[0]);
+
+            const tableResult = await new Promise((resolve, reject) => {
+                makeNewDatasetTable(datasetName, columns, resolve, reject);
+            });
+
+            await tableResult.tableObj.sync({ force: true });
+            await tableResult.tableObj.bulkCreate(rows);
+
+            created++;
+            logger('info', `Created reference dataset '${datasetName}' (${rows.length} rows)`, null, null);
+        } catch (err) {
+            errors++;
+            logger('error', `Failed to create reference dataset '${datasetName}': ${err.message}`, null, null);
         }
     }
 

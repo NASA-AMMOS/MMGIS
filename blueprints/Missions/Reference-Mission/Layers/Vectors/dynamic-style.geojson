@@ -8,11 +8,41 @@
                 "name": "Borehole A",
                 "depth_m": 12.5,
                 "confidence": 0.95,
-                "reading_type": "core"
+                "reading_type": "core",
+                "depth_profile": [
+                    {
+                        "sample_m": 2,
+                        "temp_c": 14.2,
+                        "moisture_pct": 22.1
+                    },
+                    {
+                        "sample_m": 5,
+                        "temp_c": 15.6,
+                        "moisture_pct": 24.8
+                    },
+                    {
+                        "sample_m": 8,
+                        "temp_c": 16.9,
+                        "moisture_pct": 21.4
+                    },
+                    {
+                        "sample_m": 11,
+                        "temp_c": 18.1,
+                        "moisture_pct": 18.7
+                    },
+                    {
+                        "sample_m": 12.5,
+                        "temp_c": 18.8,
+                        "moisture_pct": 16.9
+                    }
+                ]
             },
             "geometry": {
                 "type": "Point",
-                "coordinates": [-122.4783, 37.8199]
+                "coordinates": [
+                    -122.4783,
+                    37.8199
+                ]
             }
         },
         {
@@ -22,11 +52,41 @@
                 "name": "Borehole B",
                 "depth_m": 48.2,
                 "confidence": 0.61,
-                "reading_type": "core"
+                "reading_type": "core",
+                "depth_profile": [
+                    {
+                        "sample_m": 5,
+                        "temp_c": 15,
+                        "moisture_pct": 26.2
+                    },
+                    {
+                        "sample_m": 15,
+                        "temp_c": 17.4,
+                        "moisture_pct": 23.9
+                    },
+                    {
+                        "sample_m": 25,
+                        "temp_c": 19.8,
+                        "moisture_pct": 20.5
+                    },
+                    {
+                        "sample_m": 35,
+                        "temp_c": 22.1,
+                        "moisture_pct": 17.1
+                    },
+                    {
+                        "sample_m": 48.2,
+                        "temp_c": 24.6,
+                        "moisture_pct": 14.2
+                    }
+                ]
             },
             "geometry": {
                 "type": "Point",
-                "coordinates": [-122.4194, 37.7749]
+                "coordinates": [
+                    -122.4194,
+                    37.7749
+                ]
             }
         },
         {
@@ -36,11 +96,41 @@
                 "name": "Borehole C",
                 "depth_m": 103.7,
                 "confidence": 0.42,
-                "reading_type": "probe"
+                "reading_type": "probe",
+                "depth_profile": [
+                    {
+                        "sample_m": 10,
+                        "temp_c": 16.1,
+                        "moisture_pct": 29
+                    },
+                    {
+                        "sample_m": 30,
+                        "temp_c": 19.5,
+                        "moisture_pct": 25.1
+                    },
+                    {
+                        "sample_m": 55,
+                        "temp_c": 23.8,
+                        "moisture_pct": 20.8
+                    },
+                    {
+                        "sample_m": 80,
+                        "temp_c": 27.9,
+                        "moisture_pct": 16.4
+                    },
+                    {
+                        "sample_m": 103.7,
+                        "temp_c": 31.4,
+                        "moisture_pct": 12.9
+                    }
+                ]
             },
             "geometry": {
                 "type": "Point",
-                "coordinates": [-122.4058, 37.7955]
+                "coordinates": [
+                    -122.4058,
+                    37.7955
+                ]
             }
         },
         {
@@ -50,11 +140,36 @@
                 "name": "Borehole D",
                 "depth_m": 76.4,
                 "confidence": 0.78,
-                "reading_type": "probe"
+                "reading_type": "probe",
+                "depth_profile": [
+                    {
+                        "sample_m": 4,
+                        "temp_c": 14.8,
+                        "moisture_pct": 23.4
+                    },
+                    {
+                        "sample_m": 12,
+                        "temp_c": 16.7,
+                        "moisture_pct": 21.9
+                    },
+                    {
+                        "sample_m": 22,
+                        "temp_c": 19,
+                        "moisture_pct": 19.2
+                    },
+                    {
+                        "sample_m": 31,
+                        "temp_c": 21.3,
+                        "moisture_pct": 16.5
+                    }
+                ]
             },
             "geometry": {
                 "type": "Point",
-                "coordinates": [-122.3892, 37.7679]
+                "coordinates": [
+                    -122.3892,
+                    37.7679
+                ]
             }
         },
         {
@@ -64,11 +179,36 @@
                 "name": "Borehole E",
                 "depth_m": 5.1,
                 "confidence": 0.33,
-                "reading_type": "surface"
+                "reading_type": "surface",
+                "depth_profile": [
+                    {
+                        "sample_m": 6,
+                        "temp_c": 15.3,
+                        "moisture_pct": 25.5
+                    },
+                    {
+                        "sample_m": 18,
+                        "temp_c": 18,
+                        "moisture_pct": 22
+                    },
+                    {
+                        "sample_m": 32,
+                        "temp_c": 21.1,
+                        "moisture_pct": 18.4
+                    },
+                    {
+                        "sample_m": 45,
+                        "temp_c": 24.2,
+                        "moisture_pct": 15
+                    }
+                ]
             },
             "geometry": {
                 "type": "Point",
-                "coordinates": [-122.4477, 37.8083]
+                "coordinates": [
+                    -122.4477,
+                    37.8083
+                ]
             }
         },
         {
@@ -77,11 +217,36 @@
                 "id": 6,
                 "name": "Borehole F",
                 "confidence": 0.5,
-                "reading_type": "surface"
+                "reading_type": "surface",
+                "depth_profile": [
+                    {
+                        "sample_m": 5,
+                        "temp_c": 15.1,
+                        "moisture_pct": 27
+                    },
+                    {
+                        "sample_m": 20,
+                        "temp_c": 18.6,
+                        "moisture_pct": 22.8
+                    },
+                    {
+                        "sample_m": 40,
+                        "temp_c": 22.9,
+                        "moisture_pct": 18.6
+                    },
+                    {
+                        "sample_m": 62,
+                        "temp_c": 27.4,
+                        "moisture_pct": 14.5
+                    }
+                ]
             },
             "geometry": {
                 "type": "Point",
-                "coordinates": [-122.4326, 37.7883]
+                "coordinates": [
+                    -122.4326,
+                    37.7883
+                ]
             }
         }
     ]

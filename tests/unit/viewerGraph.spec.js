@@ -795,7 +795,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(scatterLayer.status).toBe('ideal')
         expect(lineLayer.status).toBe('ideal')
 
-        const fieldsNoArray = { ...fields, array: [] }
+        const fieldsNoArray = { ...fields, array: [], rowSources: [] }
         const featureCompat = evaluateChartCompatibility({
             fields: fieldsNoArray,
             scope: 'feature',
@@ -834,5 +834,64 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(lineCfg.source).toBe('geojson')
         expect(lineCfg.temporalMode).toBe('over-time')
         expect(lineCfg.xField).toBe('time')
+    })
+
+    test('expands $coord_properties, _dataset.results, and detects rowSources in inspectLayerFields', () => {
+        const traverseFeature = {
+            type: 'Feature',
+            properties: { id: 'line-1', name: 'Traverse Alpha' },
+            _coord_properties: ['longitude', 'latitude', 'elevation', 'index', 'heading'],
+            geometry: {
+                type: 'LineString',
+                coordinates: [
+                    [-122.4, 37.87, 125, 0, 45],
+                    [-122.39, 37.865, 130, 1, 90],
+                    [-122.38, 37.86, 98, 2, 135],
+                ],
+            },
+        }
+
+        const coordRows = featuresToRows([traverseFeature], {
+            arrayProperty: '$coord_properties',
+        })
+        expect(coordRows).toHaveLength(3)
+        expect(coordRows[0].values.elevation).toBe(125)
+        expect(coordRows[1].values.heading).toBe(90)
+        expect(coordRows[2].values.$vertexIndex).toBe(2)
+
+        const coordFields = inspectLayerFields([traverseFeature], null, {
+            arrayProperty: '$coord_properties',
+        })
+        expect(coordFields.rowSources.some((r) => r.id === '$coord_properties')).toBe(true)
+        expect(coordFields.numeric).toContain('elevation')
+        expect(coordFields.numeric).toContain('heading')
+
+        const datasetFeature = {
+            type: 'Feature',
+            properties: {
+                name: 'Borehole A',
+                _dataset: {
+                    prop: 'Borehole Assay Logs',
+                    results: [
+                        { sample_depth_m: '2', porosity_pct: '18.4' },
+                        { sample_depth_m: '5', porosity_pct: '21.0' },
+                    ],
+                },
+            },
+            geometry: { type: 'Point', coordinates: [-122.47, 37.82] },
+        }
+
+        const dsRows = featuresToRows([datasetFeature], {
+            arrayProperty: '_dataset.results',
+        })
+        expect(dsRows).toHaveLength(2)
+        expect(dsRows[1].values.porosity_pct).toBe('21.0')
+
+        const dsFields = inspectLayerFields([datasetFeature], null, {
+            arrayProperty: '_dataset.results',
+        })
+        expect(dsFields.rowSources.some((r) => r.id === '_dataset.results' && r.populated)).toBe(true)
+        expect(dsFields.numeric).toContain('sample_depth_m')
+        expect(dsFields.numeric).toContain('porosity_pct')
     })
 })
