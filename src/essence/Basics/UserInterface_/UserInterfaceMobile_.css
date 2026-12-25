@@ -101,17 +101,6 @@
     pointer-events: auto;
     transition: opacity 0.2s ease-out;
 }
-#main-container > #topBar .mainDescription {
-    display: none;
-    position: relative;
-    height: 30px;
-    margin: 0px 0px 0px 8px;
-    z-index: 20;
-    background: var(--color-a);
-    opacity: 0;
-    border-radius: 3px;
-    pointer-events: auto;
-}
 
 .mainInfo > div {
     display: flex;

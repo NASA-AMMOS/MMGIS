@@ -1,288 +1,50 @@
 //The bottom left text that describes to the user the basic mmgis state
 import $ from 'jquery'
+import React from 'react'
+import { createRoot } from 'react-dom/client'
 import F_ from '../../../Formulae_/Formulae_'
-import Dropy from '../../../../../external/Dropy/dropy'
+import LayerTypeRegistry from '../../../Layers_/registry/LayerTypeRegistry'
 import { safeHTML } from '../../../../services/Sanitize'
-import flat from 'flat'
 import { booleanIntersects, bbox } from '@turf/turf'
 import calls from '../../../../../pre/calls'
 import TimeControl from '../../../TimeControl_/TimeControl'
-
-import tippy from 'tippy.js'
-
-import './Description.css'
-
-const NAV_DEFAULT_FIELD = '(Default) Feature Order'
+import FeatureBar from './FeatureBar'
+import useFeatureBarStore, { NAV_DEFAULT_FIELD } from './featureBarStore'
 
 const Description = {
     inited: false,
     waitingOnUpdate: false,
-    descCont: null,
-    descMission: null,
-    descPoint: null,
-    tippyDesc: null,
-    tippyMenu: null,
-    tippyPrevious: null,
-    tippyNext: null,
     L_: null,
-    navPopoverField: NAV_DEFAULT_FIELD,
-    _popoverOpen: false,
     _infoAlreadyGone: false,
     init: function (mission, site, Map_, L_) {
         this.L_ = L_
         this.Map_ = Map_
-        this.descCont = $('.mainDescription').attr('title', '')
         this.descInfoCont = $('.mainInfo')
-        /*
-            this.descMission = descCont
-                .append('div')
-                .attr('id', 'mainDescMission')
-                .style('line-height', '32px')
-                .style('padding-left', '8px')
-                .style('color', '#EEE')
-                .style('font-size', '22px')
-                .style('margin', '0')
-                .style('cursor', 'default')
-                .style('text-align', 'center')
-                .style('cursor', 'pointer')
-                .html(mission)
-            var missionWidth = $('#mainDescMission').width() + 3
-        */
 
-        // prettier-ignore
-        const navMarkup = [
-            `<div id="mainDescNavBar">`,
-                `<div id="mainDescNavBarMenu" title="">`,
-                    `<i class='mdi mdi-dots-vertical mdi-18px'></i>`,
-                `</div>`,
-                `<div id="mainDescNavBarPrevious" title="">`,
-                    `<i class='mdi mdi-chevron-left mdi-24px'></i>`,
-                `</div>`,
-                `<div id="mainDescNavBarNext" title="">`,
-                    `<i class='mdi mdi-chevron-right mdi-24px'></i>`,
-                `</div>`,
-            `</div>`
-        ].join('\n')
-
-        // prettier-ignore
-        const navPopoverMarkup = [
-            `<div id="mainDescNavPopover">`,
-                `<div id="mainDescNavPopoverTitle">Feature Navigation</div>`,
-                `<div id="mainDescNavPopoverField">`,
-                    `<div id="mainDescNavPopoverFieldField" class="ui dropdown short"></div>`,
-                `</div>`,
-                `<div id="mainDescNavPopoverFieldInfo">`,
-                    `<div id="mainDescNavPopoverFieldKey">Value</div>`,
-                    `<div id="mainDescNavPopoverFieldValue"></div>`,
-                `</div>`,
-                `<div id="mainDescNavPopoverExtent">`,
-                    `<div>Restrict to Map Extent</div>`,
-                    `<div class="mmgis-checkbox"><input type="checkbox" ${false ? 'checked ' : ''}id="checkbox_dp1"/><label for="checkbox_dp1"></label></div>`,
-                `</div>`,
-                `<div id="mainDescNavPopoverTimeExtent">`,
-                    `<div>Restrict to Time Range</div>`,
-                    `<div class="mmgis-checkbox"><input type="checkbox" ${false ? 'checked ' : ''}id="checkbox_dp15"/><label for="checkbox_dp15"></label></div>`,
-                `</div>`,
-                `<div id="mainDescNavPopoverGeometryType">`,
-                    `<div>Restrict to Geometry Type</div>`,
-                    `<div class="mmgis-checkbox"><input type="checkbox" ${false ? 'checked ' : ''}id="checkbox_dp155"/><label for="checkbox_dp155"></label></div>`,
-                `</div>`,
-                `<div id="mainDescNavPopoverPanTo">`,
-                    `<div>Pan To Feature</div>`,
-                    `<div class="mmgis-checkbox"><input type="checkbox" ${false ? 'checked ' : ''}id="checkbox_dp2"/><label for="checkbox_dp2"></label></div>`,
-                `</div>`,
-                `<div id="mainDescNavPopoverBottom">`,
-                    `<div id="mainDescNavPopoverBottomFirst">`,
-                        `<i class='mdi mdi-page-first mdi-24px'></i>`,
-                    `</div>`,
-                    `<div id="mainDescNavPopoverBottomPrevious">`,
-                        `<i class='mdi mdi-chevron-left mdi-24px'></i>`,
-                    `</div>`,
-                    `<div id="mainDescNavPopoverBottomNext">`,
-                        `<i class='mdi mdi-chevron-right mdi-24px'></i>`,
-                    `</div>`,
-                    `<div id="mainDescNavPopoverBottomLast">`,
-                        `<i class='mdi mdi-page-last mdi-24px'></i>`,
-                    `</div>`,
-                `</div>`,
-            `</div>`,
-        ].join('\n')
-        this.descNav = $('<div>')
-            .attr('id', 'mainDescNav')
-            .html(navMarkup)
-        this.descCont.append(this.descNav)
-
-        $('body')
-            .append($('<div>')
-            .attr('id', 'mainDescNavPopover_global')
-            .html(navPopoverMarkup))
-
-        document.addEventListener('toolChange', Description.alignNavPopover)
-
-        $(`#mainDescNavBarMenu`).on('click', () => {
-            const pop = $(`#mainDescNavPopover`)
-            const willOpen = pop.css('display') === 'none'
-            pop.css({
-                display: willOpen ? 'block' : 'none',
-            })
-            $(`#mainDescNavBarMenu`).css({
-                background: willOpen ? 'var(--color-c)' : 'var(--color-a)',
-            })
-            if (willOpen) {
-                Description._popoverOpen = true
-                Description.alignNavPopover()
-
-                Description._updatePopoverDropy()
-            } else {
-                Description._popoverOpen = false
-            }
-        })
-
-        $(`#mainDescNavPopoverBottomFirst`).on('click', async () => {
-            if (L_.activeFeature) {
-                L_.selectFeature(
-                    L_.activeFeature.layerName,
-                    L_.activeFeature.feature,
-                    await Description.getFeatureDistance(
-                        L_.activeFeature,
-                        Description.navPopoverField,
-                        'first'
-                    )
-                )
-                Description.onNextPrev()
-            }
-        })
-        $(`#mainDescNavBarPrevious, #mainDescNavPopoverBottomPrevious`).on(
-            'click',
-            () => {
-                Description.navPrevious()
-            }
+        createRoot(document.querySelector('.mainDescription')).render(
+            <FeatureBar
+                getLayers={Description.getFeatureLayers}
+                onNavigate={Description.navigate}
+                onPan={Description.panToActive}
+            />
         )
-        $(`#mainDescNavBarNext, #mainDescNavPopoverBottomNext`).on(
-            'click',
-            () => {
-                Description.navNext()
-            }
-        )
-        $(`#mainDescNavPopoverBottomLast`).on('click', async () => {
-            if (L_.activeFeature) {
-                L_.selectFeature(
-                    L_.activeFeature.layerName,
-                    L_.activeFeature.feature,
-                    await Description.getFeatureDistance(
-                        L_.activeFeature,
-                        Description.navPopoverField,
-                        'last'
-                    )
-                )
-                Description.onNextPrev()
-            }
-        })
 
         document.addEventListener('keydown', function (event) {
             if (!event.ctrlKey && !event.shiftKey) {
                 if (event.key === 'ArrowLeft') {
-                    Description.navPrevious()
+                    Description.navigate('previous')
                 } else if (event.key === 'ArrowRight') {
-                    Description.navNext()
+                    Description.navigate('next')
                 }
             }
         })
 
-        this.descPoint = $('<p>').attr('id', 'mainDescPoint')
-        this.descCont.append(this.descPoint)
-
-        this.descPointInner = $('<div>')
-            .attr('id', 'mainDescPointInner')
-            .attr('tabindex', 300)
-            .css({
-                'display': 'flex',
-                'white-space': 'nowrap',
-                'line-height': '29px',
-                'color': 'var(--color-mw2)',
-                'font-weight': 'bold',
-                'cursor': 'pointer',
-                'margin': '0'
-            })
-        this.descPoint.append(this.descPointInner)
-
-        this.descPointLinks = $('<div>')
-            .attr('id', 'mainDescPointLinks')
-            .css({
-                'display': 'flex',
-                'white-space': 'nowrap',
-                'line-height': '29px',
-                'font-size': '14px',
-                'color': '#AAA',
-                'font-weight': 'bold',
-                'cursor': 'pointer',
-                'margin': '0',
-                'overflow': 'hidden'
-            })
-        this.descPoint.append(this.descPointLinks)
-
-        Description.descPointInner.on('click', function () {
-            Description.panToActive()
-        })
-
         this.inited = true
         if (this.waitingOnUpdate) this.updateInfo()
-
-        $(window).on('resize', () => {
-            $('#mainDescPointLinks > dl.dropy').removeClass('open')
-            $(`#mainDescPointLinks_global`).empty()
-        })
     },
-    _updatePopoverDropy() {
-        // Populate Fields dropdown
-        const geojson = Description.L_.layers.layer[
-            Description.L_.activeFeature.layerName
-        ].toGeoJSON(Description.L_.GEOJSON_PRECISION)
-        const properties = [NAV_DEFAULT_FIELD]
-        geojson.features.forEach((feature, idx) => {
-            const flatProps = flat.flatten(feature.properties)
-
-            for (let p in flatProps) {
-                if (
-                    properties.indexOf(p) === -1 &&
-                    p.indexOf('images') !== 0 &&
-                    p.indexOf('style') !== 0 &&
-                    p[0] !== '_'
-                )
-                    properties.push(p)
-            }
-        })
-
-        properties.sort()
-        let propIndex = properties.indexOf(Description.navPopoverField)
-        if (propIndex === -1) {
-            Description.navPopoverField = NAV_DEFAULT_FIELD
-            propIndex = 0
-        }
-
-        $('#mainDescNavPopoverFieldField').html(
-            Dropy.construct(properties, 'Field to Sort By', propIndex)
-        )
-        Dropy.init($('#mainDescNavPopoverFieldField'), function (idx, val) {
-            Description.navPopoverField = val
-            Description._updateFieldValueText()
-        })
-        Description._updateFieldValueText()
-    },
-    _updateFieldValueText() {
-        $('#mainDescNavPopoverFieldValue').text(
-            Description.navPopoverField === NAV_DEFAULT_FIELD
-                ? F_.getIn(
-                      Description.L_.activeFeature.feature.properties,
-                      '_.id',
-                      '--'
-                  )
-                : F_.getIn(
-                      Description.L_.activeFeature.feature.properties,
-                      Description.navPopoverField,
-                      '--'
-                  )
-        )
+    getFeatureLayers(layerName) {
+        const layer = Description.L_.layers.layer[layerName]
+        return (layer?.getLayers?.() || []).filter((l) => l.feature)
     },
     panToActive() {
         if (typeof Description.Map_.activeLayer.getBounds === 'function')
@@ -292,68 +54,25 @@ const Description = {
         else if (Description.Map_.activeLayer._latlng)
             Description.Map_.map.panTo(Description.Map_.activeLayer._latlng)
     },
-    navPrevious: async () => {
+    navigate: async (direction) => {
         if (Description.L_.activeFeature) {
             Description.L_.selectFeature(
                 Description.L_.activeFeature.layerName,
                 Description.L_.activeFeature.feature,
                 await Description.getFeatureDistance(
                     Description.L_.activeFeature,
-                    Description.navPopoverField,
-                    'previous'
+                    useFeatureBarStore.getState().field,
+                    direction
                 )
             )
-            Description.onNextPrev()
+            Description.onNavigate()
         }
     },
-    navNext: async () => {
+    onNavigate() {
         if (Description.L_.activeFeature) {
-            Description.L_.selectFeature(
-                Description.L_.activeFeature.layerName,
-                Description.L_.activeFeature.feature,
-                await Description.getFeatureDistance(
-                    Description.L_.activeFeature,
-                    Description.navPopoverField,
-                    'next'
-                )
-            )
-            Description.onNextPrev()
-        }
-    },
-    onNextPrev() {
-        if (Description.L_.activeFeature) {
-            $('#mainDescNavPopoverFieldValue').text(
-                Description.navPopoverField === NAV_DEFAULT_FIELD
-                    ? F_.getIn(
-                          Description.L_.activeFeature.feature.properties,
-                          '_.id'
-                      )
-                    : F_.getIn(
-                          Description.L_.activeFeature.feature.properties,
-                          Description.navPopoverField
-                      )
-            )
-
-            if ($('#mainDescNavPopoverPanTo input').is(':checked')) {
-                Description.panToActive()
-            }
+            if (useFeatureBarStore.getState().panTo) Description.panToActive()
         } else {
             Description.clearDescription()
-        }
-    },
-    alignNavPopover(e) {
-        if (e == null) {
-            const bcr = $(`#mainDescNavBarMenu`).get(0).getBoundingClientRect()
-            $(`#mainDescNavPopover`).css({
-                position: 'fixed',
-                left: bcr.left,
-                right: bcr.right,
-                top: bcr.top + 30,
-            })
-        } else {
-            setTimeout(() => {
-                Description.alignNavPopover()
-            }, 200)
         }
     },
     getFeatureDistance: async (active, field, direction) => {
@@ -368,6 +87,8 @@ const Description = {
                 const isTimeEnabled = layerData.time?.enabled === true
                 const isDynamicExtent =
                     isTimeEnabled && layerData.variables.dynamicExtent === true
+
+                const nav = useFeatureBarStore.getState()
 
                 let sortedFields = false
                 if (layer) {
@@ -409,19 +130,10 @@ const Description = {
                     }
                     if (currentIdx == null) return 0
 
-                    let hasTimeBounds = false
-                    if (
-                        $('#mainDescNavPopoverTimeExtent input').is(':checked')
-                    ) {
-                        hasTimeBounds = true
-                    }
+                    const hasTimeBounds = nav.restrictToTime
 
                     let geomTypeRestriction = false
-                    if (
-                        $('#mainDescNavPopoverGeometryType input').is(
-                            ':checked'
-                        )
-                    ) {
+                    if (nav.restrictToGeometryType) {
                         geomTypeRestriction =
                             active?.feature?.geometry?.type || false
                     }
@@ -450,7 +162,7 @@ const Description = {
                             ],
                         },
                     }
-                    if ($('#mainDescNavPopoverExtent input').is(':checked')) {
+                    if (nav.restrictToExtent) {
                         hasBounds = true
                         features = features.filter((f) => {
                             return booleanIntersects(bounds, f)
@@ -802,7 +514,7 @@ const Description = {
                         }
                         if (
                             !hasBounds &&
-                            Description.navPopoverField === NAV_DEFAULT_FIELD &&
+                            field === NAV_DEFAULT_FIELD &&
                             direction === 'previous'
                         ) {
                             resolve(-1)
@@ -810,7 +522,7 @@ const Description = {
                         }
                         if (
                             !hasBounds &&
-                            Description.navPopoverField === NAV_DEFAULT_FIELD &&
+                            field === NAV_DEFAULT_FIELD &&
                             direction === 'next'
                         ) {
                             resolve(1)
@@ -901,19 +613,9 @@ const Description = {
             nextStart = endTime
             nextEnd = TimeControl.getEndTime()
         }
-        const popoverOpen = $(`#mainDescNavPopover`).css('display') === 'block'
 
         Description.L_.subscribeTimeLayerReloadFinish(layerName, () => {
             Description.L_.unsubscribeTimeLayerReloadFinish(layerName)
-            // Then reopen popover
-            if (popoverOpen) {
-                $(`#mainDescNavBarMenu`).css({
-                    background: 'var(--color-c)',
-                })
-                $(`#mainDescNavPopover`).css({
-                    display: 'block',
-                })
-            }
             cb(f)
             return
         })
@@ -1076,216 +778,61 @@ const Description = {
         Description._infoAlreadyGone = true
     },
     updatePoint: function (activeLayer) {
-        if (
-            activeLayer == null ||
-            Description.L_.layers.data[activeLayer.options.layerName] == null
-        )
-            return
+        const layerData = this.L_.layers.data[activeLayer?.options?.layerName]
+        if (layerData == null || !activeLayer.feature) return
 
-        if (Description._popoverOpen) {
-            Description._updatePopoverDropy()
-            $(`#mainDescNavBarMenu`).css({
-                background: 'var(--color-c)',
-            })
-            $(`#mainDescNavPopover`).css({
-                display: 'block',
-            })
-        }
-        this.descCont.css('display', 'flex')
-        $('.mainDescription').animate(
-            {
-                opacity: 1,
+        const properties = activeLayer.feature.properties || {}
+        const isNameable = (key) =>
+            typeof properties[key] === 'string' ||
+            typeof properties[key] === 'number'
+        let key = activeLayer.useKeyAsName || 'name'
+        if (!isNameable(key)) key = Object.keys(properties).find(isNameable) || key
+
+        useFeatureBarStore.setState({
+            feature: {
+                activeLayer,
+                layerName: activeLayer.options.layerName,
+                layerLabel: layerData.display_name || layerData.name,
+                color:
+                    LayerTypeRegistry.getConfig(layerData.type)?.color ||
+                    'var(--color-a4)',
+                geometryType: activeLayer.feature.geometry?.type,
+                timeEnabled: layerData.time?.enabled === true,
+                key,
+                name: String(properties[key] ?? ''),
+                links: Description._getLinks(layerData, activeLayer.feature),
             },
-            80
-        )
-        if (
-            activeLayer != null &&
-            activeLayer.feature &&
-            activeLayer.hasOwnProperty('options')
-        ) {
-            var keyAsName
-            const links = []
+        })
+    },
+    _getLinks(layerData, feature) {
+        if (!layerData.variables) return []
+        const links = (layerData.variables.links || []).map((l) => ({
+            name: l.name,
+            href: F_.bracketReplace(l.link, feature.properties, l.replace),
+        }))
 
-            if (
-                this.L_.layers.data[activeLayer.options.layerName] &&
-                this.L_.layers.data[activeLayer.options.layerName].variables
-            ) {
-                let v =
-                    this.L_.layers.data[activeLayer.options.layerName].variables
+        // STAC features also link to their data assets
+        // https://github.com/radiantearth/stac-spec/blob/master/commons/assets.md#assets
+        if (feature.stac_version)
+            Object.entries(feature.assets || {}).forEach(([key, asset]) => {
+                if (!asset?.roles || asset.roles.includes('data'))
+                    links.push({ name: asset?.title || key, href: asset?.href })
+            })
 
-                if (v.links) {
-                    for (let i = 0; i < v.links.length; i++) {
-                        const link = F_.bracketReplace(
-                            v.links[i].link,
-                            activeLayer.feature.properties,
-                            v.links[i].replace
-                        )
-                        if (link != null && link != '')
-                            links.push({
-                                name: `<span style='display: flex; justify-content: space-between;'>${F_.escapeHtml(v.links[i].name)}<i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 4px; margin-top: 1px;'></i></span>`,
-                                link: link,
-                                target: F_.cleanString(v.links[i].name),
-                            })
-                    }
-                }
-
-                // check if this is actually a STAC feature
-                if (activeLayer.feature.stac_version) {
-                    // extract links from feature assets
-                    // https://github.com/radiantearth/stac-spec/blob/master/commons/assets.md#assets--
-                    if (activeLayer.feature.assets) {
-                        const assetKeys = Object.keys(
-                            activeLayer.feature.assets
-                        )
-                        for (let i = 0; i < assetKeys.length; i++) {
-                            const asset =
-                                activeLayer.feature.assets[assetKeys[i]]
-                            const link = asset?.href
-                            const title = asset?.title
-                            const roles = asset?.roles
-                            if (
-                                link !== null &&
-                                link !== '' &&
-                                (!roles || roles.indexOf('data') !== -1)
-                            )
-                                links.push({
-                                    name: `<span style='display: flex; justify-content: space-between;'>${F_.escapeHtml(title)}<i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 4px; margin-top: 1px;'></i></span>`,
-                                    link: link,
-                                    target: F_.cleanString(title),
-                                })
-                        }
-                    }
-                }
-            }
-
-            let key = activeLayer.useKeyAsName || 'name'
-
-            if (
-                !(
-                    typeof activeLayer.feature.properties[key] === 'string' ||
-                    typeof activeLayer.feature.properties[key] === 'number'
-                )
-            ) {
-                const propKeys = Object.keys(activeLayer.feature.properties)
-                for (let i = 0; i < propKeys.length; i++) {
-                    if (
-                        typeof activeLayer.feature.properties[propKeys[i]] ===
-                            'string' ||
-                        typeof activeLayer.feature.properties[propKeys[i]] ===
-                            'number'
-                    ) {
-                        key = propKeys[i]
-                        break
-                    }
-                }
-            }
-
-            keyAsName =
-                ` <div style="max-width: 180px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">${F_.escapeHtml(
-                    activeLayer.feature.properties[key]
-                )}</div>` +
-                ' <div class="mainDescPointInnerType" style="font-size: 11px; padding: 0px 3px; opacity: 0.8;">(' +
-                F_.escapeHtml(key) +
-                ')</div>'
-
-            Description.descPointInner.html(
-                F_.escapeHtml(
-                    Description.L_.layers.data[activeLayer.options.layerName]
-                        .display_name
-                ) +
-                    ': ' +
-                    keyAsName
-            )
-
-            $('#mainDescPointLinks_global').remove()
-            const globalConstruct = Dropy.construct(
-                links.map((l) => l.name),
-                `<i class='mdi mdi-link mdi-18px'></i>`,
-                null,
-                {
-                    openUp: false,
-                    dark: true,
-                    htmlItems: true,
-                    htmlPlaceholder: true,
-                }
-            )
-            $('#mainDescPointLinks').html(globalConstruct)
-            Dropy.init(
-                $('#mainDescPointLinks'),
-                function (idx) {
-                    if (links[idx] && links[idx].link)
-                        window.open(
-                            links[idx].link,
-                            links[idx].target || '_blank'
-                        )
-                },
-                null,
-                null,
-                { dontChange: true, globalConstruct }
-            )
-
-            if (Description.tippyDesc && Description.tippyDesc[0])
-                Description.tippyDesc[0].setContent(
-                    activeLayer.feature.properties[key]
-                )
-            else
-                Description.tippyDesc = tippy('#mainDescPointInner', {
-                    content: activeLayer.feature.properties[key],
-                    placement: 'bottom',
-                    theme: 'blue',
-                })
-
-            if (Description.tippyMenu == null)
-                Description.tippyMenu = tippy('#mainDescNavBarMenu', {
-                    content: 'Feature Navigation',
-                    placement: 'bottom',
-                    theme: 'blue',
-                })
-            if (Description.tippyPrevious == null)
-                Description.tippyPrevious = tippy('#mainDescNavBarPrevious', {
-                    content: 'Previous Feature (Arrow-Left)',
-                    placement: 'bottom',
-                    theme: 'blue',
-                })
-            if (Description.tippyNext == null)
-                Description.tippyNext = tippy('#mainDescNavBarNext', {
-                    content: 'Next Feature (Arrow-Right)',
-                    placement: 'bottom',
-                    theme: 'blue',
-                })
-
-            // Hide/Show feature popover nav time extent check if appropriate
-            const popoverTimeExtentDiv = $('#mainDescNavPopoverTimeExtent')
-            if (popoverTimeExtentDiv) {
-                const ld = this.L_.layers.data[activeLayer.options.layerName]
-                if (ld && ld.time && ld.time.enabled === true) {
-                    popoverTimeExtentDiv.css('display', 'flex')
-                } else {
-                    popoverTimeExtentDiv.css('display', 'none')
-                }
-            }
-        }
+        return links
+            .filter((l) => l.href != null && l.href !== '')
+            .map(({ name, href }) => ({
+                name: String(name || href),
+                href,
+                target: F_.cleanString(String(name || href)),
+            }))
     },
     clearDescription: function () {
         // Use delay timeout to avoid flickering in the case the next feature needs to be loaded
         clearTimeout(Description._clearDescTimeout)
         Description._clearDescTimeout = setTimeout(() => {
-            if (Description.L_.activeFeature == null) {
-                // Clear the description
-                $('#mainDescPointInner').empty()
-                $('#mainDescPointLinks').empty()
-
-                // Reset the style
-                this.descCont.attr('style', null)
-
-                // Close Nav Popover
-                $(`#mainDescNavBarMenu`).css({
-                    background: 'var(--color-a)',
-                })
-                $(`#mainDescNavPopover`).css({
-                    display: 'none',
-                })
-            }
+            if (Description.L_.activeFeature == null)
+                useFeatureBarStore.setState({ feature: null })
         }, 1000)
     },
 }

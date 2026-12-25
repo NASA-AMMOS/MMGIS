@@ -421,69 +421,6 @@ body {
     opacity: 1;
 }
 
-#mainDescMission {
-    -webkit-transition: all 0.25s ease-in;
-    transition: all 0.25s ease-in;
-    opacity: 0.8;
-}
-#mainDescMission:hover {
-    opacity: 1;
-}
-#mainDescPoint {
-    -webkit-transition: all 0.25s ease-in;
-    transition: all 0.25s ease-in;
-    opacity: 0.8;
-    font-size: 14px;
-    display: flex;
-    white-space: nowrap;
-    line-height: 30px;
-    color: var(--color-mw2);
-    font-weight: bold;
-    cursor: pointer;
-    margin: 0;
-}
-@media screen and (max-width: 800px) {
-    #mainDescPoint {
-        font-size: 11px;
-    }
-}
-#mainDescPoint:hover {
-    opacity: 1;
-}
-#mainDescPoint a {
-    height: 100%;
-    line-height: 30px;
-    padding: 0px 8px;
-    font-size: 11px;
-    background: var(--color-e);
-    color: white;
-    border-left: 1px solid var(--color-b);
-    opacity: 0.8;
-    transition: opacity 0.25s ease-out, background 0.25s ease-out;
-}
-#mainDescPoint a > i {
-    margin-left: 3px;
-}
-#mainDescPoint a:first-child {
-    margin-left: 4px;
-    border-left: none;
-}
-#mainDescPoint a:last-child {
-}
-#mainDescPoint a:hover {
-    opacity: 1;
-    background: var(--color-mmgis);
-}
-
-@media screen and (max-width: 800px) {
-    .mainDescPointInnerType {
-        display: none;
-    }
-    .mainDescLinkName {
-        display: none;
-    }
-}
-
 .ui.selection.list > .item.customColor1:hover {
     background: rgba(18, 66, 84, 0.5) !important;
 }
@@ -1354,28 +1291,6 @@ mark {
     div:not(.no-highlight).active {
     background: var(--color-c2) !important;
     border-radius: 0px;
-}
-
-#mainDescPointLinks ul {
-    width: fit-content;
-}
-#mainDescPointLinks .dropy__title {
-    height: 30px;
-    border: none;
-    margin-left: 9px;
-    width: 60px;
-    background: var(--color-a1);
-}
-#mainDescPointLinks .dropy__title > span {
-    padding-top: 2px;
-}
-#mainDescPointLinks .dropy__title > i {
-    line-height: 15px;
-}
-
-#mainDescPointLinks_global .dropy__content li a {
-    padding: 0.425rem 1.0375em;
-    height: 30px;
 }
 
 .cesium-widget-credits {
