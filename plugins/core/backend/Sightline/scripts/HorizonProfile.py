@@ -65,6 +65,9 @@ gdal.UseExceptions()
 
 NODATA_VALUE = -1100101
 
+# Wider windows around the observer may be read with fewer columns
+MAX_FULL_RES_COLS = 6000
+
 
 def latLonToPixel(ds, lat, lng):
     transform = ds.GetGeoTransform()
@@ -134,12 +137,17 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
         px_scale_y = abs(gt[5]) * lu
     else:
         obs_lat = gt[3] + obs_py * gt[5]
-        # abs(): the first row of a global DEM can start half a pixel past the pole
-        px_scale_x = abs(gt[1] * math.cos(math.radians(obs_lat))) * math.radians(srs.GetSemiMajor())
+        # Kept at least half a pixel away from the poles, where it would be zero
+        cos_lat = max(math.cos(math.radians(obs_lat)),
+                      math.sin(math.radians(abs(gt[5]) / 2.0)))
+        px_scale_x = abs(gt[1]) * math.radians(srs.GetSemiMajor()) * cos_lat
         px_scale_y = abs(gt[5]) * math.radians(srs.GetSemiMajor())
 
     xSize = ds.RasterXSize
     ySize = ds.RasterYSize
+
+    if obs_px < 0 or obs_px >= xSize or obs_py < 0 or obs_py >= ySize:
+        return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
 
     margin_x = int(math.ceil(max_radius_m / px_scale_x)) + 1
     margin_y = int(math.ceil(max_radius_m / px_scale_y)) + 1
@@ -150,21 +158,23 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
     regionW = xend - xoff
     regionH = yend - yoff
 
-    if regionW <= 0 or regionH <= 0:
-        return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
+    # Near a pole the window can span every longitude, with columns far closer
+    # together than rows. Read fewer columns then, still no coarser than the rows.
+    cols = min(regionW, max(2 * margin_y + 1, MAX_FULL_RES_COLS))
+    col_step = regionW / cols
+    px_scale_x *= col_step
 
-    region = band.ReadAsArray(xoff, yoff, regionW, regionH)
+    region = band.ReadAsArray(xoff, yoff, regionW, regionH, buf_xsize=cols)
     if region is None:
         return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
 
     noData = band.GetNoDataValue()
-    local_obs_x = obs_px - xoff
+    local_obs_x = (obs_px - xoff + 0.5) / col_step - 0.5
     local_obs_y = obs_py - yoff
+    regionW = cols
 
-    if local_obs_x < 0 or local_obs_x >= regionW or local_obs_y < 0 or local_obs_y >= regionH:
-        return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
-
-    obs_elev_val = region[local_obs_y, local_obs_x]
+    # The observer's own column may not be among the columns read above
+    obs_elev_val = band.ReadAsArray(obs_px, obs_py, 1, 1)[0, 0]
     if noData is not None and _isNoData(obs_elev_val, noData):
         obs_elev = 0.0
     else:

@@ -923,6 +923,12 @@ def _dem_height_range(dem, nd_lo, nd_hi, has_nd):
     return float(vals.min()), float(vals.max())
 
 
+def _cos_lat(lat, gt):
+    """cos(latitude), kept at least half a pixel away from the poles."""
+    return np.maximum(np.cos(np.radians(lat)),
+                      math.sin(math.radians(abs(gt[5]) / 2.0)))
+
+
 def _compute_directions(gt, srs, cell_az, px_grid, py_grid):
     """Compute per-cell ray direction in pixel space.
 
@@ -961,10 +967,10 @@ def _compute_directions(gt, srs, cell_az, px_grid, py_grid):
     else:
         # Geographic CRS: geotransform gives lng/lat directly
         lat_all = gt[3] + px_grid * gt[4] + py_grid * gt[5]
-        cos_lat = np.maximum(np.cos(np.radians(lat_all)), 0.01)
+        cos_lat = _cos_lat(lat_all, gt)
         az_rad = np.radians(cell_az)
-        dx_geo = np.sin(az_rad) / cos_lat
-        dy_geo = np.cos(az_rad)
+        dx_geo = np.sin(az_rad) / (cos_lat * abs(gt[1]))
+        dy_geo = np.cos(az_rad) / abs(gt[5])
         if gt[5] < 0:
             dy_geo = -dy_geo
         mag = np.maximum(np.sqrt(dx_geo ** 2 + dy_geo ** 2), 1e-12)
@@ -982,8 +988,9 @@ def _compute_step_m(gt, srs, pixel_scale, dx, dy, px_grid, py_grid):
     if srs.IsProjected():
         return np.full(dx.shape, pixel_scale)
     lat = gt[3] + px_grid * gt[4] + py_grid * gt[5]
-    cos_lat = np.maximum(np.cos(np.radians(lat)), 0.01)
-    return pixel_scale * np.sqrt((dx * cos_lat) ** 2 + dy ** 2)
+    cos_lat = _cos_lat(lat, gt)
+    return math.radians(srs.GetSemiMajor()) * np.sqrt(
+        (dx * gt[1] * cos_lat) ** 2 + (dy * gt[5]) ** 2)
 
 
 def _compute_sun_grid(sun_vec_km, obs_az, obs_el, radii_km, flattening,
@@ -1126,7 +1133,7 @@ def _precompute_batch_grid_context(gt, srs, step, out_rows, out_cols,
             ctx['cos_conv'] = np.cos(conv_rad)
     else:
         lat_all = gt[3] + px_grid * gt[4] + py_grid * gt[5]
-        ctx['cos_lat_full'] = np.maximum(np.cos(np.radians(lat_all)), 0.01)
+        ctx['cos_lat_full'] = _cos_lat(lat_all, gt)
 
     return ctx
 
@@ -1185,8 +1192,8 @@ def _fast_source_grid(source_vec_km, obs_az, obs_el, ctx):
                 dy = -interp_cos if gt[5] < 0 else interp_cos
         else:
             cos_lat = ctx['cos_lat_full']
-            dx_geo = interp_sin / cos_lat
-            dy_geo = interp_cos
+            dx_geo = interp_sin / (cos_lat * abs(gt[1]))
+            dy_geo = interp_cos / abs(gt[5])
             if gt[5] < 0:
                 dy_geo = -dy_geo
             mag = np.maximum(np.sqrt(dx_geo ** 2 + dy_geo ** 2), 1e-12)
@@ -1212,8 +1219,8 @@ def _fast_source_grid(source_vec_km, obs_az, obs_el, ctx):
                 dy = np.full((out_rows, out_cols), dy_val)
         else:
             cos_lat = ctx['cos_lat_full']
-            dx_geo = math.sin(az_rad) / cos_lat
-            c_val = math.cos(az_rad)
+            dx_geo = math.sin(az_rad) / (cos_lat * abs(gt[1]))
+            c_val = math.cos(az_rad) / abs(gt[5])
             dy_geo = -c_val if gt[5] < 0 else c_val
             mag = np.maximum(np.sqrt(dx_geo ** 2 + dy_geo ** 2), 1e-12)
             dx = dx_geo / mag

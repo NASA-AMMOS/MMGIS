@@ -290,7 +290,10 @@ def compute_visibility_batch(dem_path, obs_lat, obs_lng, obs_height,
         px_scale_x = abs(gt[1]) * lu
         px_scale_y = abs(gt[5]) * lu
     else:
-        px_scale_x = abs(gt[1]) * math.radians(srs.GetSemiMajor()) * math.cos(math.radians(obs_lat))
+        # Kept at least half a pixel away from the poles, where it would be zero
+        cos_lat = max(math.cos(math.radians(obs_lat)),
+                      math.sin(math.radians(abs(gt[5]) / 2.0)))
+        px_scale_x = abs(gt[1]) * math.radians(srs.GetSemiMajor()) * cos_lat
         px_scale_y = abs(gt[5]) * math.radians(srs.GetSemiMajor())
 
     # Native-resolution window around the observer, bounded by max_radius

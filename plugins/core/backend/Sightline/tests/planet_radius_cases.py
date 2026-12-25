@@ -102,10 +102,73 @@ def tall_dem():
     return {'el': profile[1][1], 'sweepEl': sweep['results'][0]['horizonAngle']}
 
 
+def lit_around_wall(lat, cell_x, cell_y, side, wall, height):
+    """Sightmap result for a source just below and just above a wall."""
+    heights = np.zeros((SIZE, SIZE), dtype=np.float32)
+    if side == 'east':
+        heights[:, OBS + wall:] = height
+    else:
+        heights[:OBS - wall + 1, :] = height
+    path = write_tif('wall', RADII['moon'], heights,
+                     [-(OBS + 0.5) * cell_x, cell_x, 0,
+                      lat + OBS * cell_y, 0, -cell_y])
+    m_per_deg = math.radians(RADII['moon'])
+    dist = wall * (cell_x * m_per_deg * math.cos(math.radians(lat))
+                   if side == 'east' else cell_y * m_per_deg)
+    angle = math.degrees(math.atan2(height, dist))
+    az = 90 if side == 'east' else 0
+    return {'below': is_lit(path, RADII['moon'], az, angle * 0.8),
+            'above': is_lit(path, RADII['moon'], az, angle * 1.1)}
+
+
+def horizon_near_pole():
+    """Global DEM, observer at 89.5 degrees north, wall 10 km to the east."""
+    cell, row = 0.01, 50
+    m_per_deg = math.radians(RADII['moon'])
+    wall = round(10000 / (cell * m_per_deg * math.cos(math.radians(89.5))))
+    heights = np.zeros((300, 36000), dtype=np.float32)
+    heights[:, 18000 + wall:] = 1000.0
+    heights[row, 18000] = 500.0  # only the observer's own cell
+    heights[0, :] = 0.0
+    heights[0, 18100:] = 1.0
+    path = write_tif('pole', RADII['moon'], heights, [-180, cell, 0, 90, 0, -cell])
+    ds = gdal.Open(path)
+    band = ds.GetRasterBand(1)
+    sizes = []
+
+    class Band:
+        def ReadAsArray(self, *args, **kwargs):
+            data = band.ReadAsArray(*args, **kwargs)
+            sizes.append(data.size)
+            return data
+
+        def GetNoDataValue(self):
+            return None
+
+    def horizon(px, py):
+        return HorizonProfile.computeHorizonProfile(
+            ds, Band(), px, py, 0, 4, 50000)
+
+    profile = horizon(18000, row)
+    cells_read = sum(sizes)
+    return {'cellsRead': cells_read, 'cellsInWindow': heights.shape[1] * (row + 166),
+            'dist': profile[1][2], 'el': profile[1][1],
+            'expectedEl': math.degrees(math.atan2(500, 10000)),
+            'outside': [horizon(px, py) for px, py in
+                        ((-1, row), (36000, row), (18000, -1), (18000, 300))],
+            'elAtPole': horizon(18000, 0)[1][1]}
+
+
 def main():
     out = {body: {side: run(body, radius, side) for side in ('east', 'north')}
            for body, radius in RADII.items()}
     out['tall'] = tall_dem()
+    out['wide pixels, wall to the east'] = lit_around_wall(45, 0.002, 0.001, 'east', 100, 1000)
+    out['wide pixels, wall to the north'] = lit_around_wall(45, 0.002, 0.001, 'north', 100, 1000)
+    out['tall pixels, wall to the north'] = lit_around_wall(45, 0.001, 0.002, 'north', 100, 1000)
+    out['89.9 degrees north, wall to the east'] = lit_around_wall(89.9, 0.1, 0.0001, 'east', 100, 100)
+    out['89.9 degrees north, square pixels, wall to the east'] = lit_around_wall(89.9, 0.0004, 0.0004, 'east', 100, 1)
+    out['pole'] = horizon_near_pole()
     return out
 
 

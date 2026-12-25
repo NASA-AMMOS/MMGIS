@@ -41,4 +41,35 @@ test.describe('DEMs stored in degrees', { tag: '@unit' }, () => {
     expect(results.tall.el).toBeGreaterThan(2);
     expect(results.tall.sweepEl).toBeGreaterThan(2);
   });
+
+  for (const scene of [
+    'wide pixels, wall to the east',
+    'wide pixels, wall to the north',
+    'tall pixels, wall to the north',
+    '89.9 degrees north, wall to the east',
+    '89.9 degrees north, square pixels, wall to the east',
+  ]) {
+    test(`a wall only blocks sources below its top (${scene})`, () => {
+      expect(results[scene].below).toBe(false);
+      expect(results[scene].above).toBe(true);
+    });
+  }
+
+  test('the horizon near a pole is found without reading every column', () => {
+    expect(results.pole.cellsRead).toBeLessThan(results.pole.cellsInWindow / 5);
+    expect(results.pole.dist).toBeGreaterThan(9900);
+    expect(results.pole.dist).toBeLessThan(10700);
+    // Needs the height of the observer's exact cell, 500 m above its neighbors.
+    expect(results.pole.el / results.pole.expectedEl).toBeGreaterThan(0.93);
+    expect(results.pole.el / results.pole.expectedEl).toBeLessThan(1.01);
+  });
+
+  test('observers just outside the DEM get an empty horizon', () => {
+    for (const profile of results.pole.outside)
+      expect(profile).toEqual([[0, 0, 0], [90, 0, 0], [180, 0, 0], [270, 0, 0]]);
+  });
+
+  test('observers in the first row at the pole still see terrain', () => {
+    expect(results.pole.elAtPole).toBeGreaterThan(0);
+  });
 });
