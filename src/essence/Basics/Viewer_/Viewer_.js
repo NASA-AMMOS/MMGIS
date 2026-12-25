@@ -626,6 +626,8 @@ function openBuilderOverlay(opts = {}) {
         initialLayerName: currentLayerName,
         initialConfig: opts.initialConfig || null,
         hasFeature: Boolean(Viewer_.feature),
+        selectedFeature: Viewer_.feature || null,
+        mapInstance: Viewer_.Map_?.map || null,
         featureLabel: getFeatureDisplayName(Viewer_.feature),
         featureLayerName: Viewer_.layer?.options?.layerName || null,
         isEditMode,
@@ -1047,6 +1049,7 @@ var Viewer_ = {
             builderState = {
                 ...builderState,
                 hasFeature: false,
+                selectedFeature: null,
                 featureLabel: null,
                 featureLayerName: null,
             }
@@ -1074,6 +1077,7 @@ var Viewer_ = {
             builderState = {
                 ...builderState,
                 hasFeature: Boolean(feature),
+                selectedFeature: feature || null,
                 featureLabel: getFeatureDisplayName(feature),
                 featureLayerName: layerName,
             }

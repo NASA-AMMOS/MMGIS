@@ -1012,14 +1012,14 @@
     overflow: hidden;
 }
 .viewerBuilderPreviewPane {
-    height: 205px;
-    flex-shrink: 0;
+    flex: 1 1 auto;
+    min-height: 220px;
     background: #141617;
-    border-bottom: 1px solid var(--color-a2, #3a3e40);
     padding: 8px 12px 4px;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
+    overflow: hidden;
 }
 .viewerBuilderPreviewBar {
     display: flex;
@@ -1039,15 +1039,22 @@
 .viewerBuilderPreviewCanvas {
     flex: 1;
     width: 100%;
-    min-height: 150px;
+    min-height: 160px;
 }
 .viewerBuilderBody {
-    flex: 1;
+    flex: 0 0 auto;
+    max-height: 52%;
     overflow-y: auto;
-    padding: 12px;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--color-a2, #3a3e40);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+}
+.viewerBuilderOverlay.docked .viewerBuilderBody {
+    flex: 1;
+    max-height: none;
+    border-top: none;
 }
 .viewerBuilderSection {
     display: flex;
@@ -1208,11 +1215,22 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    padding: 4px 8px;
+    padding: 0 8px 0 4px;
     min-height: 34px;
     background: var(--color-a-5, #0f1010);
     border-bottom: 1px solid var(--color-a1, #26292b);
     box-sizing: border-box;
+}
+.viewerModeStripTabs {
+    display: flex;
+    align-items: stretch;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.viewerModeStripTabs::-webkit-scrollbar {
+    display: none;
 }
 .viewerModeStripPills {
     display: flex;

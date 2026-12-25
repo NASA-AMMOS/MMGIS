@@ -15,7 +15,10 @@ import {
     buildDefaultConfigForType,
     CHART_ICONS,
 } from '../graph/GraphBuilder'
-import { featuresToRows } from '../graph/GraphDataAdapters'
+import {
+    featuresToRows,
+    selectScopedFeatures,
+} from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
 
 const PRIMARY_CHART_IDS = ['scatter', 'line', 'bar', 'histogram', 'boxplot']
@@ -132,6 +135,8 @@ export default function GraphBuilderView({
     initialLayerName = null,
     initialConfig = null,
     hasFeature = false,
+    selectedFeature = null,
+    mapInstance = null,
     featureLabel = null,
     featureLayerName = null,
     isEditMode = false,
@@ -144,6 +149,7 @@ export default function GraphBuilderView({
     const [loadingLayer, setLoadingLayer] = useState(false)
     const [showAllCharts, setShowAllCharts] = useState(false)
     const [moreOpen, setMoreOpen] = useState(false)
+    const [viewportTick, setViewportTick] = useState(0)
     const previewElRef = useRef(null)
     const previewChartRef = useRef(null)
 
@@ -151,9 +157,7 @@ export default function GraphBuilderView({
         setLayers(initialLayers)
     }, [initialLayers])
 
-    const [selectedLayerName, setSelectedLayerName] = useState(
-        () => initialLayerName || initialLayers[0]?.name || ''
-    )
+    const selectedLayerName = initialLayerName || layers[0]?.name || ''
 
     const currentLayer = useMemo(
         () => layers.find((l) => l.name === selectedLayerName) || layers[0] || null,
@@ -256,16 +260,6 @@ export default function GraphBuilderView({
         }
     }
 
-    const handleLayerChange = (newName) => {
-        if (!newName) return
-        setSelectedLayerName(newName)
-        const target = layers.find((l) => l.name === newName)
-        const nextFields = inspectLayerFields(target?.features || [], target?.layerData)
-        const nextCfg = buildDefaultConfigForType(chartType, nextFields, { scope })
-        setConfig(nextCfg)
-        pushLive(nextCfg, scope, newName)
-    }
-
     const handleScopeChange = (newScope) => {
         if (!newScope || (newScope === 'feature' && !hasFeature)) return
         setScope(newScope)
@@ -348,9 +342,44 @@ export default function GraphBuilderView({
         return opts
     }
 
-    const featCount = currentLayer?.features?.length || 0
+    // Re-filter features when map pans/zooms while Viewport scope is active
+    useEffect(() => {
+        if (isEditMode || scope !== 'viewport' || !mapInstance?.on) return
+        const onMoveEnd = () => setViewportTick((t) => t + 1)
+        mapInstance.on('moveend', onMoveEnd)
+        return () => {
+            if (typeof mapInstance.off === 'function') {
+                mapInstance.off('moveend', onMoveEnd)
+            }
+        }
+    }, [isEditMode, scope, mapInstance])
 
-    // Live ECharts mini-preview (Option A) — rendered in full-page Ad-Hoc Build mode
+    const scopedFeatures = useMemo(() => {
+        const allFeatures = currentLayer?.features || []
+        if (allFeatures.length === 0) return []
+        let bounds = null
+        if (scope === 'viewport' && mapInstance?.getBounds) {
+            try {
+                const b = mapInstance.getBounds()
+                bounds = {
+                    south: b.getSouth(),
+                    west: b.getWest(),
+                    north: b.getNorth(),
+                    east: b.getEast(),
+                }
+            } catch {
+                bounds = null
+            }
+        }
+        return selectScopedFeatures(allFeatures, scope, {
+            feature: selectedFeature,
+            bounds,
+        })
+    }, [currentLayer, scope, selectedFeature, mapInstance, viewportTick])
+
+    const featCount = scopedFeatures.length
+
+    // Live ECharts graph — fills remaining vertical space above bottom options
     useEffect(() => {
         if (isEditMode) return
         const el = previewElRef.current
@@ -364,7 +393,7 @@ export default function GraphBuilderView({
             return
         }
         try {
-            const rows = featuresToRows(currentLayer?.features || [], config)
+            const rows = featuresToRows(scopedFeatures, config)
             const data = { kind: 'table', rows }
             const option = defaultGraphRegistry.buildOption(
                 chartType,
@@ -373,27 +402,38 @@ export default function GraphBuilderView({
                 { ...config, title: '' }
             )
             if (option) {
-                const compactOption = {
+                const chartOption = {
                     ...option,
                     title: undefined,
-                    toolbox: undefined,
-                    brush: undefined,
-                    dataZoom: undefined,
                     grid: {
-                        left: 44,
-                        right: 16,
-                        top: 14,
-                        bottom: 34,
-                        containLabel: false,
+                        left: 52,
+                        right: 20,
+                        top: 20,
+                        bottom: 42,
+                        containLabel: true,
                     },
                 }
-                chart.setOption(compactOption, true)
+                chart.setOption(chartOption, true)
                 chart.resize()
             }
         } catch {
             chart.clear()
         }
-    }, [isEditMode, currentLayer, config, chartType, featCount])
+    }, [isEditMode, scopedFeatures, config, chartType, featCount])
+
+    // Keep ECharts canvas sized to fill available vertical space
+    useEffect(() => {
+        if (isEditMode) return
+        const el = previewElRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(() => {
+            if (previewChartRef.current) {
+                previewChartRef.current.resize()
+            }
+        })
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [isEditMode])
 
     useEffect(() => {
         return () => {
@@ -403,13 +443,6 @@ export default function GraphBuilderView({
             }
         }
     }, [])
-
-    const layerOptions = layers.map((l) => ({
-        value: l.name,
-        label: l.on
-            ? `${l.displayName} (${l.features.length})`
-            : `${l.displayName} (off — loads on select)`,
-    }))
 
     const xVal = fieldSpec.x ? config[fieldSpec.x.key] || '__none__' : '__none__'
     const yVal = fieldSpec.y ? config[fieldSpec.y.key] || '__none__' : '__none__'
@@ -618,19 +651,24 @@ export default function GraphBuilderView({
                 <div className="viewerBuilderScopeColorRow">
                     <div className="viewerBuilderFieldCol">
                         <span className="viewerBuilderLabel">Scope</span>
-                        <Toggle.Group
-                            value={scope}
-                            onValueChange={(val) => {
-                                if (val) handleScopeChange(val)
-                            }}
-                        >
+                        <Toggle.Group>
                             <Tooltip content="Plot all features in this layer">
-                                <Toggle value="layer" size="sm">
+                                <Toggle
+                                    pressed={scope === 'layer'}
+                                    onPressedChange={() =>
+                                        handleScopeChange('layer')
+                                    }
+                                >
                                     Layer
                                 </Toggle>
                             </Tooltip>
                             <Tooltip content="Plot only features inside current map bounds">
-                                <Toggle value="viewport" size="sm">
+                                <Toggle
+                                    pressed={scope === 'viewport'}
+                                    onPressedChange={() =>
+                                        handleScopeChange('viewport')
+                                    }
+                                >
                                     Viewport
                                 </Toggle>
                             </Tooltip>
@@ -642,9 +680,13 @@ export default function GraphBuilderView({
                                 }
                             >
                                 <Toggle
-                                    value="feature"
-                                    size="sm"
+                                    pressed={scope === 'feature'}
                                     disabled={!hasFeature}
+                                    onPressedChange={() => {
+                                        if (hasFeature) {
+                                            handleScopeChange('feature')
+                                        }
+                                    }}
                                 >
                                     Feature
                                 </Toggle>
@@ -682,31 +724,28 @@ export default function GraphBuilderView({
                     </div>
                 )}
 
-                {/* Collapsible More Options (Size, Label, Layer) */}
-                <Collapsible
-                    open={moreOpen}
-                    onOpenChange={setMoreOpen}
-                    className="viewerBuilderCollapsible"
-                >
-                    <Collapsible.Trigger className="viewerBuilderCollapsibleTrigger">
-                        <span>More Options (Layer, Size, Label)</span>
-                        <i
-                            className={`mdi mdi-chevron-${
-                                moreOpen ? 'up' : 'down'
-                            } mdi-14px`}
-                        />
-                    </Collapsible.Trigger>
-                    <Collapsible.Content className="viewerBuilderCollapsibleContent">
-                        <div className="viewerBuilderFieldCol">
-                            <span className="viewerBuilderLabel">Source Layer</span>
-                            <Select
-                                value={selectedLayerName}
-                                onValueChange={handleLayerChange}
-                                options={layerOptions}
-                                aria-label="Source layer"
+                {/* Collapsible More Options (only when chart has extra options like Size / Label) */}
+                {fieldSpec.more?.length > 0 && (
+                    <Collapsible
+                        open={moreOpen}
+                        onOpenChange={setMoreOpen}
+                        className="viewerBuilderCollapsible"
+                    >
+                        <Collapsible.Trigger className="viewerBuilderCollapsibleTrigger">
+                            <span>
+                                More Options (
+                                {fieldSpec.more
+                                    .map((f) => f.label)
+                                    .join(', ')}
+                                )
+                            </span>
+                            <i
+                                className={`mdi mdi-chevron-${
+                                    moreOpen ? 'up' : 'down'
+                                } mdi-14px`}
                             />
-                        </div>
-                        {fieldSpec.more?.length > 0 && (
+                        </Collapsible.Trigger>
+                        <Collapsible.Content className="viewerBuilderCollapsibleContent">
                             <div className="viewerBuilderTwoCol">
                                 {fieldSpec.more.map((f) => (
                                     <div
@@ -731,30 +770,32 @@ export default function GraphBuilderView({
                                     </div>
                                 ))}
                             </div>
-                        )}
-                    </Collapsible.Content>
-                </Collapsible>
+                        </Collapsible.Content>
+                    </Collapsible>
+                )}
             </div>
 
-            {/* Sticky Bottom Footer */}
-            <div className="viewerBuilderStickyFooter">
-                <Button variant="ghost" size="sm" onClick={onCancel}>
-                    Cancel
-                </Button>
-                <Button
-                    variant="primary"
-                    size="sm"
-                    className="viewerBuilderPrimaryCta"
-                    onClick={() =>
-                        onApply({
-                            layerName: selectedLayerName,
-                            config: { ...config, scope },
-                        })
-                    }
-                >
-                    {isEditMode ? 'Done' : 'Open Full Graph →'}
-                </Button>
-            </div>
+            {/* Footer only in live Edit Mode (Ad-Hoc IS the live graph) */}
+            {isEditMode && (
+                <div className="viewerBuilderStickyFooter">
+                    <Button variant="ghost" size="sm" onClick={onCancel}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        className="viewerBuilderPrimaryCta"
+                        onClick={() =>
+                            onApply({
+                                layerName: selectedLayerName,
+                                config: { ...config, scope },
+                            })
+                        }
+                    >
+                        Done
+                    </Button>
+                </div>
+            )}
         </div>
     )
 }

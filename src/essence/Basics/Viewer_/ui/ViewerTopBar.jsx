@@ -5,6 +5,7 @@ import {
     IconButton,
     IconTextButton,
     Select,
+    Tabs,
     Tooltip,
 } from '../../../../design-system/components'
 
@@ -50,49 +51,26 @@ export default function ViewerTopBar({
 
     return (
         <div className="viewerChromeStack">
-            {/* Band 1: Fixed Top Mode Strip (never jumps around) */}
+            {/* Band 1: Fixed Top Mode Tabs (never jumps around) */}
             {visibleModes.length > 0 && (
                 <div
                     className="viewerModeStrip"
-                    role="tablist"
                     aria-label="Viewer render modes"
                 >
-                    <div className="viewerModeStripPills">
-                        {visibleModes.map((m) => {
-                            const isActive =
-                                !showModeChooser && activeMode === m.id
-                            const isSaved = savedPreferredMode === m.id
-                            const tip =
-                                m.id === 'graph' && m.count === 0
-                                    ? `Graphs — build an ad-hoc graph${
-                                          isSaved ? ' (saved default)' : ''
-                                      }`
-                                    : `${m.label} (${m.count})${
-                                          isSaved ? ' — saved default' : ''
-                                      }`
-                            return (
-                                <Tooltip key={m.id} content={tip}>
-                                    <Button
-                                        size="sm"
-                                        variant={isActive ? 'primary' : 'ghost'}
-                                        className={`viewerModePill${
-                                            isActive ? ' active' : ''
-                                        }`}
-                                        role="tab"
-                                        aria-selected={isActive}
-                                        onClick={() => onSelectMode?.(m.id)}
-                                    >
-                                        <i className={`mdi ${m.icon} mdi-14px`} />
-                                        <span>{m.tag}</span>
-                                        {m.count > 0 && (
-                                            <span className="viewerModeCount">
-                                                {m.count}
-                                            </span>
-                                        )}
-                                    </Button>
-                                </Tooltip>
-                            )
-                        })}
+                    <div className="viewerModeStripTabs">
+                        <Tabs
+                            size="sm"
+                            value={showModeChooser ? '' : activeMode}
+                            onValueChange={(modeId) => onSelectMode?.(modeId)}
+                            tabs={visibleModes.map((m) => ({
+                                value: m.id,
+                                icon: m.icon,
+                                label:
+                                    m.count > 0
+                                        ? `${m.label} (${m.count})`
+                                        : m.label,
+                            }))}
+                        />
                     </div>
 
                     {visibleModes.length >= 2 && onShowModeChooser && (
