@@ -1,0 +1,249 @@
+{
+    "uuid": "c4f8a2b1-7d3e-4c9a-9e12-5b6d8f0a3c7e",
+    "id": "core-tours",
+    "version": "core",
+    "type": "tool",
+    "tier": "core",
+    "overridable": true,
+    "defaultIcon": "flag-variant",
+    "description": "Guided tours and curated sites with optional multi-stop subsites, images, and Markdown descriptions.",
+    "descriptionFull": {
+        "title": "A filterable tour and site browser with optional multi-stop subsites, pan/zoom navigation, curated images, and Markdown descriptions.",
+        "example": {
+            "width": 350,
+            "flyTo": true,
+            "showMapPins": true,
+            "sites": [
+                {
+                    "name": "(str) Display name of the tour or site",
+                    "code": "(str) Unique URL-safe identifier (e.g. 'jezero-delta'). Used for deep links and optional header layer matching.",
+                    "subtitle": "(str, optional) Short region or category label shown under the title",
+                    "lat": "(num) Center latitude in degrees (-90 to 90)",
+                    "lng": "(num) Center longitude in degrees (-180 to 180)",
+                    "zoom": "(num) Map zoom level (integer >= 0)",
+                    "image": "(str, optional) Relative mission asset path (e.g. 'Images/stop1.jpg') or absolute https:// URL",
+                    "imageCaption": "(str, optional) Caption displayed below the image",
+                    "description": "(str, optional) Curated Markdown description",
+                    "layers": ["(str, optional) Layer display names or IDs to turn on when visiting this site"],
+                    "subsites": [
+                        {
+                            "name": "(str) Display name of the subsite stop",
+                            "code": "(str, optional) Unique stop identifier for deep links",
+                            "lat": "(num) Stop latitude in degrees (-90 to 90)",
+                            "lng": "(num) Stop longitude in degrees (-180 to 180)",
+                            "zoom": "(num) Stop map zoom level (integer >= 0)",
+                            "image": "(str, optional) Relative mission path or https:// image URL",
+                            "imageCaption": "(str, optional) Caption below the stop image",
+                            "description": "(str, optional) Curated Markdown description for this stop",
+                            "layers": ["(str, optional) Layer names to turn on at this stop"]
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    "hasVars": true,
+    "name": "Tours",
+    "toolbarPriority": 4,
+    "worksOnMobile": true,
+    "paths": {
+        "ToursTool": "./ToursTool"
+    },
+    "config": {
+        "rows": [
+            {
+                "components": [
+                    {
+                        "field": "variables.width",
+                        "name": "Panel Width (px)",
+                        "description": "Tool panel width in pixels on desktop (default: 350, recommended: 300 to 480).",
+                        "type": "number",
+                        "min": 260,
+                        "max": 600,
+                        "step": 10,
+                        "default": 350,
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.flyTo",
+                        "name": "Smooth Fly-To Navigation",
+                        "description": "Animate map pan and zoom with Leaflet flyTo instead of jumping immediately (default: true).",
+                        "type": "checkbox",
+                        "defaultChecked": true,
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.showMapPins",
+                        "name": "Show Tour Pins on Map",
+                        "description": "Display numbered stop pins and a dashed route line on the 2D map while a tour is open (default: true).",
+                        "type": "checkbox",
+                        "defaultChecked": true,
+                        "width": 4
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.sites",
+                        "name": "Tours & Sites",
+                        "description": "List of tours or single sites. Each entry may optionally define a subsites array to become a multi-stop tour.",
+                        "type": "objectarray",
+                        "width": 12,
+                        "object": [
+                            {
+                                "field": "name",
+                                "name": "Name",
+                                "description": "Display name of the tour or site. Required.",
+                                "type": "text",
+                                "width": 4
+                            },
+                            {
+                                "field": "code",
+                                "name": "Code",
+                                "description": "Unique identifier (letters, numbers, hyphens, underscores). Used for deep links and optional header-layer matching. Required.",
+                                "type": "text",
+                                "width": 2
+                            },
+                            {
+                                "field": "subtitle",
+                                "name": "Subtitle",
+                                "description": "Optional short subtitle or region shown under the site name in the list and header.",
+                                "type": "text",
+                                "width": 6
+                            },
+                            {
+                                "field": "lat",
+                                "name": "Latitude",
+                                "description": "Center latitude in degrees (-90 to 90). Falls back to mission initial view if omitted.",
+                                "type": "number",
+                                "width": 4
+                            },
+                            {
+                                "field": "lng",
+                                "name": "Longitude",
+                                "description": "Center longitude in degrees (-180 to 180). Falls back to mission initial view if omitted.",
+                                "type": "number",
+                                "width": 4
+                            },
+                            {
+                                "field": "zoom",
+                                "name": "Zoom Level",
+                                "description": "Map zoom level (integer >= 0). Falls back to mission initial zoom if omitted.",
+                                "type": "number",
+                                "min": 0,
+                                "step": 1,
+                                "width": 4
+                            },
+                            {
+                                "field": "image",
+                                "name": "Image URL or Mission Path",
+                                "description": "Optional image shown for single sites (or as the list thumbnail). Accepts an https:// URL or a path relative to Missions/<mission>/.",
+                                "type": "text",
+                                "width": 6
+                            },
+                            {
+                                "field": "imageCaption",
+                                "name": "Image Caption",
+                                "description": "Optional caption shown below the image.",
+                                "type": "text",
+                                "width": 6
+                            },
+                            {
+                                "field": "description",
+                                "name": "Description (Markdown)",
+                                "description": "Optional Markdown description shown when viewing this site (supports headings, bold, lists, links, code, blockquotes).",
+                                "type": "textarea",
+                                "width": 12
+                            },
+                            {
+                                "field": "layers",
+                                "name": "Layers to Enable",
+                                "description": "Optional list of layer names to turn on automatically when opening this site.",
+                                "type": "textarray",
+                                "width": 12
+                            },
+                            {
+                                "field": "subsites",
+                                "name": "Subsites (Tour Stops)",
+                                "description": "Optional ordered stops for a multi-stop tour. Users step left/right through these subsites.",
+                                "type": "objectarray",
+                                "width": 12,
+                                "object": [
+                                    {
+                                        "field": "name",
+                                        "name": "Stop Name",
+                                        "description": "Display name of this subsite stop. Required.",
+                                        "type": "text",
+                                        "width": 4
+                                    },
+                                    {
+                                        "field": "code",
+                                        "name": "Stop Code",
+                                        "description": "Optional unique identifier for deep-linking to this stop.",
+                                        "type": "text",
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "lat",
+                                        "name": "Latitude",
+                                        "description": "Stop latitude in degrees (-90 to 90).",
+                                        "type": "number",
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "lng",
+                                        "name": "Longitude",
+                                        "description": "Stop longitude in degrees (-180 to 180).",
+                                        "type": "number",
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "zoom",
+                                        "name": "Zoom Level",
+                                        "description": "Stop map zoom level (integer >= 0).",
+                                        "type": "number",
+                                        "min": 0,
+                                        "step": 1,
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "image",
+                                        "name": "Image URL or Mission Path",
+                                        "description": "Optional image for this stop (https:// URL or path relative to Missions/<mission>/).",
+                                        "type": "text",
+                                        "width": 6
+                                    },
+                                    {
+                                        "field": "imageCaption",
+                                        "name": "Image Caption",
+                                        "description": "Optional caption shown below the stop image.",
+                                        "type": "text",
+                                        "width": 6
+                                    },
+                                    {
+                                        "field": "description",
+                                        "name": "Description (Markdown)",
+                                        "description": "Optional Markdown description for this stop.",
+                                        "type": "textarea",
+                                        "width": 12
+                                    },
+                                    {
+                                        "field": "layers",
+                                        "name": "Layers to Enable",
+                                        "description": "Optional list of layer names to turn on when stepping to this stop.",
+                                        "type": "textarray",
+                                        "width": 12
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    "author": "NASA-AMMOS/MMGIS",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/NASA-AMMOS/MMGIS"
+}

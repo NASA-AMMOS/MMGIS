@@ -4336,6 +4336,61 @@
       }
     },
     {
+      "name": "Tours",
+      "icon": "flag-variant",
+      "js": "ToursTool",
+      "variables": {
+        "width": 350,
+        "flyTo": true,
+        "showMapPins": true,
+        "sites": [
+          {
+            "name": "San Francisco Bay Highlights",
+            "code": "sf-bay-tour",
+            "subtitle": "3-stop coastal & bridge tour",
+            "lat": 37.8,
+            "lng": -122.44,
+            "zoom": 12,
+            "subsites": [
+              {
+                "name": "Golden Gate Bridge",
+                "code": "golden-gate",
+                "lat": 37.8199,
+                "lng": -122.4783,
+                "zoom": 15,
+                "description": "Suspension bridge spanning the **Golden Gate** strait between San Francisco and Marin County.\n\n- Main span: `1,280 m`\n- Opened: May 27, 1937"
+              },
+              {
+                "name": "Alcatraz Island",
+                "code": "alcatraz",
+                "lat": 37.827,
+                "lng": -122.423,
+                "zoom": 16,
+                "description": "Historic island located `2.0 km` offshore in San Francisco Bay, home to the oldest operating lighthouse on the US West Coast."
+              },
+              {
+                "name": "Downtown & Embarcadero",
+                "code": "embarcadero",
+                "lat": 37.7955,
+                "lng": -122.3937,
+                "zoom": 14,
+                "description": "Waterfront boulevard and Ferry Building looking across toward the Bay Bridge and Treasure Island."
+              }
+            ]
+          },
+          {
+            "name": "San Francisco Bay Overview",
+            "code": "sf-overview",
+            "subtitle": "Single site (no subsites)",
+            "lat": 37.8,
+            "lng": -122.4,
+            "zoom": 11,
+            "description": "Regional overview of **San Francisco Bay** and surrounding topography."
+          }
+        ]
+      }
+    },
+    {
       "name": "Draw",
       "icon": "pencil",
       "js": "DrawTool",

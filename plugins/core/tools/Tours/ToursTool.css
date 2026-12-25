@@ -1,0 +1,755 @@
+.tt-root {
+    --tt-drawerInset: 32px;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    color: var(--color-f);
+    font-size: 13px;
+    background: var(--color-a);
+    position: relative;
+    overflow: hidden;
+    overflow: clip;
+}
+
+.tt-root,
+.tt-root * {
+    box-sizing: border-box;
+}
+
+.tt-root :focus-visible {
+    outline: 2px solid var(--color-c);
+    outline-offset: -2px;
+}
+
+.tt-listPane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+}
+
+/* Toolbar — mirrors LayersTool .lt-toolbar */
+.tt-toolbar {
+    flex: 0 0 auto;
+    padding: 4px 8px 6px;
+    border-bottom: 1px solid var(--color-a1-5);
+}
+
+.tt-toolbarTitle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    line-height: 36px;
+    color: var(--color-f, #ccc);
+}
+
+.tt-toolbarTitle > .left,
+.tt-toolbarTitle > .right {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+#toursTool .tt-toolbar .mmgisToolTitle {
+    padding-left: 2px;
+    color: var(--color-f, #ccc);
+}
+
+.tt-helpSlot .mmgisHelpButton {
+    margin: 0 4px;
+}
+
+/* Search bar — mirrors LayersTool .lt-search */
+.tt-searchWrap {
+    position: relative;
+    margin-top: 2px;
+}
+
+.tt-search {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 3px 0 7px;
+    gap: 5px;
+    border: 1px solid var(--color-a2, #45494c);
+    border-radius: 4px;
+    background: var(--color-a1-5);
+}
+
+.tt-search > i {
+    color: var(--color-a5);
+    flex: 0 0 auto;
+}
+
+.tt-search input {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: var(--color-f);
+    font: inherit;
+    padding: 0 !important;
+}
+
+.tt-search > button {
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    padding: 0;
+}
+
+.tt-search:focus-within {
+    border-color: var(--color-c);
+    box-shadow: 0 0 0 1px var(--color-c);
+}
+
+.tt-search input::placeholder {
+    color: var(--color-a4);
+}
+
+/* View bar & filter pill — mirrors LayersTool .lt-viewBar */
+.tt-viewBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 26px;
+    flex: 0 0 auto;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.tt-viewSummary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-a5);
+    font-size: 11.5px;
+}
+
+.tt-viewPill {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 5px;
+    background: var(--color-a1-5);
+    border: 1px solid var(--color-a1);
+}
+
+.tt-viewPill button {
+    padding: 2px 7px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-a4);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background-color 120ms, color 120ms;
+}
+
+.tt-viewPill button:hover {
+    color: var(--color-f);
+}
+
+.tt-viewPill button[aria-pressed='true'] {
+    background: var(--color-accent-active);
+    color: var(--color-c);
+    font-weight: 600;
+}
+
+/* Scrollable sites list — mirrors LayersTool .lt-scroll & .lt-row */
+.tt-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.tt-row {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+    padding: 9px 8px 9px 12px;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-a1-5) 65%, transparent);
+    background-color: var(--color-a);
+    color: var(--color-f);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 120ms;
+}
+
+.tt-row:hover {
+    background-color: color-mix(in srgb, var(--color-a1-5) 75%, var(--color-a));
+}
+
+.tt-row.tt-active {
+    background-color: color-mix(in srgb, var(--color-accent-active) 35%, var(--color-a));
+    box-shadow: inset 3px 0 0 var(--color-c);
+}
+
+.tt-rowThumb {
+    width: 40px;
+    height: 30px;
+    flex: 0 0 40px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--color-a1-5);
+    border: 1px solid var(--color-a1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-a4);
+}
+
+.tt-rowThumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.tt-rowMain {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.tt-rowTitle {
+    font-weight: 500;
+    color: var(--color-f);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tt-rowMeta {
+    font-size: 11px;
+    color: var(--color-a4);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tt-row mark {
+    background: color-mix(in srgb, var(--color-c) 28%, transparent);
+    color: var(--color-f);
+    border-radius: 2px;
+    padding: 0 1px;
+}
+
+.tt-count {
+    flex: 0 0 auto;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: var(--color-a1-5);
+    color: var(--color-a5);
+}
+
+.tt-row.tt-active .tt-count {
+    background: var(--color-accent-active);
+    color: var(--color-c);
+}
+
+.tt-chevron {
+    flex: 0 0 auto;
+    color: var(--color-a4);
+    opacity: 0.7;
+    transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.tt-row:hover .tt-chevron {
+    opacity: 1;
+    transform: translateX(2px);
+}
+
+.tt-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 40px 18px;
+    color: var(--color-a5);
+    text-align: center;
+}
+
+/* Slide-in detail drawer — mirrors LayersTool .lt-settings & .lt-drawerScrim */
+.tt-drawerScrim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.tt-drawerScrim:hover {
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.tt-drawerScrim > i {
+    width: 24px;
+    height: 24px;
+    margin-left: calc((var(--tt-drawerInset) - 24px) / 2);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    font-size: 16px;
+    line-height: 24px;
+    text-align: center;
+    opacity: 0.85;
+    transition: opacity 0.12s ease;
+}
+
+.tt-drawerScrim:hover > i {
+    opacity: 1;
+}
+
+.tt-drawer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: var(--tt-drawerInset);
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    font-size: 13px;
+    border-left: 1px solid var(--color-a1-5);
+    background: var(--color-a);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .tt-drawer {
+        animation: tt-drawerIn 180ms ease-out;
+    }
+
+    .tt-drawerScrim {
+        animation: tt-scrimIn 180ms ease-out;
+    }
+
+    @keyframes tt-drawerIn {
+        from {
+            transform: translateX(100%);
+        }
+        to {
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes tt-scrimIn {
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
+    }
+}
+
+/* Drawer hero — mirrors LayersTool .lt-hero */
+.tt-hero {
+    flex: 0 0 auto;
+    padding: 8px 10px 10px;
+    border-bottom: 1px solid var(--color-a1-5);
+    background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--color-c) 14%, var(--color-a)),
+        var(--color-a)
+    );
+}
+
+.tt-heroTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.tt-heroHeading {
+    min-width: 0;
+    flex: 1;
+}
+
+.tt-heroTitle {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-f);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tt-heroSubtitle {
+    font-size: 11px;
+    color: var(--color-a4);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tt-heroActions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+
+/* Sticky subsite stepper */
+.tt-stepper {
+    flex: 0 0 auto;
+    padding: 7px 10px 8px;
+    background: var(--color-a1-5);
+    border-bottom: 1px solid var(--color-a1);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tt-stepperRow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.tt-stopSelectWrap {
+    flex: 1;
+    min-width: 0;
+}
+
+.tt-stopSelect {
+    width: 100%;
+    height: 28px;
+    font-size: 12px;
+}
+
+.tt-stepDots {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tt-stepDot {
+    flex: 1;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    padding: 0;
+    background: var(--color-a2);
+    cursor: pointer;
+    opacity: 0.45;
+    transition: background-color 140ms, opacity 140ms;
+}
+
+.tt-stepDot:hover {
+    opacity: 0.85;
+}
+
+.tt-stepDot.tt-active {
+    background: var(--color-c);
+    opacity: 1;
+}
+
+/* Drawer body */
+.tt-drawerBody {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.tt-stopHeader {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tt-stopName {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-f);
+    line-height: 1.3;
+}
+
+.tt-stopBadge {
+    flex: 0 0 auto;
+    font-size: 10.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: var(--color-c);
+    background: var(--color-accent-active);
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.tt-figure {
+    margin: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--color-a1);
+    background: var(--color-a-5);
+    cursor: zoom-in;
+    position: relative;
+}
+
+.tt-figure img {
+    width: 100%;
+    max-height: 200px;
+    object-fit: cover;
+    display: block;
+}
+
+.tt-figureCaption {
+    padding: 5px 8px;
+    font-size: 11px;
+    color: var(--color-a4);
+    background: var(--color-a1-5);
+    border-top: 1px solid var(--color-a1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.tt-metaChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.tt-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--color-a1-5);
+    color: var(--color-a5);
+    border: 1px solid var(--color-a1);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tt-chip.tt-layerChip {
+    font-family: inherit;
+    color: var(--color-c);
+    border-color: color-mix(in srgb, var(--color-c) 35%, var(--color-a1));
+}
+
+/* Curated Markdown */
+.tt-markdown {
+    line-height: 1.55;
+    color: var(--color-a6);
+    font-size: 12.5px;
+    word-break: break-word;
+}
+
+.tt-markdown h1,
+.tt-markdown h2,
+.tt-markdown h3,
+.tt-markdown h4 {
+    margin: 10px 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-f);
+}
+
+.tt-markdown p {
+    margin: 0 0 8px;
+}
+
+.tt-markdown ul,
+.tt-markdown ol {
+    margin: 0 0 8px;
+    padding-left: 18px;
+}
+
+.tt-markdown li {
+    margin-bottom: 3px;
+}
+
+.tt-markdown blockquote {
+    margin: 8px 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--color-c);
+    background: var(--color-a1-5);
+    border-radius: 0 4px 4px 0;
+    color: var(--color-a5);
+}
+
+.tt-markdown code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    background: var(--color-a1-5);
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+
+.tt-markdown pre {
+    padding: 8px;
+    border-radius: 4px;
+    background: var(--color-a1-5);
+    overflow-x: auto;
+}
+
+.tt-markdown a {
+    color: var(--color-c);
+    text-decoration: underline;
+}
+
+.tt-markdown strong {
+    color: var(--color-f);
+}
+
+.tt-markdown table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0;
+    font-size: 11.5px;
+}
+
+.tt-markdown th,
+.tt-markdown td {
+    padding: 4px 6px;
+    border: 1px solid var(--color-a1);
+    text-align: left;
+}
+
+.tt-markdown th {
+    background: var(--color-a1-5);
+    color: var(--color-f);
+}
+
+/* Drawer footer */
+.tt-drawerFooter {
+    flex: 0 0 auto;
+    padding: 8px 10px;
+    border-top: 1px solid var(--color-a1-5);
+    background: var(--color-a);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tt-kbdHint {
+    font-size: 10.5px;
+    color: var(--color-a4);
+}
+
+.tt-kbdHint kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 10px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--color-a1-5);
+    border: 1px solid var(--color-a1);
+    color: var(--color-a5);
+}
+
+/* Toast — mirrors LayersTool .lt-toast */
+.tt-toast {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    z-index: 6;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--color-a1, #2b2e30);
+    color: var(--color-f);
+    font-size: 12px;
+    border: 1px solid var(--color-a2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Lightbox modal */
+.tt-lightboxPopup {
+    max-width: min(820px, 92vw);
+    width: auto;
+    padding: 0;
+    overflow: hidden;
+}
+
+.tt-lightboxHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--color-a1-5);
+}
+
+.tt-lightboxImg {
+    display: block;
+    max-width: 88vw;
+    max-height: 74vh;
+    width: auto;
+    height: auto;
+    margin: 0 auto;
+    background: var(--color-a-5);
+}
+
+.tt-lightboxCaption {
+    padding: 8px 14px;
+    font-size: 12px;
+    color: var(--color-a5);
+    background: var(--color-a1-5);
+    border-top: 1px solid var(--color-a1);
+}
+
+/* Leaflet numbered stop markers */
+.tt-mapPin {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--color-a, #1d1f20);
+    color: var(--color-f, #e1e1e1);
+    border: 2px solid var(--color-c, #08aeea);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.tt-mapPin.tt-mapPinActive {
+    background: var(--color-c, #08aeea);
+    color: #0f1010;
+    border-color: #ffffff;
+    transform: scale(1.18);
+    box-shadow: 0 0 0 5px rgba(8, 174, 234, 0.28), 0 2px 8px rgba(0, 0, 0, 0.55);
+}
