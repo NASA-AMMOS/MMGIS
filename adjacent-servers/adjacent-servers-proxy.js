@@ -44,16 +44,18 @@ function isBinaryTilePath(reqPath) {
   );
 }
 
-function enforcePrivateCacheIfProtected(proxyRes, req) {
-  const isPublicSite = siteAccess.guestsAllowed();
-  const hasAuth =
+function shouldEnforcePrivateCache(req) {
+  if (!siteAccess.guestsAllowed()) return true;
+  return Boolean(
     req &&
-    Boolean(
-      req.headers?.cookie ||
+      (req.headers?.cookie ||
         req.headers?.authorization ||
-        (req.principal && req.principal.kind !== "anonymous")
-    );
-  if (isPublicSite && !hasAuth) return;
+        (req.principal && req.principal.kind !== "anonymous"))
+  );
+}
+
+function enforcePrivateCacheIfProtected(proxyRes, req) {
+  if (!shouldEnforcePrivateCache(req)) return;
   const cc = proxyRes.headers["cache-control"];
   if (cc && /\bpublic\b/i.test(cc)) {
     proxyRes.headers["cache-control"] = cc.replace(/\bpublic\b/gi, "private");
@@ -315,8 +317,8 @@ function setupCustomAdjacentServer(app, isDocker, ensureAdmin, ensureUserForAdja
 
 const createSwaggerInterceptor = (path, target) => {
   return responseInterceptor(async (responseBuffer, proxyRes, req, res) => {
-    enforcePrivateCacheIfProtected(proxyRes);
-    if (!siteAccess.guestsAllowed()) {
+    enforcePrivateCacheIfProtected(proxyRes, req);
+    if (shouldEnforcePrivateCache(req)) {
       const cc = res.getHeader("cache-control");
       if (cc && /\bpublic\b/i.test(String(cc))) {
         res.setHeader(

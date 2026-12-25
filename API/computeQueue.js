@@ -119,6 +119,9 @@ function createComputeQueue(options = {}) {
    * client disconnects while waiting.
    */
   function runWithSlot(req, res, fn) {
+    if (res.writableEnded || res.destroyed || res.closed) {
+      return;
+    }
     const ac = new AbortController();
     const onClose = () => {
       if (!res.writableEnded) ac.abort();
@@ -128,7 +131,12 @@ function createComputeQueue(options = {}) {
     acquire(ac.signal)
       .then((release) => {
         res.removeListener("close", onClose);
-        if (res.writableEnded || ac.signal.aborted) {
+        if (
+          res.writableEnded ||
+          res.destroyed ||
+          res.closed ||
+          ac.signal.aborted
+        ) {
           release();
           return;
         }
