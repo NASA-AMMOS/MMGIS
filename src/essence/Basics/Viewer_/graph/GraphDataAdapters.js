@@ -59,6 +59,56 @@ export function getFeatureId(feature, idField) {
 }
 
 /**
+ * Computes the live visible viewport bounds `{ south, west, north, east }`
+ * from a Leaflet map instance using the DOM container's live bounding rect
+ * (so features near the right/bottom edge aren't dropped if Leaflet's cached
+ * `_size` lags behind a panel or window resize), falling back to `getBounds()`.
+ */
+export function getMapViewportBounds(map) {
+    if (!map) return null
+    try {
+        const container =
+            typeof map.getContainer === 'function' ? map.getContainer() : null
+        if (
+            container &&
+            typeof container.getBoundingClientRect === 'function' &&
+            typeof map.containerPointToLatLng === 'function'
+        ) {
+            const rect = container.getBoundingClientRect()
+            if (rect && rect.width > 0 && rect.height > 0) {
+                const nw = map.containerPointToLatLng([0, 0])
+                const se = map.containerPointToLatLng([rect.width, rect.height])
+                if (
+                    nw &&
+                    se &&
+                    Number.isFinite(nw.lat) &&
+                    Number.isFinite(nw.lng) &&
+                    Number.isFinite(se.lat) &&
+                    Number.isFinite(se.lng)
+                ) {
+                    return {
+                        south: Math.min(nw.lat, se.lat),
+                        north: Math.max(nw.lat, se.lat),
+                        west: Math.min(nw.lng, se.lng),
+                        east: Math.max(nw.lng, se.lng),
+                    }
+                }
+            }
+        }
+        const b = typeof map.getBounds === 'function' ? map.getBounds() : null
+        if (!b) return null
+        return {
+            south: b.getSouth(),
+            west: b.getWest(),
+            north: b.getNorth(),
+            east: b.getEast(),
+        }
+    } catch {
+        return null
+    }
+}
+
+/**
  * Extracts a representative [lng, lat] or bounding box for any GeoJSON geometry
  * and checks whether it intersects a Leaflet-like bounds object:
  * { south, west, north, east }.
@@ -106,7 +156,13 @@ export function geometryIntersectsBounds(geometry, bounds) {
     walkCoords(geometry.coordinates)
     if (!Number.isFinite(minLng)) return false
 
-    return maxLng >= west && minLng <= east && maxLat >= south && minLat <= north
+    if (maxLat < south || minLat > north) return false
+    if (east - west >= 360) return true
+    if (maxLng >= west && minLng <= east) return true
+    // Handle world-copy longitude wrapping (±360°) when panned past ±180°
+    if (maxLng + 360 >= west && minLng + 360 <= east) return true
+    if (maxLng - 360 >= west && minLng - 360 <= east) return true
+    return false
 }
 
 /**

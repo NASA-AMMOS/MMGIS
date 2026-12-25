@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import {
     getProp,
+    getMapViewportBounds,
     geometryIntersectsBounds,
     selectScopedFeatures,
     applyTemporalFilter,
@@ -996,5 +997,45 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             { xField: 'rock', yField: 'grade', valueField: '' }
         )
         expect(heatOpt.series[0].data.length).toBe(3)
+    })
+
+    test('getMapViewportBounds uses live container rect so right-edge features are included, and handles ±360 wrapping', () => {
+        // Simulate a Leaflet map whose cached getBounds() is narrower than the
+        // live DOM container width (e.g. right after panel/splitter resize)
+        const mockMap = {
+            getContainer: () => ({
+                getBoundingClientRect: () => ({ width: 1000, height: 600 }),
+            }),
+            containerPointToLatLng: ([x, y]) => ({
+                lat: y === 0 ? 38.0 : 37.0,
+                lng: -123.0 + (x / 1000) * 2.0, // live east = -121.0
+            }),
+            getBounds: () => ({
+                getSouth: () => 37.0,
+                getNorth: () => 38.0,
+                getWest: () => -123.0,
+                getEast: () => -121.5, // stale east would drop feature at -121.2
+            }),
+        }
+        const bounds = getMapViewportBounds(mockMap)
+        expect(bounds).toEqual({
+            south: 37.0,
+            north: 38.0,
+            west: -123.0,
+            east: -121.0,
+        })
+
+        const rightEdgeFeature = {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [-121.2, 37.5] },
+            properties: { name: 'Right Edge' },
+        }
+        expect(geometryIntersectsBounds(rightEdgeFeature.geometry, bounds)).toBe(true)
+
+        // Wrapped world copy (+360° east)
+        const wrappedBounds = { south: 37.0, north: 38.0, west: 237.0, east: 239.0 }
+        expect(
+            geometryIntersectsBounds(rightEdgeFeature.geometry, wrappedBounds)
+        ).toBe(true)
     })
 })

@@ -50,7 +50,9 @@ import VideoPreview from "../components/VideoPreview/VideoPreview";
 import ColorButton from "../components/ColorButton/ColorButton";
 import ThemePreview from "../components/ThemePreview/ThemePreview";
 import InteractionEditor from "../components/Tabs/Layers/Interactions/InteractionEditor";
-import GraphsEditor from "../components/Tabs/Layers/Graphs/GraphsEditor";
+import ObjectArraySidebarEditor, {
+  ObjectArrayAccordionEditor,
+} from "./ObjectArraySidebarEditor";
 import MDEditor from "@uiw/react-md-editor";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
@@ -1822,10 +1824,128 @@ const getComponent = (
         com.object.forEach((obj) => {
           if (typeof obj.field !== "string") return;
           // A path can't be a key; it's written when the field is first edited.
-          if (obj.field.indexOf(".") === -1) next[obj.field] = null;
+          if (obj.field.indexOf(".") === -1) {
+            next[obj.field] = obj.default !== undefined ? obj.default : null;
+          }
         });
+        if (com.idField && !next[com.idField]) {
+          const prefix = com.idPrefix || "item";
+          next[com.idField] = `${prefix}_${Date.now().toString(36)}_${Math.random()
+            .toString(36)
+            .slice(2, 6)}`;
+        }
         return next;
       };
+
+      const commitArray = (mutate) => {
+        let target;
+        if (tool) target = getToolFromConfiguration(tool.name, configuration);
+        else if (component)
+          target = getComponentFromConfiguration(component.name, configuration);
+        else if (layer) target = getLayerByUUID(configuration.layers, layer.uuid);
+        else target = configuration;
+
+        let next = getIn(target, arrayField.split("."), []);
+        next = JSON.parse(JSON.stringify(next));
+        if (typeof next.push !== "function") next = [];
+        const mutated = mutate(next);
+        const finalNext = Array.isArray(mutated) ? mutated : next;
+
+        if (tool) updateConfiguration(arrayField, finalNext, configuration);
+        else if (component) updateConfiguration(arrayField, finalNext);
+        else updateConfiguration(arrayField, finalNext, layer);
+      };
+
+      // Depth-aware layout:
+      // - Depth 0 (top-level) with layout === "sidebar" renders the left
+      //   master-detail sidebar editor.
+      // - Nested objectarrays (forceField set, depth >= 1) or layout === "accordion"
+      //   render compact collapsible accordion rows with reorder/clone/delete
+      //   so nesting never spawns a second sidebar.
+      const isNestedObjectArray = Boolean(forceField);
+      const useSidebarLayout = com.layout === "sidebar" && !isNestedObjectArray;
+      const useAccordionLayout =
+        com.layout === "accordion" ||
+        (isNestedObjectArray && com.layout !== "inline");
+
+      if (useSidebarLayout || useAccordionLayout) {
+        const EditorComp = useSidebarLayout
+          ? ObjectArraySidebarEditor
+          : ObjectArrayAccordionEditor;
+        return (
+          <EditorComp
+            com={com}
+            items={items}
+            itemValue={itemValue}
+            passesShowIf={passesShowIf}
+            renderField={(icom, _idx2, selectedItem, selectedIdx) =>
+              getComponent(
+                icom,
+                configuration,
+                layer,
+                tool,
+                component,
+                updateConfiguration,
+                c,
+                inlineHelp,
+                itemValue(selectedItem, icom.field),
+                `${arrayField}.${selectedIdx}.${icom.field}`,
+                dispatch,
+                fieldDefaults
+              )
+            }
+            onAdd={() => {
+              commitArray((next) => {
+                next.push(newItem());
+              });
+            }}
+            onRemove={(idx) => {
+              commitArray((next) => {
+                next.splice(idx, 1);
+              });
+            }}
+            onClone={(idx) => {
+              commitArray((next) => {
+                if (idx < 0 || idx >= next.length) return;
+                const cloned = JSON.parse(JSON.stringify(next[idx]));
+                if (com.idField) {
+                  const prefix = com.idPrefix || "item";
+                  cloned[com.idField] = `${prefix}_${Date.now().toString(
+                    36
+                  )}_${Math.random().toString(36).slice(2, 6)}`;
+                }
+                const labelKey =
+                  com.itemLabelField ||
+                  (cloned.title != null
+                    ? "title"
+                    : cloned.name != null
+                    ? "name"
+                    : cloned.value != null
+                    ? "value"
+                    : null);
+                if (labelKey && typeof cloned[labelKey] === "string") {
+                  cloned[labelKey] = `${cloned[labelKey]} (copy)`;
+                }
+                next.splice(idx + 1, 0, cloned);
+              });
+            }}
+            onMove={(fromIdx, toIdx) => {
+              commitArray((next) => {
+                if (
+                  fromIdx < 0 ||
+                  fromIdx >= next.length ||
+                  toIdx < 0 ||
+                  toIdx >= next.length
+                ) {
+                  return;
+                }
+                const [moved] = next.splice(fromIdx, 1);
+                next.splice(toIdx, 0, moved);
+              });
+            }}
+          />
+        );
+      }
 
       items.forEach((item, idx) => {
         section.push(
@@ -2012,13 +2132,6 @@ const getComponent = (
               dispatch
             )
           }
-          updateConfiguration={updateConfiguration}
-        />
-      );
-    case "graphs":
-      return (
-        <GraphsEditor
-          layer={layer}
           updateConfiguration={updateConfiguration}
         />
       );

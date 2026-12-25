@@ -20,6 +20,7 @@ import {
 import {
     featuresToRows,
     selectScopedFeatures,
+    getMapViewportBounds,
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
 
@@ -576,35 +577,37 @@ export default function GraphBuilderView({
         return opts
     }
 
-    // Re-filter features when map pans/zooms while Viewport scope is active
+    // Re-filter features when map pans, zooms, or resizes while Viewport scope is active
     useEffect(() => {
         if (isEditMode || scope !== 'viewport' || !mapInstance?.on) return
-        const onMoveEnd = () => setViewportTick((t) => t + 1)
-        mapInstance.on('moveend', onMoveEnd)
+        const onViewportChange = () => setViewportTick((t) => t + 1)
+        mapInstance.on('moveend', onViewportChange)
+        mapInstance.on('zoomend', onViewportChange)
+        mapInstance.on('resize', onViewportChange)
+        let ro = null
+        const mapEl =
+            typeof mapInstance.getContainer === 'function'
+                ? mapInstance.getContainer()
+                : null
+        if (mapEl && typeof ResizeObserver !== 'undefined') {
+            ro = new ResizeObserver(onViewportChange)
+            ro.observe(mapEl)
+        }
         return () => {
             if (typeof mapInstance.off === 'function') {
-                mapInstance.off('moveend', onMoveEnd)
+                mapInstance.off('moveend', onViewportChange)
+                mapInstance.off('zoomend', onViewportChange)
+                mapInstance.off('resize', onViewportChange)
             }
+            if (ro) ro.disconnect()
         }
     }, [isEditMode, scope, mapInstance])
 
     const scopedFeatures = useMemo(() => {
         const allFeatures = currentLayer?.features || []
         if (allFeatures.length === 0) return []
-        let bounds = null
-        if (scope === 'viewport' && mapInstance?.getBounds) {
-            try {
-                const b = mapInstance.getBounds()
-                bounds = {
-                    south: b.getSouth(),
-                    west: b.getWest(),
-                    north: b.getNorth(),
-                    east: b.getEast(),
-                }
-            } catch {
-                bounds = null
-            }
-        }
+        const bounds =
+            scope === 'viewport' ? getMapViewportBounds(mapInstance) : null
         return selectScopedFeatures({
             scope,
             activeFeature: selectedFeature,

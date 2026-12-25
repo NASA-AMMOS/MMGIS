@@ -10,6 +10,7 @@ import TimeControl from '../../TimeControl_/TimeControl'
 import {
     acquireGraphData,
     getFeatureId,
+    getMapViewportBounds,
     getProp,
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
@@ -257,14 +258,7 @@ function listOverlayableLayers(excludeLayerName, config) {
 }
 
 function getMapBoundsObject(map_) {
-    const b = map_?.map?.getBounds?.()
-    if (!b) return null
-    return {
-        south: b.getSouth(),
-        west: b.getWest(),
-        north: b.getNorth(),
-        east: b.getEast(),
-    }
+    return getMapViewportBounds(map_?.map)
 }
 
 function getCurrentTimeState() {
@@ -380,6 +374,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let overlayGroups = []
     let requestToken = 0
     let moveEndHandler = null
+    let mapResizeObserver = null
     let layerDataUpdatedHandler = null
     const treeCache = new Map()
 
@@ -1244,7 +1239,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const map = hostApi?.getMap()?.map
         if (map && moveEndHandler) {
             map.off('moveend', moveEndHandler)
+            map.off('zoomend', moveEndHandler)
+            map.off('resize', moveEndHandler)
             moveEndHandler = null
+        }
+        if (mapResizeObserver) {
+            mapResizeObserver.disconnect()
+            mapResizeObserver = null
         }
         if (layerDataUpdatedHandler && typeof document !== 'undefined') {
             document.removeEventListener(
@@ -1271,6 +1272,16 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 loadAndRender()
             }
             map.on('moveend', moveEndHandler)
+            map.on('zoomend', moveEndHandler)
+            map.on('resize', moveEndHandler)
+            const mapEl =
+                typeof map.getContainer === 'function'
+                    ? map.getContainer()
+                    : null
+            if (mapEl && typeof ResizeObserver !== 'undefined') {
+                mapResizeObserver = new ResizeObserver(moveEndHandler)
+                mapResizeObserver.observe(mapEl)
+            }
         }
 
         if (typeof document !== 'undefined') {
