@@ -450,10 +450,74 @@ function validateMetaconfig(
           errors.push(
             `${where}: '${comLabel}.options' is required for type '${com.type}' (or an 'optionsFrom' provider)`
           );
-        if (com.type === "objectarray" && !Array.isArray(com.object))
-          errors.push(
-            `${where}: '${comLabel}.object' must be an array describing each item's fields`
-          );
+        if (com.type === "objectarray") {
+          if (!Array.isArray(com.object)) {
+            errors.push(
+              `${where}: '${comLabel}.object' must be an array describing each item's fields`
+            );
+          } else {
+            const declaredFields = new Set(
+              com.object
+                .filter((o) => o && typeof o.field === "string")
+                .map((o) => o.field)
+            );
+            if (
+              com.layout !== undefined &&
+              !["inline", "sidebar", "accordion"].includes(com.layout)
+            ) {
+              errors.push(
+                `${where}: '${comLabel}.layout' must be one of 'inline', 'sidebar', or 'accordion'`
+              );
+            }
+            for (const strKey of [
+              "listTitle",
+              "addLabel",
+              "itemNoun",
+              "itemLabelField",
+              "idField",
+              "idPrefix",
+              "infoBlurb",
+              "emptyText",
+            ]) {
+              if (com[strKey] !== undefined && typeof com[strKey] !== "string") {
+                errors.push(
+                  `${where}: '${comLabel}.${strKey}' must be a string`
+                );
+              }
+            }
+            if (
+              com.itemLabelField &&
+              !declaredFields.has(com.itemLabelField)
+            ) {
+              errors.push(
+                `${where}: '${comLabel}.itemLabelField' ('${com.itemLabelField}') must match a declared field in '${comLabel}.object'`
+              );
+            }
+            if (com.idField && !declaredFields.has(com.idField)) {
+              errors.push(
+                `${where}: '${comLabel}.idField' ('${com.idField}') must match a declared field in '${comLabel}.object'`
+              );
+            }
+            if (com.itemMetaFields !== undefined) {
+              if (
+                !Array.isArray(com.itemMetaFields) ||
+                com.itemMetaFields.some((f) => typeof f !== "string")
+              ) {
+                errors.push(
+                  `${where}: '${comLabel}.itemMetaFields' must be an array of field name strings`
+                );
+              } else {
+                com.itemMetaFields.forEach((mf) => {
+                  if (!declaredFields.has(mf)) {
+                    errors.push(
+                      `${where}: '${comLabel}.itemMetaFields' entry '${mf}' must match a declared field in '${comLabel}.object'`
+                    );
+                  }
+                });
+              }
+            }
+          }
+        }
         // A malformed condition is worse than none: Maker reads it as "no test
         // to fail" and draws a control that was meant to stay hidden.
         if (com.showIf !== undefined) {

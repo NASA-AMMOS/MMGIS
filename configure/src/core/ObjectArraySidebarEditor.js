@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { makeStyles } from "@mui/styles";
 
 import Box from "@mui/material/Box";
@@ -16,45 +16,90 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import UndoIcon from "@mui/icons-material/Undo";
 
 import { safeHTML } from "./Sanitize";
 
+// Note: Configure's light theme defines swatches.grey on an inverted scale:
+// grey[100] = #1d1f20 (near-black text), grey[400] = #555 (secondary text),
+// grey[800] = #dcdcdc (borders), grey[900] = #f4f5f5 / grey[950] = #f8f9fa / grey[1000] = #ffffff (light surfaces).
 const useStyles = makeStyles((theme) => ({
   root: {
     display: "flex",
-    gap: "16px",
+    gap: "18px",
     minHeight: "420px",
     width: "100%",
     marginTop: "6px",
-    alignItems: "stretch",
+    alignItems: "flex-start",
+    [theme.breakpoints.down("md")]: {
+      flexDirection: "column",
+    },
   },
   sidebar: {
-    width: "272px",
+    width: "280px",
     flexShrink: 0,
+    position: "sticky",
+    top: "0px",
+    maxHeight: "calc(100vh - 220px)",
     display: "flex",
     flexDirection: "column",
-    borderRight: `1px solid ${theme.palette.swatches?.grey?.[300] || "#333"}`,
+    borderRight: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
     paddingRight: "14px",
+    [theme.breakpoints.down("md")]: {
+      width: "100%",
+      position: "static",
+      maxHeight: "none",
+      borderRight: "none",
+      borderBottom: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
+      paddingRight: 0,
+      paddingBottom: "14px",
+    },
   },
   sidebarHeader: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     gap: "8px",
-    marginBottom: "10px",
+    marginBottom: "8px",
   },
   sidebarTitle: {
-    fontSize: "13px",
-    fontWeight: 600,
-    letterSpacing: "0.4px",
+    fontSize: "12px",
+    fontWeight: 700,
+    letterSpacing: "0.5px",
     textTransform: "uppercase",
-    color: theme.palette.swatches?.grey?.[700] || "#ccc",
+    color: theme.palette.swatches?.grey?.[300] || "#3a3e40",
+    whiteSpace: "nowrap",
   },
   addBtn: {
     minWidth: "auto !important",
     padding: "4px 10px !important",
     fontSize: "12px !important",
     textTransform: "none !important",
+    whiteSpace: "nowrap !important",
+    flexShrink: 0,
+  },
+  infoBlurb: {
+    marginBottom: "10px",
+    padding: "8px 10px",
+    borderRadius: "4px",
+    fontSize: "12px",
+    lineHeight: 1.4,
+    color: theme.palette.swatches?.grey?.[400] || "#555",
+    background: theme.palette.swatches?.grey?.[900] || "#f4f5f5",
+    border: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
+  },
+  undoBanner: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+    marginBottom: "8px",
+    padding: "6px 10px",
+    borderRadius: "4px",
+    fontSize: "12px",
+    color: theme.palette.swatches?.grey?.[200] || "#222",
+    background: theme.palette.swatches?.grey?.[850] || "#efefef",
+    border: `1px solid ${theme.palette.swatches?.grey?.[700] || "#ccc"}`,
   },
   list: {
     flex: 1,
@@ -69,31 +114,46 @@ const useStyles = makeStyles((theme) => ({
     flexDirection: "column",
     gap: "4px",
     padding: "8px 10px",
-    borderRadius: "4px",
-    cursor: "pointer",
-    border: `1px solid ${theme.palette.swatches?.grey?.[300] || "#333"}`,
-    background: theme.palette.swatches?.grey?.[100] || "rgba(255,255,255,0.03)",
+    borderRadius: "5px",
+    border: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
+    background: theme.palette.swatches?.grey?.[950] || "#f8f9fa",
+    color: theme.palette.swatches?.grey?.[100] || "#1d1f20",
     transition: "background 0.12s ease, border-color 0.12s ease",
     "&:hover": {
-      background:
-        theme.palette.swatches?.grey?.[200] || "rgba(255,255,255,0.06)",
+      background: theme.palette.swatches?.grey?.[900] || "#f0f2f4",
     },
+  },
+  listItemDisabled: {
+    opacity: 0.62,
   },
   listItemSelected: {
     borderColor: `${theme.palette.accent?.main || "#08aeea"} !important`,
-    background: `${
-      theme.palette.swatches?.grey?.[200] || "rgba(8,174,234,0.1)"
-    } !important`,
+    borderLeftWidth: "3px !important",
+    background: `${theme.palette.swatches?.grey?.[1000] || "#ffffff"} !important`,
+    boxShadow: "0 1px 4px rgba(0, 0, 0, 0.08)",
   },
-  listItemTop: {
+  selectButton: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: "6px",
+    width: "100%",
+    padding: 0,
+    margin: 0,
+    border: "none",
+    background: "transparent",
+    textAlign: "left",
+    cursor: "pointer",
+    color: "inherit",
+    font: "inherit",
+    borderRadius: "3px",
+    "&:focus-visible": {
+      outline: `2px solid ${theme.palette.accent?.main || "#08aeea"}`,
+      outlineOffset: "2px",
+    },
   },
   listItemTitle: {
     fontSize: "13px",
     fontWeight: 600,
+    color: theme.palette.swatches?.grey?.[100] || "#1d1f20",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -101,18 +161,40 @@ const useStyles = makeStyles((theme) => ({
   },
   listItemIndex: {
     fontSize: "11px",
-    opacity: 0.65,
+    color: theme.palette.swatches?.grey?.[400] || "#666",
     marginRight: "6px",
     fontFamily: "monospace",
+  },
+  listItemFooter: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "6px",
+    flexWrap: "wrap",
   },
   listItemMeta: {
     display: "flex",
     flexWrap: "wrap",
     gap: "4px",
+    flex: 1,
+    minWidth: 0,
   },
   metaChip: {
     height: "18px !important",
     fontSize: "10px !important",
+    color: `${theme.palette.swatches?.grey?.[300] || "#3a3e40"} !important`,
+    borderColor: `${theme.palette.swatches?.grey?.[700] || "#c4c4c4"} !important`,
+    background: `${theme.palette.swatches?.grey?.[1000] || "#ffffff"} !important`,
+    "& .MuiChip-label": {
+      padding: "0 6px !important",
+    },
+  },
+  offChip: {
+    height: "18px !important",
+    fontSize: "10px !important",
+    fontWeight: 600,
+    color: `${theme.palette.swatches?.grey?.[400] || "#555"} !important`,
+    borderColor: `${theme.palette.swatches?.grey?.[600] || "#aaa"} !important`,
     "& .MuiChip-label": {
       padding: "0 6px !important",
     },
@@ -121,21 +203,15 @@ const useStyles = makeStyles((theme) => ({
     display: "flex",
     alignItems: "center",
     justifyContent: "flex-end",
-    gap: "2px",
-    marginTop: "2px",
+    gap: "1px",
+    flexShrink: 0,
   },
   actionIcon: {
     padding: "3px !important",
-  },
-  infoBlurb: {
-    marginTop: "12px",
-    padding: "10px 12px",
-    borderRadius: "4px",
-    fontSize: "12px",
-    lineHeight: 1.45,
-    color: theme.palette.swatches?.grey?.[600] || "#aaa",
-    background: theme.palette.swatches?.grey?.[100] || "rgba(255,255,255,0.03)",
-    border: `1px solid ${theme.palette.swatches?.grey?.[300] || "#333"}`,
+    color: `${theme.palette.swatches?.grey?.[300] || "#3a3e40"} !important`,
+    "&.Mui-disabled": {
+      color: `${theme.palette.swatches?.grey?.[700] || "#bdbdbd"} !important`,
+    },
   },
   detail: {
     flex: 1,
@@ -147,13 +223,15 @@ const useStyles = makeStyles((theme) => ({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: "8px",
     paddingBottom: "10px",
     marginBottom: "14px",
-    borderBottom: `1px solid ${theme.palette.swatches?.grey?.[300] || "#333"}`,
+    borderBottom: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
   },
   detailTitle: {
     fontSize: "15px",
     fontWeight: 600,
+    color: theme.palette.swatches?.grey?.[100] || "#1d1f20",
   },
   emptyState: {
     flex: 1,
@@ -161,19 +239,21 @@ const useStyles = makeStyles((theme) => ({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    padding: "32px 20px",
+    padding: "36px 20px",
     textAlign: "center",
-    gap: "12px",
-    color: theme.palette.swatches?.grey?.[600] || "#999",
-    border: `1px dashed ${theme.palette.swatches?.grey?.[300] || "#444"}`,
+    gap: "10px",
+    color: theme.palette.swatches?.grey?.[400] || "#555",
+    background: theme.palette.swatches?.grey?.[950] || "#f8f9fa",
+    border: `1px dashed ${theme.palette.swatches?.grey?.[700] || "#ccc"}`,
     borderRadius: "6px",
   },
   accRoot: {
     width: "100%",
-    border: `1px solid ${theme.palette.swatches?.grey?.[300] || "#333"}`,
+    border: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
     borderRadius: "6px",
     padding: "12px 14px",
-    background: theme.palette.swatches?.grey?.[100] || "rgba(255,255,255,0.02)",
+    background: theme.palette.swatches?.grey?.[900] || "#f4f5f5",
+    color: theme.palette.swatches?.grey?.[100] || "#1d1f20",
   },
   accHeader: {
     display: "flex",
@@ -185,29 +265,37 @@ const useStyles = makeStyles((theme) => ({
   accTitle: {
     fontSize: "13px",
     fontWeight: 600,
+    color: theme.palette.swatches?.grey?.[100] || "#1d1f20",
   },
   accDesc: {
     fontSize: "12px",
-    color: theme.palette.swatches?.grey?.[500] || "#999",
+    color: theme.palette.swatches?.grey?.[400] || "#555",
     marginTop: "2px",
   },
   accRow: {
-    border: `1px solid ${theme.palette.swatches?.grey?.[300] || "#333"}`,
+    border: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
     borderRadius: "4px",
     marginBottom: "6px",
-    overflow: "hidden",
-    background: theme.palette.swatches?.grey?.[100] || "rgba(255,255,255,0.03)",
+    background: theme.palette.swatches?.grey?.[1000] || "#ffffff",
+    // Do NOT set overflow: hidden here — ColorButton ChromePicker overflows downward.
+  },
+  accRowOpen: {
+    borderLeft: `3px solid ${theme.palette.accent?.main || "#08aeea"}`,
   },
   accSummary: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     gap: "8px",
-    padding: "6px 10px",
+    padding: "7px 10px",
     cursor: "pointer",
+    borderRadius: "4px",
     "&:hover": {
-      background:
-        theme.palette.swatches?.grey?.[200] || "rgba(255,255,255,0.06)",
+      background: theme.palette.swatches?.grey?.[950] || "#f8f9fa",
+    },
+    "&:focus-visible": {
+      outline: `2px solid ${theme.palette.accent?.main || "#08aeea"}`,
+      outlineOffset: "-2px",
     },
   },
   accSummaryLeft: {
@@ -219,30 +307,57 @@ const useStyles = makeStyles((theme) => ({
   },
   accBody: {
     padding: "12px",
-    borderTop: `1px solid ${theme.palette.swatches?.grey?.[300] || "#333"}`,
+    borderTop: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
+    background: theme.palette.swatches?.grey?.[1000] || "#ffffff",
+    borderBottomLeftRadius: "4px",
+    borderBottomRightRadius: "4px",
   },
   accSwatch: {
-    width: "12px",
-    height: "12px",
+    width: "13px",
+    height: "13px",
     borderRadius: "3px",
-    border: "1px solid rgba(255,255,255,0.25)",
+    border: "1px solid rgba(0, 0, 0, 0.25)",
     flexShrink: 0,
   },
 }));
 
+const META_LABELS = {
+  geojson: "GeoJSON",
+  dataset: "Dataset",
+  geodataset: "Geodataset",
+  imageOverlay: "Image Overlay",
+  boxplot: "Box Plot",
+  layer: "Layer",
+  viewport: "Viewport",
+  feature: "Feature",
+};
+
+function formatMetaValue(val) {
+  const s = String(val);
+  return META_LABELS[s] || s;
+}
+
+function getSwatchColor(item) {
+  if (!item || typeof item !== "object") return null;
+  for (const key of ["color", "fillColor", "strokeColor"]) {
+    const raw = item[key];
+    if (typeof raw !== "string") continue;
+    const v = raw.trim();
+    if (
+      /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ||
+      /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(\s*,\s*(0|1|0?\.\d+))?\s*\)$/i.test(
+        v
+      )
+    ) {
+      return v;
+    }
+  }
+  return null;
+}
+
 /**
  * Generic master-detail sidebar editor for `objectarray` metaconfig entries
  * that declare `"layout": "sidebar"`.
- *
- * Metadata supported on the `objectarray` component in `plugin.json`:
- * - `listTitle`: Sidebar header label (defaults to `com.name`)
- * - `addLabel`: Add button label (defaults to `"Add"`)
- * - `itemNoun`: Singular noun for fallback titles/empty states (defaults to `"Item"`)
- * - `itemLabelField`: Field name on each item used as its list title (fallback: `title`, `name`, `id`)
- * - `itemMetaFields`: Array of field names rendered as compact chips under each item's title
- * - `idField` / `idPrefix`: Optional field auto-populated with a unique id on add/clone
- * - `infoBlurb`: Optional callout text at the bottom of the sidebar (falls back to `com.description`)
- * - `emptyText`: Optional empty-state message when the array has no items
  */
 export default function ObjectArraySidebarEditor({
   com,
@@ -252,11 +367,14 @@ export default function ObjectArraySidebarEditor({
   renderField,
   onAdd,
   onRemove,
+  onRestore,
   onClone,
   onMove,
 }) {
   const c = useStyles();
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [lastDeleted, setLastDeleted] = useState(null);
+  const detailRef = useRef(null);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -269,7 +387,7 @@ export default function ObjectArraySidebarEditor({
   const itemNoun = com.itemNoun || "Item";
   const listTitle = com.listTitle || com.name || "Items";
   const addLabel = com.addLabel || `Add ${itemNoun}`;
-  const infoText = com.infoBlurb || com.description || "";
+  const infoText = com.infoBlurb || "";
   const metaFields = Array.isArray(com.itemMetaFields)
     ? com.itemMetaFields
     : [];
@@ -288,16 +406,31 @@ export default function ObjectArraySidebarEditor({
     return `${itemNoun} ${idx + 1}`;
   };
 
+  const scrollDetailIntoView = () => {
+    if (detailRef.current && typeof detailRef.current.scrollIntoView === "function") {
+      detailRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  };
+
+  const handleSelect = (idx) => {
+    setSelectedIdx(idx);
+    scrollDetailIntoView();
+  };
+
   const handleAdd = () => {
     const nextIdx = items.length;
+    setLastDeleted(null);
     onAdd();
     setSelectedIdx(nextIdx);
+    scrollDetailIntoView();
   };
 
   const handleClone = (e, idx) => {
     e.stopPropagation();
+    setLastDeleted(null);
     onClone(idx);
     setSelectedIdx(idx + 1);
+    scrollDetailIntoView();
   };
 
   const handleMove = (e, idx, delta) => {
@@ -314,12 +447,28 @@ export default function ObjectArraySidebarEditor({
 
   const handleRemove = (e, idx) => {
     if (e) e.stopPropagation();
+    const removed = items[idx];
+    const label = getItemLabel(removed, idx);
+    if (removed && typeof onRestore === "function") {
+      setLastDeleted({
+        item: JSON.parse(JSON.stringify(removed)),
+        idx,
+        label,
+      });
+    }
     onRemove(idx);
     if (selectedIdx >= items.length - 1) {
       setSelectedIdx(Math.max(0, items.length - 2));
     } else if (idx < selectedIdx) {
       setSelectedIdx(Math.max(0, selectedIdx - 1));
     }
+  };
+
+  const handleUndo = () => {
+    if (!lastDeleted || typeof onRestore !== "function") return;
+    onRestore(lastDeleted.item, lastDeleted.idx);
+    setSelectedIdx(Math.min(lastDeleted.idx, items.length));
+    setLastDeleted(null);
   };
 
   const safeIdx =
@@ -344,34 +493,70 @@ export default function ObjectArraySidebarEditor({
           </Button>
         </Box>
 
+        {infoText && (
+          <Box
+            className={c.infoBlurb}
+            dangerouslySetInnerHTML={{ __html: safeHTML(infoText) }}
+          />
+        )}
+
+        {lastDeleted && (
+          <Box className={c.undoBanner} role="status">
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              Deleted "{lastDeleted.label}"
+            </span>
+            <Button
+              size="small"
+              startIcon={<UndoIcon sx={{ fontSize: 14 }} />}
+              onClick={handleUndo}
+              sx={{ minWidth: "auto", padding: "1px 6px", fontSize: "11px", textTransform: "none" }}
+            >
+              Undo
+            </Button>
+          </Box>
+        )}
+
         <Box className={c.list}>
           {items.map((item, idx) => {
             const isSelected = idx === safeIdx;
             const label = getItemLabel(item, idx);
+            const isOff = item && item.enabled === false;
             return (
               <Box
                 key={idx}
                 className={`${c.listItem} ${
                   isSelected ? c.listItemSelected : ""
-                }`}
-                onClick={() => setSelectedIdx(idx)}
+                } ${isOff ? c.listItemDisabled : ""}`}
               >
-                <Box className={c.listItemTop}>
+                <button
+                  type="button"
+                  className={c.selectButton}
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => handleSelect(idx)}
+                >
                   <Typography className={c.listItemTitle} title={label}>
                     <span className={c.listItemIndex}>{idx + 1}.</span>
                     {label}
                   </Typography>
-                </Box>
+                </button>
 
-                {metaFields.length > 0 && (
+                <Box className={c.listItemFooter}>
                   <Box className={c.listItemMeta}>
+                    {isOff && (
+                      <Chip
+                        label="Off"
+                        size="small"
+                        variant="outlined"
+                        className={c.offChip}
+                      />
+                    )}
                     {metaFields.map((mf) => {
                       const val = itemValue(item, mf);
                       if (val == null || String(val).trim() === "") return null;
                       return (
                         <Chip
                           key={mf}
-                          label={String(val)}
+                          label={formatMetaValue(val)}
                           size="small"
                           variant="outlined"
                           className={c.metaChip}
@@ -379,70 +564,63 @@ export default function ObjectArraySidebarEditor({
                       );
                     })}
                   </Box>
-                )}
 
-                <Box className={c.listItemActions}>
-                  <Tooltip title="Move up" placement="top">
-                    <span>
+                  <Box className={c.listItemActions}>
+                    <Tooltip title="Move up" placement="top">
+                      <span>
+                        <IconButton
+                          size="small"
+                          className={c.actionIcon}
+                          disabled={idx === 0}
+                          aria-label={`Move ${label} up`}
+                          onClick={(e) => handleMove(e, idx, -1)}
+                        >
+                          <ArrowUpwardIcon sx={{ fontSize: 15 }} />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Tooltip title="Move down" placement="top">
+                      <span>
+                        <IconButton
+                          size="small"
+                          className={c.actionIcon}
+                          disabled={idx === items.length - 1}
+                          aria-label={`Move ${label} down`}
+                          onClick={(e) => handleMove(e, idx, 1)}
+                        >
+                          <ArrowDownwardIcon sx={{ fontSize: 15 }} />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Tooltip title="Duplicate" placement="top">
                       <IconButton
                         size="small"
                         className={c.actionIcon}
-                        disabled={idx === 0}
-                        aria-label={`Move ${label} up`}
-                        onClick={(e) => handleMove(e, idx, -1)}
+                        aria-label={`Duplicate ${label}`}
+                        onClick={(e) => handleClone(e, idx)}
                       >
-                        <ArrowUpwardIcon sx={{ fontSize: 15 }} />
+                        <ContentCopyIcon sx={{ fontSize: 14 }} />
                       </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Tooltip title="Move down" placement="top">
-                    <span>
+                    </Tooltip>
+                    <Tooltip title="Delete" placement="top">
                       <IconButton
                         size="small"
                         className={c.actionIcon}
-                        disabled={idx === items.length - 1}
-                        aria-label={`Move ${label} down`}
-                        onClick={(e) => handleMove(e, idx, 1)}
+                        aria-label={`Delete ${label}`}
+                        onClick={(e) => handleRemove(e, idx)}
                       >
-                        <ArrowDownwardIcon sx={{ fontSize: 15 }} />
+                        <DeleteOutlineIcon sx={{ fontSize: 15 }} />
                       </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Tooltip title="Duplicate" placement="top">
-                    <IconButton
-                      size="small"
-                      className={c.actionIcon}
-                      aria-label={`Duplicate ${label}`}
-                      onClick={(e) => handleClone(e, idx)}
-                    >
-                      <ContentCopyIcon sx={{ fontSize: 14 }} />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title="Delete" placement="top">
-                    <IconButton
-                      size="small"
-                      className={c.actionIcon}
-                      aria-label={`Delete ${label}`}
-                      onClick={(e) => handleRemove(e, idx)}
-                    >
-                      <DeleteOutlineIcon sx={{ fontSize: 15 }} />
-                    </IconButton>
-                  </Tooltip>
+                    </Tooltip>
+                  </Box>
                 </Box>
               </Box>
             );
           })}
         </Box>
-
-        {infoText && (
-          <Box
-            className={c.infoBlurb}
-            dangerouslySetInnerHTML={{ __html: safeHTML(infoText) }}
-          />
-        )}
       </Box>
 
-      <Box className={c.detail}>
+      <Box className={c.detail} ref={detailRef}>
         {selectedItem ? (
           <>
             <Box className={c.detailHeader}>
@@ -473,7 +651,8 @@ export default function ObjectArraySidebarEditor({
                 .map(([icom, idx2]) => (
                   <Grid
                     item
-                    xs={icom.width || 4}
+                    xs={12}
+                    sm={icom.width >= 12 ? 12 : 6}
                     md={icom.width || 4}
                     lg={icom.width || 4}
                     xl={icom.width || 4}
@@ -488,16 +667,8 @@ export default function ObjectArraySidebarEditor({
           <Box className={c.emptyState}>
             <Typography variant="body2">
               {com.emptyText ||
-                `No ${itemNoun.toLowerCase()}s configured yet. Click "${addLabel}" to add one.`}
+                `No ${itemNoun.toLowerCase()}s configured yet. Click "${addLabel}" in the sidebar to add one.`}
             </Typography>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<AddIcon fontSize="small" />}
-              onClick={handleAdd}
-            >
-              {addLabel}
-            </Button>
           </Box>
         )}
       </Box>
@@ -508,8 +679,8 @@ export default function ObjectArraySidebarEditor({
 /**
  * Compact collapsible accordion editor used automatically for nested
  * `objectarray`s (depth >= 1) or any `objectarray` declaring
- * `"layout": "accordion"`. Supports reorder, clone, delete, and inline expand
- * without spawning a second nested sidebar.
+ * `"layout": "accordion"`. Supports reorder, clone, delete, undo, and inline
+ * expand without spawning a second nested sidebar.
  */
 export function ObjectArrayAccordionEditor({
   com,
@@ -519,11 +690,13 @@ export function ObjectArrayAccordionEditor({
   renderField,
   onAdd,
   onRemove,
+  onRestore,
   onClone,
   onMove,
 }) {
   const c = useStyles();
   const [expandedIdx, setExpandedIdx] = useState(0);
+  const [lastDeleted, setLastDeleted] = useState(null);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -553,25 +726,16 @@ export function ObjectArrayAccordionEditor({
     return `${itemNoun} ${idx + 1}`;
   };
 
-  const getSwatchColor = (item) => {
-    if (!item || typeof item !== "object") return null;
-    for (const key of ["color", "fillColor", "strokeColor"]) {
-      const v = item[key];
-      if (typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim())) {
-        return v.trim();
-      }
-    }
-    return null;
-  };
-
   const handleAdd = () => {
     const nextIdx = items.length;
+    setLastDeleted(null);
     onAdd();
     setExpandedIdx(nextIdx);
   };
 
   const handleClone = (e, idx) => {
     e.stopPropagation();
+    setLastDeleted(null);
     onClone(idx);
     setExpandedIdx(idx + 1);
   };
@@ -587,9 +751,25 @@ export function ObjectArrayAccordionEditor({
 
   const handleRemove = (e, idx) => {
     e.stopPropagation();
+    const removed = items[idx];
+    const label = getItemLabel(removed, idx);
+    if (removed && typeof onRestore === "function") {
+      setLastDeleted({
+        item: JSON.parse(JSON.stringify(removed)),
+        idx,
+        label,
+      });
+    }
     onRemove(idx);
     if (expandedIdx === idx) setExpandedIdx(-1);
     else if (idx < expandedIdx) setExpandedIdx(expandedIdx - 1);
+  };
+
+  const handleUndo = () => {
+    if (!lastDeleted || typeof onRestore !== "function") return;
+    onRestore(lastDeleted.item, lastDeleted.idx);
+    setExpandedIdx(Math.min(lastDeleted.idx, items.length));
+    setLastDeleted(null);
   };
 
   return (
@@ -614,6 +794,20 @@ export function ObjectArrayAccordionEditor({
         </Button>
       </Box>
 
+      {lastDeleted && (
+        <Box className={c.undoBanner} role="status">
+          <span>Deleted "{lastDeleted.label}"</span>
+          <Button
+            size="small"
+            startIcon={<UndoIcon sx={{ fontSize: 14 }} />}
+            onClick={handleUndo}
+            sx={{ minWidth: "auto", padding: "1px 6px", fontSize: "11px", textTransform: "none" }}
+          >
+            Undo
+          </Button>
+        </Box>
+      )}
+
       {items.length === 0 ? (
         <Typography variant="body2" className={c.accDesc}>
           {com.emptyText ||
@@ -625,16 +819,28 @@ export function ObjectArrayAccordionEditor({
           const label = getItemLabel(item, idx);
           const swatch = getSwatchColor(item);
           return (
-            <Box key={idx} className={c.accRow}>
+            <Box
+              key={idx}
+              className={`${c.accRow} ${isOpen ? c.accRowOpen : ""}`}
+            >
               <Box
+                role="button"
+                tabIndex={0}
+                aria-expanded={isOpen}
                 className={c.accSummary}
                 onClick={() => setExpandedIdx(isOpen ? -1 : idx)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setExpandedIdx(isOpen ? -1 : idx);
+                  }
+                }}
               >
                 <Box className={c.accSummaryLeft}>
                   {isOpen ? (
-                    <ExpandMoreIcon sx={{ fontSize: 16, opacity: 0.7 }} />
+                    <ExpandMoreIcon sx={{ fontSize: 16, color: "inherit", opacity: 0.75 }} />
                   ) : (
-                    <ChevronRightIcon sx={{ fontSize: 16, opacity: 0.7 }} />
+                    <ChevronRightIcon sx={{ fontSize: 16, color: "inherit", opacity: 0.75 }} />
                   )}
                   {swatch && (
                     <span
@@ -652,7 +858,7 @@ export function ObjectArrayAccordionEditor({
                     return (
                       <Chip
                         key={mf}
-                        label={String(val)}
+                        label={formatMetaValue(val)}
                         size="small"
                         variant="outlined"
                         className={c.metaChip}
@@ -729,7 +935,8 @@ export function ObjectArrayAccordionEditor({
                       .map(([icom, idx2]) => (
                         <Grid
                           item
-                          xs={icom.width || 4}
+                          xs={12}
+                          sm={icom.width >= 12 ? 12 : 6}
                           md={icom.width || 4}
                           lg={icom.width || 4}
                           xl={icom.width || 4}

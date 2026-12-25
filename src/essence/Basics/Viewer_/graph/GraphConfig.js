@@ -5,6 +5,7 @@
 
 export function normalizeGraphSpec(spec, index, layerName, layerTime = null) {
     if (!spec || typeof spec !== 'object') return null
+    if (spec.enabled === false) return null
     const chartType = spec.chartType || spec.type || 'line'
     const name = spec.name || spec.title || `Graph ${index + 1}`
     const graphId =

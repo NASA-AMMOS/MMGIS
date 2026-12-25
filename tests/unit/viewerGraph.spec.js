@@ -1038,4 +1038,20 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             geometryIntersectsBounds(rightEdgeFeature.geometry, wrappedBounds)
         ).toBe(true)
     })
+
+    test('layerGraphsToItems omits graphs with enabled: false and keeps default/true graphs', () => {
+        const items = layerGraphsToItems(
+            {
+                variables: {
+                    graphs: [
+                        { id: 'g1', title: 'Visible Default', chartType: 'line' },
+                        { id: 'g2', title: 'Disabled Graph', chartType: 'scatter', enabled: false },
+                        { id: 'g3', title: 'Enabled Graph', chartType: 'bar', enabled: true },
+                    ],
+                },
+            },
+            'TestLayer'
+        )
+        expect(items.map((i) => i.graphId)).toEqual(['g1', 'g3'])
+    })
 })

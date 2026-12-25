@@ -1097,7 +1097,7 @@ const getComponent = (
             if (e.target.value == null || e.target.value == "") newValue = null;
             else newValue = e.target.value.split(",");
 
-            updateConfiguration(com.field, newValue, layer);
+            updateConfiguration(forceField || com.field, newValue, layer);
           }}
         />
       );
@@ -1229,7 +1229,15 @@ const getComponent = (
             control={
               <Checkbox
                 disabled={disabled}
-                checked={value != null ? value : configured(com.defaultChecked)}
+                checked={
+                  value != null
+                    ? value
+                    : configured(
+                        com.defaultChecked !== undefined
+                          ? com.defaultChecked
+                          : com.default
+                      )
+                }
                 onChange={(e) => {
                   updateConfiguration(
                     forceField || com.field,
@@ -1825,7 +1833,9 @@ const getComponent = (
           if (typeof obj.field !== "string") return;
           // A path can't be a key; it's written when the field is first edited.
           if (obj.field.indexOf(".") === -1) {
-            next[obj.field] = obj.default !== undefined ? obj.default : null;
+            if (obj.default !== undefined) next[obj.field] = obj.default;
+            else if (obj.defaultChecked !== undefined)
+              next[obj.field] = obj.defaultChecked;
           }
         });
         if (com.idField && !next[com.idField]) {
@@ -1904,6 +1914,12 @@ const getComponent = (
                 next.splice(idx, 1);
               });
             }}
+            onRestore={(item, idx) => {
+              commitArray((next) => {
+                const pos = Math.max(0, Math.min(idx, next.length));
+                next.splice(pos, 0, item);
+              });
+            }}
             onClone={(idx) => {
               commitArray((next) => {
                 if (idx < 0 || idx >= next.length) return;
@@ -1920,8 +1936,8 @@ const getComponent = (
                     ? "title"
                     : cloned.name != null
                     ? "name"
-                    : cloned.value != null
-                    ? "value"
+                    : cloned.label != null
+                    ? "label"
                     : null);
                 if (labelKey && typeof cloned[labelKey] === "string") {
                   cloned[labelKey] = `${cloned[labelKey]} (copy)`;
