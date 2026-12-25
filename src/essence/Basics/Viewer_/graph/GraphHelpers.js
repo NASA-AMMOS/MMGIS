@@ -90,8 +90,10 @@ export function baseThemeOption(config = {}) {
     }
 }
 
-export function cartesianAxes(config = {}, xType = 'category') {
+export function cartesianAxes(config = {}, xType = 'category', options = {}) {
     const isHorizontal = Boolean(config.horizontal)
+    const scaleValueAxes =
+        Boolean(options.scaleValueAxes) && config.includeZero !== true
     const xKey = config.xField || config.timeField || ''
     const yKey = Array.isArray(config.yFields)
         ? config.yFields[0] || ''
@@ -101,8 +103,10 @@ export function cartesianAxes(config = {}, xType = 'category') {
         (Array.isArray(config.yFields)
             ? config.yFields.join(', ')
             : config.yField || '')
+    const yType = config.yType || 'value'
     const primaryAxis = {
         type: xType,
+        scale: scaleValueAxes && xType === 'value' ? true : undefined,
         name: formatFieldLabel(xKey, config.xLabel || xKey, config),
         nameLocation: 'middle',
         nameGap: 26,
@@ -112,7 +116,8 @@ export function cartesianAxes(config = {}, xType = 'category') {
         splitLine: { lineStyle: { color: '#2c2c2c' } },
     }
     const secondaryAxis = {
-        type: config.yType || 'value',
+        type: yType,
+        scale: scaleValueAxes && yType === 'value' ? true : undefined,
         inverse: Boolean(config.invertY),
         name: formatFieldLabel(yKey, yBaseLabel, config),
         nameLocation: 'middle',

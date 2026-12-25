@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react'
 import * as echarts from 'echarts'
 import {
     Button,
+    Checkbox,
     Chip,
     Collapsible,
     IconButton,
@@ -748,8 +749,9 @@ export default function GraphBuilderView({
                     </div>
                 )}
 
-                {/* Collapsible More Options (only when chart has extra options like Size / Label) */}
-                {fieldSpec.more?.length > 0 && (
+                {/* Collapsible More Options (extra fields + Include 0 on Y Axis for scaled charts) */}
+                {(fieldSpec.more?.length > 0 ||
+                    ['scatter', 'line', 'boxplot'].includes(chartType)) && (
                     <Collapsible
                         open={moreOpen}
                         onOpenChange={setMoreOpen}
@@ -757,11 +759,12 @@ export default function GraphBuilderView({
                     >
                         <Collapsible.Trigger className="viewerBuilderCollapsibleTrigger">
                             <span>
-                                More Options (
-                                {fieldSpec.more
-                                    .map((f) => f.label)
-                                    .join(', ')}
-                                )
+                                More Options
+                                {fieldSpec.more?.length > 0
+                                    ? ` (${fieldSpec.more
+                                          .map((f) => f.label)
+                                          .join(', ')})`
+                                    : ''}
                             </span>
                             <i
                                 className={`mdi mdi-chevron-${
@@ -770,30 +773,51 @@ export default function GraphBuilderView({
                             />
                         </Collapsible.Trigger>
                         <Collapsible.Content className="viewerBuilderCollapsibleContent">
-                            <div className="viewerBuilderTwoCol">
-                                {fieldSpec.more.map((f) => (
-                                    <div
-                                        key={f.key}
-                                        className="viewerBuilderFieldCol"
-                                    >
-                                        <span className="viewerBuilderLabel">
-                                            {f.label}
-                                        </span>
-                                        <Select
-                                            value={config[f.key] || '__none__'}
-                                            onValueChange={(v) =>
-                                                handleFieldChange(f.key, v)
-                                            }
-                                            options={buildFieldOptions(
-                                                f.pool,
-                                                true,
-                                                '(Auto)'
-                                            )}
-                                            aria-label={f.label}
-                                        />
-                                    </div>
-                                ))}
-                            </div>
+                            {fieldSpec.more?.length > 0 && (
+                                <div className="viewerBuilderTwoCol">
+                                    {fieldSpec.more.map((f) => (
+                                        <div
+                                            key={f.key}
+                                            className="viewerBuilderFieldCol"
+                                        >
+                                            <span className="viewerBuilderLabel">
+                                                {f.label}
+                                            </span>
+                                            <Select
+                                                value={
+                                                    config[f.key] || '__none__'
+                                                }
+                                                onValueChange={(v) =>
+                                                    handleFieldChange(f.key, v)
+                                                }
+                                                options={buildFieldOptions(
+                                                    f.pool,
+                                                    true,
+                                                    '(Auto)'
+                                                )}
+                                                aria-label={f.label}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {['scatter', 'line', 'boxplot'].includes(
+                                chartType
+                            ) && (
+                                <Checkbox
+                                    checked={Boolean(config.includeZero)}
+                                    onCheckedChange={(checked) => {
+                                        const nextCfg = {
+                                            ...config,
+                                            includeZero: Boolean(checked),
+                                        }
+                                        setConfig(nextCfg)
+                                        pushLive(nextCfg, scope)
+                                    }}
+                                >
+                                    Include 0 on Y axis
+                                </Checkbox>
+                            )}
                         </Collapsible.Content>
                     </Collapsible>
                 )}

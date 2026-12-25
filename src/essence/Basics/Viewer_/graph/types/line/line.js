@@ -167,7 +167,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
         })
     }
 
-    const axes = cartesianAxes(config, xType)
+    const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
     return {
         ...baseThemeOption(config),
         tooltip: {

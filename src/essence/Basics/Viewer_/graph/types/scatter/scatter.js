@@ -183,7 +183,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
           )
         : undefined
 
-    const axes = cartesianAxes(config, xType)
+    const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
     return {
         ...baseThemeOption(config),
         visualMap,

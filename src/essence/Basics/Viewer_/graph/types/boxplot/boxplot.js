@@ -94,7 +94,8 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
             xLabel: config.xLabel || catField || '',
             yLabel: config.yLabel || valField || '',
         },
-        'category'
+        'category',
+        { scaleValueAxes: true }
     )
     axes.xAxis.data = categories
 
