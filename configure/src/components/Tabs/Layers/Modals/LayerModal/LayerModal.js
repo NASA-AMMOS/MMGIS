@@ -180,50 +180,14 @@ const LayerModal = (props) => {
   const registryUnavailable =
     layer.type != null && !Array.isArray(config?.tabs);
 
-  // A layer type's own settings, then whatever its attachments add, plus
-  // the first-class Graphs tab for feature-bearing layer types.
+  // A layer type's own settings, then whatever its attachments add.
   if (Array.isArray(config?.tabs)) {
     const attachmentTabs = attachmentTabsFor(
       layerAttachmentConfiguration,
       layerTypeConfiguration,
       layer.type,
     );
-    const nextTabs = [...config.tabs, ...attachmentTabs];
-    const supportsGraphs = ["vector", "vectortile", "query"].includes(
-      layer.type,
-    );
-    if (
-      supportsGraphs &&
-      !nextTabs.some((t) => t && t.name === "Graphs")
-    ) {
-      const graphsTab = {
-        name: "Graphs",
-        rows: [
-          {
-            name: "Layer Graphs",
-            description:
-              "Configure ECharts graphs for the Viewer panel (stored in variables.graphs[]). Fields adapt dynamically to each chart type.",
-            components: [
-              {
-                name: "Graphs",
-                field: "variables.graphs",
-                type: "graphs",
-                width: 12,
-              },
-            ],
-          },
-        ],
-      };
-      const interactionsIdx = nextTabs.findIndex(
-        (t) => t && t.name === "Interactions",
-      );
-      if (interactionsIdx >= 0) {
-        nextTabs.splice(interactionsIdx, 0, graphsTab);
-      } else {
-        nextTabs.push(graphsTab);
-      }
-    }
-    config = { ...config, tabs: nextTabs };
+    config = { ...config, tabs: [...config.tabs, ...attachmentTabs] };
   }
 
   config = inject(config);

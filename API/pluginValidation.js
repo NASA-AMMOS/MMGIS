@@ -318,6 +318,7 @@ const METACONFIG_COMPONENT_TYPES = new Set([
   "layerMultiSelect",
   "objectarray",
   "interactions",
+  "graphs",
   "map",
   "videopreview",
   "themepreview",
