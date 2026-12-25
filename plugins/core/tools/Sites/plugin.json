@@ -5,23 +5,45 @@
     "type": "tool",
     "tier": "core",
     "overridable": true,
-    "defaultIcon": "pin",
-    "description": "A button bar to navigate between various map locations.",
+    "defaultIcon": "flag",
+    "description": "Filterable sites and guided multi-stop tours with optional subsites, images, Markdown descriptions, and time navigation.",
     "descriptionFull": {
-        "title": "A button bar to quickly navigate between preset map locations.",
+        "title": "A filterable site and tour browser with optional multi-stop subsites, pan/zoom navigation, curated images, Markdown descriptions, and optional time jumping.",
         "example": {
+            "width": 350,
+            "flyTo": true,
+            "showMapPins": true,
             "sites": [
                 {
-                    "name": "(str) Name of site",
-                    "code": "(str) Unique identifier. Can match header layer to toggle it's sublayers",
-                    "view": [
-                        "(num) Latitude",
-                        "(num) Longitude",
-                        "(num) Zoom level"
+                    "name": "(str) Display name of the site or tour",
+                    "code": "(str) Unique URL-safe identifier (e.g. 'sf-bay-highlights'). Used for deep links.",
+                    "subtitle": "(str, optional) Short region or category label shown under the title",
+                    "lat": "(num) Center latitude in degrees (-90 to 90)",
+                    "lng": "(num) Center longitude in degrees (-180 to 180)",
+                    "zoom": "(num) Map zoom level (integer >= 0)",
+                    "image": "(str, optional) Relative mission asset path (e.g. 'Data/images/stop1.png') or absolute https:// URL",
+                    "imageCaption": "(str, optional) Caption displayed below the image",
+                    "description": "(str, optional) Curated Markdown description",
+                    "layers": ["(str, optional) Layer display names or IDs to turn on when visiting this site"],
+                    "time": "(str, optional) ISO-8601 timestamp to jump TimeControl to (e.g. '2024-06-15T12:00:00Z')",
+                    "startTime": "(str, optional) ISO-8601 range start timestamp for TimeControl",
+                    "endTime": "(str, optional) ISO-8601 range end timestamp for TimeControl",
+                    "subsites": [
+                        {
+                            "name": "(str) Display name of the subsite stop",
+                            "code": "(str, optional) Unique stop identifier for deep links",
+                            "lat": "(num) Stop latitude in degrees (-90 to 90)",
+                            "lng": "(num) Stop longitude in degrees (-180 to 180)",
+                            "zoom": "(num) Stop map zoom level (integer >= 0)",
+                            "image": "(str, optional) Relative mission path or https:// image URL",
+                            "imageCaption": "(str, optional) Caption below the stop image",
+                            "description": "(str, optional) Curated Markdown description for this stop",
+                            "layers": ["(str, optional) Layer names to turn on at this stop"],
+                            "time": "(str, optional) ISO-8601 timestamp for this stop",
+                            "startTime": "(str, optional) ISO-8601 range start timestamp for this stop",
+                            "endTime": "(str, optional) ISO-8601 range end timestamp for this stop"
+                        }
                     ]
-                },
-                {
-                    "...": "..."
                 }
             ]
         }
@@ -29,6 +51,7 @@
     "hasVars": true,
     "name": "Sites",
     "toolbarPriority": 4,
+    "worksOnMobile": true,
     "paths": {
         "SitesTool": "./SitesTool"
     },
@@ -37,48 +60,230 @@
             {
                 "components": [
                     {
+                        "field": "variables.width",
+                        "name": "Panel Width (px)",
+                        "description": "Tool panel width in pixels on desktop (default: 350, recommended: 300 to 480).",
+                        "type": "number",
+                        "min": 260,
+                        "max": 600,
+                        "step": 10,
+                        "default": 350,
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.flyTo",
+                        "name": "Smooth Fly-To Navigation",
+                        "description": "Animate map pan and zoom with Leaflet flyTo instead of jumping immediately (default: true).",
+                        "type": "checkbox",
+                        "defaultChecked": true,
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.showMapPins",
+                        "name": "Show Tour Pins on Map",
+                        "description": "Display numbered stop pins and a dashed route line on the 2D map while a site or tour is open (default: true).",
+                        "type": "checkbox",
+                        "defaultChecked": true,
+                        "width": 4
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
                         "field": "variables.sites",
-                        "name": "Sites",
-                        "description": "",
+                        "name": "Sites & Tours",
+                        "description": "List of sites or guided tours. Each entry may optionally define a subsites array to become a multi-stop tour.",
                         "type": "objectarray",
                         "width": 12,
                         "object": [
                             {
                                 "field": "name",
                                 "name": "Name",
-                                "description": "Name of site. Required.",
+                                "description": "Display name of the site or tour. Required.",
                                 "type": "text",
                                 "width": 4
                             },
                             {
                                 "field": "code",
                                 "name": "Code",
-                                "description": "Unique identifier. Can match header layer to toggle its sublayers. Required.",
+                                "description": "Unique identifier (letters, numbers, hyphens, underscores). Used for deep links. Required.",
                                 "type": "text",
                                 "width": 2
                             },
                             {
+                                "field": "subtitle",
+                                "name": "Subtitle",
+                                "description": "Optional short subtitle or region shown under the site name in the list and header.",
+                                "type": "text",
+                                "width": 6
+                            },
+                            {
                                 "field": "lat",
                                 "name": "Latitude",
-                                "description": "",
+                                "description": "Center latitude in degrees (-90 to 90). Falls back to mission initial view if omitted.",
                                 "type": "number",
-                                "width": 2
+                                "width": 4
                             },
                             {
                                 "field": "lng",
                                 "name": "Longitude",
-                                "description": "",
+                                "description": "Center longitude in degrees (-180 to 180). Falls back to mission initial view if omitted.",
                                 "type": "number",
-                                "width": 2
+                                "width": 4
                             },
                             {
                                 "field": "zoom",
                                 "name": "Zoom Level",
-                                "description": "",
+                                "description": "Map zoom level (integer >= 0). Falls back to mission initial zoom if omitted.",
                                 "type": "number",
                                 "min": 0,
                                 "step": 1,
-                                "width": 2
+                                "width": 4
+                            },
+                            {
+                                "field": "image",
+                                "name": "Image URL or Mission Path",
+                                "description": "Optional image shown for single sites (or as the list thumbnail). Accepts an https:// URL or a path relative to Missions/<mission>/.",
+                                "type": "text",
+                                "width": 6
+                            },
+                            {
+                                "field": "imageCaption",
+                                "name": "Image Caption",
+                                "description": "Optional caption shown below the image.",
+                                "type": "text",
+                                "width": 6
+                            },
+                            {
+                                "field": "description",
+                                "name": "Description (Markdown)",
+                                "description": "Optional Markdown description shown when viewing this site (supports headings, bold, lists, links, code, blockquotes).",
+                                "type": "textarea",
+                                "width": 12
+                            },
+                            {
+                                "field": "layers",
+                                "name": "Layers to Enable",
+                                "description": "Optional list of layer names to turn on automatically when opening this site.",
+                                "type": "textarray",
+                                "width": 12
+                            },
+                            {
+                                "field": "time",
+                                "name": "Time (ISO-8601)",
+                                "description": "Optional single timestamp (e.g. 2024-06-15T12:00:00Z) to jump TimeControl to when opening this site.",
+                                "type": "text",
+                                "width": 4
+                            },
+                            {
+                                "field": "startTime",
+                                "name": "Start Time (ISO-8601)",
+                                "description": "Optional time range start (e.g. 2024-06-01T00:00:00Z) for TimeControl.",
+                                "type": "text",
+                                "width": 4
+                            },
+                            {
+                                "field": "endTime",
+                                "name": "End Time (ISO-8601)",
+                                "description": "Optional time range end (e.g. 2024-06-15T00:00:00Z) for TimeControl.",
+                                "type": "text",
+                                "width": 4
+                            },
+                            {
+                                "field": "subsites",
+                                "name": "Subsites (Tour Stops)",
+                                "description": "Optional ordered stops for a multi-stop tour. Users step left/right through these subsites.",
+                                "type": "objectarray",
+                                "width": 12,
+                                "object": [
+                                    {
+                                        "field": "name",
+                                        "name": "Stop Name",
+                                        "description": "Display name of this subsite stop. Required.",
+                                        "type": "text",
+                                        "width": 4
+                                    },
+                                    {
+                                        "field": "code",
+                                        "name": "Stop Code",
+                                        "description": "Optional unique identifier for deep-linking to this stop.",
+                                        "type": "text",
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "lat",
+                                        "name": "Latitude",
+                                        "description": "Stop latitude in degrees (-90 to 90).",
+                                        "type": "number",
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "lng",
+                                        "name": "Longitude",
+                                        "description": "Stop longitude in degrees (-180 to 180).",
+                                        "type": "number",
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "zoom",
+                                        "name": "Zoom Level",
+                                        "description": "Stop map zoom level (integer >= 0).",
+                                        "type": "number",
+                                        "min": 0,
+                                        "step": 1,
+                                        "width": 2
+                                    },
+                                    {
+                                        "field": "image",
+                                        "name": "Image URL or Mission Path",
+                                        "description": "Optional image for this stop (https:// URL or path relative to Missions/<mission>/).",
+                                        "type": "text",
+                                        "width": 6
+                                    },
+                                    {
+                                        "field": "imageCaption",
+                                        "name": "Image Caption",
+                                        "description": "Optional caption shown below the stop image.",
+                                        "type": "text",
+                                        "width": 6
+                                    },
+                                    {
+                                        "field": "description",
+                                        "name": "Description (Markdown)",
+                                        "description": "Optional Markdown description for this stop.",
+                                        "type": "textarea",
+                                        "width": 12
+                                    },
+                                    {
+                                        "field": "layers",
+                                        "name": "Layers to Enable",
+                                        "description": "Optional list of layer names to turn on when stepping to this stop.",
+                                        "type": "textarray",
+                                        "width": 12
+                                    },
+                                    {
+                                        "field": "time",
+                                        "name": "Time (ISO-8601)",
+                                        "description": "Optional single timestamp (e.g. 2024-06-15T12:00:00Z) to jump TimeControl to at this stop.",
+                                        "type": "text",
+                                        "width": 4
+                                    },
+                                    {
+                                        "field": "startTime",
+                                        "name": "Start Time (ISO-8601)",
+                                        "description": "Optional time range start (e.g. 2024-06-01T00:00:00Z) for this stop.",
+                                        "type": "text",
+                                        "width": 4
+                                    },
+                                    {
+                                        "field": "endTime",
+                                        "name": "End Time (ISO-8601)",
+                                        "description": "Optional time range end (e.g. 2024-06-15T00:00:00Z) for this stop.",
+                                        "type": "text",
+                                        "width": 4
+                                    }
+                                ]
                             }
                         ]
                     }

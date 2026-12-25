@@ -3,18 +3,11 @@ import { test, expect } from '@playwright/test';
 /**
  * E2E tests for the Sites Tool.
  *
- * The Sites tool provides quick navigation to predefined locations.
+ * The Sites tool provides a filterable list of curated sites and multi-stop tours.
  * Reference-Mission sites:
- *   - San Francisco (37.8, -122.4, z12)
- *   - Golden Gate Bridge (37.8199, -122.4783, z15)
- *   - Downtown San Francisco (37.7749, -122.4194, z13)
- *   - San Francisco Bay Overview (37.8, -122.4, z11)
- *   - Alcatraz Island (37.827, -122.423, z16)
- *
- * Currently covers:
- *   - Sites panel opens and lists all 5 sites
- *   - Clicking "Golden Gate Bridge" navigates the map
- *   - Clicking "Alcatraz Island" navigates the map
+ *   - San Francisco Bay Highlights (4-stop tour: Golden Gate Bridge, Alcatraz Island, Downtown & Embarcadero, Marin Headlands)
+ *   - San Francisco Bay Overview (single site)
+ *   - Treasure Island (single site)
  */
 
 test.describe('Sites Tool', () => {
@@ -27,8 +20,7 @@ test.describe('Sites Tool', () => {
     });
   });
 
-  test('Sites panel opens and lists all 5 sites', async ({ page }) => {
-    // Open the Sites tool
+  test('Sites panel opens and lists configured tours and sites', async ({ page }) => {
     const sitesBtn = page.locator('#toolButtonSites').first();
     const btnVisible = await sitesBtn.isVisible({ timeout: 5000 }).catch(() => false);
 
@@ -40,31 +32,16 @@ test.describe('Sites Tool', () => {
     await sitesBtn.click();
     await page.waitForTimeout(500);
 
-    // Verify the Sites panel is visible.
-    // NOTE: the toolbar icon and the panel container both use id="SitesTool"
-    // (see Toolbar.jsx and SitesTool.js). Scope the lookup to #toolPanel so
-    // we get the panel container, not the toolbar icon (which has no text).
-    const panel = page.locator('#toolPanel #SitesTool, #tools #SitesTool').first();
-    const panelVisible = await panel.isVisible({ timeout: 5000 }).catch(() => false);
+    const panel = page.locator('#toolPanel #sitesTool, #tools #sitesTool').first();
+    await expect(panel).toBeVisible({ timeout: 5000 });
 
-    if (!panelVisible) {
-      // Sites tool may use a different container; check body for site names
-      const bodyText = await page.evaluate(() => document.body.innerText);
-      expect(bodyText).toContain('San Francisco');
-      return;
-    }
-
-    // Verify all 5 sites are listed
     const panelText = await panel.textContent();
-    expect(panelText).toContain('San Francisco');
-    expect(panelText).toContain('Golden Gate Bridge');
-    expect(panelText).toContain('Downtown');
-    expect(panelText).toContain('Bay Overview');
-    expect(panelText).toContain('Alcatraz');
+    expect(panelText).toContain('San Francisco Bay Highlights');
+    expect(panelText).toContain('San Francisco Bay Overview');
+    expect(panelText).toContain('Treasure Island');
   });
 
-  test('click "Golden Gate Bridge" navigates map', async ({ page }) => {
-    // Open the Sites tool
+  test('opening a multi-stop tour navigates to Golden Gate Bridge and steps to Alcatraz', async ({ page }) => {
     const sitesBtn = page.locator('#toolButtonSites').first();
     const btnVisible = await sitesBtn.isVisible({ timeout: 5000 }).catch(() => false);
 
@@ -76,46 +53,39 @@ test.describe('Sites Tool', () => {
     await sitesBtn.click();
     await page.waitForTimeout(500);
 
-    // Click on "Golden Gate Bridge" site entry
-    const ggbEntry = page.locator(
-      '[class*="SitesTool"] >> text=Golden Gate Bridge, [class*="sitestool"] >> text=Golden Gate Bridge'
-    ).first();
-    const entryVisible = await ggbEntry.isVisible({ timeout: 3000 }).catch(() => false);
+    const panel = page.locator('#toolPanel #sitesTool, #tools #sitesTool').first();
+    await panel.getByRole('listitem', { name: /San Francisco Bay Highlights/i }).click();
 
-    if (!entryVisible) {
-      // Try a broader selector
-      const altEntry = page.locator('text=Golden Gate Bridge').first();
-      const altVisible = await altEntry.isVisible({ timeout: 2000 }).catch(() => false);
-      if (!altVisible) {
-        test.skip(true, 'SKIP: "Golden Gate Bridge" site entry not found');
-        return;
-      }
-      await altEntry.click();
-    } else {
-      await ggbEntry.click();
-    }
+    await page.waitForTimeout(1500);
 
-    // Wait for the map to fly to the target location
-    await page.waitForTimeout(3000);
-
-    // Verify map center is approximately at Golden Gate Bridge coordinates
-    const center = await page.evaluate(() => {
+    const ggbCenter = await page.evaluate(() => {
       const c = window.mmgisAPI.map.getCenter();
       return { lat: c.lat, lng: c.lng };
     });
+    expect(ggbCenter.lat).toBeCloseTo(37.8199, 1);
+    expect(ggbCenter.lng).toBeCloseTo(-122.4783, 1);
 
-    // Allow a tolerance of ~0.05 degrees for the fly animation
-    expect(center.lat).toBeCloseTo(37.8199, 0);
-    expect(center.lng).toBeCloseTo(-122.4783, 0);
+    const ggbZoom = await page.evaluate(() => window.mmgisAPI.map.getZoom());
+    expect(ggbZoom).toBeGreaterThanOrEqual(13);
+    expect(ggbZoom).toBeLessThanOrEqual(17);
 
-    // Verify zoom is approximately 15
-    const zoom = await page.evaluate(() => window.mmgisAPI.map.getZoom());
-    expect(zoom).toBeGreaterThanOrEqual(13);
-    expect(zoom).toBeLessThanOrEqual(17);
+    // Step right to Alcatraz Island
+    await panel.getByRole('button', { name: 'Next subsite' }).click();
+    await page.waitForTimeout(1500);
+
+    const alcCenter = await page.evaluate(() => {
+      const c = window.mmgisAPI.map.getCenter();
+      return { lat: c.lat, lng: c.lng };
+    });
+    expect(alcCenter.lat).toBeCloseTo(37.827, 1);
+    expect(alcCenter.lng).toBeCloseTo(-122.423, 1);
+
+    const alcZoom = await page.evaluate(() => window.mmgisAPI.map.getZoom());
+    expect(alcZoom).toBeGreaterThanOrEqual(14);
+    expect(alcZoom).toBeLessThanOrEqual(18);
   });
 
-  test('click "Alcatraz Island" navigates map', async ({ page }) => {
-    // Open the Sites tool
+  test('clicking a single site navigates map without a subsite stepper', async ({ page }) => {
     const sitesBtn = page.locator('#toolButtonSites').first();
     const btnVisible = await sitesBtn.isVisible({ timeout: 5000 }).catch(() => false);
 
@@ -127,40 +97,18 @@ test.describe('Sites Tool', () => {
     await sitesBtn.click();
     await page.waitForTimeout(500);
 
-    // Click on "Alcatraz Island" site entry
-    const alcEntry = page.locator(
-      '[class*="SitesTool"] >> text=Alcatraz, [class*="sitestool"] >> text=Alcatraz'
-    ).first();
-    const entryVisible = await alcEntry.isVisible({ timeout: 3000 }).catch(() => false);
+    const panel = page.locator('#toolPanel #sitesTool, #tools #sitesTool').first();
+    await panel.getByRole('listitem', { name: /Treasure Island/i }).click();
+    await page.waitForTimeout(1500);
 
-    if (!entryVisible) {
-      const altEntry = page.locator('text=Alcatraz').first();
-      const altVisible = await altEntry.isVisible({ timeout: 2000 }).catch(() => false);
-      if (!altVisible) {
-        test.skip(true, 'SKIP: "Alcatraz Island" site entry not found');
-        return;
-      }
-      await altEntry.click();
-    } else {
-      await alcEntry.click();
-    }
+    await expect(panel.locator('.st-stepper')).toHaveCount(0);
 
-    // Wait for the map to fly to the target location
-    await page.waitForTimeout(3000);
-
-    // Verify map center is approximately at Alcatraz coordinates
     const center = await page.evaluate(() => {
       const c = window.mmgisAPI.map.getCenter();
       return { lat: c.lat, lng: c.lng };
     });
-
-    expect(center.lat).toBeCloseTo(37.827, 0);
-    expect(center.lng).toBeCloseTo(-122.423, 0);
-
-    // Verify zoom is approximately 16
-    const zoom = await page.evaluate(() => window.mmgisAPI.map.getZoom());
-    expect(zoom).toBeGreaterThanOrEqual(14);
-    expect(zoom).toBeLessThanOrEqual(18);
+    expect(center.lat).toBeCloseTo(37.8235, 1);
+    expect(center.lng).toBeCloseTo(-122.3706, 1);
   });
 
 });

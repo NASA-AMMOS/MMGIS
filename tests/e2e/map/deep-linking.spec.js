@@ -139,17 +139,17 @@ test.describe('Deep Linking — URL Parameters', () => {
   });
 
   // --------------------------------------------------------------------------
-  // 4. Site deep link — &site=GGB
+  // 4. SitesTool deep link — &tools=SitesTool$sf-bay-highlights~golden-gate
   // --------------------------------------------------------------------------
 
-  test('site param navigates to the matching site coordinates', async ({ page }) => {
-    await page.goto('/?mission=Reference-Mission&site=GGB');
+  test('SitesTool tools param opens Sites and navigates to matching stop coordinates', async ({ page }) => {
+    await page.goto('/?mission=Reference-Mission&tools=SitesTool$sf-bay-highlights~golden-gate');
     await waitForMapReady(page);
     await page.waitForTimeout(3000); // Allow fly-to animation
 
     const center = await getMapCenter(page);
 
-    const ggb = MISSION_SITES.find((s) => s.code === 'GGB');
+    const ggb = MISSION_SITES.find((s) => s.code === 'golden-gate');
     // The map should be near the Golden Gate Bridge
     expect(center.lat).toBeCloseTo(ggb.lat, 0);
     expect(center.lng).toBeCloseTo(ggb.lng, 0);

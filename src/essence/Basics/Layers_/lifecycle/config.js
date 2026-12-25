@@ -48,7 +48,6 @@ export async function parseConfig(L_, configData, urlOnLayers) {
     L_.missionFolderName =
         L_.configData.msv.missionFolderName || L_.configData.msv.mission
     L_.missionPath = 'Missions/' + L_.missionFolderName + '/'
-    L_.site = L_.configData.msv.site
 
     L_.view = [
         parseFloat(L_.configData.msv.view[0]),
