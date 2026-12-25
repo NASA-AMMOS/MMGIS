@@ -222,8 +222,15 @@
     font-weight: bold;
 }
 
+#mmgisTimeUI #mmgisTimeUIStartWrapper,
+#mmgisTimeUI #mmgisTimeUIEndWrapper {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+}
 #mmgisTimeUI input {
-    width: 180px !important;
+    width: 100% !important;
+    box-sizing: border-box;
 }
 #mmgisTimeUIMain {
     background-color: var(--color-a-5);
