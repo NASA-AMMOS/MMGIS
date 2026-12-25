@@ -901,6 +901,21 @@ var Viewer_ = {
             resizeObserver.observe(this.viewer[0])
         }
 
+        if (typeof L_.subscribeOnLayerToggle === 'function') {
+            L_.subscribeOnLayerToggle('viewer_graphs_landing', () => {
+                const isShowingLanding =
+                    !showModeChooser &&
+                    !isBuilderOpen() &&
+                    (showingGraphLandingWithItems ||
+                        !Viewer_.items ||
+                        Viewer_.items.length === 0)
+                if (isShowingLanding) {
+                    renderGraphsLanding()
+                    updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+                }
+            })
+        }
+
         this.wasInitialized = true
     },
 
@@ -937,6 +952,21 @@ var Viewer_ = {
 
     getGraphType: function (id) {
         return defaultGraphRegistry.getGraphType(id)
+    },
+
+    openLayerGraphs: async function (layerName) {
+        if (!layerName) return
+        const layerData = L_.layers?.data?.[layerName]
+        if (
+            layerData &&
+            !L_.layers.on?.[layerName] &&
+            typeof L_.toggleLayer === 'function'
+        ) {
+            try {
+                await L_.toggleLayer(layerData)
+            } catch (e) {}
+        }
+        navigateToLayerGraphs(layerName)
     },
 
     clearImage: function () {

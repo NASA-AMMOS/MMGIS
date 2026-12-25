@@ -26,6 +26,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
+import Viewer_ from '@basics/Viewer_/Viewer_'
+import ToolController_ from '@basics/ToolController_/ToolController_'
 import LayerTypeRegistry from '@basics/Layers_/registry/LayerTypeRegistry'
 import Filtering from '@basics/Layers_/Filtering/Filtering'
 import TimeUI from '@basics/TimeControl_/TimeUI'
@@ -1715,6 +1717,19 @@ function SettingsPage({
                         Visible
                     </Checkbox>
                     <div className="lt-actionButtons">
+                        {['vector', 'vectortile', 'query'].includes(
+                            layer?.type
+                        ) && (
+                            <ToolTip label="Graph layer">
+                                <IconButton
+                                    size="sm"
+                                    aria-label="Graph layer"
+                                    onClick={() => api.graphLayer(layer.name)}
+                                >
+                                    <i className="mdi mdi-chart-scatter-plot mdi-18px" />
+                                </IconButton>
+                            </ToolTip>
+                        )}
                         <ToolTip label="Zoom to layer">
                             <IconButton size="sm" aria-label="Zoom to layer" onClick={() => api.zoomTo()}>
                                 <i className="mdi mdi-crosshairs-gps mdi-18px" />
@@ -2202,6 +2217,15 @@ function LayersToolApp({ vars }) {
                 dispatchLayerDataLoaded(layerName)
                 store.bumpLayerPreview(layerName)
                 store.updateState({ layerVersion: store.getState().layerVersion + 1 })
+            },
+            graphLayer: async (layerName = state.openLayer) => {
+                if (!layerName) return
+                const pp = L_.UserInterface_?.getPanelPercents?.()
+                if (!pp || pp.viewer === 0) {
+                    L_.UserInterface_?.openViewerPanel?.()
+                }
+                ToolController_?.closeActiveTool?.()
+                await Viewer_?.openLayerGraphs?.(layerName)
             },
             zoomTo: (layerName = state.openLayer) => {
                 const rendered = L_.layers.layer[layerName]
