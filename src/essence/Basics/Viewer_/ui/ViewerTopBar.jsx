@@ -71,17 +71,39 @@ export default function ViewerTopBar({
     }
 
     const handleTabKeyDown = (e, idx) => {
-        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+        if (
+            e.key !== 'ArrowRight' &&
+            e.key !== 'ArrowLeft' &&
+            e.key !== 'Home' &&
+            e.key !== 'End'
+        )
+            return
         e.preventDefault()
-        const nextIdx =
-            e.key === 'ArrowRight'
-                ? (idx + 1) % visibleModes.length
-                : (idx - 1 + visibleModes.length) % visibleModes.length
+        e.stopPropagation()
+        if (typeof e.nativeEvent?.stopImmediatePropagation === 'function') {
+            e.nativeEvent.stopImmediatePropagation()
+        }
+        let nextIdx = idx
+        if (e.key === 'ArrowRight') {
+            nextIdx = (idx + 1) % visibleModes.length
+        } else if (e.key === 'ArrowLeft') {
+            nextIdx = (idx - 1 + visibleModes.length) % visibleModes.length
+        } else if (e.key === 'Home') {
+            nextIdx = 0
+        } else if (e.key === 'End') {
+            nextIdx = visibleModes.length - 1
+        }
         const nextMode = visibleModes[nextIdx]
         if (nextMode) {
             onSelectMode?.(nextMode.id)
             const btns = tabsRef.current?.querySelectorAll('[role="tab"]')
-            if (btns?.[nextIdx]) btns[nextIdx].focus()
+            if (btns?.[nextIdx]) {
+                btns[nextIdx].focus()
+                btns[nextIdx].scrollIntoView?.({
+                    inline: 'nearest',
+                    block: 'nearest',
+                })
+            }
         }
     }
 
@@ -102,11 +124,7 @@ export default function ViewerTopBar({
         <div className="viewerChromeStack">
             {/* Band 1: Fixed Top Mode Tabs — compact intrinsic width (Page 3 style) */}
             {visibleModes.length > 0 && (
-                <div
-                    className="viewerModeStrip"
-                    role="tablist"
-                    aria-label="Viewer render modes"
-                >
+                <div className="viewerModeStrip">
                     {canScrollLeft && (
                         <IconButton
                             size="sm"
@@ -119,6 +137,8 @@ export default function ViewerTopBar({
                     )}
                     <div
                         className="viewerModeStripTabs"
+                        role="tablist"
+                        aria-label="Viewer render modes"
                         ref={tabsRef}
                         onScroll={updateTabOverflow}
                     >

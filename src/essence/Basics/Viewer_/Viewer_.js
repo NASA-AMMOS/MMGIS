@@ -30,7 +30,7 @@ const VIEWER_MODES = [
         tag: 'IMG',
         label: 'Image',
         icon: 'mdi-image-outline',
-        desc: 'High-res OpenSeadragon imagery',
+        desc: 'Zoomable high-resolution imagery',
     },
     {
         id: 'photosphere',
@@ -72,7 +72,7 @@ const VIEWER_MODES = [
         tag: 'GRAPH',
         label: 'Graphs',
         icon: 'mdi-chart-scatter-plot',
-        desc: 'Prebuilt & ad-hoc ECharts',
+        desc: 'Prebuilt & ad-hoc interactive charts',
     },
 ]
 
@@ -259,8 +259,75 @@ function getLayerGlobalCoordProperties(layerName, leafletLayer) {
     return null
 }
 
+function findParentCoordFeature(feature, layerName) {
+    if (!feature || feature.geometry?.type !== 'Point') return null
+    const pt = feature.geometry.coordinates
+    if (!Array.isArray(pt) || pt.length < 2) return null
+    const uuid =
+        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
+    const attachments =
+        L_.layers?.attachments?.[layerName] ||
+        (uuid ? L_.layers?.attachments?.[uuid] : null)
+    if (!attachments || typeof attachments !== 'object') return null
+
+    const matchesPt = (coords) => {
+        if (!Array.isArray(coords) || coords.length === 0) return false
+        if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+            return (
+                Math.abs(coords[0] - pt[0]) < 1e-6 &&
+                Math.abs(coords[1] - pt[1]) < 1e-6
+            )
+        }
+        return coords.some((c) => matchesPt(c))
+    }
+
+    for (const att of Object.values(attachments)) {
+        const feats = att?.geojson?.features
+        if (!Array.isArray(feats)) continue
+        const globalProps = Array.isArray(att.geojson.coord_properties)
+            ? att.geojson.coord_properties
+            : null
+        for (const f of feats) {
+            if (!f?.geometry || f.geometry.type === 'Point') continue
+            if (matchesPt(f.geometry.coordinates)) {
+                return globalProps && !Array.isArray(f.properties?.coord_properties)
+                    ? { ...f, _coord_properties: globalProps }
+                    : f
+            }
+        }
+    }
+    const leafletLayer =
+        L_.layers?.layer?.[layerName] ||
+        (uuid ? L_.layers?.layer?.[uuid] : null)
+    const globalCoordProps = getLayerGlobalCoordProperties(
+        layerName,
+        leafletLayer
+    )
+    let foundParent = null
+    const walkParent = (grp) => {
+        if (!grp || foundParent) return
+        if (grp.feature?.geometry && grp.feature.geometry.type !== 'Point') {
+            if (matchesPt(grp.feature.geometry.coordinates)) {
+                foundParent =
+                    globalCoordProps &&
+                    !Array.isArray(grp.feature.properties?.coord_properties)
+                        ? { ...grp.feature, _coord_properties: globalCoordProps }
+                        : grp.feature
+                return
+            }
+        }
+        if (typeof grp.eachLayer === 'function') {
+            grp.eachLayer((sub) => walkParent(sub))
+        }
+    }
+    walkParent(leafletLayer)
+    return foundParent
+}
+
 function enrichFeatureForGraph(feature, layerName) {
     if (!feature) return null
+    const parentCoordFeat = findParentCoordFeature(feature, layerName)
+    if (parentCoordFeat) return parentCoordFeat
     const uuid =
         typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
     const leafletLayer =
@@ -998,9 +1065,7 @@ var Viewer_ = {
                 if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
                 hostApi.setActionStripVisible(false)
                 hostApi.setStatusBar(
-                    item
-                        ? `<span>${item.name || 'Item'}</span>`
-                        : null,
+                    item ? item.name || 'Item' : null,
                     null
                 )
                 Viewer_.url = item.url || null
@@ -1103,6 +1168,7 @@ var Viewer_ = {
 
     openLayerGraphs: async function (layerName) {
         if (!layerName) return
+        const token = ++navRequestToken
         const layerData = L_.layers?.data?.[layerName]
         if (
             layerData &&
@@ -1112,11 +1178,13 @@ var Viewer_ = {
             try {
                 await L_.toggleLayer(layerData)
             } catch (e) {}
+            if (token !== navRequestToken) return
         }
         navigateToLayerGraphs(layerName)
     },
 
     clearImage: function () {
+        navRequestToken += 1
         this.images = []
         this.items = []
         this.feature = null
@@ -1203,20 +1271,26 @@ var Viewer_ = {
         }
         const activeItem =
             this.lastImageId != null ? this.items?.[this.lastImageId] : null
-        const isLayerScopedGraph =
-            activeItem?.type === 'graph' &&
-            (activeItem.config?.scope === 'layer' ||
-                activeItem.config?.scope === 'viewport')
+        const isActiveGraph = activeItem?.type === 'graph'
         const hasAdhoc = (this.items || []).some((it) => it?.adhoc)
-        if (!hasAdhoc && !isLayerScopedGraph) {
+        if (!hasAdhoc && !isActiveGraph) {
             this.clearImage()
         } else {
             this.highlight(null)
-            if (isLayerScopedGraph && host) {
+            if (isActiveGraph && host) {
                 host.updateSelection(activeItem, {
                     feature: null,
                     layer: null,
                 })
+                if (splitMode && splitRenderer) {
+                    const splitItem = Viewer_.items?.[splitGraphIndex]
+                    if (splitItem) {
+                        splitRenderer.updateSelection?.(splitItem, {
+                            feature: null,
+                            layer: null,
+                        })
+                    }
+                }
             }
         }
     },
@@ -1224,7 +1298,9 @@ var Viewer_ = {
     // images is [ { 'url': '', 'name': '', 'isPanoramic': false }, ... ]
     // Combines feature imagery with any graphs configured on the layer.
     changeImages: function (feature, layer) {
+        navRequestToken += 1
         const layerName = layer?.options?.layerName || null
+        const enrichedFeature = enrichFeatureForGraph(feature, layerName) || feature
 
         // If the Ad-Hoc Graph Builder is open, update its live selection context
         // instead of clobbering the Viewer behind the builder overlay.
@@ -1294,11 +1370,15 @@ var Viewer_ = {
             activeMode = 'graph'
             if (graphItems.length > 0) {
                 const idx = Math.max(0, findBestIndexForMode('graph'))
-                Viewer_.setItems(combined, { feature, layer, initialIndex: idx })
+                Viewer_.setItems(combined, {
+                    feature: enrichedFeature,
+                    layer,
+                    initialIndex: idx,
+                })
             } else {
                 Viewer_.items = []
                 Viewer_.images = []
-                Viewer_.feature = feature
+                Viewer_.feature = enrichedFeature
                 Viewer_.layer = layer
                 Viewer_.lastImageId = null
                 navSelectedLayerName = layerName
@@ -1315,7 +1395,7 @@ var Viewer_ = {
         if (!savedPreferredMode) {
             Viewer_.items = combined
             Viewer_.images = combined
-            Viewer_.feature = feature
+            Viewer_.feature = enrichedFeature
             Viewer_.layer = layer
             Viewer_.lastImageId = 0
             showModeChooser = true
@@ -1351,7 +1431,7 @@ var Viewer_ = {
         const targetIdx = findBestIndexForMode(targetMode)
         if (targetIdx >= 0) {
             Viewer_.setItems(combined, {
-                feature,
+                feature: enrichedFeature,
                 layer,
                 initialIndex: targetIdx,
             })

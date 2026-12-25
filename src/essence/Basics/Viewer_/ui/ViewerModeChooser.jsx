@@ -26,9 +26,7 @@ export default function ViewerModeChooser({
                         is remembered for the next feature you click.
                     </div>
                 </div>
-                <Chip size="sm" variant="accent">
-                    One-time chooser
-                </Chip>
+                <span className="viewerModeChooserNote">One-time chooser</span>
             </div>
 
             <div className="viewerModeChooserGrid">

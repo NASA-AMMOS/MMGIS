@@ -1326,6 +1326,22 @@
     color: var(--color-a5, #b4bcc2);
     line-height: 1.4;
 }
+.viewerModeChooserNote {
+    font-size: 11px;
+    color: var(--color-a5, #9a9a9a);
+    white-space: nowrap;
+}
+
+.viewerBuilderCollapsibleContent [data-checked] {
+    background: var(--color-c, #08aeea) !important;
+    border-color: var(--color-c, #08aeea) !important;
+    color: #0e1116 !important;
+}
+
+.viewerBuilderCollapsibleContent [data-checked] i {
+    color: #0e1116 !important;
+}
+
 .viewerModeChooserGrid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));

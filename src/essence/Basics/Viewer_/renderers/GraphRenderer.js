@@ -406,7 +406,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 top: useHostChrome || isSplitPane ? '4px' : '42px',
                 left: '0',
                 right: '0',
-                bottom: useHostChrome ? '4px' : '26px',
+                bottom: '28px',
             })
         container.append(chartEl)
 
@@ -936,13 +936,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             if (compareBarEl) compareBarEl.css('display', 'none').empty()
             const config = currentItem?.config || {}
             const hasFeature = Boolean(activeFeature)
-            let activeScope = config.scope || 'layer'
-            if (activeScope === 'feature' && !hasFeature) {
-                activeScope = 'layer'
-                if (currentItem?.config) {
-                    currentItem.config = { ...currentItem.config, scope: 'layer' }
-                }
-            }
+            const activeScope = config.scope || 'layer'
 
             const availableOverlays = canCompare
                 ? listOverlayableLayers(getCurrentLayerName(), config).filter(

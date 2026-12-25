@@ -525,7 +525,8 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
             }
         } else {
             cfg.xField = base.xField || numOrCoord[0] || '$id'
-            cfg.yField = base.yField || numOrCoord[0] || '$lon'
+            cfg.groupBy = base.groupBy || cfg.xField
+            cfg.yField = base.yField || numOrCoord[1] || numOrCoord[0] || '$lon'
         }
     } else if (type === 'boxplot') {
         cfg.categoryField = base.categoryField || base.groupBy || cat[0] || ''

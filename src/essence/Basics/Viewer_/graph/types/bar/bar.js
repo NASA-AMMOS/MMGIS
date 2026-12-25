@@ -71,7 +71,10 @@ export function buildBarOption(data, selection = {}, config = {}) {
         }))
     }
 
-    const axes = cartesianAxes(config, 'category')
+    const axes = cartesianAxes(
+        { ...config, xField: xField || config.xField },
+        'category'
+    )
     if (config.horizontal) {
         axes.yAxis.data = categories
     } else {

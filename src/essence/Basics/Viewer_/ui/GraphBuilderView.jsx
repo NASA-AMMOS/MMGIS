@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import * as echarts from 'echarts'
+import L_ from '../../Layers_/Layers_'
 import {
     Button,
     Checkbox,
@@ -105,6 +106,14 @@ function getChartFieldSpec(chartType) {
                 color: null,
                 more: [],
             }
+        case 'radar':
+        case 'parallel':
+            return {
+                x: null,
+                y: null,
+                color: null,
+                more: [],
+            }
         case 'heatmap':
             return {
                 x: { key: 'xField', label: 'X Axis', pool: 'all' },
@@ -167,16 +176,34 @@ export default function GraphBuilderView({
         [layers, selectedLayerName]
     )
 
+    const isSelectedFeatureInLayer = Boolean(
+        selectedFeature &&
+            (!featureLayerName ||
+                featureLayerName === selectedLayerName ||
+                L_.asLayerUUID?.(featureLayerName) ===
+                    L_.asLayerUUID?.(selectedLayerName))
+    )
+    const activeLayerFeature = isSelectedFeatureInLayer ? selectedFeature : null
+    const hasLayerFeature = Boolean(hasFeature && isSelectedFeatureInLayer)
+
+    const wantedFeatureScopeRef = useRef(initialConfig?.scope === 'feature')
+
     const [scope, setScope] = useState(() => {
         const s = initialConfig?.scope || 'layer'
-        return s === 'feature' && !hasFeature ? 'layer' : s
+        return s === 'feature' && !hasLayerFeature ? 'layer' : s
     })
 
     useEffect(() => {
-        if (scope === 'feature' && !hasFeature) {
+        if (scope === 'feature' && !hasLayerFeature) {
             setScope('layer')
+        } else if (
+            scope !== 'feature' &&
+            hasLayerFeature &&
+            wantedFeatureScopeRef.current
+        ) {
+            setScope('feature')
         }
-    }, [hasFeature, scope])
+    }, [hasLayerFeature, scope])
 
     const [config, setConfig] = useState(() => {
         const type = initialConfig?.chartType || initialConfig?.type || 'scatter'
@@ -193,11 +220,11 @@ export default function GraphBuilderView({
 
     const inspectionFeatures = useMemo(() => {
         const base = currentLayer?.features || []
-        if (selectedFeature) {
-            return [selectedFeature, ...base]
+        if (activeLayerFeature) {
+            return [activeLayerFeature, ...base]
         }
         return base
-    }, [currentLayer, selectedFeature])
+    }, [currentLayer, activeLayerFeature])
 
     const fields = useMemo(
         () =>
@@ -245,13 +272,13 @@ export default function GraphBuilderView({
     // auto-pick its best expandable row source so clicking a feature with an array,
     // coord_properties, or linked Postgres dataset plots immediately.
     useEffect(() => {
-        if (!selectedFeature) return
-        if (lastAutoFeatRef.current !== selectedFeature) {
-            lastAutoFeatRef.current = selectedFeature
+        if (!activeLayerFeature) return
+        if (lastAutoFeatRef.current !== activeLayerFeature) {
+            lastAutoFeatRef.current = activeLayerFeature
             userChoseFlatRowsRef.current = false
         }
         const featFields = inspectLayerFields(
-            [selectedFeature],
+            [activeLayerFeature],
             currentLayer?.layerData,
             { arrayProperty: config.arrayProperty || null }
         )
@@ -270,7 +297,7 @@ export default function GraphBuilderView({
                 populatedSources[0]
             if (preferred) {
                 const nextFields = inspectLayerFields(
-                    [selectedFeature],
+                    [activeLayerFeature],
                     currentLayer?.layerData,
                     { arrayProperty: preferred.id }
                 )
@@ -307,7 +334,7 @@ export default function GraphBuilderView({
             }
         }
     }, [
-        selectedFeature,
+        activeLayerFeature,
         scope,
         currentLayer,
         config.arrayProperty,
@@ -405,7 +432,8 @@ export default function GraphBuilderView({
     }
 
     const handleScopeChange = (newScope) => {
-        if (!newScope || (newScope === 'feature' && !hasFeature)) return
+        if (!newScope || (newScope === 'feature' && !hasLayerFeature)) return
+        wantedFeatureScopeRef.current = newScope === 'feature'
         setScope(newScope)
         const nextCfg = { ...config, scope: newScope }
         setConfig(nextCfg)
@@ -432,6 +460,16 @@ export default function GraphBuilderView({
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
         })
+        if (
+            (ctId === 'scatter' || ctId === 'line') &&
+            nextCfg.xField &&
+            nextCfg.xField === nextCfg.yField
+        ) {
+            const altX = (fields.numeric || []).find(
+                (n) => n !== nextCfg.yField
+            )
+            if (altX) nextCfg.xField = altX
+        }
         setConfig(nextCfg)
         pushLive(nextCfg, scope)
     }
@@ -444,9 +482,11 @@ export default function GraphBuilderView({
         }
         if (key === 'groupBy') {
             nextCfg.categoryField = cleanVal
+            nextCfg.xField = cleanVal
         }
         if (key === 'categoryField') {
             nextCfg.groupBy = cleanVal
+            nextCfg.xField = cleanVal
         }
         // Keep title synced for default ad-hoc titles
         const xVal = nextCfg.xField || nextCfg.valueField || nextCfg.groupBy || nextCfg.categoryField
@@ -644,7 +684,9 @@ export default function GraphBuilderView({
                             </Chip>
                         ) : featCount > 0 ? (
                             <Chip size="sm" variant="success">
-                                {featCount} features
+                                {featCount === 1
+                                    ? '1 feature'
+                                    : `${featCount} features`}
                             </Chip>
                         ) : (currentLayer?.features?.length || 0) > 0 &&
                           scope === 'viewport' ? (
@@ -880,16 +922,16 @@ export default function GraphBuilderView({
                             </Tooltip>
                             <Tooltip
                                 content={
-                                    hasFeature
-                                        ? 'Plot only the selected feature'
-                                        : 'Select a feature on the map first'
+                                    hasLayerFeature
+                                        ? 'Plot only the selected feature on this layer'
+                                        : 'Select a feature on this layer first'
                                 }
                             >
                                 <Toggle
                                     pressed={scope === 'feature'}
-                                    disabled={!hasFeature}
+                                    disabled={!hasLayerFeature}
                                     onPressedChange={() => {
-                                        if (hasFeature) {
+                                        if (hasLayerFeature) {
                                             handleScopeChange('feature')
                                         }
                                     }}
@@ -921,11 +963,16 @@ export default function GraphBuilderView({
                     )}
                 </div>
 
-                {hasFeature && featureLabel && (
+                {hasLayerFeature && featureLabel && (
                     <div className="viewerBuilderStatusRow">
                         <Chip size="sm" variant="accent">
                             Selected: {featureLabel}
-                            {featureLayerName ? ` (${featureLayerName})` : ''}
+                            {featureLayerName
+                                ? ` (${
+                                      L_.layers?.data?.[featureLayerName]
+                                          ?.display_name || featureLayerName
+                                  })`
+                                : ''}
                         </Chip>
                     </div>
                 )}

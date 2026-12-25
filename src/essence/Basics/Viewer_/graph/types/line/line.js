@@ -22,12 +22,22 @@ function formatPointValue(rawX, xType) {
 }
 
 function sortRowsForAxis(rows, xField, xType) {
-    if (xType !== 'time' || !xField) return rows
-    return [...rows].sort((a, b) => {
-        const ta = parseTimestamp(getProp(a.values, xField)) ?? 0
-        const tb = parseTimestamp(getProp(b.values, xField)) ?? 0
-        return ta - tb
-    })
+    if (!xField) return rows
+    if (xType === 'time') {
+        return [...rows].sort((a, b) => {
+            const ta = parseTimestamp(getProp(a.values, xField)) ?? 0
+            const tb = parseTimestamp(getProp(b.values, xField)) ?? 0
+            return ta - tb
+        })
+    }
+    if (xType === 'value') {
+        return [...rows].sort((a, b) => {
+            const na = toFiniteNumber(getProp(a.values, xField)) ?? 0
+            const nb = toFiniteNumber(getProp(b.values, xField)) ?? 0
+            return na - nb
+        })
+    }
+    return rows
 }
 
 function buildTimeMarkers(selection = {}, xType) {
@@ -88,13 +98,19 @@ export function buildLineOption(data, selection = {}, config = {}) {
     const compGroups = resolveComparisonGroups(data, selection)
     const seriesList = []
 
+    const distinctFeatureIds = new Set(
+        rows.map((r) => r.featureId).filter((id) => id != null)
+    )
+    const isSingleFeatureDataset =
+        config.scope === 'feature' || distinctFeatureIds.size === 1
+
     const toPoint = (row, yKey) => {
         const rawX = getProp(row.values, xField)
         const x = formatPointValue(rawX, xType)
         const rawY = getProp(row.values, yKey)
         const numY = toFiniteNumber(rawY)
         const y = numY != null ? numY : rawY == null || rawY === '' ? null : rawY
-        const isActive = activeIds.has(row.featureId)
+        const isActive = !isSingleFeatureDataset && activeIds.has(row.featureId)
         const isHovered = hoveredIds.has(row.featureId)
         return {
             value: [x, y],
@@ -107,6 +123,8 @@ export function buildLineOption(data, selection = {}, config = {}) {
                           borderColor: '#fff',
                           borderWidth: 2,
                       }
+                    : row.mapColor
+                    ? { color: row.mapColor }
                     : undefined,
         }
     }
@@ -151,14 +169,55 @@ export function buildLineOption(data, selection = {}, config = {}) {
             })
             first = false
         }
+    } else if (
+        config.arrayProperty &&
+        yFields.length === 1 &&
+        distinctFeatureIds.size > 1
+    ) {
+        const yKey = yFields[0]
+        const groups = new Map()
+        for (const row of rows) {
+            const fid = String(row.featureId ?? 'Feature')
+            if (!groups.has(fid)) {
+                groups.set(fid, {
+                    label: row.label || fid,
+                    color: row.mapColor || null,
+                    rows: [],
+                })
+            }
+            groups.get(fid).rows.push(row)
+        }
+        let first = true
+        for (const g of groups.values()) {
+            const ordered = sortRowsForAxis(g.rows, xField, xType)
+            seriesList.push({
+                name: g.label,
+                type: 'line',
+                smooth: Boolean(config.smooth),
+                areaStyle: config.area ? { opacity: 0.12 } : undefined,
+                lineStyle: g.color ? { color: g.color } : undefined,
+                itemStyle: g.color ? { color: g.color } : undefined,
+                showSymbol: ordered.length <= 80,
+                markLine: first ? markLine : undefined,
+                markArea: first ? markArea : undefined,
+                data: ordered.map((row) => toPoint(row, yKey)),
+            })
+            first = false
+        }
     } else {
         const ordered = sortRowsForAxis(rows, xField, xType)
+        const singleColor =
+            isSingleFeatureDataset && rows[0]?.mapColor ? rows[0].mapColor : null
         yFields.forEach((yKey, idx) => {
             seriesList.push({
                 name: yKey,
                 type: 'line',
                 smooth: Boolean(config.smooth),
                 areaStyle: config.area ? { opacity: 0.18 } : undefined,
+                lineStyle:
+                    singleColor && idx === 0 ? { color: singleColor } : undefined,
+                itemStyle:
+                    singleColor && idx === 0 ? { color: singleColor } : undefined,
                 showSymbol: ordered.length <= 80,
                 markLine: idx === 0 ? markLine : undefined,
                 markArea: idx === 0 ? markArea : undefined,

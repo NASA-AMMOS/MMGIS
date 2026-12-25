@@ -232,6 +232,16 @@ export function createViewerHost(callbacks = {}) {
         return activeRenderer.getLocation(activeItem)
     }
 
+    function updateSelection(item, ctx = {}) {
+        if (!activeRenderer) return
+        activeContext = ctx
+        if (typeof activeRenderer.updateSelection === 'function') {
+            activeRenderer.updateSelection(item || activeItem, ctx)
+        } else if (activeIndex != null) {
+            activateIndex(activeIndex, ctx)
+        }
+    }
+
     function getLastItemIndex() {
         return activeIndex == null ? false : activeIndex
     }
@@ -255,6 +265,7 @@ export function createViewerHost(callbacks = {}) {
         mountRenderer,
         setItems,
         activateIndex,
+        updateSelection,
         hideActive,
         clear,
         highlight,

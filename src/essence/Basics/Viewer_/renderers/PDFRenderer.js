@@ -33,11 +33,11 @@ export function createPDFRenderer() {
             .attr('id', 'pdfViewerWrapper')
             .css({
                 position: 'absolute',
-                'overflow-y': 'auto',
+                overflow: 'hidden',
                 width: '100%',
-                top: '35px',
-                padding: '60px 0px',
-                height: 'calc(100% - 35px)',
+                top: '0',
+                padding: '0',
+                height: '100%',
             })
         pdfInnerDiv.append(pdfViewerWrapper)
     }
