@@ -599,6 +599,9 @@ export async function acquireGraphData(config = {}, ctx = {}) {
     }
 
     if (source === 'dataset') {
+        if (scope === 'feature' && !ctx.activeFeature) {
+            return { kind: 'table', rows: [] }
+        }
         if (!fetchFn) {
             throw new Error('fetch is not available for dataset acquisition')
         }
@@ -665,6 +668,9 @@ export async function acquireGraphData(config = {}, ctx = {}) {
     }
 
     if (source === 'geodataset') {
+        if (scope === 'feature' && !ctx.activeFeature) {
+            return { kind: 'table', rows: [] }
+        }
         if (!fetchFn) {
             throw new Error('fetch is not available for geodataset acquisition')
         }

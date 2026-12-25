@@ -360,15 +360,30 @@ function enrichFeatureForGraph(feature, layerName, clickedLayer = null) {
         layerName,
         leafletLayer
     )
-    const mapColor =
-        baseFeature._mapColor ||
-        clickedLayer?._origStyle?.fillColor ||
-        clickedLayer?._origStyle?.color ||
-        baseFeature.properties?.style?.fillColor ||
-        baseFeature.properties?.style?.color ||
-        layerData?.style?.fillColor ||
-        layerData?.style?.color ||
-        null
+    const resolveClickedMapColor = () => {
+        if (baseFeature._mapColor) return baseFeature._mapColor
+        const highlightColor = (
+            L_.configData?.look?.highlightcolor || 'red'
+        ).toLowerCase()
+        const candidates = [
+            clickedLayer?.options?.fillColor,
+            clickedLayer?.options?.color,
+            baseFeature.properties?.style?.fillColor,
+            baseFeature.properties?.style?.color,
+            layerData?.style?.fillColor,
+            layerData?.style?.color,
+        ]
+        for (const c of candidates) {
+            if (typeof c === 'string' && c.trim() && c.trim().toLowerCase() !== 'none') {
+                const norm = c.trim().toLowerCase()
+                if (norm !== highlightColor && norm !== '#ff0000' && norm !== 'red') {
+                    return c.trim()
+                }
+            }
+        }
+        return layerData?.style?.fillColor || layerData?.style?.color || null
+    }
+    const mapColor = resolveClickedMapColor()
     const needsCoord =
         globalCoordProps &&
         !Array.isArray(baseFeature.properties?.coord_properties) &&

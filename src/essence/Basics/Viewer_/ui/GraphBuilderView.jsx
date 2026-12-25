@@ -517,11 +517,20 @@ export default function GraphBuilderView({
 
     const fieldSpec = getChartFieldSpec(chartType)
 
-    const canSwapXY =
-        ['scatter', 'line', 'heatmap'].includes(chartType) &&
-        Boolean(fieldSpec.x && fieldSpec.y) &&
-        Boolean(config[fieldSpec.x.key]) &&
-        Boolean(config[fieldSpec.y.key])
+    const canSwapXY = (() => {
+        if (!['scatter', 'line', 'heatmap'].includes(chartType)) return false
+        if (!fieldSpec.x || !fieldSpec.y) return false
+        const curX = config[fieldSpec.x.key]
+        const curY = config[fieldSpec.y.key]
+        if (!curX || !curY) return false
+        const numCoord = new Set([
+            ...(fields.numeric || []),
+            ...(fields.virtual || ['$lon', '$lat']),
+        ])
+        if (fieldSpec.y.pool === 'numCoord' && !numCoord.has(curX)) return false
+        if (fieldSpec.x.pool === 'numCoord' && !numCoord.has(curY)) return false
+        return true
+    })()
 
     const handleSwapXY = () => {
         if (!canSwapXY) return
