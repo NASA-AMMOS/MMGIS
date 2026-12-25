@@ -167,7 +167,7 @@ var essence = {
             //UserInterface_.refresh();
         }
 
-        //Try querying the urlSite
+        //Try querying the URL parameters
         var urlOnLayers = null
         if (!swapping) urlOnLayers = QueryURL.queryURL()
 
@@ -213,7 +213,7 @@ var essence = {
         ContextMenu.init()
 
         if (!swapping) {
-            Description.init(L_.mission, L_.site, Map_, L_)
+            Description.init(L_.mission, Map_, L_)
             ScaleBar.init(ScaleBox)
             MapLogo.init(L_.configData.look)
             Compass.init()

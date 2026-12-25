@@ -113,11 +113,12 @@ export const MISSION_TOOLS = [
  * Sites configured in the Reference Mission.
  */
 export const MISSION_SITES = [
-  { name: 'San Francisco', code: 'SF', lat: 37.8, lng: -122.4, zoom: 12 },
-  { name: 'Golden Gate Bridge', code: 'GGB', lat: 37.8199, lng: -122.4783, zoom: 15 },
-  { name: 'Downtown San Francisco', code: 'DTSF', lat: 37.7749, lng: -122.4194, zoom: 13 },
-  { name: 'San Francisco Bay Overview', code: 'SFBAY', lat: 37.8, lng: -122.4, zoom: 11 },
-  { name: 'Alcatraz Island', code: 'ALCA', lat: 37.827, lng: -122.423, zoom: 16 },
+  { name: 'Golden Gate Bridge', code: 'golden-gate', lat: 37.8199, lng: -122.4783, zoom: 15 },
+  { name: 'Alcatraz Island', code: 'alcatraz', lat: 37.827, lng: -122.423, zoom: 16 },
+  { name: 'Downtown & Embarcadero', code: 'downtown-sf', lat: 37.7955, lng: -122.3937, zoom: 14 },
+  { name: 'Marin Headlands', code: 'marin-headlands', lat: 37.827, lng: -122.4995, zoom: 14 },
+  { name: 'San Francisco Bay Overview', code: 'sf-bay-overview', lat: 37.8, lng: -122.4, zoom: 11 },
+  { name: 'Treasure Island', code: 'treasure-island', lat: 37.8235, lng: -122.3706, zoom: 15 },
 ];
 
 /**

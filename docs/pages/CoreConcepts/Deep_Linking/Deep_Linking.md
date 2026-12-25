@@ -18,14 +18,6 @@ The mission to navigate to.
 - _dependencies_: NONE
 - _unset:_ Will direct to a landing page to choose a mission. If there exists only one configured mission, then automatically go to it.
 
-### site= `<site code>`
-
-The site described in the SitesTool to navigate to.
-
-- _form:_ `<string>`
-- _dependencies_: SitesTool
-- _unset:_ If the SitesTool is enable and has sites, it will default to the first defined site.
-
 ### mapLon= `<longitude>`
 
 - _form:_ `<float>`

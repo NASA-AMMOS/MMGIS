@@ -1,150 +1,115 @@
-import $ from 'jquery'
+import React from 'react'
+import { createRoot } from 'react-dom/client'
 import L_ from '@basics/Layers_/Layers_'
-import Help from '@basics/UserInterface_/components/Help/Help'
+import ToolController_ from '@basics/ToolController_/ToolController_'
+import useUIStore from '@basics/UserInterface_/store/uiStore'
+import SitesToolApp from './components/SitesTool'
+import { decodeToolState, encodeToolState, normalizeSites } from './helpers'
 
-const helpKey = 'SitesTool'
+let root = null
+let mountNode = null
+let vars = {}
+let currentSelection = null
+let activeCleanup = null
 
-var SitesTool = {
+const SitesTool = {
     height: 0,
-    width: 140,
-    vars: null,
-    sitesVar: null,
-    initialize: function () {
-        this.vars = L_.getToolVars('sites')
-        this.sitesVar = this.vars.sites
+    width: 350,
+    initialize() {
+        vars = L_.getToolVars('sites') || {}
+        this.width = Number(vars.width) || 350
+        this.height = 0
 
         if (L_.UserInterface_.isMobile === true) {
             this.width = 'full'
-            this.height = 500
-        }
-
-        //Don't set a default site if custom on layers were passed
-        // in the url since setting the site would immediately override
-        if (L_.FUTURES.site != null) {
-            SitesTool.setSite(
-                L_.FUTURES.site,
-                L_.FUTURES.mapView,
-                true,
-                L_.FUTURES.customOn
-            )
-            L_.FUTURES.site = null
-        } else {
-            if (this.sitesVar != null)
-                SitesTool.setSite(
-                    this.sitesVar[0].code,
-                    L_.FUTURES.mapView,
-                    false,
-                    L_.FUTURES.customOn
-                )
+            this.heightDetents = [0.4, 0.7, 0.9]
+            const map = document.getElementById('map')
+            this.height = map
+                ? Math.round(
+                      map.getBoundingClientRect().height * this.heightDetents[1]
+                  )
+                : 0
         }
     },
-    make: function () {
-        const divID = L_.UserInterface_.isMobile === true ?  '#tools' : '#toolPanel'
+    finalize() {
+        const urlTools = L_.FUTURES?.tools || []
+        const entry = urlTools
+            .map((value) => String(value).split('$'))
+            .find(([name]) => name === 'SitesTool')
 
-        const toolsContainer = $(divID)
-        toolsContainer.css({
-            'background': 'var(--color-k)',
-            'box-shadow': 'inset 2px 0px 10px 0px rgba(0,0,0,0.2)'
-        })
-
-        toolsContainer.empty()
-
-        const headerDiv = $('<div>')
-            .addClass('mmgisToolHeader')
-            .html(
-                '<div><div>' +
-                    '<div class="mmgisToolTitle">Sites</div>' +
-                    Help.getComponent(helpKey) +
-                '</div></div>'
-            )
-        toolsContainer.append(headerDiv)
-
-        Help.finalize(helpKey)
-
-        const tools = $('<div>')
-            .attr('id', 'SitesTool')
-            .attr('class', 'mmgisScrollbar')
-            .css({
-                'color': '#cfcfcf',
-                'height': '100%',
-                'overflow-y': 'auto'
-            })
-        toolsContainer.append(tools)
-
-        const sitesRadio = $('<div>')
-            .attr('class', 'mmgisRadioBar2 sitesRadio')
-            .css('width', '100%')
-        tools.append(sitesRadio)
-
-        if (this.sitesVar == null) {
-            console.warn('Warning: SitesTool found no sites.')
-        } else {
-            for (var i = 0; i < this.sitesVar.length; i++) {
-                var id = this.sitesVar[i].code.replace(/ /g, '_')
-                var newestSiteButton = $('<div>')
-                    .attr('id', id + '_tool_site')
-                    .html(this.sitesVar[i].name)
-                sitesRadio.append(newestSiteButton)
-
-                if (this.sitesVar[i].code == L_.site) {
-                    newestSiteButton.attr('class', 'active')
+        if (entry?.[1]) {
+            const sites = normalizeSites(vars.sites, L_.configData?.msv?.view)
+            const decoded = decodeToolState(entry[1], sites)
+            if (decoded) {
+                currentSelection = decoded
+                const openTool = () => {
+                    const idx =
+                        ToolController_.toolModuleNames.indexOf('SitesTool')
+                    if (idx >= 0 && ToolController_.UserInterface) {
+                        ToolController_.makeTool('SitesTool', idx)
+                        useUIStore
+                            .getState()
+                            .setActiveToolName(ToolController_.activeToolName)
+                    }
                 }
-
-                $('#' + id + '_tool_site').on(
-                    'click',
-                    (function (sitesVar) {
-                        return function () {
-                            $(this).siblings().removeClass('active')
-                            $(this).addClass('active')
-                            //Update site
-                            L_.setSite(
-                                sitesVar.code,
-                                SitesTool.getViewFromLatLngZoom(sitesVar)
-                            )
-                            L_.disableAllBut(sitesVar.code)
-                        }
-                    })(this.sitesVar[i])
-                )
-            }
-        }
-    },
-    getViewFromLatLngZoom: function (siteVar) {
-        return [
-            parseFloat(
-                siteVar.lat != null
-                    ? siteVar.lat
-                    : L_.configData.msv.view[0] || 0
-            ),
-            parseFloat(
-                siteVar.lng != null
-                    ? siteVar.lng
-                    : L_.configData.msv.view[1] || 0
-            ),
-            parseFloat(
-                siteVar.zoom != null
-                    ? siteVar.zoom
-                    : L_.configData.msv.view[2] || 0
-            ),
-        ]
-    },
-    setSite: function (newSiteCode, newView, dontSetGlobe, aggregate) {
-        var siteView = newView
-        if (siteView == null) {
-            for (let s in this.sitesVar) {
-                if (this.sitesVar[s].code == newSiteCode) {
-                    siteView = SitesTool.getViewFromLatLngZoom(this.sitesVar[s])
+                if (ToolController_.UserInterface) {
+                    openTool()
+                } else {
+                    setTimeout(openTool, 0)
                 }
             }
         }
-        var siteDiv = $('#' + newSiteCode + '_tool_site')
-        siteDiv.siblings().removeClass('active')
-        siteDiv.addClass('active')
-        //Update site
-        L_.setSite(newSiteCode, siteView, dontSetGlobe)
-        L_.disableAllBut(newSiteCode, aggregate)
-        //Update Layers to begin in site directory
     },
-    destroy: function () {},
+    make(targetId) {
+        void targetId
+        if (root) return
+
+        const container = document.getElementById(
+            L_.UserInterface_.isMobile === true ? 'tools' : 'toolPanel'
+        )
+        if (!container) return
+
+        container.innerHTML = ''
+        mountNode = document.createElement('div')
+        mountNode.id = 'sitesTool'
+        mountNode.style.width = '100%'
+        mountNode.style.height = '100%'
+        mountNode.style.display = 'flex'
+        mountNode.style.flexDirection = 'column'
+        mountNode.style.overflow = 'hidden'
+        container.appendChild(mountNode)
+
+        root = createRoot(mountNode)
+        root.render(
+            <SitesToolApp
+                vars={vars}
+                initialSelection={currentSelection}
+                onSelectionChange={(sel) => {
+                    currentSelection = sel
+                }}
+                onRegisterCleanup={(fn) => {
+                    activeCleanup = fn
+                }}
+            />
+        )
+    },
+    destroy() {
+        if (typeof activeCleanup === 'function') {
+            activeCleanup()
+            activeCleanup = null
+        }
+        if (root) root.unmount()
+        if (mountNode?.parentNode) mountNode.parentNode.removeChild(mountNode)
+        root = null
+        mountNode = null
+    },
+    getUrlString() {
+        if (!currentSelection?.siteCode) return ''
+        return encodeToolState(
+            currentSelection.siteCode,
+            currentSelection.stopCode
+        )
+    },
 }
 
 export default SitesTool

@@ -1,41 +1,11 @@
----
-title: Sites
-slug: tools/sites
-description: "Provides a way to navigate to specified latitude, longitude, zoom locations on the map."
----
+# SitesTool
 
-Provides a way to navigate to specified latitude, longitude, zoom locations on the map.
+A filterable site and guided multi-stop tour browser for MMGIS built with React and `@design/components`.
 
-## Raw Variables
+## Features
 
-The following is an example of the Sites Tool's Tool Tab configuration:
-
-```javascript
-{
-    "sites": [
-        {
-            "name": "Gale Crater Overview",
-            "code": "GCO",
-            "view": [
-                -4.6748,
-                137.3738,
-                11
-            ]
-        },
-        {
-            "name": "Gale Crater",
-            "code": "GAC1",
-            "view": [
-                -4.6248,
-                137.3738,
-                16
-            ]
-        }
-    ]
-}
-```
-
-- `sites`: An array of objects required to add sites.
-- `name`: A display name users see when selecting sites.
-- `code`: A unique code to identify the site.
-- `view`: An array as `[latitude, longitude, zoom]`.
+- **Filterable list**: Search across site/tour names, subtitles, subsite names, and descriptions, plus quick `All | Tours | Sites` filtering.
+- **Optional subsites**: Sites with a `subsites` array open with a sticky prev/next stepper, stop selector dropdown, progress bar, and keyboard navigation (`←`, `→`, `Esc`). Sites without `subsites` open cleanly as single curated stops.
+- **Curated media & Markdown**: Displays an optional hero image (with click-to-expand lightbox) and sanitized Markdown descriptions.
+- **Map, Globe & Time integration**: Smooth `flyTo` (or instant `setView`) on the 2D map, synced with 3D `Globe_.litho.setCenter`, optional numbered map pins with a connecting route polyline, optional per-stop layer enabling, and optional `TimeControl` jumping to a specific timestamp or time range.
+- **Deep linking**: Serializes active site and stop state into MMGIS's `tools=SitesTool$...` URL parameter and provides a one-click Copy Link button.

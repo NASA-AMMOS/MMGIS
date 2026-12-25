@@ -19,6 +19,14 @@ function normalizeLayers(layers) {
         .filter(Boolean)
 }
 
+function normalizeTimestamp(value) {
+    if (typeof value !== 'string') return ''
+    const trimmed = value.trim()
+    if (!trimmed) return ''
+    const parsed = Date.parse(trimmed)
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString().split('.')[0] + 'Z' : ''
+}
+
 export function normalizeSites(rawSites, fallbackView = [0, 0, 2]) {
     if (!Array.isArray(rawSites)) return []
     const baseLat = toFiniteNumber(fallbackView?.[0], 0)
@@ -74,6 +82,9 @@ export function normalizeSites(rawSites, fallbackView = [0, 0, 2]) {
                         description:
                             typeof sub.description === 'string' ? sub.description : '',
                         layers: normalizeLayers(sub.layers),
+                        time: normalizeTimestamp(sub.time),
+                        startTime: normalizeTimestamp(sub.startTime),
+                        endTime: normalizeTimestamp(sub.endTime),
                     }
                 })
 
@@ -92,9 +103,55 @@ export function normalizeSites(rawSites, fallbackView = [0, 0, 2]) {
                 description:
                     typeof entry.description === 'string' ? entry.description : '',
                 layers,
+                time: normalizeTimestamp(entry.time),
+                startTime: normalizeTimestamp(entry.startTime),
+                endTime: normalizeTimestamp(entry.endTime),
                 subsites,
             }
         })
+}
+
+export function resolveStopTime(site, stop) {
+    const pick = (source) => {
+        if (!source) return null
+        const start = source.startTime || ''
+        const end = source.endTime || ''
+        const current = source.time || ''
+        if (!start && !end && !current) return null
+
+        if (start && end) {
+            if (Date.parse(start) > Date.parse(end)) {
+                return { startTime: end, endTime: start, currentTime: current || start, isRange: true }
+            }
+            return {
+                startTime: start,
+                endTime: end,
+                currentTime: current || end,
+                isRange: start !== end,
+            }
+        }
+
+        const single = current || start || end
+        return { startTime: single, endTime: single, currentTime: single, isRange: false }
+    }
+
+    return pick(stop) || pick(site)
+}
+
+export function formatTimeSpec(timeSpec) {
+    if (!timeSpec) return ''
+    const fmt = (iso) => {
+        if (!iso) return ''
+        const [datePart, timePart = ''] = iso.split('T')
+        const cleanTime = timePart.replace(/Z$/, '')
+        return cleanTime && cleanTime !== '00:00:00'
+            ? `${datePart} ${cleanTime.slice(0, 5)} UTC`
+            : datePart
+    }
+    if (timeSpec.isRange) {
+        return `${fmt(timeSpec.startTime)} → ${fmt(timeSpec.endTime)}`
+    }
+    return fmt(timeSpec.currentTime || timeSpec.startTime)
 }
 
 export function filterSites(sites, query = '', filterMode = 'all') {

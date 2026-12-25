@@ -28,7 +28,7 @@ const Description = {
     navPopoverField: NAV_DEFAULT_FIELD,
     _popoverOpen: false,
     _infoAlreadyGone: false,
-    init: function (mission, site, Map_, L_) {
+    init: function (mission, Map_, L_) {
         this.L_ = L_
         this.Map_ = Map_
         this.descCont = $('.mainDescription').attr('title', '')

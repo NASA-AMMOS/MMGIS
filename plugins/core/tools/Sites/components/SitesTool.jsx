@@ -15,13 +15,15 @@ import {
     encodeToolState,
     filterSites,
     formatCoordinates,
+    formatTimeSpec,
     normalizeSites,
     resolveAssetUrl,
+    resolveStopTime,
     splitHighlightParts,
 } from '../helpers'
-import '../ToursTool.css'
+import '../SitesTool.css'
 
-const HELP_KEY = 'ToursTool'
+const HELP_KEY = 'SitesTool'
 
 function HighlightText({ text, query }) {
     const parts = splitHighlightParts(text, query)
@@ -63,10 +65,6 @@ function navigateMapAndGlobe(stop, flyToEnabled) {
 }
 
 function applyStopLayers(site, stop) {
-    if (site?.code && L_.layers?.data?.[site.code]) {
-        L_.disableAllBut(site.code)
-    }
-
     const wanted = stop?.layers?.length ? stop.layers : site?.layers || []
     if (!wanted.length || !L_.layers?.data) return
 
@@ -82,7 +80,21 @@ function applyStopLayers(site, stop) {
     }
 }
 
-export default function ToursToolApp({
+function applyStopTime(site, stop) {
+    const timeSpec = resolveStopTime(site, stop)
+    if (!timeSpec) return
+    const tc = L_.TimeControl_
+    if (!tc?.enabled || typeof tc.setTime !== 'function') return
+    tc.setTime(
+        timeSpec.startTime,
+        timeSpec.endTime,
+        false,
+        '00:00:00',
+        timeSpec.currentTime
+    )
+}
+
+export default function SitesToolApp({
     vars = {},
     initialSelection = null,
     onSelectionChange,
@@ -187,9 +199,9 @@ export default function ToursToolApp({
             setActiveStopIdx(safeIdx)
             setDrawerOpen(true)
 
-            L_.site = site.code
             navigateMapAndGlobe(stop, flyToEnabled)
             applyStopLayers(site, stop)
+            applyStopTime(site, stop)
 
             if (typeof onSelectionChange === 'function') {
                 onSelectionChange({
@@ -243,8 +255,8 @@ export default function ToursToolApp({
         stops.forEach((stop, idx) => {
             const isCurrent = idx === (hasSubsites ? clampedStopIdx : 0)
             const icon = Leaflet.divIcon({
-                className: 'tt-mapPinWrapper',
-                html: `<div class="tt-mapPin${isCurrent ? ' tt-mapPinActive' : ''}">${idx + 1}</div>`,
+                className: 'st-mapPinWrapper',
+                html: `<div class="st-mapPin${isCurrent ? ' st-mapPinActive' : ''}">${idx + 1}</div>`,
                 iconSize: [24, 24],
                 iconAnchor: [12, 12],
             })
@@ -301,7 +313,7 @@ export default function ToursToolApp({
         [activeSite, clampedStopIdx, hasSubsites, visitSiteStop]
     )
 
-    // Keyboard navigation when tour drawer is open
+    // Keyboard navigation when detail drawer is open
     useEffect(() => {
         if (!drawerOpen) return
         const onKeyDown = (event) => {
@@ -331,16 +343,16 @@ export default function ToursToolApp({
             hasSubsites ? activeStop.code : null
         )
         const url = new URL(window.location.href)
-        url.searchParams.set('tools', `ToursTool$${token}`)
+        url.searchParams.set('tools', `SitesTool$${token}`)
         const link = url.toString()
 
         if (navigator.clipboard?.writeText) {
             navigator.clipboard
                 .writeText(link)
-                .then(() => showToast('Copied tour link to clipboard'))
-                .catch(() => showToast(`Tour link: ?tools=ToursTool$${token}`))
+                .then(() => showToast('Copied site link to clipboard'))
+                .catch(() => showToast(`Site link: ?tools=SitesTool$${token}`))
         } else {
-            showToast(`Tour link: ?tools=ToursTool$${token}`)
+            showToast(`Site link: ?tools=SitesTool$${token}`)
         }
     }, [activeSite, activeStop, hasSubsites, showToast])
 
@@ -369,15 +381,20 @@ export default function ToursToolApp({
             : activeSite.layers || []
     }, [activeSite, activeStop])
 
+    const activeStopTimeLabel = useMemo(
+        () => formatTimeSpec(resolveStopTime(activeSite, activeStop)),
+        [activeSite, activeStop]
+    )
+
     return (
-        <div className="tt-root">
-            <div className="tt-listPane">
-                <div className="tt-toolbar">
-                    <div className="tt-toolbarTitle">
+        <div className="st-root">
+            <div className="st-listPane">
+                <div className="st-toolbar">
+                    <div className="st-toolbarTitle">
                         <div className="left">
-                            <div className="mmgisToolTitle">Tours</div>
+                            <div className="mmgisToolTitle">Sites</div>
                             <span
-                                className="tt-helpSlot"
+                                className="st-helpSlot"
                                 dangerouslySetInnerHTML={{
                                     __html: Help.getComponent(HELP_KEY),
                                 }}
@@ -396,15 +413,15 @@ export default function ToursToolApp({
                         </div>
                     </div>
 
-                    <div className="tt-searchWrap">
-                        <div className="tt-search">
+                    <div className="st-searchWrap">
+                        <div className="st-search">
                             <i className="mdi mdi-magnify mdi-16px" aria-hidden="true" />
                             <TextInput
                                 ref={searchInputRef}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Filter tours, sites, or subsites…"
-                                aria-label="Filter tours, sites, or subsites"
+                                placeholder="Filter sites, tours, or subsites…"
+                                aria-label="Filter sites, tours, or subsites"
                             />
                             {search && (
                                 <IconButton
@@ -421,13 +438,13 @@ export default function ToursToolApp({
                         </div>
                     </div>
 
-                    <div className="tt-viewBar">
-                        <div className="tt-viewSummary">
+                    <div className="st-viewBar">
+                        <div className="st-viewSummary">
                             {search.trim()
                                 ? `${filtered.length} of ${sites.length} match · ${totalFilteredStops} stops`
                                 : `${filtered.length} sites · ${totalFilteredStops} stops`}
                         </div>
-                        <div className="tt-viewPill" role="group" aria-label="Filter by type">
+                        <div className="st-viewPill" role="group" aria-label="Filter by type">
                             {[
                                 { id: 'all', label: 'All' },
                                 { id: 'multi', label: 'Tours' },
@@ -446,16 +463,16 @@ export default function ToursToolApp({
                     </div>
                 </div>
 
-                <div className="tt-scroll mmgisScrollbar" role="list">
+                <div className="st-scroll mmgisScrollbar" role="list">
                     {sites.length === 0 ? (
-                        <div className="tt-empty">
-                            <i className="mdi mdi-flag-variant-outline mdi-24px" />
-                            <div>No tours or sites configured yet.</div>
+                        <div className="st-empty">
+                            <i className="mdi mdi-map-marker-outline mdi-24px" />
+                            <div>No sites configured yet.</div>
                         </div>
                     ) : filtered.length === 0 ? (
-                        <div className="tt-empty">
+                        <div className="st-empty">
                             <div>
-                                No tours or sites match &ldquo;{search.trim()}&rdquo;
+                                No sites or tours match &ldquo;{search.trim()}&rdquo;
                             </div>
                             <Button
                                 variant="secondary"
@@ -481,10 +498,10 @@ export default function ToursToolApp({
                                     key={site.code}
                                     type="button"
                                     role="listitem"
-                                    className={`tt-row${isActive ? ' tt-active' : ''}`}
+                                    className={`st-row${isActive ? ' st-active' : ''}`}
                                     onClick={() => visitSiteStop(site, 0)}
                                 >
-                                    <div className="tt-rowThumb">
+                                    <div className="st-rowThumb">
                                         {thumbUrl ? (
                                             <img src={thumbUrl} alt="" loading="lazy" />
                                         ) : (
@@ -498,12 +515,12 @@ export default function ToursToolApp({
                                             />
                                         )}
                                     </div>
-                                    <div className="tt-rowMain">
-                                        <div className="tt-rowTitle">
+                                    <div className="st-rowMain">
+                                        <div className="st-rowTitle">
                                             <HighlightText text={site.name} query={search} />
                                         </div>
                                         {(matchedSubsiteName || site.subtitle) && (
-                                            <div className="tt-rowMeta">
+                                            <div className="st-rowMeta">
                                                 {matchedSubsiteName ? (
                                                     <>
                                                         Matches stop:{' '}
@@ -521,13 +538,13 @@ export default function ToursToolApp({
                                             </div>
                                         )}
                                     </div>
-                                    <span className="tt-count">
+                                    <span className="st-count">
                                         {isMulti
                                             ? `${site.subsites.length} stops`
                                             : 'Site'}
                                     </span>
                                     <i
-                                        className="mdi mdi-chevron-right mdi-16px tt-chevron"
+                                        className="mdi mdi-chevron-right mdi-16px st-chevron"
                                         aria-hidden="true"
                                     />
                                 </button>
@@ -541,26 +558,26 @@ export default function ToursToolApp({
                 <>
                     <button
                         type="button"
-                        className="tt-drawerScrim"
+                        className="st-drawerScrim"
                         onClick={handleCloseDrawer}
-                        aria-label="Back to tours list"
-                        title="Back to tours list"
+                        aria-label="Back to sites list"
+                        title="Back to sites list"
                     >
                         <i className="mdi mdi-chevron-left" aria-hidden="true" />
                     </button>
 
-                    <section className="tt-drawer" aria-label={activeSite.name}>
-                        <div className="tt-hero">
-                            <div className="tt-heroTop">
-                                <div className="tt-heroHeading">
-                                    <div className="tt-heroTitle">{activeSite.name}</div>
-                                    <div className="tt-heroSubtitle">
+                    <section className="st-drawer" aria-label={activeSite.name}>
+                        <div className="st-hero">
+                            <div className="st-heroTop">
+                                <div className="st-heroHeading">
+                                    <div className="st-heroTitle">{activeSite.name}</div>
+                                    <div className="st-heroSubtitle">
                                         {hasSubsites
                                             ? `${activeSite.subtitle ? `${activeSite.subtitle} · ` : ''}Stop ${clampedStopIdx + 1} of ${activeSite.subsites.length}`
                                             : activeSite.subtitle || 'Single site'}
                                     </div>
                                 </div>
-                                <div className="tt-heroActions">
+                                <div className="st-heroActions">
                                     <Tooltip content="Fly to location" placement="bottom">
                                         <IconButton
                                             size="sm"
@@ -584,10 +601,10 @@ export default function ToursToolApp({
                                             <i className="mdi mdi-link-variant mdi-16px" />
                                         </IconButton>
                                     </Tooltip>
-                                    <Tooltip content="Close tour (Esc)" placement="bottom">
+                                    <Tooltip content="Close site (Esc)" placement="bottom">
                                         <IconButton
                                             size="sm"
-                                            aria-label="Close tour"
+                                            aria-label="Close site"
                                             onClick={handleCloseDrawer}
                                         >
                                             <i className="mdi mdi-close mdi-16px" />
@@ -598,8 +615,8 @@ export default function ToursToolApp({
                         </div>
 
                         {hasSubsites && (
-                            <div className="tt-stepper">
-                                <div className="tt-stepperRow">
+                            <div className="st-stepper">
+                                <div className="st-stepperRow">
                                     <IconButton
                                         size="md"
                                         aria-label="Previous subsite"
@@ -609,9 +626,9 @@ export default function ToursToolApp({
                                     >
                                         <i className="mdi mdi-chevron-left mdi-18px" />
                                     </IconButton>
-                                    <div className="tt-stopSelectWrap">
+                                    <div className="st-stopSelectWrap">
                                         <Select
-                                            className="tt-stopSelect"
+                                            className="st-stopSelect"
                                             value={String(clampedStopIdx)}
                                             onValueChange={(val) =>
                                                 visitSiteStop(activeSite, Number(val))
@@ -634,7 +651,7 @@ export default function ToursToolApp({
                                     </IconButton>
                                 </div>
                                 <div
-                                    className="tt-stepDots"
+                                    className="st-stepDots"
                                     role="tablist"
                                     aria-label="Tour stops"
                                 >
@@ -645,8 +662,8 @@ export default function ToursToolApp({
                                             role="tab"
                                             aria-selected={idx === clampedStopIdx}
                                             title={`${idx + 1}. ${sub.name}`}
-                                            className={`tt-stepDot${
-                                                idx === clampedStopIdx ? ' tt-active' : ''
+                                            className={`st-stepDot${
+                                                idx === clampedStopIdx ? ' st-active' : ''
                                             }`}
                                             onClick={() => visitSiteStop(activeSite, idx)}
                                         />
@@ -656,13 +673,13 @@ export default function ToursToolApp({
                         )}
 
                         <div
-                            className="tt-drawerBody mmgisScrollbar"
+                            className="st-drawerBody mmgisScrollbar"
                             ref={drawerBodyRef}
                         >
-                            <div className="tt-stopHeader">
-                                <h3 className="tt-stopName">{activeStop.name}</h3>
+                            <div className="st-stopHeader">
+                                <h3 className="st-stopName">{activeStop.name}</h3>
                                 {hasSubsites && (
-                                    <span className="tt-stopBadge">
+                                    <span className="st-stopBadge">
                                         {clampedStopIdx + 1}/{activeSite.subsites.length}
                                     </span>
                                 )}
@@ -670,12 +687,12 @@ export default function ToursToolApp({
 
                             {stopImageUrl && (
                                 <figure
-                                    className="tt-figure"
+                                    className="st-figure"
                                     onClick={() => setLightboxOpen(true)}
                                     title="Click to enlarge image"
                                 >
                                     <img src={stopImageUrl} alt={activeStop.name} />
-                                    <figcaption className="tt-figureCaption">
+                                    <figcaption className="st-figureCaption">
                                         <span>
                                             {activeStop.imageCaption || activeStop.name}
                                         </span>
@@ -687,18 +704,27 @@ export default function ToursToolApp({
                                 </figure>
                             )}
 
-                            <div className="tt-metaChips">
-                                <span className="tt-chip">
+                            <div className="st-metaChips">
+                                <span className="st-chip">
                                     {formatCoordinates(
                                         activeStop.lat,
                                         activeStop.lng,
                                         activeStop.zoom
                                     )}
                                 </span>
+                                {activeStopTimeLabel && (
+                                    <span className="st-chip st-timeChip">
+                                        <i
+                                            className="mdi mdi-clock-outline mdi-12px"
+                                            aria-hidden="true"
+                                        />
+                                        {activeStopTimeLabel}
+                                    </span>
+                                )}
                                 {activeStopLayers.map((layerName) => (
                                     <span
                                         key={layerName}
-                                        className="tt-chip tt-layerChip"
+                                        className="st-chip st-layerChip"
                                     >
                                         {layerName}
                                     </span>
@@ -707,22 +733,22 @@ export default function ToursToolApp({
 
                             {stopMarkdownHtml && (
                                 <div
-                                    className="tt-markdown"
+                                    className="st-markdown"
                                     dangerouslySetInnerHTML={{ __html: stopMarkdownHtml }}
                                 />
                             )}
                         </div>
 
-                        <div className="tt-drawerFooter">
+                        <div className="st-drawerFooter">
                             <Button
                                 variant="secondary"
                                 size="sm"
                                 onClick={handleCloseDrawer}
                             >
-                                ← All Tours
+                                ← All Sites
                             </Button>
                             {hasSubsites && (
-                                <span className="tt-kbdHint">
+                                <span className="st-kbdHint">
                                     <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Esc</kbd> back
                                 </span>
                             )}
@@ -732,7 +758,7 @@ export default function ToursToolApp({
             )}
 
             {toastMessage && (
-                <div className="tt-toast" role="status" aria-live="polite">
+                <div className="st-toast" role="status" aria-live="polite">
                     <span>{toastMessage}</span>
                 </div>
             )}
@@ -741,9 +767,9 @@ export default function ToursToolApp({
                 <Modal
                     open={lightboxOpen}
                     onOpenChange={setLightboxOpen}
-                    className="tt-lightboxPopup"
+                    className="st-lightboxPopup"
                 >
-                    <div className="tt-lightboxHeader">
+                    <div className="st-lightboxHeader">
                         <Modal.Title>{activeStop?.name || 'Image'}</Modal.Title>
                         <IconButton
                             size="sm"
@@ -754,12 +780,12 @@ export default function ToursToolApp({
                         </IconButton>
                     </div>
                     <img
-                        className="tt-lightboxImg"
+                        className="st-lightboxImg"
                         src={stopImageUrl}
                         alt={activeStop?.name || ''}
                     />
                     {activeStop?.imageCaption && (
-                        <div className="tt-lightboxCaption">
+                        <div className="st-lightboxCaption">
                             {activeStop.imageCaption}
                         </div>
                     )}
