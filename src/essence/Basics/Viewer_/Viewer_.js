@@ -768,6 +768,15 @@ function navigateToLayersList() {
     }
 }
 
+function isCustomGraphOnlyLayer(layerName) {
+    if (!layerName) return false
+    const layerData = L_.layers?.data?.[layerName]
+    if (!isLayerCustomGraphsEnabled(layerData)) return false
+    if (layerGraphsToItems(layerData, layerName).length > 0) return false
+    const multiLayerGraphs = collectMultiLayerGraphs()
+    return !multiLayerGraphs.some((mg) => mg.layerNames.includes(layerName))
+}
+
 function navigateToLayerGraphs(layerName) {
     navSelectedLayerName = layerName || null
     showModeChooser = false
@@ -777,6 +786,20 @@ function navigateToLayerGraphs(layerName) {
     const hasMedia = (Viewer_.items || []).some(
         (it) => classifyItemMode(it) !== 'graph'
     )
+    if (layerName && isCustomGraphOnlyLayer(layerName)) {
+        if (hasMedia) {
+            showingGraphLandingWithItems = true
+            hideActiveRendererForOverlay()
+        } else if (Viewer_.items && Viewer_.items.length > 0) {
+            showingGraphLandingWithItems = false
+            Viewer_.clearImage()
+            navSelectedLayerName = layerName
+        } else {
+            showingGraphLandingWithItems = false
+        }
+        openBuilderOverlay({ layerName })
+        return
+    }
     if (hasMedia) {
         showingGraphLandingWithItems = true
         hideActiveRendererForOverlay()
@@ -997,8 +1020,24 @@ function renderGraphsLanding() {
             layers,
             multiLayerGraphs,
             selectedLayer,
-            onSelectLayer: (entry) => {
+            onSelectLayer: async (entry) => {
                 navSelectedLayerName = entry.layerName
+                if (isCustomGraphOnlyLayer(entry.layerName)) {
+                    const layerData = L_.layers?.data?.[entry.layerName]
+                    if (
+                        layerData &&
+                        !L_.layers.on?.[entry.layerName] &&
+                        typeof L_.toggleLayer === 'function'
+                    ) {
+                        const token = ++navRequestToken
+                        try {
+                            await L_.toggleLayer(layerData)
+                        } catch (e) {}
+                        if (token !== navRequestToken) return
+                    }
+                    openBuilderOverlay({ layerName: entry.layerName })
+                    return
+                }
                 renderGraphsLanding()
                 updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
             },
@@ -1918,13 +1957,20 @@ function updateDropdown(items, selectedIndex) {
         if (builderOpen && !builderState?.isEditMode) {
             const bLayer =
                 builderState?.initialLayerName || navSelectedLayerName || null
+            const customOnly = isCustomGraphOnlyLayer(bLayer)
             breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
             if (bLayer) {
-                breadcrumbs.push({
-                    label: getLayerDisplayLabel(bLayer),
-                    onClick: () => navigateToLayerGraphs(bLayer),
-                })
-                onBack = () => navigateToLayerGraphs(bLayer)
+                breadcrumbs.push(
+                    customOnly
+                        ? { label: getLayerDisplayLabel(bLayer) }
+                        : {
+                              label: getLayerDisplayLabel(bLayer),
+                              onClick: () => navigateToLayerGraphs(bLayer),
+                          }
+                )
+                onBack = customOnly
+                    ? navigateToLayersList
+                    : () => navigateToLayerGraphs(bLayer)
             } else {
                 onBack = navigateToLayersList
             }
