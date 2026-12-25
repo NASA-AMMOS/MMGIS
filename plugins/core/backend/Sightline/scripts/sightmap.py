@@ -475,17 +475,15 @@ def pixel_to_geo(gt, srs, px, py):
     return lng, lat
 
 
-def get_pixel_scale(dem_rows, gt, srs):
-    """Return approximate meters per pixel."""
+def get_pixel_scale(gt, srs):
+    """Return approximate meters per pixel (north-south for a geographic CRS)."""
     pw = abs(gt[1])
     ph = abs(gt[5])
     if srs.IsProjected():
         linear_unit = srs.GetLinearUnits()
         return ((pw + ph) / 2.0) * linear_unit
     else:
-        mid_lat = gt[3] + (dem_rows / 2.0) * gt[5]
-        deg2m = math.radians(srs.GetSemiMajor()) * math.cos(math.radians(mid_lat))
-        return ((pw + ph) / 2.0) * deg2m
+        return ((pw + ph) / 2.0) * math.radians(srs.GetSemiMajor())
 
 
 # ---------------------------------------------------------------------------
@@ -649,7 +647,7 @@ def _peak_el_beyond(dist_m, rel_h, planet_radius):
 @numba.njit(cache=True)
 def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
                         heights_flat, el_flat, nodata_flat,
-                        dem_rows, dem_cols, pixel_scale,
+                        dem_rows, dem_cols, step_m_flat,
                         planet_radius, march_step, max_march,
                         nd_lo, nd_hi, has_nd,
                         min_distance_m, max_distance_m,
@@ -658,6 +656,8 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
     Numba-JIT compiled per-cell ray-march kernel.
     Includes adaptive stepping, elevation-based early cutoff,
     and configurable min/max distance limits.
+
+    *step_m_flat* is the ground distance (meters) each ray covers per pixel.
 
     *dem_min_h* / *dem_max_h* are the lowest / highest valid DEM heights.
     They bound which cells can see a source below their local horizontal.
@@ -669,10 +669,6 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
     # otherwise makes shadow edges snap between frames instead of sliding.
     MAX_STEP_MULT = 6.0
     n = result_flat.shape[0]
-
-    # Convert distance limits from meters to pixels
-    min_march_px = min_distance_m / pixel_scale if min_distance_m > 0.0 else 0.0
-    max_march_px = max_distance_m / pixel_scale if max_distance_m > 0.0 else max_march
 
     for i in range(n):
         if nodata_flat[i]:
@@ -700,12 +696,17 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
         cpy = py_flat[i]
         cdx = dx_flat[i]
         cdy = dy_flat[i]
+        step_m = step_m_flat[i]
+
+        # Convert distance limits from meters to pixels
+        min_march_px = min_distance_m / step_m if min_distance_m > 0.0 else 0.0
+        max_march_px = max_distance_m / step_m if max_distance_m > 0.0 else max_march
 
         # Early cutoff: shadow cannot extend beyond MAX_TERRAIN_H / tan(el)
         el_rad = cell_el * DEG2RAD
         tan_el = math.tan(el_rad)
         if tan_el > 0.001:
-            cutoff = min(max_march_px, MAX_TERRAIN_H / (tan_el * pixel_scale) + 10.0)
+            cutoff = min(max_march_px, MAX_TERRAIN_H / (tan_el * step_m) + 10.0)
         else:
             cutoff = max_march_px
 
@@ -715,7 +716,7 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             # At distance d, curvature drops terrain by d²/(2R).
             # If curvature_drop > MAX_TERRAIN_H, no terrain can occlude.
             max_curv_dist = math.sqrt(2.0 * planet_radius * MAX_TERRAIN_H)
-            curv_cutoff = max_curv_dist / pixel_scale
+            curv_cutoff = max_curv_dist / step_m
             if curv_cutoff < cutoff:
                 cutoff = curv_cutoff
 
@@ -788,7 +789,7 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
                     bot = v10 * (1.0 - wx) + v11 * wx
                     terrain_h = top * (1.0 - wy) + bot * wy
 
-            dist_m = r * pixel_scale
+            dist_m = r * step_m
             if planet_radius > 0.0:
                 terrain_h -= (dist_m * dist_m) / (2.0 * planet_radius)
 
@@ -846,7 +847,7 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
         # if terrain as high as dem_max_h past the edge could not block it;
         # otherwise every cell near a sun-facing viewport edge would light up.
         if not blocked and not cleared and cell_el <= 0.0:
-            if _peak_el_beyond(max(r, 1.0) * pixel_scale,
+            if _peak_el_beyond(max(r, 1.0) * step_m,
                                dem_max_h - cell_h, planet_radius) >= cell_el:
                 blocked = True
 
@@ -868,7 +869,7 @@ _numba_march_kernel(
     np.array([1.0]), np.array([0.0]),
     np.array([0.0]), np.array([10.0]),
     np.array([False]),
-    2, 2, 100.0, 1737400.0, 1.0, 3.0,
+    2, 2, np.array([100.0]), 1737400.0, 1.0, 3.0,
     0.0, 0.0, False,
     0.0, 0.0,
     0.0, 0.0,
@@ -970,6 +971,19 @@ def _compute_directions(gt, srs, cell_az, px_grid, py_grid):
         dx = dx_geo / mag
         dy = dy_geo / mag
     return dx, dy
+
+
+def _compute_step_m(gt, srs, pixel_scale, dx, dy, px_grid, py_grid):
+    """Ground distance (meters) of a 1-pixel step along each cell's ray.
+
+    In a geographic CRS a degree of longitude shrinks with latitude, so the
+    distance depends on the ray's direction.
+    """
+    if srs.IsProjected():
+        return np.full(dx.shape, pixel_scale)
+    lat = gt[3] + px_grid * gt[4] + py_grid * gt[5]
+    cos_lat = np.maximum(np.cos(np.radians(lat)), 0.01)
+    return pixel_scale * np.sqrt((dx * cos_lat) ** 2 + dy ** 2)
 
 
 def _compute_sun_grid(sun_vec_km, obs_az, obs_el, radii_km, flattening,
@@ -1239,6 +1253,7 @@ def _ray_march_grid(dem, nodata, gt, srs, pixel_scale, dem_rows, dem_cols,
         output_offset_col=output_offset_col)
 
     dx, dy = _compute_directions(gt, srs, cell_az, px_grid, py_grid)
+    step_m = _compute_step_m(gt, srs, pixel_scale, dx, dy, px_grid, py_grid)
 
     dem_f64 = dem.astype(np.float64) if dem.dtype != np.float64 else dem
     dem_min_h, dem_max_h = _dem_height_range(dem_f64, nd_lo, nd_hi, has_nd)
@@ -1253,7 +1268,7 @@ def _ray_march_grid(dem, nodata, gt, srs, pixel_scale, dem_rows, dem_cols,
         cell_heights.ravel().astype(np.float64),
         cell_el.ravel().astype(np.float64),
         nodata_mask.ravel(),
-        dem_rows, dem_cols, pixel_scale,
+        dem_rows, dem_cols, step_m.ravel(),
         planet_radius, march_step, max_march,
         nd_lo, nd_hi, has_nd,
         0.0, 0.0,
@@ -1310,7 +1325,7 @@ def compute_sightmap(dem_path, obs_lat, obs_lng, obs_height,
                                         viewport_bounds=viewport_bounds)
 
     dem_rows, dem_cols = dem.shape
-    pixel_scale = get_pixel_scale(dem_rows, gt, srs)
+    pixel_scale = get_pixel_scale(gt, srs)
 
     # Output grid covers only the viewport portion
     if shadow_reach > 0 and viewport_bounds is not None:
@@ -1391,7 +1406,7 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
                                         viewport_bounds=viewport_bounds)
 
     dem_rows, dem_cols = dem.shape
-    pixel_scale = get_pixel_scale(dem_rows, gt, srs)
+    pixel_scale = get_pixel_scale(gt, srs)
 
     if shadow_reach > 0 and viewport_bounds is not None:
         step = max(1, max(vp_rows, vp_cols) // max_output_dim)
@@ -1433,6 +1448,8 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
     for i, tp in enumerate(time_positions):
         cell_el, dx, dy = _fast_source_grid(
             tp['sun_vec_km'], tp['obs_az'], tp['obs_el'], batch_ctx)
+        step_m = _compute_step_m(gt, srs, pixel_scale, dx, dy,
+                                 px_grid, py_grid)
 
         result_flat = np.zeros(n_cells, dtype=np.int8)
         _numba_march_kernel(
@@ -1443,7 +1460,7 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
             heights_flat,
             cell_el.ravel().astype(np.float64),
             nodata_flat,
-            dem_rows, dem_cols, pixel_scale,
+            dem_rows, dem_cols, step_m.ravel(),
             planet_radius, march_step, max_march,
             nd_lo, nd_hi, has_nd,
             0.0, 0.0,

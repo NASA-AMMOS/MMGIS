@@ -14,17 +14,31 @@ test.describe('DEMs stored in degrees', { tag: '@unit' }, () => {
   });
 
   for (const body of ['earth', 'mars', 'moon']) {
-    test(`distances use the radius of the DEM's own body (${body})`, () => {
-      const r = results[body];
-      const wallAngle = (Math.atan2(1000, r.expectedDist) * 180) / Math.PI;
-      // Rays skip cells as they go, so the wall is hit up to 6 cells late.
-      expect(r.dist / r.expectedDist).toBeGreaterThan(0.99);
-      expect(r.dist / r.expectedDist).toBeLessThan(1.07);
-      expect(r.el / wallAngle).toBeGreaterThan(0.93);
-      expect(r.el / wallAngle).toBeLessThan(1.01);
-      expect(r.sweepEl / wallAngle).toBeGreaterThan(0.93);
-      expect(r.sweepEl / wallAngle).toBeLessThan(1.01);
-      expect(r.pixelScale / r.expectedPixelScale).toBeCloseTo(1, 3);
-    });
+    for (const side of ['east', 'north']) {
+      test(`distances use the radius of the DEM's own body (${body}, wall to the ${side})`, () => {
+        const r = results[body][side];
+        const wallAngle = (Math.atan2(1000, r.expectedDist) * 180) / Math.PI;
+        // Rays skip cells as they go, so the wall is hit up to 6 cells late.
+        expect(r.dist / r.expectedDist).toBeGreaterThan(0.99);
+        expect(r.dist / r.expectedDist).toBeLessThan(1.07);
+        expect(r.el / wallAngle).toBeGreaterThan(0.93);
+        expect(r.el / wallAngle).toBeLessThan(1.01);
+        expect(r.sweepEl / wallAngle).toBeGreaterThan(0.93);
+        expect(r.sweepEl / wallAngle).toBeLessThan(1.01);
+        expect(r.litBelowWall).toBe(false);
+        expect(r.litAboveWall).toBe(true);
+      });
+
+      test(`terrain past the maximum distance is ignored (${body}, wall to the ${side})`, () => {
+        const r = results[body][side];
+        expect(r.elOutOfRange).toBeLessThan(0.1);
+        expect(r.sweepElOutOfRange).toBeLessThan(0.1);
+      });
+    }
   }
+
+  test('the maximum distance is kept when the observer is far from the middle of the DEM', () => {
+    expect(results.tall.el).toBeGreaterThan(2);
+    expect(results.tall.sweepEl).toBeGreaterThan(2);
+  });
 });

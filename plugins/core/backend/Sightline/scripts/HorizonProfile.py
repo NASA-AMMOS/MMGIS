@@ -93,24 +93,6 @@ def latLonToPixel(ds, lat, lng):
     return int(px), int(py)
 
 
-def getPixelScale(ds):
-    """Return approximate meters per pixel (average of x and y)."""
-    transform = ds.GetGeoTransform()
-    pixelWidth = abs(transform[1])
-    pixelHeight = abs(transform[5])
-
-    srs = osr.SpatialReference()
-    srs.ImportFromWkt(ds.GetProjection())
-
-    if srs.IsProjected():
-        linear_unit = srs.GetLinearUnits()
-        return ((pixelWidth + pixelHeight) / 2.0) * linear_unit
-    else:
-        mid_lat = transform[3] + (ds.RasterYSize / 2.0) * transform[5]
-        deg2m = math.radians(srs.GetSemiMajor()) * math.cos(math.radians(mid_lat))
-        return ((pixelWidth + pixelHeight) / 2.0) * deg2m
-
-
 def _grid_convergence(ds, obs_px, obs_py):
     """Grid convergence (radians) at observer position.
 
@@ -141,9 +123,6 @@ def _grid_convergence(ds, obs_px, obs_py):
 def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
                           num_azimuths, max_radius_m,
                           min_skip_radius_m=0, planet_radius=0):
-    pixel_scale = getPixelScale(ds)
-    max_radius_px = max_radius_m / pixel_scale if pixel_scale > 0 else 500
-
     # Per-axis physical scale (m/pixel) for correct march direction & distance.
     # Geographic CRS pixels are non-square: 1° lon < 1° lat at non-zero lat.
     srs = osr.SpatialReference()
@@ -155,17 +134,19 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
         px_scale_y = abs(gt[5]) * lu
     else:
         obs_lat = gt[3] + obs_py * gt[5]
-        px_scale_x = abs(gt[1]) * math.radians(srs.GetSemiMajor()) * math.cos(math.radians(obs_lat))
+        # abs(): the first row of a global DEM can start half a pixel past the pole
+        px_scale_x = abs(gt[1] * math.cos(math.radians(obs_lat))) * math.radians(srs.GetSemiMajor())
         px_scale_y = abs(gt[5]) * math.radians(srs.GetSemiMajor())
 
     xSize = ds.RasterXSize
     ySize = ds.RasterYSize
 
-    margin = int(math.ceil(max_radius_px)) + 1
-    xoff = max(obs_px - margin, 0)
-    yoff = max(obs_py - margin, 0)
-    xend = min(obs_px + margin + 1, xSize)
-    yend = min(obs_py + margin + 1, ySize)
+    margin_x = int(math.ceil(max_radius_m / px_scale_x)) + 1
+    margin_y = int(math.ceil(max_radius_m / px_scale_y)) + 1
+    xoff = max(obs_px - margin_x, 0)
+    yoff = max(obs_py - margin_y, 0)
+    xend = min(obs_px + margin_x + 1, xSize)
+    yend = min(obs_py + margin_y + 1, ySize)
     regionW = xend - xoff
     regionH = yend - yoff
 
@@ -195,7 +176,6 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
     convergence = _grid_convergence(ds, obs_px, obs_py)
 
     step_px = 1.0
-    min_skip_px = min_skip_radius_m / pixel_scale if (pixel_scale > 0 and min_skip_radius_m > 0) else 0
     use_curvature = planet_radius > 0
     profile = []
 
@@ -215,11 +195,12 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
         dx = raw_dx / step_len
         dy = raw_dy / step_len
         m_per_step = 1.0 / step_len  # physical metres per 1-pixel step
+        min_skip_px = min_skip_radius_m / m_per_step
 
         max_el_angle = -90.0
         max_el_dist = 0.0
         r = max(step_px, min_skip_px) if min_skip_px > 0 else step_px
-        while r <= max_radius_px:
+        while r * m_per_step <= max_radius_m:
             sx = local_obs_x + dx * r
             sy = local_obs_y + dy * r
             ix = int(round(sx))
