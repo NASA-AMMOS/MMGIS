@@ -24,7 +24,7 @@ function Popover({
                 >
                     <BasePopover.Popup
                         className={`${styles.popup} ${className || ''}`}
-                        initialFocus={false}
+                        initialFocus={(openedBy) => openedBy === 'keyboard'}
                         {...props}
                     >
                         {children}
