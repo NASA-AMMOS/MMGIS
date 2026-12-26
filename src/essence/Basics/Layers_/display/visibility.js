@@ -54,7 +54,9 @@ export async function toggleLayer(
 
     // Deselect active feature if its layer is being turned off
     if (L_.activeFeature && L_.activeFeature.layerName === s.name && on) {
+        const active = L_.activeFeature
         L_.setActiveFeature(null)
+        if (ignoreToggleStateChange === true) L_._deselectedByReload = active
     }
 }
 

@@ -28,3 +28,14 @@ export function sameFeature(a, b) {
     const bIds = featureIdentities(b)
     return featureIdentities(a).some((id) => bIds.includes(id))
 }
+
+/**
+ * The feature to reselect once layers finish reloading. Swapping in a reloaded
+ * layer can deselect its feature, unlike the user clearing the selection.
+ *
+ * @param {object} L_
+ * @returns {object|null} as L_.activeFeature
+ */
+export function getReloadedActiveFeature(L_) {
+    return L_.activeFeature || L_._deselectedByReload || null
+}

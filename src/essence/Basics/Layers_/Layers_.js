@@ -70,6 +70,7 @@ const L_ = {
     toolsLoaded: false,
     addedfiles: {}, //filename -> null (not null if added)
     activeFeature: null,
+    _deselectedByReload: null,
     lastActiveFeature: {
         layerName: null,
         type: null, // point, line, polygon

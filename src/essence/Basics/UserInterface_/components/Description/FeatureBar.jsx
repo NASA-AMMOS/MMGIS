@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import flat from 'flat'
-import F_ from '../../../Formulae_/Formulae_'
 import {
     Checkbox,
     IconButton,
@@ -10,6 +9,7 @@ import {
     Tooltip,
 } from '@design/components'
 import useFeatureBarStore, { NAV_DEFAULT_FIELD } from './featureBarStore'
+import { getFieldValue } from './featureStepping'
 import styles from './FeatureBar.module.css'
 
 const TAB_INDEX = 300
@@ -75,14 +75,16 @@ function Option({ name, children }) {
 
 function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
     const field = useFeatureBarStore((s) => s.field)
-    const fields = useMemo(
+    const fieldLayerName = useFeatureBarStore((s) => s.fieldLayerName)
+    const loadedFields = useMemo(
         () => sortFields(getLayers(feature.layerName).map((l) => l.feature)),
         [feature, getLayers]
     )
-
-    useEffect(() => {
-        if (!fields.includes(field)) set('field')(NAV_DEFAULT_FIELD)
-    }, [fields, field])
+    // The layer's loaded features may all be missing the property ordered by
+    const isFieldLoaded = loadedFields.includes(field)
+    const isLayersField = fieldLayerName === feature.layerName
+    const fields =
+        isFieldLoaded || !isLayersField ? loadedFields : [...loadedFields, field]
 
     return (
         <>
@@ -136,11 +138,8 @@ function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
                     <span>Value</span>
                     <code>
                         {String(
-                            F_.getIn(
-                                feature.activeLayer.feature.properties,
-                                field,
+                            getFieldValue(feature.activeLayer.feature, field) ??
                                 '--'
-                            )
                         )}
                     </code>
                 </div>
@@ -189,6 +188,22 @@ function FeatureBar({ getLayers, onNavigate, onPan }) {
     const feature = useFeatureBarStore((s) => s.feature)
     const open = useFeatureBarStore((s) => s.open)
     const stepperRef = useRef(null)
+    const layerName = feature?.layerName
+
+    // Another layer may not have the property ordered by
+    useEffect(() => {
+        const { field, fieldLayerName } = useFeatureBarStore.getState()
+        if (layerName == null || layerName === fieldLayerName) return
+        const hasField =
+            field === NAV_DEFAULT_FIELD ||
+            sortFields(getLayers(layerName).map((l) => l.feature)).includes(
+                field
+            )
+        useFeatureBarStore.setState({
+            fieldLayerName: layerName,
+            field: hasField ? field : NAV_DEFAULT_FIELD,
+        })
+    }, [layerName, getLayers])
 
     if (!feature) return null
 

@@ -557,15 +557,14 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                             body.spatialFilter =
                                 layerData._filterEncoded.spatialFilter
 
-                        const dateNow = new Date().getTime()
-
-                        _geodatasetRequestLastTimestamp[layerObj.name] =
-                            Math.max(
-                                _geodatasetRequestLastTimestamp[
-                                    layerObj.name
-                                ] || 0,
-                                dateNow
-                            )
+                        // Unique, so that only the last of any requests made at
+                        // the same time is used
+                        const dateNow = Math.max(
+                            (_geodatasetRequestLastTimestamp[layerObj.name] ||
+                                0) + 1,
+                            new Date().getTime()
+                        )
+                        _geodatasetRequestLastTimestamp[layerObj.name] = dateNow
 
                         layerData._lastGeodatasetRequestBody = body
 
@@ -614,7 +613,7 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                                             ) /
                                                 (layerData?.variables
                                                     ?.dynamicExtentMoveThreshold &&
-                                                layerData?.variables?.dynamicExtentMoveThreshold.indexOf(
+                                                layerData?.variables?.dynamicExtentMoveThreshold.toString().indexOf(
                                                     '/z'
                                                 ) > -1
                                                     ? Math.pow(
@@ -654,6 +653,12 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                                         ' /// ' +
                                         data?.message
                                 )
+                                if (
+                                    _geodatasetRequestLastTimestamp[
+                                        layerObj.name
+                                    ] === dateNow
+                                )
+                                    layerData._onDynamicExtentFail?.()
                             }
                         )
                     } else {
@@ -809,7 +814,7 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                                         ) /
                                             (layerData?.variables
                                                 ?.dynamicExtentMoveThreshold &&
-                                            layerData?.variables?.dynamicExtentMoveThreshold.indexOf(
+                                            layerData?.variables?.dynamicExtentMoveThreshold.toString().indexOf(
                                                 '/z'
                                             ) > -1
                                                 ? Math.pow(

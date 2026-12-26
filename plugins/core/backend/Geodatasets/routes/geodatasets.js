@@ -29,6 +29,12 @@ const makeNewGeodatasetTable = geodatasets.makeNewGeodatasetTable;
 const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 
 const { jsonbAccessor } = require("../lib/jsonb");
+const { findStepId } = require("../lib/step");
+const {
+  parseFilters,
+  parseSpatialFilter,
+  buildFilters,
+} = require("../lib/filters");
 const {
   mvtTileBounds,
   MERCATOR_PROJ,
@@ -45,8 +51,6 @@ const {
 } = require("../lib/stats");
 
 // Bounds for `in` filter values (`$`-separated list)
-const MAX_IN_VALUES = 500;
-const MAX_IN_VALUE_LENGTH = 1000;
 
 //Returns a geodataset table as a geojson
 router.get("/get/:layer", authorize("data.geodatasets.read"), function (req, res, next) {
@@ -116,33 +120,10 @@ function get(reqtype, req, res, next, options) {
     if (req.query.group_id != null) get_group_id = req.query.group_id;
     if (req.query.id != null) get_id = req.query.id;
     if (req.query.filters != null) {
-      const filterSplit = req.query.filters.split(",");
-      filters = [];
-      filterSplit.forEach((f) => {
-        if (f === "OR" || f === "AND" || f === "NOT_AND" || f === "NOT_OR") {
-          filters.push({
-            isGroup: true,
-            op: f,
-          });
-        } else {
-          const fSplit = f.split("+");
-          filters.push({
-            key: fSplit[0],
-            op: fSplit[1],
-            type: fSplit[2],
-            value: fSplit.slice(3).join("+"),
-          });
-        }
-      });
+      filters = parseFilters(req.query.filters);
     }
-    if (req.query.spatialFilter != null) {
-      const spatialFilterSplit = req.query.spatialFilter.split(",");
-      spatialFilter = {
-        lat: spatialFilterSplit[0],
-        lng: spatialFilterSplit[1],
-        radius: spatialFilterSplit[2],
-      };
-    }
+    if (req.query.spatialFilter != null)
+      spatialFilter = parseSpatialFilter(req.query.spatialFilter);
     if (req.query.limit != null) { const _parsed = parseInt(req.query.limit); paginationLimit = Number.isNaN(_parsed) ? null : Math.min(Math.max(_parsed, 1), 10000); }
     if (req.query.offset != null) { const _parsed = parseInt(req.query.offset); paginationOffset = Number.isNaN(_parsed) ? 0 : Math.max(_parsed, 0); }
 
@@ -352,187 +333,12 @@ function get(reqtype, req, res, next, options) {
           }
 
           // Filters
-          if (filters != null && filters.length > 0) {
-            let filterSQL = [];
-            let currentGroupOp = null;
-            let currentGroup = [];
-
-            filters.forEach((f, i) => {
-              if (f.isGroup === true) {
-                if (
-                  currentGroupOp != null &&
-                  currentGroupOp != f.op &&
-                  currentGroup.length > 0
-                ) {
-                  filterSQL.push(
-                    `${
-                      currentGroupOp == "NOT_AND" || currentGroupOp == "NOT_OR"
-                        ? "NOT "
-                        : ""
-                    }(${currentGroup.join(
-                      ` ${
-                        currentGroupOp == "NOT_AND"
-                          ? "AND"
-                          : currentGroupOp == "NOT_OR"
-                          ? "OR"
-                          : currentGroupOp
-                      } `
-                    )})`
-                  );
-                  currentGroup = [];
-                }
-                currentGroupOp = f.op;
-              } else {
-                let fkey = f.key;
-                let derivedKey = false;
-                if (fkey === "Latitude (Centroid)") {
-                  fkey = `ST_Y(ST_Centroid(geom))`;
-                  derivedKey = true;
-                } else if (fkey === "Longitude (Centroid)") {
-                  fkey = `ST_X(ST_Centroid(geom))`;
-                  derivedKey = true;
-                }
-
-                // Build JSONB accessor (supports nested keys like "a.b.c")
-                const acc = derivedKey ? { text: fkey, replacements: {} } : jsonbAccessor(fkey, `filter_key_${i}`);
-                Object.assign(replacements, acc.replacements);
-                replacements[`filter_value_${i}`] = f.value;
-                const propAccessor = acc.text;
-
-                let op = "=";
-                switch (f.op) {
-                  case ">":
-                    op = ">";
-                    break;
-                  case "<":
-                    op = "<";
-                    break;
-                  case ">=":
-                    op = ">=";
-                    break;
-                  case "<=":
-                    op = "<=";
-                    break;
-                  case "in":
-                    op = "IN";
-                    break;
-                  case "contains":
-                  case "beginswith":
-                  case "endswith":
-                    op = "LIKE";
-                    break;
-                  case "!=":
-                    op = "!=";
-                    break;
-                  case "regex":
-                    op = "~*";
-                    if (typeof f.value === 'string' && f.value.length > 200) {
-                      f.value = f.value.substring(0, 200);
-                    }
-                    break;
-                  case "isnull":
-                    op = "IS NULL";
-                    break;
-                  case "isnotnull":
-                    op = "IS NOT NULL";
-                    break;
-                  case "=":
-                  default:
-                    break;
-                }
-                let value = "";
-                if (op === "IS NULL" || op === "IS NOT NULL") {
-                  const qNull = `${
-                    derivedKey === true ? `${fkey}` : propAccessor
-                  } ${op}`;
-                  if (currentGroupOp == null) filterSQL.push(qNull);
-                  else currentGroup.push(qNull);
-                  return;
-                } else if (op === "IN") {
-                  const valueSplit = String(f.value ?? "")
-                    .split("$")
-                    .slice(0, MAX_IN_VALUES)
-                    .map((v) => v.substring(0, MAX_IN_VALUE_LENGTH));
-                  const values = [];
-                  valueSplit.forEach((v, j) => {
-                    replacements[`filter_value_${i}_${j}`] = v;
-                    values.push(`:filter_value_${i}_${j}`);
-                  });
-                  value = `(${values.join(",")})`;
-                } else if (op === "LIKE") {
-                  if (f.op == "contains")
-                    replacements[`filter_value_${i}`] = `%${f.value}%`;
-                  else if (f.op == "beginswith")
-                    replacements[`filter_value_${i}`] = `${f.value}%`;
-                  else if (f.op == "endswith")
-                    replacements[`filter_value_${i}`] = `%${f.value}`;
-
-                  value = `:filter_value_${i}`;
-                } else {
-                  replacements[`filter_value_${i}`] = f.value;
-                  value = `:filter_value_${i}`;
-                }
-                if (f.type === "number" && op !== "LIKE") {
-                  const q1 = `${
-                    derivedKey === true
-                      ? `${fkey}`
-                      : `(${propAccessor})`
-                  }::FLOAT ${op} ${value}`;
-                  if (currentGroupOp == null) filterSQL.push(q1);
-                  else currentGroup.push(q1);
-                } else {
-                  const q2 = `${
-                    derivedKey === true ? `${fkey}` : propAccessor
-                  } ${op} ${value}`;
-                  if (currentGroupOp == null) filterSQL.push(q2);
-                  else currentGroup.push(q2);
-                }
-              }
-            });
-            // Final group
-            if (currentGroup.length > 0) {
-              filterSQL.push(
-                `${
-                  currentGroupOp == "NOT_AND" || currentGroupOp == "NOT_OR"
-                    ? "NOT "
-                    : ""
-                }(${currentGroup.join(
-                  ` ${
-                    currentGroupOp === "NOT_AND"
-                      ? "AND"
-                      : currentGroupOp === "NOT_OR"
-                      ? "OR"
-                      : currentGroupOp || "AND"
-                  } `
-                )})`
-              );
-            }
-            if (filterSQL.length > 0)
-              q += `${
-                q.indexOf(" WHERE ") === -1 ? " WHERE " : " AND "
-              }${filterSQL.join(` AND `)}`;
-          }
-
-          if (
-            spatialFilter?.lat != null &&
-            spatialFilter?.lng != null &&
-            spatialFilter?.radius != null
-          ) {
-            // prettier-ignore
+          const filterSQL = buildFilters(filters, spatialFilter);
+          Object.assign(replacements, filterSQL.replacements);
+          if (filterSQL.conditions.length > 0)
             q += `${
               q.indexOf(" WHERE ") === -1 ? " WHERE " : " AND "
-            }ST_Intersects(
-              geom,
-              ST_Transform(
-                ST_Buffer(
-                  ST_Transform(
-                    ST_SetSRID(ST_MakePoint(${parseFloat(spatialFilter.lng)}, ${parseFloat(spatialFilter.lat)}), 4326), 3857
-                  ),
-                  ${parseFloat(spatialFilter.radius)}
-                ),
-                4326
-              ))`;
-          }
+            }${filterSQL.conditions.join(` AND `)}`;
 
           if (statsOuterId)
             q = `SELECT * FROM (${q}) AS grouped WHERE id = :get_id`;
@@ -2010,14 +1816,72 @@ defineRoute(router, {
   },
 });
 
+// Finds the feature `offset` away from `id`, resolving to rows like a query does.
+// `conditions` apply before duplicates are removed, as GET /get does.
+// `shownConditions` apply after, for what narrows down what GET /get returned.
+async function queryStep({
+  table,
+  id,
+  offset,
+  orderBy,
+  starttime,
+  endtime,
+  uniqueBy,
+  conditions,
+  shownConditions,
+  replacements,
+}) {
+  const where = conditions.filter(Boolean);
+  const start = Date.parse(starttime || "1970-01-01T00:00:00Z");
+  const end = Date.parse(endtime);
+  if (!Number.isNaN(start) && !Number.isNaN(end))
+    // The same features GET /get returns for a time range
+    where.push(
+      `COALESCE(start_time, end_time, :start) >= :start AND COALESCE(end_time, start_time, :end) <= :end`
+    );
+
+  const path = typeof orderBy === "string" ? orderBy.split(".") : null;
+  const all = (list) => `COALESCE(${list.filter(Boolean).join(" AND ") || "TRUE"}, FALSE)`;
+  const rank = uniqueBy
+    ? `ROW_NUMBER() OVER (PARTITION BY ${uniqueBy}, loadable ORDER BY id DESC)`
+    : "1";
+  // Narrows down the scan. Not wrapped in COALESCE so that indexes can be used.
+  const needed =
+    (uniqueBy ? where : [...where, ...shownConditions])
+      .filter(Boolean)
+      .join(" AND ") || "TRUE";
+  const [rows] = await sequelize.query(
+    `SELECT id, value, (loadable AND matches AND rank = 1) AS allowed FROM (
+      SELECT id, value, loadable, matches, ${rank} AS rank FROM (
+        SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${
+          path
+            ? "COALESCE(NULLIF((properties -> :orderBy)::jsonb, 'null'), (properties #> ARRAY[:path])::jsonb)"
+            : "NULL"
+        } AS value,
+          ${all(where)} AS loadable, ${all(shownConditions)} AS matches
+        FROM ${table}
+        WHERE (${needed}) OR id = :id
+      ) AS features
+    ) AS ranked WHERE (loadable AND matches AND rank = 1) OR id = :id;`,
+    { replacements: { ...replacements, id, orderBy, path, start, end } }
+  );
+  return sequelize.query(
+    `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${table} WHERE id = :stepId;`,
+    { replacements: { stepId: findStepId(rows, id, offset) } }
+  );
+}
+
 /*
  * req.body.layer
  * req.body.key
  * req.body.value
  * req.body.id (specific feature id instead of key:value)
- * req.body.orderBy
+ * req.body.orderBy (property to step through features by, supports dot-notation)
  * req.body.restrictToGeometryType
- * req.body.offset (i.e. if -1, then return feature previous to key:val) (can also be 'first' or 'last')
+ * req.body.offset (i.e. if -1, then return the feature previous to id, or none if there isn't one) (can also be 'first' or 'last')
+ * req.body.starttime, req.body.endtime (restricts offset to features within a time range)
+ * req.body.filters, req.body.spatialFilter, req.body.noDuplicates (restricts offset to features GET /get returns with the same values)
+ * req.body.afterNoDuplicates (optional, with offset: comma-separated 'bounds' and/or 'filters' that narrow down what GET /get returned, instead of being sent to it)
  */
 defineRoute(router, {
   method: "post",
@@ -2139,25 +2003,40 @@ defineRoute(router, {
       if (result) {
         let table = result.dataValues.table;
 
-        let offset = req.body.offset;
-        const origOffset = offset;
-        if (offset === "first") offset = -1;
-        else if (offset === "last") offset = 1;
+        const hasOffset = req.body.offset != null;
+        const isOffsetEnd =
+          req.body.offset === "first" || req.body.offset === "last";
+        const offset = isOffsetEnd
+          ? req.body.offset
+          : parseInt(req.body.offset, 10);
+        const featureId = parseInt(req.body.id, 10);
 
-        let featureId = req.body.id;
-
-        if (offset != null && featureId == null) {
+        if (hasOffset && Number.isNaN(featureId)) {
           res.send({
             status: "failure",
             message: "If 'offset' is set, 'id' must also be set.",
           });
           return;
         }
-        offset = offset != null ? parseInt(offset) : null;
-        featureId = featureId != null ? parseInt(featureId) : null;
-
-        let orderBy = "id";
-        if (req.body.orderBy != null) orderBy = `properties->>:orderBy`;
+        if (hasOffset && Number.isNaN(offset)) {
+          res.send({
+            status: "failure",
+            message: "'offset' must be an integer, 'first' or 'last'.",
+          });
+          return;
+        }
+        if (
+          hasOffset &&
+          [req.body.starttime, req.body.endtime].some(
+            (t) => t && Number.isNaN(Date.parse(t))
+          )
+        ) {
+          res.send({
+            status: "failure",
+            message: "Missing or malformed time parameters.",
+          });
+          return;
+        }
 
         let minx = req.body?.minx;
         let miny = req.body?.miny;
@@ -2239,10 +2118,8 @@ defineRoute(router, {
           `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${Utils.forceAlphaNumUnder(
             table
           )}` +
-          (req.body.last || offset != null
-            ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
-                offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
-              }`
+          (req.body.last
+            ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id DESC LIMIT 1`
             : `${buildNormalWhere(opClause)} LIMIT 5000`);
 
         const sanitizedValue =
@@ -2251,7 +2128,6 @@ defineRoute(router, {
             : null;
 
         const replacements = {
-          orderBy: orderBy || "id",
           geomtype: req.body.restrictToGeometryType,
           value: sanitizedValue,
           ...keyAcc.replacements,
@@ -2280,19 +2156,59 @@ defineRoute(router, {
               q = `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${Utils.forceAlphaNumUnder(
                 table
               )}` +
-              (req.body.last || offset != null
-                ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
-                    offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
-                  }`
+              (req.body.last
+                ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id DESC LIMIT 1`
                 : `${buildNormalWhere(opClause)} LIMIT 5000`);
             }
           }
         }
 
-        sequelize
-          .query(q + ";", {
-            replacements,
-          })
+        const filterSQL = buildFilters(
+          typeof req.body.filters === "string"
+            ? parseFilters(req.body.filters)
+            : null,
+          typeof req.body.spatialFilter === "string"
+            ? parseSpatialFilter(req.body.spatialFilter)
+            : null
+        );
+        const after = String(req.body.afterNoDuplicates || "").split(",");
+        const conditions = [];
+        const shownConditions = [
+          hasGeomTypeFilter && "geometry_type = :geomtype",
+        ];
+        (after.includes("bounds") ? shownConditions : conditions).push(
+          bboxCondition
+        );
+        (after.includes("filters") ? shownConditions : conditions).push(
+          ...filterSQL.conditions
+        );
+        const query =
+          hasOffset && !req.body.last
+            ? queryStep({
+                table: Utils.forceAlphaNumUnder(table),
+                id: featureId,
+                offset,
+                orderBy: req.body.orderBy,
+                starttime: req.body.starttime,
+                endtime: req.body.endtime,
+                uniqueBy:
+                  String(req.body.noDuplicates) === "true"
+                    ? result.dataValues.group_id_field != null
+                      ? "group_id"
+                      : "geom"
+                    : null,
+                conditions,
+                shownConditions,
+                replacements: {
+                  ...filterSQL.replacements,
+                  geomtype: req.body.restrictToGeometryType,
+                },
+              })
+            : sequelize.query(q + ";", {
+                replacements,
+              });
+
+        query
           .then(([results]) => {
             let r = [];
             for (let i = 0; i < results.length; i++) {
@@ -2310,34 +2226,6 @@ defineRoute(router, {
               feature.properties = properties;
               feature.geometry = JSON.parse(results[i].st_asgeojson);
               r.push(feature);
-            }
-
-            if (offset != null) {
-              if (orderBy != "id") {
-                r.sort((a, b) => {
-                  let sign = 1;
-                  if (offset > 0) sign = -1;
-                  const af = Utils.getIn(a, `properties.${orderBy}`, 0);
-                  const bf = Utils.getIn(b, `properties.${orderBy}`, 1);
-                  if (typeof af === "string" || typeof bf === "string") {
-                    return af.localeCompare(bf) * sign;
-                  } else return (af - bf) * sign;
-                });
-              }
-
-              const rLen = r.length;
-              if (origOffset === "first" || origOffset === "last") {
-                r = [r[rLen - 1]];
-              } else {
-                for (let i = 0; i < rLen; i++) {
-                  if (r[i].properties._.idx === featureId) {
-                    r = [
-                      r[Math.min(Math.max(0, i + Math.abs(offset)), rLen - 1)],
-                    ]; //abs because we already sort differently by it
-                    break;
-                  }
-                }
-              }
             }
 
             res.send({

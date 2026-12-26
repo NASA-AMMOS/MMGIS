@@ -7,6 +7,7 @@ import { sameFeature } from './identity'
 import $ from 'jquery'
 
 export function setActiveFeature(L_, layer) {
+    L_._deselectedByReload = null
     if (layer && layer.feature && layer.options?.layerName)
         L_.activeFeature = {
             feature: layer.feature,
@@ -79,7 +80,9 @@ export function highlight(L_, layer, forceColor) {
 
             // For some odd reason sometimes the first style does not work
             // This makes sure it does
+            const isActive = L_.activeFeature?.layer === layer
             setTimeout(() => {
+                if (isActive && L_.activeFeature?.layer !== layer) return
                 const savedOptions2 = JSON.parse(
                     JSON.stringify(layer.options)
                 )
@@ -198,12 +201,14 @@ export function selectFeature(L_, layerName, feature, relation, field) {
         return rounded
     }
 
+    let own = feature
     let f = JSON.parse(JSON.stringify(feature))
     layerName = L_.asLayerUUID(layerName)
     const layer = L_.layers.layer[layerName]
 
     // If relation is a feature, override feature
     if (typeof relation === 'object' && relation.type != null) {
+        own = relation
         f = relation
         relation = 0
     }
@@ -227,6 +232,7 @@ export function selectFeature(L_, layerName, feature, relation, field) {
         if (featureWithout_.properties?.style != null)
             delete featureWithout_.properties.style
 
+        const hasOwn = layerKeys.some((l) => layers[l].feature === own)
         for (let i = 0; i < layerKeys.length; i++) {
             const l = layerKeys[i]
             const layerFeature = layers[l].feature
@@ -237,7 +243,13 @@ export function selectFeature(L_, layerName, feature, relation, field) {
             // The search API stores the id in properties._.idx while the GET
             // endpoint stores it in properties.feature_id - two different
             // numberings, so a match across them would name another feature.
-            if (sameFeature(layerFeature.properties, f.properties)) {
+            // A feature of the layer itself needs no matching, which would find
+            // the first of any identical features.
+            if (
+                hasOwn
+                    ? layerFeature === own
+                    : sameFeature(layerFeature.properties, f.properties)
+            ) {
                 if (layers[layerKeys[i + (relation || 0)]] != null) {
                     if (
                         L_.Globe_ &&
@@ -264,6 +276,8 @@ export function selectFeature(L_, layerName, feature, relation, field) {
                 }
                 return
             }
+
+            if (hasOwn) continue
 
             const lfeatureWithout_ = JSON.parse(
                 JSON.stringify(layerFeature)
