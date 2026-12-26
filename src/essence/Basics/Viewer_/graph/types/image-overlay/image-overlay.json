@@ -1,0 +1,9 @@
+{
+    "id": "image-overlay",
+    "label": "Image Overlay / Backbone",
+    "description": "Pre-rendered domain diagram or phylogenetic backbone image with interactive coordinate-mapped points and highlight paths.",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["feature", "layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["imageUrl", "xField", "yField", "nodeIdField", "imageBounds", "nodeCoords"]
+}

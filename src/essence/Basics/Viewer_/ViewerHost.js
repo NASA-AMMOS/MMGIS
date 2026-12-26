@@ -57,8 +57,17 @@ export function createViewerHost(callbacks = {}) {
         }
 
         if (existingIdx >= 0) {
+            const prev = renderers[existingIdx].renderer
+            if (activeRenderer === prev) {
+                prev.hide?.()
+                activeRenderer = null
+                activeItem = null
+            }
+            if (mountedIds.has(renderer.id)) {
+                prev.dispose?.()
+                mountedIds.delete(renderer.id)
+            }
             renderers[existingIdx] = entry
-            mountedIds.delete(renderer.id)
         } else {
             renderers.push(entry)
         }
@@ -187,6 +196,14 @@ export function createViewerHost(callbacks = {}) {
         return nextRenderer
     }
 
+    function hideActive() {
+        if (activeRenderer) {
+            activeRenderer.hide?.()
+            activeRenderer = null
+        }
+        activeItem = null
+    }
+
     function clear() {
         if (activeRenderer) {
             activeRenderer.hide?.()
@@ -215,6 +232,16 @@ export function createViewerHost(callbacks = {}) {
         return activeRenderer.getLocation(activeItem)
     }
 
+    function updateSelection(item, ctx = {}) {
+        if (!activeRenderer) return
+        activeContext = ctx
+        if (typeof activeRenderer.updateSelection === 'function') {
+            activeRenderer.updateSelection(item || activeItem, ctx)
+        } else if (activeIndex != null) {
+            activateIndex(activeIndex, ctx)
+        }
+    }
+
     function getLastItemIndex() {
         return activeIndex == null ? false : activeIndex
     }
@@ -238,6 +265,8 @@ export function createViewerHost(callbacks = {}) {
         mountRenderer,
         setItems,
         activateIndex,
+        updateSelection,
+        hideActive,
         clear,
         highlight,
         resize,

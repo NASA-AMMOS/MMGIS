@@ -25,6 +25,8 @@ export default function (domEl, lookupPath, options) {
     var hammer
     var lastPinchScale
     var model
+    var rafId = null
+    var isRunning = false
 
     var webglSupport = (function () {
         try {
@@ -90,24 +92,57 @@ export default function (domEl, lookupPath, options) {
             var light = new THREE.AmbientLight(0xfefefe)
             scene.add(light)
 
-            animate()
+            startLoop()
 
             wasInitialized = true
         }
     }
 
     function render() {
+        if (!renderer || !scene || !camera) return
         renderer.render(scene, camera)
     }
 
     function animate() {
-        requestAnimationFrame(animate)
+        if (!isRunning) return
+        rafId = requestAnimationFrame(animate)
+        controls.update()
+        render()
+    }
+
+    function startLoop() {
+        if (isRunning || !renderer) return
+        isRunning = true
+        animate()
+    }
+
+    function pause() {
+        isRunning = false
+        if (rafId != null) {
+            cancelAnimationFrame(rafId)
+            rafId = null
+        }
+    }
+
+    function resume() {
+        startLoop()
+    }
+
+    function resetView() {
+        if (!camera || !controls) return
+        camera.position.set(0, 10, 0)
+        if (controls.target) controls.target.set(0, 0, 0)
         controls.update()
         render()
     }
 
     function resize() {
-        if (renderer != undefined) {
+        if (
+            renderer != undefined &&
+            domEl &&
+            domEl.offsetWidth > 0 &&
+            domEl.offsetHeight > 0
+        ) {
             camera.aspect = domEl.offsetWidth / domEl.offsetHeight
             camera.updateProjectionMatrix()
             renderer.setSize(domEl.offsetWidth, domEl.offsetHeight)
@@ -124,12 +159,40 @@ export default function (domEl, lookupPath, options) {
             controls.target.y = tarY
             controls.target.z = tarZ
         }
-        animate()
+        controls.update()
+        render()
+        startLoop()
+    }
+
+    function disposeObject(obj) {
+        if (!obj) return
+        obj.traverse(function (child) {
+            if (child.geometry && typeof child.geometry.dispose === 'function') {
+                child.geometry.dispose()
+            }
+            if (child.material) {
+                const mats = Array.isArray(child.material)
+                    ? child.material
+                    : [child.material]
+                mats.forEach(function (m) {
+                    if (m && m.map && typeof m.map.dispose === 'function') {
+                        m.map.dispose()
+                    }
+                    if (m && typeof m.dispose === 'function') {
+                        m.dispose()
+                    }
+                })
+            }
+        })
     }
 
     function changeModel(modelFile, textureFile, callback, progressCallback) {
-        // Remove old model
-        if (model) scene.remove(model)
+        // Remove and dispose old model
+        if (model) {
+            scene.remove(model)
+            disposeObject(model)
+            model = null
+        }
         //Texture
         var ext = F_.getExtension(modelFile).toLowerCase()
         switch (ext) {
@@ -149,7 +212,15 @@ export default function (domEl, lookupPath, options) {
                         progressCallback(Math.round(percentComplete, 2))
                     }
                 }
-                var onError = function (xhr) {}
+                var onError = function (xhr) {
+                    console.error(
+                        `Viewer - Failed to load .obj at: ${modelFile}`,
+                        xhr
+                    )
+                    if (typeof progressCallback === 'function') {
+                        progressCallback(100)
+                    }
+                }
                 var loader = new THREE.OBJLoader(manager)
                 loader.load(
                     modelFile,
@@ -162,7 +233,8 @@ export default function (domEl, lookupPath, options) {
                         })
                         model.rotation.x = -Math.PI / 2
                         scene.add(model)
-                        animate()
+                        render()
+                        startLoop()
                     },
                     onProgress,
                     onError
@@ -179,7 +251,8 @@ export default function (domEl, lookupPath, options) {
                         //ugly as it waits for image to load
                         setTimeout(function () {
                             progressCallback(100)
-                            animate()
+                            render()
+                            startLoop()
                         }, 2000)
                     },
                     onProgress,
@@ -203,7 +276,8 @@ export default function (domEl, lookupPath, options) {
                         //ugly as it waits for image to load
                         setTimeout(function () {
                             progressCallback(100)
-                            animate()
+                            render()
+                            startLoop()
                         }, 2000)
                     },
                     onProgress,
@@ -218,12 +292,9 @@ export default function (domEl, lookupPath, options) {
             default:
                 console.warn(`Viewer - Unsupported model type: ${ext}`)
         }
-        if (ext === 'obj') {
-        } else if (ext === 'dae') {
-        } else if (ext)
-            if (typeof callback === 'function') {
-                callback()
-            }
+        if (ext && typeof callback === 'function') {
+            callback()
+        }
     }
 
     function findTexture(file, allFiles) {
@@ -247,5 +318,8 @@ export default function (domEl, lookupPath, options) {
         controls: controls,
         setTarget: setTarget,
         resize: resize,
+        pause: pause,
+        resume: resume,
+        resetView: resetView,
     }
 }

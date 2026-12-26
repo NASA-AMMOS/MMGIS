@@ -1,0 +1,1307 @@
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import * as echarts from 'echarts'
+import L_ from '../../Layers_/Layers_'
+import {
+    Button,
+    Checkbox,
+    Chip,
+    Collapsible,
+    IconButton,
+    Select,
+    Toggle,
+    Tooltip,
+} from '../../../../design-system/components'
+import {
+    inspectLayerFields,
+    evaluateChartCompatibility,
+    buildDefaultConfigForType,
+    CHART_ICONS,
+} from '../graph/GraphBuilder'
+import {
+    featuresToRows,
+    selectScopedFeatures,
+    getMapViewportBounds,
+} from '../graph/GraphDataAdapters'
+import defaultGraphRegistry from '../graph/GraphRegistry'
+
+const PRIMARY_CHART_IDS = [
+    'scatter',
+    'line',
+    'bar',
+    'histogram',
+    'heatmap',
+    'sankey',
+]
+
+function formatFieldLabel(name) {
+    if (name === '$lon') return 'Longitude'
+    if (name === '$lat') return 'Latitude'
+    if (name === '$depth') return 'Depth'
+    if (name === '$id') return 'Feature ID'
+    return name
+}
+
+function getFieldBadge(name, fields) {
+    if (!fields) return ''
+    if (name?.startsWith('$')) return 'coord'
+    if (fields.temporal?.includes(name)) return 'date'
+    if (fields.numeric?.includes(name)) return 'num'
+    if (fields.categorical?.includes(name)) return 'text'
+    return ''
+}
+
+function getChartFieldSpec(chartType) {
+    switch (chartType) {
+        case 'scatter':
+            return {
+                x: { key: 'xField', label: 'X Axis', pool: 'numCoord' },
+                y: { key: 'yField', label: 'Y Axis', pool: 'numCoord' },
+                color: {
+                    key: 'colorField',
+                    label: 'Color',
+                    pool: 'all',
+                    noneLabel: 'Match Map Style',
+                },
+                more: [
+                    { key: 'sizeField', label: 'Size By', pool: 'numCoord', optional: true },
+                    { key: 'labelField', label: 'Label', pool: 'all', optional: true },
+                ],
+            }
+        case 'line':
+            return {
+                x: { key: 'xField', label: 'X Axis', pool: 'all' },
+                y: { key: 'yField', label: 'Y Axis', pool: 'numCoord' },
+                color: {
+                    key: 'seriesField',
+                    label: 'Series / Color',
+                    pool: 'cat',
+                    noneLabel: 'Single Series',
+                },
+                more: [],
+            }
+        case 'histogram':
+            return {
+                x: { key: 'valueField', label: 'Value Field', pool: 'numCoord' },
+                y: null,
+                color: null,
+                more: [],
+            }
+        case 'bar':
+            return {
+                x: { key: 'groupBy', label: 'Category', pool: 'all' },
+                y: { key: 'yField', label: 'Value (opt.)', pool: 'numCoord', optional: true },
+                color: null,
+                more: [],
+            }
+        case 'boxplot':
+            return {
+                x: { key: 'groupBy', label: 'Group By', pool: 'cat', optional: true },
+                y: { key: 'valueField', label: 'Value Field', pool: 'numCoord' },
+                color: null,
+                more: [],
+            }
+        case 'pie':
+            return {
+                x: { key: 'categoryField', label: 'Category', pool: 'cat' },
+                y: { key: 'valueField', label: 'Value (opt.)', pool: 'numCoord', optional: true },
+                color: null,
+                more: [],
+            }
+        case 'polar':
+            return {
+                x: { key: 'angleField', label: 'Angle (0–360°)', pool: 'numCoord' },
+                y: { key: 'valueField', label: 'Magnitude', pool: 'numCoord', optional: true },
+                color: null,
+                more: [],
+            }
+        case 'radar':
+        case 'parallel':
+            return {
+                x: null,
+                y: null,
+                isMultiAxis: true,
+                color: {
+                    key: 'labelField',
+                    label: 'Series Label',
+                    pool: 'cat',
+                    noneLabel: '(Auto)',
+                },
+                more: [],
+            }
+        case 'treemap':
+            return {
+                x: { key: 'categoryField', label: 'Category', pool: 'cat' },
+                y: {
+                    key: 'subCategoryField',
+                    label: 'Sub-Category (opt.)',
+                    pool: 'cat',
+                    optional: true,
+                },
+                color: {
+                    key: 'valueField',
+                    label: 'Size By',
+                    pool: 'numCoord',
+                    noneLabel: 'Count',
+                },
+                more: [],
+            }
+        case 'sunburst':
+            return {
+                x: { key: 'categoryField', label: 'Inner Ring', pool: 'cat' },
+                y: {
+                    key: 'subCategoryField',
+                    label: 'Outer Ring (opt.)',
+                    pool: 'cat',
+                    optional: true,
+                },
+                color: {
+                    key: 'valueField',
+                    label: 'Size By',
+                    pool: 'numCoord',
+                    noneLabel: 'Count',
+                },
+                more: [],
+            }
+        case 'sankey':
+            return {
+                x: { key: 'sourceField', label: 'Source Stage', pool: 'cat' },
+                y: { key: 'targetField', label: 'Target Stage', pool: 'cat' },
+                color: {
+                    key: 'valueField',
+                    label: 'Flow Weight',
+                    pool: 'numCoord',
+                    noneLabel: 'Count',
+                },
+                more: [],
+            }
+        case 'heatmap':
+            return {
+                x: { key: 'xField', label: 'X Axis', pool: 'all' },
+                y: { key: 'yField', label: 'Y Axis', pool: 'all' },
+                color: {
+                    key: 'valueField',
+                    label: 'Intensity',
+                    pool: 'numCoord',
+                    noneLabel: 'Count',
+                },
+                more: [],
+            }
+        default:
+            return {
+                x: { key: 'xField', label: 'X Axis', pool: 'all' },
+                y: { key: 'yField', label: 'Y Axis', pool: 'numCoord' },
+                color: null,
+                more: [],
+            }
+    }
+}
+
+/**
+ * Option A: Live Split Preview + Swap X/Y
+ * Built exclusively with MMGIS src/design-system Base UI components.
+ */
+export default function GraphBuilderView({
+    layers: initialLayers = [],
+    initialLayerName = null,
+    initialConfig = null,
+    hasFeature = false,
+    selectedFeature = null,
+    mapInstance = null,
+    featureLabel = null,
+    featureLayerName = null,
+    isEditMode = false,
+    isCustomGraph = false,
+    onEnsureLayerLoaded,
+    onLiveChange,
+    onApply,
+    onCancel,
+}) {
+    const [layers, setLayers] = useState(initialLayers)
+    const [loadingLayer, setLoadingLayer] = useState(false)
+    const [showAllCharts, setShowAllCharts] = useState(false)
+    const [moreOpen, setMoreOpen] = useState(false)
+    const [viewportTick, setViewportTick] = useState(0)
+    const previewElRef = useRef(null)
+    const previewChartRef = useRef(null)
+    const userChoseFlatRowsRef = useRef(false)
+    const lastAutoFeatRef = useRef(null)
+
+    useEffect(() => {
+        setLayers(initialLayers)
+    }, [initialLayers])
+
+    const selectedLayerName = initialLayerName || layers[0]?.name || ''
+
+    const currentLayer = useMemo(
+        () => layers.find((l) => l.name === selectedLayerName) || layers[0] || null,
+        [layers, selectedLayerName]
+    )
+
+    const isSelectedFeatureInLayer = Boolean(
+        selectedFeature &&
+            (!featureLayerName ||
+                featureLayerName === selectedLayerName ||
+                L_.asLayerUUID?.(featureLayerName) ===
+                    L_.asLayerUUID?.(selectedLayerName))
+    )
+    const activeLayerFeature = isSelectedFeatureInLayer ? selectedFeature : null
+    const hasLayerFeature = Boolean(hasFeature && isSelectedFeatureInLayer)
+
+    const wantedFeatureScopeRef = useRef(initialConfig?.scope === 'feature')
+
+    const [scope, setScope] = useState(() => {
+        const s = initialConfig?.scope || 'layer'
+        return s === 'feature' && !hasLayerFeature ? 'layer' : s
+    })
+
+    useEffect(() => {
+        if (scope === 'feature' && !hasLayerFeature) {
+            setScope('layer')
+        } else if (
+            scope !== 'feature' &&
+            hasLayerFeature &&
+            wantedFeatureScopeRef.current
+        ) {
+            setScope('feature')
+        }
+    }, [hasLayerFeature, scope])
+
+    const [config, setConfig] = useState(() => {
+        const type = initialConfig?.chartType || initialConfig?.type || 'scatter'
+        const initFields = inspectLayerFields(
+            currentLayer?.features || [],
+            currentLayer?.layerData,
+            { arrayProperty: initialConfig?.arrayProperty || null }
+        )
+        return buildDefaultConfigForType(type, initFields, {
+            ...(initialConfig || {}),
+            scope: initialConfig?.scope || 'layer',
+        })
+    })
+
+    const inspectionFeatures = useMemo(() => {
+        const base = currentLayer?.features || []
+        if (activeLayerFeature) {
+            return [activeLayerFeature, ...base]
+        }
+        return base
+    }, [currentLayer, activeLayerFeature])
+
+    const fields = useMemo(
+        () =>
+            inspectLayerFields(inspectionFeatures, currentLayer?.layerData, {
+                arrayProperty: config.arrayProperty || null,
+            }),
+        [inspectionFeatures, currentLayer, config.arrayProperty]
+    )
+
+    const chartType = config.chartType || config.type || 'scatter'
+
+    const handleArrayPropertyChange = useCallback(
+        (nextVal) => {
+            const arrayProperty =
+                nextVal && nextVal !== '__none__' ? nextVal : null
+            userChoseFlatRowsRef.current = !arrayProperty
+            const nextFields = inspectLayerFields(
+                inspectionFeatures,
+                currentLayer?.layerData,
+                { arrayProperty }
+            )
+            const nextCfg = buildDefaultConfigForType(chartType, nextFields, {
+                scope,
+                arrayProperty,
+                includeZero: config.includeZero,
+            })
+            if (!arrayProperty) delete nextCfg.arrayProperty
+            setConfig(nextCfg)
+            if (isEditMode && typeof onLiveChange === 'function') {
+                onLiveChange({
+                    layerName: selectedLayerName,
+                    config: { ...nextCfg, scope },
+                })
+            }
+        },
+        [
+            inspectionFeatures,
+            currentLayer,
+            selectedLayerName,
+            chartType,
+            scope,
+            config.includeZero,
+            isEditMode,
+            onLiveChange,
+        ]
+    )
+
+    // When a single feature is selected in Feature scope (or has newly-loaded _dataset.results),
+    // auto-pick its best expandable row source so clicking a feature with an array,
+    // coord_properties, or linked Postgres dataset plots immediately.
+    useEffect(() => {
+        if (!activeLayerFeature) return
+        if (lastAutoFeatRef.current !== activeLayerFeature) {
+            lastAutoFeatRef.current = activeLayerFeature
+            userChoseFlatRowsRef.current = false
+        }
+        const featFields = inspectLayerFields(
+            [activeLayerFeature],
+            currentLayer?.layerData,
+            { arrayProperty: config.arrayProperty || null }
+        )
+        const populatedSources = (featFields.rowSources || []).filter(
+            (rs) => rs.populated
+        )
+        if (
+            scope === 'feature' &&
+            !config.arrayProperty &&
+            !userChoseFlatRowsRef.current &&
+            populatedSources.length > 0
+        ) {
+            const preferred =
+                populatedSources.find((rs) => rs.id === '_dataset.results') ||
+                populatedSources.find((rs) => rs.id === '$coord_properties') ||
+                populatedSources[0]
+            if (preferred) {
+                const nextFields = inspectLayerFields(
+                    [activeLayerFeature],
+                    currentLayer?.layerData,
+                    { arrayProperty: preferred.id }
+                )
+                const nextCfg = buildDefaultConfigForType(
+                    chartType,
+                    nextFields,
+                    {
+                        scope: 'feature',
+                        arrayProperty: preferred.id,
+                        includeZero: config.includeZero,
+                    }
+                )
+                setConfig(nextCfg)
+            }
+        } else if (
+            config.arrayProperty === '_dataset.results' &&
+            populatedSources.some((rs) => rs.id === '_dataset.results')
+        ) {
+            const validNames = new Set(featFields.all.map((f) => f.name))
+            const needsRefresh =
+                (config.xField && !validNames.has(config.xField)) ||
+                (config.yField && !validNames.has(config.yField))
+            if (needsRefresh) {
+                const nextCfg = buildDefaultConfigForType(
+                    chartType,
+                    featFields,
+                    {
+                        scope,
+                        arrayProperty: '_dataset.results',
+                        includeZero: config.includeZero,
+                    }
+                )
+                setConfig(nextCfg)
+            }
+        }
+    }, [
+        activeLayerFeature,
+        scope,
+        currentLayer,
+        config.arrayProperty,
+        config.xField,
+        config.yField,
+        config.includeZero,
+        chartType,
+    ])
+
+    // If initial chartType is outside the primary 5, auto-expand the chart drawer
+    useEffect(() => {
+        if (!PRIMARY_CHART_IDS.includes(chartType)) {
+            setShowAllCharts(true)
+        }
+    }, [chartType])
+
+    // Auto-load OFF layer or wait for an ON layer whose features are still fetching asynchronously
+    useEffect(() => {
+        let cancelled = false
+        let timer = null
+        if (
+            currentLayer &&
+            currentLayer.features.length === 0 &&
+            typeof onEnsureLayerLoaded === 'function'
+        ) {
+            setLoadingLayer(true)
+            let attempts = 0
+            const checkLayer = () => {
+                if (cancelled) return
+                Promise.resolve(onEnsureLayerLoaded(currentLayer.name)).then(
+                    (updated) => {
+                        if (cancelled) return
+                        if (Array.isArray(updated)) {
+                            const fresh = updated.find(
+                                (l) => l.name === currentLayer.name
+                            )
+                            if (fresh && fresh.features.length > 0) {
+                                setLayers(updated)
+                                const f = inspectLayerFields(
+                                    fresh.features,
+                                    fresh.layerData
+                                )
+                                setConfig((prev) =>
+                                    buildDefaultConfigForType(
+                                        prev.chartType || prev.type || 'scatter',
+                                        f,
+                                        { scope }
+                                    )
+                                )
+                                setLoadingLayer(false)
+                                return
+                            }
+                        }
+                        attempts += 1
+                        if (attempts < 20) {
+                            timer = setTimeout(checkLayer, 350)
+                        } else {
+                            setLoadingLayer(false)
+                        }
+                    }
+                )
+            }
+            checkLayer()
+        }
+        return () => {
+            cancelled = true
+            if (timer) clearTimeout(timer)
+        }
+    }, [currentLayer?.name]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const compatList = useMemo(
+        () => evaluateChartCompatibility({ fields, scope }),
+        [fields, scope]
+    )
+
+    const primaryCharts = useMemo(() => {
+        const ids = [...PRIMARY_CHART_IDS]
+        if (isEditMode && !isCustomGraph && chartType && !ids.includes(chartType)) {
+            ids.push(chartType)
+        }
+        return ids
+            .map((id) => compatList.find((c) => c.id === id))
+            .filter(Boolean)
+    }, [compatList, isEditMode, isCustomGraph, chartType])
+
+    const extraCharts = useMemo(() => [], [])
+
+    const pushLive = (nextCfg, nextScope, nextLayer = selectedLayerName) => {
+        if (isEditMode && typeof onLiveChange === 'function') {
+            onLiveChange({
+                layerName: nextLayer,
+                config: { ...nextCfg, scope: nextScope },
+            })
+        }
+    }
+
+    const handleScopeChange = (newScope) => {
+        if (!newScope || (newScope === 'feature' && !hasLayerFeature)) return
+        wantedFeatureScopeRef.current = newScope === 'feature'
+        setScope(newScope)
+        let nextCfg = { ...config, scope: newScope }
+        // Reset auto-selected dataset/feature row source when returning to layer/viewport scope
+        if (
+            newScope !== 'feature' &&
+            config.arrayProperty &&
+            (config.arrayProperty === '_dataset.results' ||
+                config.arrayProperty === '_geodataset.results')
+        ) {
+            const flatFields = inspectLayerFields(
+                inspectionFeatures,
+                currentLayer?.layerData,
+                { arrayProperty: null }
+            )
+            nextCfg = buildDefaultConfigForType(chartType, flatFields, {
+                scope: newScope,
+                includeZero: config.includeZero,
+            })
+            delete nextCfg.arrayProperty
+        }
+        setConfig(nextCfg)
+        pushLive(nextCfg, newScope)
+    }
+
+    const handleSelectChart = (ctId) => {
+        const validFieldNames = new Set([
+            ...(fields.all || []).map((f) => f.name),
+            ...(fields.virtual || ['$lon', '$lat']),
+        ])
+        const targetSpec = getChartFieldSpec(ctId)
+        const numCoordNames = new Set([
+            ...(fields.numeric || []),
+            ...(fields.virtual || ['$lon', '$lat']),
+        ])
+        const targetXValid =
+            targetSpec.x?.pool === 'numCoord' ? numCoordNames : validFieldNames
+        const targetYValid =
+            targetSpec.y?.pool === 'numCoord' ? numCoordNames : validFieldNames
+        const preserveX =
+            config.xField && targetXValid.has(config.xField)
+                ? config.xField
+                : undefined
+        const preserveY =
+            config.yField && targetYValid.has(config.yField)
+                ? config.yField
+                : undefined
+        const nextCfg = buildDefaultConfigForType(ctId, fields, {
+            scope,
+            xField: preserveX,
+            yField: preserveY,
+            arrayProperty: config.arrayProperty || undefined,
+            includeZero: config.includeZero || undefined,
+        })
+        if (
+            (ctId === 'scatter' || ctId === 'line') &&
+            nextCfg.xField &&
+            nextCfg.xField === nextCfg.yField
+        ) {
+            const altX = (fields.numeric || []).find(
+                (n) => n !== nextCfg.yField
+            )
+            if (altX) nextCfg.xField = altX
+        }
+        setConfig(nextCfg)
+        pushLive(nextCfg, scope)
+    }
+
+    const handleFieldChange = (key, val) => {
+        const cleanVal = val === '__none__' || !val ? undefined : val
+        const nextCfg = { ...config, [key]: cleanVal }
+        if (chartType === 'bar' && key === 'yField') {
+            nextCfg.aggregate = cleanVal ? 'sum' : 'count'
+        }
+        if (chartType === 'pie' && key === 'valueField') {
+            nextCfg.aggregate = cleanVal ? 'sum' : 'count'
+        }
+        if (chartType === 'polar') {
+            if (key === 'angleField') nextCfg.xField = cleanVal
+            if (key === 'valueField') nextCfg.yField = cleanVal
+        }
+        if (chartType === 'treemap' || chartType === 'sunburst') {
+            const cat =
+                key === 'categoryField' ? cleanVal : nextCfg.categoryField
+            const sub =
+                key === 'subCategoryField' ? cleanVal : nextCfg.subCategoryField
+            nextCfg.hierarchyFields = [cat, sub].filter(Boolean)
+        }
+        if (chartType === 'sankey') {
+            const src = key === 'sourceField' ? cleanVal : nextCfg.sourceField
+            const tgt = key === 'targetField' ? cleanVal : nextCfg.targetField
+            nextCfg.stageFields = [src, tgt].filter(Boolean)
+            nextCfg.hierarchyFields = nextCfg.stageFields
+        }
+        if (key === 'groupBy') {
+            nextCfg.categoryField = cleanVal
+            nextCfg.xField = cleanVal
+        }
+        if (key === 'categoryField' && chartType !== 'treemap' && chartType !== 'sunburst') {
+            nextCfg.groupBy = cleanVal
+            nextCfg.xField = cleanVal
+        }
+        // Keep title synced for default ad-hoc titles
+        const xVal =
+            nextCfg.xField ||
+            nextCfg.angleField ||
+            nextCfg.sourceField ||
+            nextCfg.valueField ||
+            nextCfg.groupBy ||
+            nextCfg.categoryField
+        const yVal = nextCfg.yField || nextCfg.targetField
+        if (!initialConfig?.title) {
+            if (chartType === 'histogram' && xVal) {
+                nextCfg.title = `${formatFieldLabel(xVal)} Distribution`
+            } else if (xVal && yVal) {
+                nextCfg.title = `${formatFieldLabel(xVal)} vs ${formatFieldLabel(yVal)}`
+            }
+        }
+        setConfig(nextCfg)
+        pushLive(nextCfg, scope)
+    }
+
+    const handleToggleMultiAxisField = (fieldName, checked) => {
+        const current = Array.isArray(config.fields)
+            ? config.fields
+            : Array.isArray(config.indicators)
+            ? config.indicators
+            : Array.isArray(config.dimensions)
+            ? config.dimensions
+            : (fields.numeric || []).slice(0, 6)
+        let next = checked
+            ? Array.from(new Set([...current, fieldName]))
+            : current.filter((f) => f !== fieldName)
+        if (next.length < 2) return
+        const nextCfg = {
+            ...config,
+            fields: next,
+            ...(chartType === 'radar' ? { indicators: next } : {}),
+            ...(chartType === 'parallel' ? { dimensions: next } : {}),
+        }
+        setConfig(nextCfg)
+        pushLive(nextCfg, scope)
+    }
+
+    const fieldSpec = getChartFieldSpec(chartType)
+
+    const canSwapXY = (() => {
+        if (!['scatter', 'line', 'heatmap'].includes(chartType)) return false
+        if (!fieldSpec.x || !fieldSpec.y) return false
+        const curX = config[fieldSpec.x.key]
+        const curY = config[fieldSpec.y.key]
+        if (!curX || !curY) return false
+        const numCoord = new Set([
+            ...(fields.numeric || []),
+            ...(fields.virtual || ['$lon', '$lat']),
+        ])
+        if (fieldSpec.y.pool === 'numCoord' && !numCoord.has(curX)) return false
+        if (fieldSpec.x.pool === 'numCoord' && !numCoord.has(curY)) return false
+        return true
+    })()
+
+    const handleSwapXY = () => {
+        if (!canSwapXY) return
+        const xKey = fieldSpec.x.key
+        const yKey = fieldSpec.y.key
+        const nextCfg = {
+            ...config,
+            [xKey]: config[yKey],
+            [yKey]: config[xKey],
+        }
+        if (!initialConfig?.title) {
+            nextCfg.title = `${formatFieldLabel(nextCfg[xKey])} vs ${formatFieldLabel(
+                nextCfg[yKey]
+            )}`
+        }
+        setConfig(nextCfg)
+        pushLive(nextCfg, scope)
+    }
+
+    const buildFieldOptions = (pool, optional, noneLabel = '(None)') => {
+        let names = []
+        if (pool === 'numCoord') {
+            names = [...(fields.numeric || []), ...(fields.virtual || ['$lon', '$lat'])]
+        } else if (pool === 'cat') {
+            names = [...(fields.categorical || []), ...(fields.numeric || [])]
+        } else {
+            names = [
+                ...(fields.numeric || []),
+                ...(fields.categorical || []),
+                ...(fields.temporal || []),
+                ...(fields.virtual || ['$lon', '$lat']),
+            ]
+        }
+        const unique = Array.from(new Set(names))
+        const opts = unique.map((n) => {
+            const badge = getFieldBadge(n, fields)
+            const label = formatFieldLabel(n)
+            return { value: n, label: badge ? `${label} (${badge})` : label }
+        })
+        if (optional) {
+            return [{ value: '__none__', label: noneLabel }, ...opts]
+        }
+        return opts
+    }
+
+    // Re-filter features when map pans, zooms, or resizes while Viewport scope is active
+    useEffect(() => {
+        if (isEditMode || scope !== 'viewport' || !mapInstance?.on) return
+        const onViewportChange = () => setViewportTick((t) => t + 1)
+        mapInstance.on('moveend', onViewportChange)
+        mapInstance.on('zoomend', onViewportChange)
+        mapInstance.on('resize', onViewportChange)
+        let ro = null
+        const mapEl =
+            typeof mapInstance.getContainer === 'function'
+                ? mapInstance.getContainer()
+                : null
+        if (mapEl && typeof ResizeObserver !== 'undefined') {
+            ro = new ResizeObserver(onViewportChange)
+            ro.observe(mapEl)
+        }
+        return () => {
+            if (typeof mapInstance.off === 'function') {
+                mapInstance.off('moveend', onViewportChange)
+                mapInstance.off('zoomend', onViewportChange)
+                mapInstance.off('resize', onViewportChange)
+            }
+            if (ro) ro.disconnect()
+        }
+    }, [isEditMode, scope, mapInstance])
+
+    const scopedFeatures = useMemo(() => {
+        const allFeatures = currentLayer?.features || []
+        if (allFeatures.length === 0) return []
+        const bounds =
+            scope === 'viewport' ? getMapViewportBounds(mapInstance) : null
+        return selectScopedFeatures({
+            scope,
+            activeFeature: selectedFeature,
+            layerFeatures: allFeatures,
+            bounds,
+        })
+    }, [currentLayer, scope, selectedFeature, mapInstance, viewportTick]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    const featCount = scopedFeatures.length
+
+    // Live ECharts graph — fills remaining vertical space above bottom options
+    useEffect(() => {
+        if (isEditMode) return
+        const el = previewElRef.current
+        if (!el) return
+        if (!previewChartRef.current) {
+            previewChartRef.current = echarts.init(el)
+        }
+        const chart = previewChartRef.current
+        if (featCount === 0) {
+            chart.clear()
+            return
+        }
+        try {
+            const rows = featuresToRows(scopedFeatures, config)
+            const data = { kind: 'table', rows }
+            const option = defaultGraphRegistry.buildOption(
+                chartType,
+                data,
+                {},
+                { ...config, title: '' }
+            )
+            if (option) {
+                const isCartesian = Boolean(option.xAxis && option.yAxis)
+                const chartOption = {
+                    ...option,
+                    title: undefined,
+                    ...(isCartesian
+                        ? {
+                              grid: {
+                                  ...(option.grid || {}),
+                                  left: 60,
+                                  right: option.visualMap ? 60 : 20,
+                                  top: option.legend ? 36 : 20,
+                                  bottom: Array.isArray(option.dataZoom) && option.dataZoom.length > 1 ? 68 : 44,
+                                  containLabel: true,
+                              },
+                          }
+                        : {}),
+                }
+                chart.setOption(chartOption, true)
+                chart.resize()
+            }
+        } catch {
+            chart.clear()
+        }
+    }, [isEditMode, scopedFeatures, config, chartType, featCount])
+
+    // Keep ECharts canvas sized to fill available vertical space
+    useEffect(() => {
+        if (isEditMode) return
+        const el = previewElRef.current
+        if (!el || typeof ResizeObserver === 'undefined') return
+        const ro = new ResizeObserver(() => {
+            if (previewChartRef.current) {
+                previewChartRef.current.resize()
+            }
+        })
+        ro.observe(el)
+        return () => ro.disconnect()
+    }, [isEditMode])
+
+    useEffect(() => {
+        return () => {
+            if (previewChartRef.current) {
+                previewChartRef.current.dispose()
+                previewChartRef.current = null
+            }
+        }
+    }, [])
+
+    const xOptions = fieldSpec.x
+        ? buildFieldOptions(fieldSpec.x.pool, fieldSpec.x.optional)
+        : []
+    const yOptions = fieldSpec.y
+        ? buildFieldOptions(fieldSpec.y.pool, fieldSpec.y.optional)
+        : []
+    const colorOptions = fieldSpec.color
+        ? buildFieldOptions(
+              fieldSpec.color.pool,
+              true,
+              fieldSpec.color.noneLabel || 'Match Map Style'
+          )
+        : []
+
+    const rawX = fieldSpec.x ? config[fieldSpec.x.key] : null
+    const rawY = fieldSpec.y ? config[fieldSpec.y.key] : null
+    const xVal = fieldSpec.x
+        ? rawX && xOptions.some((o) => o.value === rawX)
+            ? rawX
+            : fieldSpec.x.optional
+            ? '__none__'
+            : xOptions[0]?.value || ''
+        : ''
+    const yVal = fieldSpec.y
+        ? rawY && yOptions.some((o) => o.value === rawY)
+            ? rawY
+            : fieldSpec.y.optional
+            ? '__none__'
+            : yOptions[0]?.value || ''
+        : ''
+    const colorVal = fieldSpec.color
+        ? config[fieldSpec.color.key] &&
+          colorOptions.some((o) => o.value === config[fieldSpec.color.key])
+            ? config[fieldSpec.color.key]
+            : '__none__'
+        : '__none__'
+
+    const activeMultiAxes = useMemo(() => {
+        if (!fieldSpec.isMultiAxis) return []
+        const list = Array.isArray(config.fields)
+            ? config.fields
+            : Array.isArray(config.indicators)
+            ? config.indicators
+            : Array.isArray(config.dimensions)
+            ? config.dimensions
+            : (fields.numeric || []).slice(0, 6)
+        return list
+    }, [fieldSpec.isMultiAxis, config.fields, config.indicators, config.dimensions, fields.numeric])
+
+    return (
+        <div className="viewerBuilderOptA">
+            {/* Top Live Preview (Option A) */}
+            {!isEditMode && (
+                <div className="viewerBuilderPreviewPane">
+                    <div className="viewerBuilderPreviewBar">
+                        <span className="viewerBuilderPreviewTitle">
+                            {config.title || `${chartType} Preview`}
+                        </span>
+                        {loadingLayer ? (
+                            <Chip size="sm" variant="accent">
+                                Loading…
+                            </Chip>
+                        ) : featCount > 0 ? (
+                            <Chip size="sm" variant="success">
+                                {featCount === 1
+                                    ? '1 feature'
+                                    : `${featCount} features`}
+                            </Chip>
+                        ) : (currentLayer?.features?.length || 0) > 0 &&
+                          scope === 'viewport' ? (
+                            <Chip size="sm" variant="warning">
+                                0 in viewport
+                            </Chip>
+                        ) : (
+                            <Chip size="sm" variant="warning">
+                                No features loaded
+                            </Chip>
+                        )}
+                    </div>
+                    <div
+                        ref={previewElRef}
+                        className="viewerBuilderPreviewCanvas"
+                    />
+                </div>
+            )}
+
+            {/* Compact Controls Body */}
+            <div className="viewerBuilderBody">
+                {isEditMode && (
+                    <div className="viewerBuilderHeader">
+                        <span className="viewerBuilderTitle">
+                            {isCustomGraph
+                                ? 'Custom Graph Editor'
+                                : 'Edit Graph (Live)'}
+                        </span>
+                        <Tooltip content="Collapse editor">
+                            <IconButton
+                                size="sm"
+                                aria-label="Collapse graph editor"
+                                onClick={onCancel}
+                            >
+                                <i className="mdi mdi-chevron-up mdi-16px" />
+                            </IconButton>
+                        </Tooltip>
+                    </div>
+                )}
+
+                {/* Chart Type Strip (5 core + More drawer) */}
+                <div className="viewerBuilderSection">
+                    <div className="viewerBuilderSectionRow">
+                        <span className="viewerBuilderLabel">Chart Type</span>
+                        {extraCharts.length > 0 && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="viewerBuilderMoreBtn"
+                                onClick={() => setShowAllCharts((v) => !v)}
+                            >
+                                {showAllCharts
+                                    ? 'Less ▴'
+                                    : `More (${extraCharts.length}) ▾`}
+                            </Button>
+                        )}
+                    </div>
+                    <div className="viewerBuilderPrimaryStrip">
+                        {primaryCharts.map((ct) => {
+                            const isSelected = ct.id === chartType
+                            const isDisabled = ct.status === 'disabled'
+                            return (
+                                <Tooltip
+                                    key={ct.id}
+                                    content={ct.reason || ct.label}
+                                >
+                                    <Button
+                                        variant={isSelected ? 'primary' : 'ghost'}
+                                        size="sm"
+                                        disabled={isDisabled}
+                                        className={`viewerBuilderChartTile${
+                                            isSelected ? ' active' : ''
+                                        }`}
+                                        onClick={() => handleSelectChart(ct.id)}
+                                    >
+                                        <span
+                                            className="viewerBuilderChartIcon"
+                                            dangerouslySetInnerHTML={{
+                                                __html:
+                                                    CHART_ICONS[ct.id] ||
+                                                    CHART_ICONS.scatter,
+                                            }}
+                                        />
+                                        <span className="viewerBuilderChartLabel">
+                                            {ct.label}
+                                        </span>
+                                    </Button>
+                                </Tooltip>
+                            )
+                        })}
+                    </div>
+                    {showAllCharts && extraCharts.length > 0 && (
+                        <div className="viewerBuilderPrimaryStrip viewerBuilderExtraStrip">
+                            {extraCharts.map((ct) => {
+                                const isSelected = ct.id === chartType
+                                const isDisabled = ct.status === 'disabled'
+                                return (
+                                    <Tooltip
+                                        key={ct.id}
+                                        content={ct.reason || ct.label}
+                                    >
+                                        <Button
+                                            variant={isSelected ? 'primary' : 'ghost'}
+                                            size="sm"
+                                            disabled={isDisabled}
+                                            className={`viewerBuilderChartTile${
+                                                isSelected ? ' active' : ''
+                                            }`}
+                                            onClick={() => handleSelectChart(ct.id)}
+                                        >
+                                            <span
+                                                className="viewerBuilderChartIcon"
+                                                dangerouslySetInnerHTML={{
+                                                    __html:
+                                                        CHART_ICONS[ct.id] ||
+                                                        CHART_ICONS.scatter,
+                                                }}
+                                            />
+                                            <span className="viewerBuilderChartLabel">
+                                                {ct.label}
+                                            </span>
+                                        </Button>
+                                    </Tooltip>
+                                )
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* Expandable Row Source (arrays, coord_properties, linked Postgres datasets) */}
+                {fields.rowSources && fields.rowSources.length > 0 && (
+                    <div className="viewerBuilderFieldCol">
+                        <span className="viewerBuilderLabel">Data Rows</span>
+                        <Select
+                            value={config.arrayProperty || '__none__'}
+                            onValueChange={handleArrayPropertyChange}
+                            options={[
+                                {
+                                    value: '__none__',
+                                    label: 'One row per feature',
+                                },
+                                ...fields.rowSources.map((rs) => ({
+                                    value: rs.id,
+                                    label: rs.label,
+                                })),
+                            ]}
+                            aria-label="Data Rows"
+                        />
+                    </div>
+                )}
+
+                {/* X Axis | Swap X/Y | Y Axis */}
+                {(fieldSpec.x || fieldSpec.y) && (
+                    <div
+                        className={
+                            fieldSpec.x && fieldSpec.y && canSwapXY
+                                ? 'viewerBuilderAxisSwapRow'
+                                : fieldSpec.x && fieldSpec.y
+                                ? 'viewerBuilderTwoCol'
+                                : 'viewerBuilderSingleAxis'
+                        }
+                    >
+                        {fieldSpec.x && (
+                            <div className="viewerBuilderFieldCol">
+                                <span className="viewerBuilderLabel">
+                                    {fieldSpec.x.label}
+                                </span>
+                                <Select
+                                    value={xVal}
+                                    onValueChange={(v) =>
+                                        handleFieldChange(fieldSpec.x.key, v)
+                                    }
+                                    options={xOptions}
+                                    aria-label={fieldSpec.x.label}
+                                />
+                            </div>
+                        )}
+
+                        {fieldSpec.x && fieldSpec.y && canSwapXY && (
+                            <Tooltip content="Swap X and Y axes">
+                                <IconButton
+                                    size="sm"
+                                    aria-label="Swap X and Y axes"
+                                    className="viewerBuilderSwapBtn"
+                                    onClick={handleSwapXY}
+                                >
+                                    <i className="mdi mdi-swap-horizontal mdi-16px" />
+                                </IconButton>
+                            </Tooltip>
+                        )}
+
+                        {fieldSpec.y && (
+                            <div className="viewerBuilderFieldCol">
+                                <span className="viewerBuilderLabel">
+                                    {fieldSpec.y.label}
+                                </span>
+                                <Select
+                                    value={yVal}
+                                    onValueChange={(v) =>
+                                        handleFieldChange(fieldSpec.y.key, v)
+                                    }
+                                    options={yOptions}
+                                    aria-label={fieldSpec.y.label}
+                                />
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Multi-axis selector for Radar & Parallel */}
+                {fieldSpec.isMultiAxis && (fields.numeric || []).length > 0 && (
+                    <div className="viewerBuilderFieldCol">
+                        <span className="viewerBuilderLabel">
+                            Axes ({activeMultiAxes.length} selected, min 2)
+                        </span>
+                        <div className="viewerBuilderAxisChecks">
+                            {(fields.numeric || []).map((fname) => {
+                                const isChecked = activeMultiAxes.includes(fname)
+                                return (
+                                    <Checkbox
+                                        key={fname}
+                                        showCheck
+                                        checked={isChecked}
+                                        disabled={
+                                            isChecked &&
+                                            activeMultiAxes.length <= 2
+                                        }
+                                        onCheckedChange={(checked) =>
+                                            handleToggleMultiAxisField(
+                                                fname,
+                                                Boolean(checked)
+                                            )
+                                        }
+                                    >
+                                        {formatFieldLabel(fname)}
+                                    </Checkbox>
+                                )
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* Scope & Color Row (omit duplicate Scope in docked live editor since GraphActionBar has Scope) */}
+                {(!isEditMode || fieldSpec.color) && (
+                    <div className="viewerBuilderScopeColorRow">
+                        {!isEditMode && (
+                            <div className="viewerBuilderFieldCol">
+                                <span className="viewerBuilderLabel">Scope</span>
+                                <Toggle.Group>
+                                    <Tooltip content="Plot all features in this layer">
+                                        <Toggle
+                                            pressed={scope === 'layer'}
+                                            onPressedChange={() =>
+                                                handleScopeChange('layer')
+                                            }
+                                        >
+                                            Layer
+                                        </Toggle>
+                                    </Tooltip>
+                                    <Tooltip content="Plot only features inside current map bounds">
+                                        <Toggle
+                                            pressed={scope === 'viewport'}
+                                            onPressedChange={() =>
+                                                handleScopeChange('viewport')
+                                            }
+                                        >
+                                            Viewport
+                                        </Toggle>
+                                    </Tooltip>
+                                    <Tooltip
+                                        content={
+                                            hasLayerFeature
+                                                ? 'Plot only the selected feature on this layer'
+                                                : 'Select a feature on this layer first'
+                                        }
+                                    >
+                                        <Toggle
+                                            pressed={scope === 'feature'}
+                                            disabled={!hasLayerFeature}
+                                            onPressedChange={() => {
+                                                if (hasLayerFeature) {
+                                                    handleScopeChange('feature')
+                                                }
+                                            }}
+                                        >
+                                            Feature
+                                        </Toggle>
+                                    </Tooltip>
+                                </Toggle.Group>
+                            </div>
+                        )}
+
+                        {fieldSpec.color && (
+                            <div className="viewerBuilderFieldCol viewerBuilderColorCol">
+                                <span className="viewerBuilderLabel">
+                                    {fieldSpec.color.label}
+                                </span>
+                                <Select
+                                    value={colorVal}
+                                    onValueChange={(v) =>
+                                        handleFieldChange(fieldSpec.color.key, v)
+                                    }
+                                    options={colorOptions}
+                                    aria-label={fieldSpec.color.label}
+                                />
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {hasLayerFeature && featureLabel && (
+                    <div className="viewerBuilderStatusRow">
+                        <Chip size="sm" variant="accent">
+                            Selected: {featureLabel}
+                            {featureLayerName
+                                ? ` (${
+                                      L_.layers?.data?.[featureLayerName]
+                                          ?.display_name || featureLayerName
+                                  })`
+                                : ''}
+                        </Chip>
+                    </div>
+                )}
+
+                {/* Collapsible More Options (extra fields + Include 0 on Y Axis for scaled charts) */}
+                {(fieldSpec.more?.length > 0 ||
+                    ['scatter', 'line', 'boxplot'].includes(chartType)) && (
+                    <Collapsible
+                        open={moreOpen}
+                        onOpenChange={setMoreOpen}
+                        className="viewerBuilderCollapsible"
+                    >
+                        <Collapsible.Trigger className="viewerBuilderCollapsibleTrigger">
+                            <span>
+                                More Options
+                                {fieldSpec.more?.length > 0
+                                    ? ` (${fieldSpec.more
+                                          .map((f) => f.label)
+                                          .join(', ')})`
+                                    : ''}
+                            </span>
+                            <i
+                                className={`mdi mdi-chevron-${
+                                    moreOpen ? 'up' : 'down'
+                                } mdi-14px`}
+                            />
+                        </Collapsible.Trigger>
+                        <Collapsible.Content className="viewerBuilderCollapsibleContent">
+                            {fieldSpec.more?.length > 0 && (
+                                <div className="viewerBuilderTwoCol">
+                                    {fieldSpec.more.map((f) => (
+                                        <div
+                                            key={f.key}
+                                            className="viewerBuilderFieldCol"
+                                        >
+                                            <span className="viewerBuilderLabel">
+                                                {f.label}
+                                            </span>
+                                            <Select
+                                                value={
+                                                    config[f.key] || '__none__'
+                                                }
+                                                onValueChange={(v) =>
+                                                    handleFieldChange(f.key, v)
+                                                }
+                                                options={buildFieldOptions(
+                                                    f.pool,
+                                                    true,
+                                                    '(Auto)'
+                                                )}
+                                                aria-label={f.label}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {['scatter', 'line', 'boxplot'].includes(
+                                chartType
+                            ) && (
+                                <Checkbox
+                                    showCheck
+                                    checked={Boolean(config.includeZero)}
+                                    onCheckedChange={(checked) => {
+                                        const nextCfg = {
+                                            ...config,
+                                            includeZero: Boolean(checked),
+                                        }
+                                        setConfig(nextCfg)
+                                        pushLive(nextCfg, scope)
+                                    }}
+                                >
+                                    Include 0 on Y axis
+                                </Checkbox>
+                            )}
+                        </Collapsible.Content>
+                    </Collapsible>
+                )}
+            </div>
+
+            {/* Footer only in live Edit Mode (Ad-Hoc IS the live graph) */}
+            {isEditMode && (
+                <div className="viewerBuilderStickyFooter">
+                    <Button variant="ghost" size="sm" onClick={onCancel}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        className="viewerBuilderPrimaryCta"
+                        onClick={() =>
+                            onApply({
+                                layerName: selectedLayerName,
+                                config: { ...config, scope },
+                            })
+                        }
+                    >
+                        Done
+                    </Button>
+                </div>
+            )}
+        </div>
+    )
+}

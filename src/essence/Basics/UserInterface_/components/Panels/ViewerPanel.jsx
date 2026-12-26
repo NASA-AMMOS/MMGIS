@@ -5,7 +5,21 @@ import splitStyles from '../SplitScreens/SplitScreens.module.css'
 function ViewerPanel() {
     const pxIsViewer = useUIStore((s) => s.pxIsViewer)
     const mainHeight = useUIStore((s) => s.mainHeight)
+    const pxIsTools = useUIStore((s) => s.pxIsTools)
+    const timeUIActive = useUIStore((s) => s.timeUIActive)
+    const timeUIExpanded = useUIStore((s) => s.timeUIExpanded)
     const viewerRef = useRef(null)
+
+    // Clear the floating bottom bar (TimeUI collapsed/expanded + horizontal bottom tools)
+    const toolsH = pxIsTools || 0
+    const timeUIDockH = timeUIActive ? (timeUIExpanded ? 177 : 40) : 0
+    const barBorderH = toolsH > 0 || timeUIDockH > 0 ? 2 : 0
+    const barBottom = 12
+    const isBottomBarVisible = timeUIActive || toolsH > 0
+    const bottomInset = isBottomBarVisible
+        ? toolsH + timeUIDockH + barBorderH + barBottom
+        : 0
+    const viewerHeight = Math.max(0, mainHeight - bottomInset)
 
     // ResizeObserver calls invalidateSize before paint — no visible jerk
     useEffect(() => {
@@ -31,6 +45,7 @@ function ViewerPanel() {
                 overflow: 'hidden',
                 left: '0px',
                 borderRight: '1px solid var(--color-a1)',
+                backgroundColor: 'var(--color-a-5)',
             }}
         >
             <div
@@ -40,7 +55,9 @@ function ViewerPanel() {
                     position: 'absolute',
                     backgroundColor: 'var(--color-a-5)',
                     width: '100%',
-                    height: '100%',
+                    height: viewerHeight + 'px',
+                    top: '0px',
+                    transition: 'height 0.15s ease',
                 }}
             ></div>
             <div

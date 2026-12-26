@@ -1,0 +1,9 @@
+{
+    "id": "polar",
+    "label": "Polar / Rose Diagram",
+    "description": "Directional rose diagram (wind direction, slope aspect, fault strike) binning 0–360° angles into compass sectors.",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["angleField", "xField", "valueField", "yField", "sectors"]
+}

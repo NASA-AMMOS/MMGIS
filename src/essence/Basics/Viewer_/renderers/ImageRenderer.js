@@ -22,10 +22,8 @@ export function createImageRenderer() {
 
         osdMap = window.OpenSeadragon({
             id: 'imageViewerMap',
+            showNavigationControl: false,
             showFullPageControl: false,
-            zoomInButton: 'osd-zoomin',
-            zoomOutButton: 'osd-zoomout',
-            homeButton: 'osd-home',
             showNavigator: true,
             navigatorPosition: 'ABSOLUTE',
             navigatorTop: 'calc( 100% - 135px )',
@@ -46,6 +44,7 @@ export function createImageRenderer() {
         if (!container || !osdMap) return
 
         container.css('display', 'inherit')
+        hostApi.resetImageAdjustments?.()
         hostApi.setBaseToolbarVisible(true)
         hostApi.setIntroVisible(false)
 
@@ -93,7 +92,10 @@ export function createImageRenderer() {
 
     function hide() {
         if (container) container.css('display', 'none')
-        if (hostApi) hostApi.setBaseToolbarVisible(false)
+        if (hostApi) {
+            hostApi.resetImageAdjustments?.()
+            hostApi.setBaseToolbarVisible(false)
+        }
     }
 
     function resize() {
@@ -105,7 +107,7 @@ export function createImageRenderer() {
         }
         setTimeout(() => {
             if (osdMap && osdMap.viewport) {
-                osdMap.viewport.fitBounds(osdMap.viewport.getHomeBounds(), true)
+                osdMap.viewport.applyConstraints(true)
             }
         }, 10)
     }

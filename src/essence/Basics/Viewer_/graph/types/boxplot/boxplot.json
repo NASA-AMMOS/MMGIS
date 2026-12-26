@@ -1,0 +1,9 @@
+{
+    "id": "boxplot",
+    "label": "Boxplot",
+    "description": "Min/Q1/Median/Q3/Max distribution summary grouped by an optional category field, with active-feature overlay.",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["categoryField", "xField", "valueField", "yField"]
+}

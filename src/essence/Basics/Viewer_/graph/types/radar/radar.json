@@ -1,0 +1,9 @@
+{
+    "id": "radar",
+    "label": "Radar / Spider",
+    "description": "Multi-axis comparison of numeric attributes across selected or layer features (e.g. geochemical fingerprints).",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["feature", "layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["yFields", "indicators", "labelField"]
+}

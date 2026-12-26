@@ -13,10 +13,18 @@
   "description": "Runtime-populated vector layer (features supplied by tools rather than a static URL). A thin specialization of the Vector map renderer seeded with empty GeoJSON.",
   "capabilities": {
     "renderers": {
-      "map": { "engines": ["leaflet"] },
+      "map": {
+        "engines": [
+          "leaflet"
+        ]
+      },
       "globe": false
     },
-    "map": { "stacking": "overlay", "picking": true, "styling": true },
+    "map": {
+      "stacking": "overlay",
+      "picking": true,
+      "styling": true
+    },
     "time": false
   },
   "fileTypes": [],
@@ -24,7 +32,9 @@
     {
       "label": "Runtime-populated features (no procured data)",
       "category": "vector",
-      "standards": ["GeoJSON"],
+      "standards": [
+        "GeoJSON"
+      ],
       "description": "A query layer holds no configured data source — it is seeded empty and populated at runtime by tools (e.g. an Elasticsearch-backed search). Renders as a vector layer on the map; features are supplied programmatically.",
       "procurement": "None — data is produced at runtime by the querying tool/service."
     }
@@ -658,6 +668,653 @@
                 "description": "",
                 "type": "interactions",
                 "width": 12
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Graphs",
+        "rows": [
+          {
+            "name": "Custom Graphs",
+            "components": [
+              {
+                "field": "variables.customGraphsEnabled",
+                "name": "Enable this layer for Custom Graphs",
+                "description": "Allow users to build custom graphs for this layer in the Viewer panel and list it in the Viewer Graphs tab.",
+                "type": "switch",
+                "defaultChecked": false,
+                "width": 12
+              }
+            ]
+          },
+          {
+            "name": "Preset Graphs",
+            "components": [
+              {
+                "field": "variables.graphs",
+                "name": "Configured Graphs",
+                "listTitle": "Graphs",
+                "addLabel": "Add Graph",
+                "itemNoun": "Graph",
+                "itemLabelField": "title",
+                "itemMetaFields": [
+                  "chartType",
+                  "scope"
+                ],
+                "idField": "id",
+                "idPrefix": "graph",
+                "layout": "sidebar",
+                "infoBlurb": "Preset ECharts graphs stored in <code>variables.graphs[]</code>. Users can open these from the Viewer panel.",
+                "emptyText": "No preset graphs configured yet. Click \"Add Graph\" in the sidebar to define one for this layer.",
+                "description": "Array of prebuilt ECharts graph specifications for the Viewer Panel.",
+                "type": "objectarray",
+                "width": 12,
+                "object": [
+                  {
+                    "name": "General",
+                    "description": "Title, chart type, and visibility.",
+                    "type": "subheading",
+                    "width": 12
+                  },
+                  {
+                    "field": "title",
+                    "name": "Title",
+                    "description": "Display title shown in the Viewer graph picker and header.",
+                    "type": "text",
+                    "default": "New Graph",
+                    "width": 6
+                  },
+                  {
+                    "field": "id",
+                    "name": "Graph ID",
+                    "description": "Stable identifier for deep-linking and saved state. Auto-generated when adding or cloning.",
+                    "type": "text",
+                    "width": 4
+                  },
+                  {
+                    "field": "enabled",
+                    "name": "Enabled",
+                    "description": "Uncheck to hide this graph in the Viewer without deleting it.",
+                    "type": "checkbox",
+                    "defaultChecked": true,
+                    "width": 2
+                  },
+                  {
+                    "field": "chartType",
+                    "name": "Chart Type",
+                    "description": "ECharts visualization type to render.",
+                    "type": "dropdown",
+                    "default": "line",
+                    "options": [
+                      {
+                        "value": "line",
+                        "label": "Line"
+                      },
+                      {
+                        "value": "scatter",
+                        "label": "Scatter"
+                      },
+                      {
+                        "value": "bar",
+                        "label": "Bar"
+                      },
+                      {
+                        "value": "histogram",
+                        "label": "Histogram"
+                      },
+                      {
+                        "value": "boxplot",
+                        "label": "Box Plot"
+                      },
+                      {
+                        "value": "heatmap",
+                        "label": "Heatmap"
+                      },
+                      {
+                        "value": "radar",
+                        "label": "Radar"
+                      },
+                      {
+                        "value": "parallel",
+                        "label": "Parallel"
+                      },
+                      {
+                        "value": "polar",
+                        "label": "Polar"
+                      },
+                      {
+                        "value": "pie",
+                        "label": "Pie"
+                      },
+                      {
+                        "value": "tree",
+                        "label": "Tree"
+                      },
+                      {
+                        "value": "sunburst",
+                        "label": "Sunburst"
+                      },
+                      {
+                        "value": "sankey",
+                        "label": "Sankey"
+                      },
+                      {
+                        "value": "imageOverlay",
+                        "label": "Image Overlay"
+                      }
+                    ],
+                    "width": 4
+                  },
+                  {
+                    "field": "scope",
+                    "name": "Scope",
+                    "description": "Which features supply data: all features in the layer, only those inside the current map viewport, or the currently selected feature.",
+                    "type": "dropdown",
+                    "default": "layer",
+                    "options": [
+                      {
+                        "value": "layer",
+                        "label": "Layer (All Features)"
+                      },
+                      {
+                        "value": "viewport",
+                        "label": "Viewport (Visible)"
+                      },
+                      {
+                        "value": "feature",
+                        "label": "Feature (Selected)"
+                      }
+                    ],
+                    "width": 4
+                  },
+                  {
+                    "field": "source",
+                    "name": "Data Source",
+                    "description": "Where graph rows come from: layer GeoJSON properties, an MMGIS Postgres dataset, or a geodataset.",
+                    "type": "dropdown",
+                    "default": "geojson",
+                    "options": [
+                      {
+                        "value": "geojson",
+                        "label": "Layer GeoJSON"
+                      },
+                      {
+                        "value": "dataset",
+                        "label": "Postgres Dataset"
+                      },
+                      {
+                        "value": "geodataset",
+                        "label": "Geodataset"
+                      }
+                    ],
+                    "width": 4
+                  },
+                  {
+                    "name": "Data Source Settings",
+                    "description": "Array expansion or linked dataset/geodataset lookup.",
+                    "type": "subheading",
+                    "width": 12
+                  },
+                  {
+                    "field": "arrayProperty",
+                    "name": "Array / Row Property",
+                    "description": "Optional property containing an array of row objects per feature (e.g. depth_profile), or $coord_properties to expand Enhanced GeoJSON vertex properties.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 6,
+                    "showIf": {
+                      "field": "source",
+                      "equals": "geojson"
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "dataset",
+                    "name": "Dataset Name",
+                    "description": "Name of the MMGIS Postgres dataset to query via /api/datasets/get.",
+                    "type": "text",
+                    "width": 4,
+                    "showIf": {
+                      "field": "source",
+                      "equals": "dataset"
+                    }
+                  },
+                  {
+                    "field": "joinKey",
+                    "name": "Dataset Join Column",
+                    "description": "Column in the Postgres dataset to filter against.",
+                    "type": "text",
+                    "width": 4,
+                    "showIf": {
+                      "field": "source",
+                      "equals": "dataset"
+                    }
+                  },
+                  {
+                    "field": "featureJoinKey",
+                    "name": "Feature Join Property",
+                    "description": "Feature property whose value matches Dataset Join Column (defaults to the dataset join column).",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "source",
+                      "equals": "dataset"
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "geodataset",
+                    "name": "Geodataset Name",
+                    "description": "Name of the MMGIS geodataset to query.",
+                    "type": "text",
+                    "width": 6,
+                    "showIf": {
+                      "field": "source",
+                      "equals": "geodataset"
+                    }
+                  },
+                  {
+                    "name": "Field Mappings",
+                    "description": "Map data properties to chart axes, series, and encodings.",
+                    "type": "subheading",
+                    "width": 12
+                  },
+                  {
+                    "field": "xField",
+                    "name": "X Axis Field",
+                    "description": "Property name for the X axis. Supports $lon, $lat, $depth, $id, or any feature/row property.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "line",
+                        "scatter",
+                        "bar",
+                        "heatmap",
+                        "imageOverlay"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "yField",
+                    "name": "Y Axis Field",
+                    "description": "Property name for the Y axis.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "line",
+                        "scatter",
+                        "bar",
+                        "boxplot",
+                        "heatmap",
+                        "imageOverlay"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "valueField",
+                    "name": "Value Field",
+                    "description": "Numeric property plotted for histograms, heatmaps, pie, polar, sunburst, or sankey.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "histogram",
+                        "heatmap",
+                        "pie",
+                        "polar",
+                        "sunburst",
+                        "sankey"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "seriesField",
+                    "name": "Series / Group Field",
+                    "description": "Optional categorical property to split data into multiple colored series.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "line",
+                        "scatter",
+                        "bar",
+                        "polar"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "colorField",
+                    "name": "Color By Field",
+                    "description": "Optional property driving continuous or categorical point color.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "scatter",
+                        "imageOverlay"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "sizeField",
+                    "name": "Size By Field",
+                    "description": "Optional numeric property scaling point marker radius.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "scatter",
+                        "imageOverlay"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "labelField",
+                    "name": "Label Field",
+                    "description": "Property used for tooltips, node labels, or point annotations.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "scatter",
+                        "line",
+                        "pie",
+                        "tree",
+                        "imageOverlay"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "groupBy",
+                    "name": "Group By Field",
+                    "description": "Categorical property used to group bars or box plots.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "bar",
+                        "boxplot"
+                      ]
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "aggregate",
+                    "name": "Aggregation",
+                    "description": "Aggregation function applied per bar group.",
+                    "type": "dropdown",
+                    "default": "mean",
+                    "options": [
+                      {
+                        "value": "mean",
+                        "label": "Mean"
+                      },
+                      {
+                        "value": "sum",
+                        "label": "Sum"
+                      },
+                      {
+                        "value": "count",
+                        "label": "Count"
+                      },
+                      {
+                        "value": "min",
+                        "label": "Min"
+                      },
+                      {
+                        "value": "max",
+                        "label": "Max"
+                      }
+                    ],
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "bar"
+                    }
+                  },
+                  {
+                    "field": "categoryField",
+                    "name": "Category Field",
+                    "description": "Categorical property naming each slice.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "pie"
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "angleField",
+                    "name": "Angle / Azimuth Field",
+                    "description": "Angular property (degrees) for polar plots.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "polar"
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "bins",
+                    "name": "Histogram Bins",
+                    "description": "Number of bins for histogram bucketing (default 15).",
+                    "type": "number",
+                    "default": 15,
+                    "min": 2,
+                    "max": 200,
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "histogram"
+                    }
+                  },
+                  {
+                    "field": "dimensions",
+                    "name": "Dimensions (comma-separated)",
+                    "description": "Comma-separated list of numeric property names for radar axes or parallel coordinates.",
+                    "type": "textarray",
+                    "width": 8,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "radar",
+                        "parallel"
+                      ]
+                    }
+                  },
+                  {
+                    "field": "hierarchyFields",
+                    "name": "Hierarchy Path Fields (comma-separated)",
+                    "description": "Comma-separated ordered taxonomy/hierarchy property names from root to leaf (e.g. phylum,class,genus,species).",
+                    "type": "textarray",
+                    "width": 8,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "tree",
+                        "sunburst"
+                      ]
+                    }
+                  },
+                  {
+                    "field": "sourceField",
+                    "name": "Source Node Field",
+                    "description": "Property naming the source node of each Sankey link.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "sankey"
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "targetField",
+                    "name": "Target Node Field",
+                    "description": "Property naming the target node of each Sankey link.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "sankey"
+                    },
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "imageUrl",
+                    "name": "Background Image URL",
+                    "description": "Image URL rendered behind the overlay scatter points.",
+                    "type": "text",
+                    "width": 8,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "imageOverlay"
+                    }
+                  },
+                  {
+                    "name": "Axes & Display",
+                    "description": "Axis titles, scaling, time binding, and styling options.",
+                    "type": "subheading",
+                    "width": 12
+                  },
+                  {
+                    "field": "xLabel",
+                    "name": "X Axis Label",
+                    "description": "Optional override for the X axis title.",
+                    "type": "text",
+                    "width": 4
+                  },
+                  {
+                    "field": "yLabel",
+                    "name": "Y Axis Label",
+                    "description": "Optional override for the Y axis title.",
+                    "type": "text",
+                    "width": 4
+                  },
+                  {
+                    "field": "timeField",
+                    "name": "Time Field",
+                    "description": "Optional timestamp property enabling TimeControl playback sync and vertical time cursor.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "includeZero",
+                    "name": "Include 0 on Y Axis",
+                    "description": "Force Y axis to include zero instead of tight data-range scaling.",
+                    "type": "checkbox",
+                    "defaultChecked": false,
+                    "width": 4
+                  },
+                  {
+                    "field": "invertY",
+                    "name": "Invert Y Axis",
+                    "description": "Flip the Y axis (useful for depth profiles).",
+                    "type": "checkbox",
+                    "defaultChecked": false,
+                    "width": 4
+                  },
+                  {
+                    "field": "smooth",
+                    "name": "Smooth Line",
+                    "description": "Draw curved splines between consecutive points.",
+                    "type": "checkbox",
+                    "defaultChecked": false,
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "line"
+                    }
+                  },
+                  {
+                    "name": "Multi-Layer & Advanced",
+                    "description": "Overlay additional layers or pass raw ECharts options.",
+                    "type": "subheading",
+                    "width": 12
+                  },
+                  {
+                    "field": "overlayLayers",
+                    "name": "Overlay Layers (JSON array)",
+                    "description": "Optional JSON array of additional layer overlays, e.g. [{\"layerName\":\"Other Layer\",\"xField\":\"x\",\"yField\":\"y\"}].",
+                    "type": "json",
+                    "height": "140px",
+                    "width": 12
+                  },
+                  {
+                    "field": "echartsOverrides",
+                    "name": "ECharts Option Overrides (JSON)",
+                    "description": "Optional deep-merged ECharts option JSON object for custom styling, annotations, or axes.",
+                    "type": "json",
+                    "height": "160px",
+                    "width": 12
+                  }
+                ]
               }
             ]
           }

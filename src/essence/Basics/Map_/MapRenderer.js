@@ -187,6 +187,14 @@ function addVector(layerObj, spec, mctx) {
     L_._layersLoaded[L_._layersOrdered.indexOf(name)] = true
     L_.Map_.allLayersLoaded()
 
+    if (registry === L_.layers && typeof document !== 'undefined') {
+        document.dispatchEvent(
+            new CustomEvent('layerDataUpdated', {
+                detail: { layerName: name },
+            })
+        )
+    }
+
     return vl
 }
 

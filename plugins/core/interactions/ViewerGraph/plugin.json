@@ -1,0 +1,232 @@
+{
+    "uuid": "8c52e9c4-6f4a-4b18-9e21-3d7f6a20b5c1",
+    "id": "core-interaction-viewer-graph",
+    "version": "core",
+    "type": "interaction",
+    "tier": "core",
+    "overridable": true,
+    "name": "ViewerGraph",
+    "interactionId": "viewer:graph",
+    "description": "Displays an interactive ECharts graph in the Viewer panel linked to map feature selection and hover.",
+    "applicableLayerTypes": [
+        "vector",
+        "vectortile",
+        "query"
+    ],
+    "applicableEvents": [
+        "click",
+        "hover",
+        "mouseout"
+    ],
+    "phase": "main",
+    "order": 150,
+    "configPath": "variables.interactions.viewerGraph",
+    "config": {
+        "rows": [
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.title",
+                        "name": "Graph Title",
+                        "description": "Display title shown in the Viewer dropdown and chart header.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.chartType",
+                        "name": "Chart Type",
+                        "description": "ECharts chart type: line, scatter, bar, tree, sunburst, sankey, histogram, boxplot, heatmap, pie, treemap, polar, radar, parallel, or image-overlay.",
+                        "type": "dropdown",
+                        "options": [
+                            "line",
+                            "scatter",
+                            "bar",
+                            "tree",
+                            "sunburst",
+                            "sankey",
+                            "histogram",
+                            "boxplot",
+                            "heatmap",
+                            "pie",
+                            "treemap",
+                            "polar",
+                            "radar",
+                            "parallel",
+                            "image-overlay"
+                        ],
+                        "default": "line",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.source",
+                        "name": "Data Source",
+                        "description": "Data source adapter: 'geojson' (layer features), 'dataset' (/api/datasets), 'geodataset' (/api/geodatasets), or 'tree' (JSON hierarchy).",
+                        "type": "dropdown",
+                        "options": ["geojson", "dataset", "geodataset", "tree"],
+                        "default": "geojson",
+                        "width": 4
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.scope",
+                        "name": "Selection Scope",
+                        "description": "Which features feed the chart: 'feature' (clicked feature only), 'layer' (all loaded features in layer), or 'viewport' (features inside current map bounds).",
+                        "type": "dropdown",
+                        "options": ["feature", "layer", "viewport"],
+                        "default": "layer",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.temporalMode",
+                        "name": "Temporal Mode",
+                        "description": "Time filtering mode driven by TimeControl: 'none', 'snapshot' (current time), 'range' (start to end window), or 'over-time' (time series).",
+                        "type": "dropdown",
+                        "options": ["none", "snapshot", "range", "over-time"],
+                        "default": "none",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.openPanel",
+                        "name": "Open Viewer Panel",
+                        "description": "Automatically open the Viewer panel when a feature is clicked if the panel is currently collapsed.",
+                        "type": "switch",
+                        "defaultChecked": true,
+                        "width": 2
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.highlightOnHover",
+                        "name": "Highlight on Hover",
+                        "description": "Update active highlight or tree ancestor path in the Viewer panel when hovering over features on the map.",
+                        "type": "switch",
+                        "defaultChecked": true,
+                        "width": 2
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.xField",
+                        "name": "X Field",
+                        "description": "Property path (dot-notation supported) mapped to the X axis for line, scatter, or bar charts.",
+                        "type": "text",
+                        "width": 3
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.yField",
+                        "name": "Y Field",
+                        "description": "Property path (dot-notation supported) mapped to the Y axis for line, scatter, or bar charts.",
+                        "type": "text",
+                        "width": 3
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.seriesField",
+                        "name": "Series Field",
+                        "description": "Optional property path used to group rows into separate series or colors.",
+                        "type": "text",
+                        "width": 3
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.idField",
+                        "name": "Entity / Node ID Field",
+                        "description": "Property path identifying each feature (also matches tree node IDs when chartType is 'tree').",
+                        "type": "text",
+                        "width": 3
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.sourceLayer",
+                        "name": "Dataset / Geodataset Name",
+                        "description": "Name of the MMGIS Dataset or Geodataset to query when source is 'dataset' or 'geodataset'.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.joinKey",
+                        "name": "Dataset Join Key",
+                        "description": "Dataset property key matched against the clicked feature when source is 'dataset' and scope is 'feature'.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.treeUrl",
+                        "name": "Tree / Backbone Image URL",
+                        "description": "Relative mission path or URL to a JSON hierarchy file (for 'tree') or backbone image (for 'image-overlay').",
+                        "type": "text",
+                        "width": 4
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.valueField",
+                        "name": "Value Field",
+                        "description": "Numeric property for histogram, boxplot, heatmap color, pie/treemap weighting, or polar radius.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.yFields",
+                        "name": "Multi-Fields (comma-separated)",
+                        "description": "Comma-separated property names for multi-line, radar indicators, or parallel coordinates dimensions.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.imageUrl",
+                        "name": "Overlay Image URL",
+                        "description": "Relative mission path or URL for the background diagram when chartType is 'image-overlay'.",
+                        "type": "text",
+                        "width": 4
+                    }
+                ]
+            },
+            {
+                "components": [
+                    {
+                        "field": "variables.interactions.viewerGraph.hierarchyFields",
+                        "name": "Hierarchy / Stage Fields",
+                        "description": "Comma-separated ordered fields to build a hierarchy (tree, sunburst, treemap) or flow stages (sankey) directly from GeoJSON rows.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.colorField",
+                        "name": "Color Field",
+                        "description": "Property mapped to continuous visualMap or categorical color encoding.",
+                        "type": "text",
+                        "width": 4
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.dimOthers",
+                        "name": "Dim Unmatched on Map",
+                        "description": "Dim unmatched map features and bring matched features to front when hovering or brushing a graph.",
+                        "type": "switch",
+                        "defaultChecked": true,
+                        "width": 2
+                    },
+                    {
+                        "field": "variables.interactions.viewerGraph.panOnClick",
+                        "name": "Pan Map on Click",
+                        "description": "Pan or fit the map to matched features when clicking a point, bar, or clade in the graph.",
+                        "type": "switch",
+                        "defaultChecked": false,
+                        "width": 2
+                    }
+                ]
+            }
+        ]
+    },
+    "paths": {
+        "ViewerGraph": "./ViewerGraph"
+    },
+    "author": "NASA-AMMOS/MMGIS",
+    "license": "Apache-2.0"
+}

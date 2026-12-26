@@ -1,0 +1,14 @@
+{
+    "id": "sankey",
+    "label": "Sankey Flow",
+    "description": "Multi-stage categorical flow diagram linking source/target fields or ordered stageFields",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["layer", "viewport", "feature"],
+    "supportsComparison": false,
+    "fields": [
+        { "key": "stageFields", "label": "Stage Fields (comma-separated)", "type": "text" },
+        { "key": "sourceField", "label": "Source Field", "type": "text" },
+        { "key": "targetField", "label": "Target Field", "type": "text" },
+        { "key": "valueField", "label": "Value Field (optional)", "type": "text" }
+    ]
+}

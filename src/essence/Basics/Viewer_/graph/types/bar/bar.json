@@ -1,0 +1,9 @@
+{
+    "id": "bar",
+    "label": "Bar Chart",
+    "description": "Vertical or horizontal bar chart with optional stacking and active feature highlighting.",
+    "supportedSources": ["geojson", "dataset", "geodataset"],
+    "supportedScopes": ["feature", "layer", "viewport"],
+    "defaultScope": "layer",
+    "fields": ["xField", "yField", "yFields", "horizontal", "stack"]
+}
