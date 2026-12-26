@@ -14,9 +14,9 @@
     display: flex;
     align-items: center;
     height: 30px;
+    box-sizing: border-box;
     background: var(--color-a);
     border: 1px solid var(--color-a1);
-    border-bottom: 2px solid transparent;
     border-radius: 4px;
     padding: 0 4px;
     gap: 4px;
@@ -381,11 +381,11 @@
     color: #999;
 }
 
-/* Focus + active search: accent underline + background tint */
+/* Focus + active search: accent border + background tint */
 .searchBarFocused .searchCompactBar,
 .searchBarActive .searchCompactBar {
     background: color-mix(in srgb, var(--color-mmgis) 12%, var(--color-a));
-    border-bottom-color: var(--color-mmgis);
+    border-color: var(--color-mmgis);
 }
 .searchBarFocused .searchCompactIcon,
 .searchBarActive .searchCompactIcon {

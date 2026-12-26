@@ -29,7 +29,7 @@
     pointer-events: none;
     overflow-x: auto;
     overflow-y: hidden;
-    margin-right: 8px;
+    margin: -3px 8px -3px 0px;
 }
 #main-container > #topBar > #topBarLeft,
 #main-container > #topBar > #topBarRight {

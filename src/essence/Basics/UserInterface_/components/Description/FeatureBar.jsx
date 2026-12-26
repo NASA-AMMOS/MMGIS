@@ -39,19 +39,6 @@ function sortFields(features) {
     return [NAV_DEFAULT_FIELD, ...[...fields].sort()]
 }
 
-function positionOf(activeLayer, layers, field) {
-    let ordered = layers
-    if (field !== NAV_DEFAULT_FIELD)
-        ordered = [...layers].sort((a, b) => {
-            const af = F_.getIn(a.feature.properties, field, 0)
-            const bf = F_.getIn(b.feature.properties, field, 1)
-            return typeof af === 'string' || typeof bf === 'string'
-                ? String(af).localeCompare(String(bf))
-                : af - bf
-        })
-    return ordered.indexOf(activeLayer) + 1
-}
-
 function BarButton({ label, icon, ...props }) {
     return (
         <Tooltip content={label} placement="bottom">
@@ -88,19 +75,9 @@ function Option({ name, children }) {
 
 function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
     const field = useFeatureBarStore((s) => s.field)
-    const layers = getLayers(feature.layerName)
     const fields = useMemo(
         () => sortFields(getLayers(feature.layerName).map((l) => l.feature)),
         [feature, getLayers]
-    )
-    const position = useMemo(
-        () =>
-            positionOf(
-                feature.activeLayer,
-                getLayers(feature.layerName),
-                field
-            ),
-        [feature, getLayers, field]
     )
 
     useEffect(() => {
@@ -115,8 +92,8 @@ function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
             >
                 <Badge feature={feature} />
                 <span className={styles.names}>
-                    <strong title={feature.name}>{feature.name}</strong>
                     <span title={feature.layerLabel}>{feature.layerLabel}</span>
+                    <strong title={feature.name}>{feature.name}</strong>
                 </span>
                 <BarButton
                     label="Pan to feature"
@@ -193,13 +170,6 @@ function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
                     icon="chevron-left"
                     onClick={() => onNavigate('previous')}
                 />
-                <span className={styles.position}>
-                    {position > 0 && (
-                        <>
-                            <b>{position}</b> / {layers.length}
-                        </>
-                    )}
-                </span>
                 <BarButton
                     label="Next Feature (Arrow-Right)"
                     icon="chevron-right"
@@ -290,9 +260,9 @@ function FeatureBar({ getLayers, onNavigate, onPan }) {
                             className={styles.links}
                             tabIndex={TAB_INDEX}
                             aria-label={`Links (${feature.links.length})`}
+                            title="Links"
                         >
                             <i className="mdi mdi-link-variant" />
-                            <span>Links</span>
                             <em>{feature.links.length}</em>
                         </button>
                     }
