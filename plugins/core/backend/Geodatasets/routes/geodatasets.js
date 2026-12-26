@@ -1816,7 +1816,9 @@ defineRoute(router, {
   },
 });
 
-// Finds the feature `offset` away from `id`, resolving to rows like a query does
+// Finds the feature `offset` away from `id`, resolving to rows like a query does.
+// `conditions` apply before duplicates are removed, as GET /get does.
+// `shownConditions` apply after, for what narrows down what GET /get returned.
 async function queryStep({
   table,
   id,
@@ -1826,10 +1828,9 @@ async function queryStep({
   endtime,
   uniqueBy,
   conditions,
+  shownConditions,
   replacements,
 }) {
-  // `allowed` is part of what's unique so that a starting feature outside of the
-  // restrictions doesn't stand in for a duplicate of it that's within them
   const where = conditions.filter(Boolean);
   const start = Date.parse(starttime || "1970-01-01T00:00:00Z");
   const end = Date.parse(endtime);
@@ -1840,13 +1841,21 @@ async function queryStep({
     );
 
   const path = typeof orderBy === "string" ? orderBy.split(".") : null;
+  const all = (list) => `COALESCE(${list.filter(Boolean).join(" AND ") || "TRUE"}, FALSE)`;
+  // Stepping starts from the feature itself even when it's an older duplicate.
+  // First and last don't depend on where they start.
+  const preferStart = typeof offset === "number" ? "(id = :id AND matches) DESC, " : "";
+  const rank = uniqueBy
+    ? `ROW_NUMBER() OVER (PARTITION BY ${uniqueBy}, loadable ORDER BY ${preferStart}id DESC)`
+    : "1";
   const [rows] = await sequelize.query(
-    `SELECT ${uniqueBy ? `DISTINCT ON (${uniqueBy}, allowed)` : ""} id, value, allowed FROM (
-      SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
-        COALESCE(${where.join(" AND ") || "TRUE"}, FALSE) AS allowed
-      FROM ${table}
-    ) AS features WHERE allowed OR id = :id
-    ${uniqueBy ? `ORDER BY ${uniqueBy}, allowed, (id = :id) DESC, id DESC` : ""};`,
+    `SELECT id, value, (loadable AND matches AND rank = 1) AS allowed FROM (
+      SELECT id, value, loadable, matches, ${rank} AS rank FROM (
+        SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
+          ${all(where)} AS loadable, ${all(shownConditions)} AS matches
+        FROM ${table}
+      ) AS features
+    ) AS ranked WHERE (loadable AND matches AND rank = 1) OR id = :id;`,
     { replacements: { ...replacements, id, path, start, end } }
   );
   return sequelize.query(
@@ -1865,6 +1874,7 @@ async function queryStep({
  * req.body.offset (i.e. if -1, then return the feature previous to id, or none if there isn't one) (can also be 'first' or 'last')
  * req.body.starttime, req.body.endtime (restricts offset to features within a time range)
  * req.body.filters, req.body.spatialFilter, req.body.noDuplicates (restricts offset to features GET /get returns with the same values)
+ * req.body.afterNoDuplicates (optional, with offset: comma-separated 'bounds' and/or 'filters' that narrow down what GET /get returned, instead of being sent to it)
  */
 defineRoute(router, {
   method: "post",
@@ -2142,6 +2152,17 @@ defineRoute(router, {
             ? parseSpatialFilter(req.body.spatialFilter)
             : null
         );
+        const after = String(req.body.afterNoDuplicates || "").split(",");
+        const conditions = [];
+        const shownConditions = [
+          hasGeomTypeFilter && "geometry_type = :geomtype",
+        ];
+        (after.includes("bounds") ? shownConditions : conditions).push(
+          bboxCondition
+        );
+        (after.includes("filters") ? shownConditions : conditions).push(
+          ...filterSQL.conditions
+        );
         const query =
           hasOffset && !req.body.last
             ? queryStep({
@@ -2157,11 +2178,8 @@ defineRoute(router, {
                       ? "group_id"
                       : "geom"
                     : null,
-                conditions: [
-                  bboxCondition,
-                  hasGeomTypeFilter && "geometry_type = :geomtype",
-                  ...filterSQL.conditions,
-                ],
+                conditions,
+                shownConditions,
                 replacements: {
                   ...filterSQL.replacements,
                   geomtype: req.body.restrictToGeometryType,

@@ -122,7 +122,7 @@ const Description = {
         ) {
             const id = active.feature.properties?._?.idx
             if (id == null) return null
-            const { matches, encoded } = await Description._getFilter(layerName)
+            const { matches, encoded, isLocal } = await Description._getFilter(layerName)
             const feature = await Description._searchStep({
                 layer: layerData.url.replace('geodatasets:', ''),
                 id,
@@ -132,6 +132,16 @@ const Description = {
                 noDuplicates: layerData.variables?.noDuplicates === true,
                 filters: encoded.filters,
                 spatialFilter: encoded.spatialFilter,
+                // What the layer's own request leaves out only applies to the
+                // features left once duplicates are removed
+                afterNoDuplicates: [
+                    (layerData.variables?.dynamicExtent !== true ||
+                        layerData._filterEncoded?.filters) &&
+                        'bounds',
+                    isLocal && 'filters',
+                ]
+                    .filter(Boolean)
+                    .join(','),
                 ...(nav.restrictToExtent && {
                     minx: b.getWest(),
                     miny: b.getSouth(),
@@ -236,6 +246,7 @@ const Description = {
             matches: (feature) =>
                 filter == null || LocalFilterer.matches(feature, filter),
             encoded,
+            isLocal: true,
         }
     },
     // Finds a feature's copy in another list. Identical features are told apart
