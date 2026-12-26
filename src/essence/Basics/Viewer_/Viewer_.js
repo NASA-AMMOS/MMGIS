@@ -239,26 +239,7 @@ function createHostApi() {
             if (!Viewer_.actionStrip) return
             Viewer_.actionStrip.css('display', visible ? 'flex' : 'none')
         },
-        setStatusBar: (leftContent, rightEl) => {
-            if (!Viewer_.statusBar) return
-            if (!leftContent && !rightEl) {
-                Viewer_.statusBar.css('display', 'none')
-                return
-            }
-            Viewer_.statusBar.css('display', 'flex')
-            if (Viewer_.statusLeft) {
-                Viewer_.statusLeft.empty()
-                if (typeof leftContent === 'string') {
-                    Viewer_.statusLeft.text(leftContent)
-                } else if (leftContent) {
-                    Viewer_.statusLeft.append(leftContent)
-                }
-            }
-            if (Viewer_.statusRight) {
-                Viewer_.statusRight.empty()
-                if (rightEl) Viewer_.statusRight.append(rightEl)
-            }
-        },
+        setStatusBar: () => {},
         setIntroVisible: (visible) => {
             if (!Viewer_.imageIntro) return
             Viewer_.imageIntro.css('display', visible ? 'block' : 'none')
@@ -759,7 +740,6 @@ function hideActiveRendererForOverlay() {
     if (Viewer_.baseToolbar) Viewer_.baseToolbar.css('display', 'none')
     if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
     if (Viewer_.actionStrip) Viewer_.actionStrip.css('display', 'none')
-    if (Viewer_.statusBar) Viewer_.statusBar.css('display', 'none')
     if (splitMode) setSplitMode(false)
 }
 
@@ -1234,9 +1214,6 @@ var Viewer_ = {
     splitPane: null,
     splitPaneSelect: null,
     splitPaneBody: null,
-    statusBar: null,
-    statusLeft: null,
-    statusRight: null,
     lookupPath: null,
     toolBar: null,
     toolBarSelector: null,
@@ -1272,13 +1249,6 @@ var Viewer_ = {
         this.canvasArea.append(this.primaryPane).append(this.splitPane)
         this.viewer.append(this.canvasArea)
 
-        // Band 4: Shared Bottom Status Bar
-        this.statusBar = $('<div>').attr('id', 'viewerStatusBar')
-        this.statusLeft = $('<div>').attr('id', 'viewerStatusLeft')
-        this.statusRight = $('<div>').attr('id', 'viewerStatusRight')
-        this.statusBar.append(this.statusLeft).append(this.statusRight)
-        this.viewer.append(this.statusBar)
-
         this.imageIntro = $('<div>')
             .attr('id', 'imageViewerIntro')
             .css({
@@ -1306,7 +1276,6 @@ var Viewer_ = {
                 hostApi.setBaseToolbarVisible(false)
                 if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
                 hostApi.setActionStripVisible(false)
-                hostApi.setStatusBar(null, null)
                 closeBuilderOverlay()
                 renderGraphsLanding()
                 hostApi.setIntroVisible(true)
@@ -1319,10 +1288,6 @@ var Viewer_ = {
                 }
                 if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
                 hostApi.setActionStripVisible(false)
-                hostApi.setStatusBar(
-                    item ? item.name || 'Item' : null,
-                    null
-                )
                 Viewer_.url = item.url || null
                 if (
                     Object.prototype.hasOwnProperty.call(item, 'master') &&

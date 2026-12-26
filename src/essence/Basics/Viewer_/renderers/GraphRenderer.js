@@ -814,10 +814,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     }
 
     function updateSelectionBar() {
-        const useHostStatus = !isSplitPane && typeof hostApi?.setStatusBar === 'function'
         if (!currentData) {
             if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
-            if (useHostStatus) hostApi.setStatusBar(null, null)
             return
         }
 
@@ -828,8 +826,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 ? currentData.totalCount
                 : shownCount
         const selectedCount = brushedIds.size
-        const isExpandedRows = Boolean(config.arrayProperty || config.expandCoordProperties)
 
+        if (selectedCount === 0 && !mapFocusActive) {
+            if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
+            return
+        }
+
+        const isExpandedRows = Boolean(config.arrayProperty || config.expandCoordProperties)
         const labelText =
             selectedCount > 0
                 ? `${selectedCount} / ${totalCount} selected`
@@ -877,67 +880,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 React.createElement(GraphStatusActions, { onZoom, onClear })
             )
             actions.append(selectionActionsDiv)
-        }
-
-        if (useHostStatus) {
-            if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
-            const color = selectedCount > 0 ? 'var(--color-h, #dbb658)' : 'var(--color-a5, #b4b8bb)'
-            const weight = selectedCount > 0 ? '700' : '400'
-            const layerDisplay = getLayerDisplayName(getCurrentLayerName())
-            const activeFeatLabel = activeFeature
-                ? (config.labelField &&
-                      getProp(activeFeature.properties, config.labelField)) ||
-                  activeFeature.properties?.name ||
-                  activeFeature.properties?.title ||
-                  activeFeature.properties?.id ||
-                  activeFeature.id ||
-                  null
-                : null
-            const statusNode = $('<span>').css({
-                display: 'inline-flex',
-                'align-items': 'center',
-                gap: '6px',
-            })
-            let hasPrev = false
-            const appendSep = () => {
-                if (hasPrev) {
-                    statusNode.append($('<span>').text('·').css('opacity', 0.45))
-                }
-                hasPrev = true
-            }
-            if (layerDisplay && layerDisplay !== 'Current') {
-                appendSep()
-                statusNode.append(
-                    $('<span>')
-                        .text(layerDisplay)
-                        .css({ color: 'var(--color-f, #fff)', 'font-weight': '600' })
-                )
-            }
-            if (activeFeatLabel != null && String(activeFeatLabel).trim()) {
-                appendSep()
-                statusNode.append(
-                    $('<span>')
-                        .text(String(activeFeatLabel))
-                        .css({ color: 'var(--color-c, #08aeea)' })
-                )
-            }
-            appendSep()
-            statusNode.append(
-                $('<span>').text(labelText).css({ color, 'font-weight': weight })
-            )
-            if ((config.scope || 'layer') === 'viewport') {
-                appendSep()
-                statusNode.append(
-                    $('<span>')
-                        .text('Synced to map')
-                        .css({
-                            color: 'var(--color-c, #08aeea)',
-                            'font-size': '10px',
-                        })
-                )
-            }
-            hostApi.setStatusBar(statusNode, actions)
-            return
         }
 
         if (!selectionBarEl) return

@@ -40,6 +40,9 @@ export default function (domEl, lookupPath, options, Map_) {
     var geometry = null
     var currentImageObj = null
     var lastIntLayerName = null
+    var rafId = null
+    var isRunning = false
+    var hasOrientationSensor = false
 
     var webglSupport = (function () {
         try {
@@ -234,9 +237,6 @@ export default function (domEl, lookupPath, options, Map_) {
         })
     }
 
-    let rafId = null
-    let isRunning = false
-    let hasOrientationSensor = false
     if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
         const onOrientCheck = (e) => {
             if (e && (e.alpha != null || e.beta != null || e.gamma != null)) {
