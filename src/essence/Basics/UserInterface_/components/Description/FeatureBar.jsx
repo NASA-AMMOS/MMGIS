@@ -86,14 +86,6 @@ function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
     const fields =
         isFieldLoaded || !isLayersField ? loadedFields : [...loadedFields, field]
 
-    useEffect(() => {
-        if (isLayersField) return
-        useFeatureBarStore.setState({
-            fieldLayerName: feature.layerName,
-            ...(!isFieldLoaded && { field: NAV_DEFAULT_FIELD }),
-        })
-    }, [feature.layerName, isFieldLoaded, isLayersField])
-
     return (
         <>
             <div
@@ -148,9 +140,8 @@ function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
                         {String(
                             F_.getIn(
                                 feature.activeLayer.feature.properties,
-                                field,
-                                '--'
-                            )
+                                field
+                            ) ?? '--'
                         )}
                     </code>
                 </div>
@@ -199,6 +190,22 @@ function FeatureBar({ getLayers, onNavigate, onPan }) {
     const feature = useFeatureBarStore((s) => s.feature)
     const open = useFeatureBarStore((s) => s.open)
     const stepperRef = useRef(null)
+    const layerName = feature?.layerName
+
+    // Another layer may not have the property ordered by
+    useEffect(() => {
+        const { field, fieldLayerName } = useFeatureBarStore.getState()
+        if (layerName == null || layerName === fieldLayerName) return
+        const hasField =
+            field === NAV_DEFAULT_FIELD ||
+            sortFields(getLayers(layerName).map((l) => l.feature)).includes(
+                field
+            )
+        useFeatureBarStore.setState({
+            fieldLayerName: layerName,
+            field: hasField ? field : NAV_DEFAULT_FIELD,
+        })
+    }, [layerName, getLayers])
 
     if (!feature) return null
 

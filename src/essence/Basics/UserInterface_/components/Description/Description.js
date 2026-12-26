@@ -37,6 +37,8 @@ const Description = {
             if (
                 !event.ctrlKey &&
                 !event.shiftKey &&
+                !event.altKey &&
+                !event.metaKey &&
                 !usesArrowKeys(event.target)
             ) {
                 if (event.key === 'ArrowLeft') {
@@ -114,7 +116,8 @@ const Description = {
         // The browser only has some of these features, so ask the server
         if (
             layerData.time?.enabled === true &&
-            layerData.variables?.dynamicExtent === true &&
+            (layerData.variables?.dynamicExtent === true ||
+                layerData.time.type === 'requery') &&
             layerData.url?.startsWith('geodatasets:')
         ) {
             const id = active.feature.properties?._?.idx
@@ -125,7 +128,7 @@ const Description = {
                 offset: { previous: -1, next: 1 }[direction] || direction,
                 orderBy: nav.field === NAV_DEFAULT_FIELD ? null : nav.field,
                 restrictToGeometryType: geometryType,
-                noDuplicates: layerData.variables.noDuplicates === true,
+                noDuplicates: layerData.variables?.noDuplicates === true,
                 filters: layerData._filterEncoded?.filters,
                 spatialFilter: layerData._filterEncoded?.spatialFilter,
                 ...(nav.restrictToExtent && {
@@ -153,9 +156,19 @@ const Description = {
                 : Description._loadFeature(layerName, feature, bounds, active)
         }
 
+        // A local time layer keeps the features outside of the time range
+        const all =
+            layerData.time?.enabled === true && !nav.restrictToTime
+                ? L_._localTimeFilterCache[layerName]?.features
+                : null
+        const matchesFilter = all
+            ? await Description._getFilter(layerName)
+            : () => true
+
         const isAllowed = (feature) =>
             (geometryType == null || feature.geometry?.type === geometryType) &&
-            (!nav.restrictToExtent || booleanIntersects(bounds, feature))
+            (!nav.restrictToExtent || booleanIntersects(bounds, feature)) &&
+            matchesFilter(feature)
         const step = (features, currentIdx) =>
             currentIdx === -1
                 ? null
@@ -169,28 +182,19 @@ const Description = {
                       )
                   ]
 
-        // A local time layer keeps the features outside of the time range
-        const all = L_._localTimeFilterCache[layerName]?.features
-        if (
-            all &&
-            layerData.time?.enabled === true &&
-            !nav.restrictToTime &&
-            !(await Description._isFiltered(layerName))
-        ) {
+        const loaded = layers.map((l) => l.feature)
+        if (all) {
             const feature = step(
                 all,
-                all.findIndex((f) => Description._isSame(f, active.feature))
+                all.indexOf(Description._findSame(all, active.feature, loaded))
             )
             if (!feature) return null
-            const isLoaded = layers.some((l) =>
-                Description._isSame(l.feature, feature)
+            return (
+                Description._findSame(loaded, feature, all) ||
+                Description._loadFeature(layerName, feature, bounds, active)
             )
-            return isLoaded
-                ? feature
-                : Description._loadFeature(layerName, feature, bounds, active)
         }
 
-        const loaded = layers.map((l) => l.feature)
         let currentIdx = layers.indexOf(active.layer)
         if (currentIdx === -1)
             currentIdx = loaded.findIndex(
@@ -200,16 +204,24 @@ const Description = {
             )
         return step(loaded, currentIdx)
     },
-    _isFiltered: async (layerName) => {
-        // Imported here since Filtering depends on this module
-        const { default: Filtering } = await import(
-            '../../../Layers_/Filtering/Filtering'
-        )
+    // Whether a feature passes the layer's filter from the LayersTool
+    _getFilter: async (layerName) => {
+        // Imported here since these depend on this module
+        const [{ default: Filtering }, { default: LocalFilterer }] =
+            await Promise.all([
+                import('../../../Layers_/Filtering/Filtering'),
+                import('../../../../services/LocalFilterer'),
+            ])
         const filter = Filtering.filters[layerName]
-        return (
-            filter?.values?.some((v) => v?.key != null) === true ||
-            filter?.spatial?.center != null
-        )
+        return (feature) =>
+            filter == null || LocalFilterer.matches(feature, filter)
+    },
+    // Finds a feature's copy in another list. Identical features are told apart
+    // by their position among each other.
+    _findSame(features, feature, from) {
+        const isSame = (f) => Description._isSame(f, feature)
+        const nth = from.filter(isSame).indexOf(feature)
+        return features.filter(isSame)[Math.max(nth, 0)]
     },
     _isLoaded(layerName, feature) {
         return Description.getFeatureLayers(layerName).some((l) =>
@@ -246,9 +258,16 @@ const Description = {
 
         let start = TimeControl.getStartTime()
         let end = TimeControl.getEndTime()
-        const featureStart = startProp && F_.getIn(feature.properties, startProp)
-        const featureEnd = endProp && F_.getIn(feature.properties, endProp)
-        const times = [featureStart, featureEnd].filter(Boolean)
+        const { start_time, end_time } = feature.properties._ || {}
+        const times =
+            start_time != null || end_time != null
+                ? // A geodataset's own times, which its time range is matched to
+                  [start_time, end_time]
+                      .filter((t) => t != null)
+                      .map((t) => new Date(Number(t)).toISOString())
+                : [startProp, endProp]
+                      .map((prop) => prop && F_.getIn(feature.properties, prop))
+                      .filter(Boolean)
         times.forEach((t) => {
             if (new Date(t) < new Date(start)) start = t
             // The time range is in whole seconds
@@ -273,9 +292,23 @@ const Description = {
         L_.setActiveFeature(null)
         TimeControl.setTime(start, end)
 
-        let loaded = feature
+        let loaded
         if (isDynamicExtent) loaded = await reloaded
-        else await TimeControl._reloadPromise
+        else {
+            await TimeControl._reloadPromise
+            const features = Description.getFeatureLayers(layerName).map(
+                (l) => l.feature
+            )
+            loaded =
+                features.find((f) =>
+                    sameFeature(f.properties, feature.properties)
+                ) ||
+                Description._findSame(
+                    features,
+                    feature,
+                    L_._localTimeFilterCache[layerName]?.features || []
+                )
+        }
 
         // The selection or layer may have changed in the meantime
         if (L_.activeFeature || L_.layers.on[layerName] !== true) return null
@@ -508,7 +541,7 @@ const Description = {
                 Description.L_.activeFeature == null &&
                 !Description._navigating
             )
-                useFeatureBarStore.setState({ feature: null })
+                useFeatureBarStore.setState({ feature: null, open: false })
         }, 1000)
     },
 }
