@@ -75,14 +75,24 @@ function Option({ name, children }) {
 
 function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
     const field = useFeatureBarStore((s) => s.field)
-    const fields = useMemo(
+    const fieldLayerName = useFeatureBarStore((s) => s.fieldLayerName)
+    const loadedFields = useMemo(
         () => sortFields(getLayers(feature.layerName).map((l) => l.feature)),
         [feature, getLayers]
     )
+    // The layer's loaded features may all be missing the property ordered by
+    const isFieldLoaded = loadedFields.includes(field)
+    const isLayersField = fieldLayerName === feature.layerName
+    const fields =
+        isFieldLoaded || !isLayersField ? loadedFields : [...loadedFields, field]
 
     useEffect(() => {
-        if (!fields.includes(field)) set('field')(NAV_DEFAULT_FIELD)
-    }, [fields, field])
+        if (isLayersField) return
+        useFeatureBarStore.setState({
+            fieldLayerName: feature.layerName,
+            ...(!isFieldLoaded && { field: NAV_DEFAULT_FIELD }),
+        })
+    }, [feature.layerName, isFieldLoaded, isLayersField])
 
     return (
         <>

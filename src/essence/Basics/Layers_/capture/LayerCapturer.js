@@ -654,6 +654,12 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                                         ' /// ' +
                                         data?.message
                                 )
+                                if (
+                                    _geodatasetRequestLastTimestamp[
+                                        layerObj.name
+                                    ] === dateNow
+                                )
+                                    layerData._onDynamicExtentFail?.()
                             }
                         )
                     } else {

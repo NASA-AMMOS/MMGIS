@@ -55,6 +55,7 @@ const Description = {
         return (layer?.getLayers?.() || []).filter((l) => l.feature)
     },
     panToActive() {
+        if (!Description.L_.activeFeature) return
         if (typeof Description.Map_.activeLayer.getBounds === 'function')
             Description.Map_.map.fitBounds(
                 Description.Map_.activeLayer.getBounds()
@@ -86,9 +87,6 @@ const Description = {
                 Description.L_.selectFeature(active.layerName, feature)
                 if (useFeatureBarStore.getState().panTo)
                     Description._panToFeature(feature)
-            } else if (!Description.L_.activeFeature) {
-                // The step was found but never loaded, so go back
-                Description.L_.selectFeature(active.layerName, active.feature)
             }
         } finally {
             Description._navigating = false
@@ -141,9 +139,10 @@ const Description = {
                     endtime: TimeControl.getEndTime(),
                 }),
             })
-            // Another feature may have been selected in the meantime
+            // The selection or layer may have changed in the meantime
             if (
                 !feature ||
+                L_.layers.on[layerName] !== true ||
                 feature.properties._.idx === id ||
                 L_.activeFeature?.feature !== active.feature
             )
@@ -151,7 +150,7 @@ const Description = {
             const isLoaded = Description._isLoaded(layerName, feature)
             return isLoaded && booleanIntersects(bounds, feature)
                 ? feature
-                : Description._loadFeature(layerName, feature, bounds)
+                : Description._loadFeature(layerName, feature, bounds, active)
         }
 
         const isAllowed = (feature) =>
@@ -188,7 +187,7 @@ const Description = {
             )
             return isLoaded
                 ? feature
-                : Description._loadFeature(layerName, feature, bounds)
+                : Description._loadFeature(layerName, feature, bounds, active)
         }
 
         const loaded = layers.map((l) => l.feature)
@@ -235,8 +234,9 @@ const Description = {
         }
         return F_.isEqual(strip(a), strip(b), true)
     },
-    // Moves the map and time range as needed for the layer to load a feature
-    _loadFeature: async (layerName, feature, bounds) => {
+    // Moves the map and time range as needed for the layer to load a feature.
+    // Reselects the active feature if it couldn't be loaded.
+    _loadFeature: async (layerName, feature, bounds, active) => {
         const { L_ } = Description
         const layerData = L_.layers.data[layerName]
         const { startProp, endProp } = layerData.time
@@ -251,7 +251,11 @@ const Description = {
         const times = [featureStart, featureEnd].filter(Boolean)
         times.forEach((t) => {
             if (new Date(t) < new Date(start)) start = t
-            if (new Date(t) > new Date(end)) end = t
+            // The time range is in whole seconds
+            if (new Date(t) > new Date(end))
+                end = new Date(
+                    Math.ceil(new Date(t).getTime() / 1000) * 1000
+                ).toISOString()
         })
 
         const isDynamicExtent = layerData.variables?.dynamicExtent === true
@@ -269,23 +273,33 @@ const Description = {
         L_.setActiveFeature(null)
         TimeControl.setTime(start, end)
 
-        if (isDynamicExtent) return reloaded
-        await TimeControl._reloadPromise
-        return feature
+        let loaded = feature
+        if (isDynamicExtent) loaded = await reloaded
+        else await TimeControl._reloadPromise
+
+        // The selection or layer may have changed in the meantime
+        if (L_.activeFeature || L_.layers.on[layerName] !== true) return null
+        if (!loaded) L_.selectFeature(active.layerName, active.feature)
+        return loaded
     },
     // Resolves once a dynamicExtent layer has loaded a feature.
     // Any layer's reload notifies, so check that it was the right one.
     _waitForFeature(layerName, feature) {
         const { L_ } = Description
+        const layerData = L_.layers.data[layerName]
         return new Promise((resolve) => {
             const finish = (found) => {
                 clearTimeout(timeout)
                 L_.unsubscribeTimeLayerReloadFinish(layerName)
+                delete layerData._onDynamicExtentFail
                 resolve(found)
             }
             const timeout = setTimeout(() => finish(null), RELOAD_TIMEOUT)
+            layerData._onDynamicExtentFail = () => finish(null)
             L_.subscribeTimeLayerReloadFinish(layerName, () => {
-                if (Description._isLoaded(layerName, feature)) finish(feature)
+                if (L_.activeFeature) finish(null)
+                else if (Description._isLoaded(layerName, feature))
+                    finish(feature)
             })
         })
     },
@@ -490,7 +504,10 @@ const Description = {
         // Use delay timeout to avoid flickering in the case the next feature needs to be loaded
         clearTimeout(Description._clearDescTimeout)
         Description._clearDescTimeout = setTimeout(() => {
-            if (Description.L_.activeFeature == null)
+            if (
+                Description.L_.activeFeature == null &&
+                !Description._navigating
+            )
                 useFeatureBarStore.setState({ feature: null })
         }, 1000)
     },
