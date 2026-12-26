@@ -1159,8 +1159,13 @@
 }
 .viewerBuilderPrimaryStrip {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 5px;
+}
+@container viewer (min-width: 520px) {
+    .viewerBuilderPrimaryStrip {
+        grid-template-columns: repeat(6, 1fr);
+    }
 }
 .viewerBuilderExtraStrip {
     margin-top: 2px;
@@ -1291,15 +1296,93 @@
 }
 .viewerModeStrip {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-    padding: 3px 8px;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    padding: 0;
+    height: 32px;
     min-height: 32px;
-    background: var(--color-a, #1d1f20);
+    background: var(--color-a-5, #141617);
     border-bottom: 1px solid var(--color-a1-5, #2a2d2f);
     box-sizing: border-box;
     position: relative;
+}
+.viewerVscodeTabs {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.viewerVscodeTabs::-webkit-scrollbar {
+    display: none;
+}
+.viewerVscodeTab,
+.viewerVscodeSubTab {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    border-radius: 0;
+    border-right: 1px solid var(--color-a1-5, #2a2d2f);
+    border-top: 2px solid transparent;
+    background: transparent;
+    color: var(--color-a5, #9ca3a8);
+    font-family: 'roboto', sans-serif;
+    white-space: nowrap;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+.viewerVscodeTab {
+    height: 100%;
+    padding: 0 11px;
+    font-size: 11.5px;
+    font-weight: 500;
+}
+.viewerVscodeTab:hover:not(:disabled) {
+    background: var(--color-a1, #232628);
+    color: var(--color-f, #f2f4f5);
+}
+.viewerVscodeTab.active {
+    background: var(--color-a, #1d1f20);
+    color: var(--color-f, #fff);
+    border-top-color: var(--color-c, #08aeea);
+}
+.viewerVscodeTab.groupActive {
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--color-f, #e2e5e7);
+}
+.viewerVscodeTab.disabled,
+.viewerVscodeTab:disabled {
+    opacity: 0.42;
+    cursor: default;
+    color: var(--color-a4, #7c848a);
+}
+.viewerVscodeSubTab {
+    align-self: flex-end;
+    height: 25px;
+    padding: 0 9px;
+    font-size: 11px;
+    font-weight: 500;
+    background: rgba(0, 0, 0, 0.14);
+    border-top: 2px solid var(--color-a1-5, #2a2d2f);
+}
+.viewerVscodeSubTab:hover {
+    background: var(--color-a1, #232628);
+    color: var(--color-f, #f2f4f5);
+}
+.viewerVscodeSubTab.active {
+    background: var(--color-a, #1d1f20);
+    color: var(--color-f, #fff);
+    border-top-color: var(--color-c, #08aeea);
+}
+.viewerVscodeCount {
+    font-size: 10.5px;
+    opacity: 0.78;
 }
 .viewerModeStrip.hasScrollLeft .viewerModeStripTabs {
     mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 100%);

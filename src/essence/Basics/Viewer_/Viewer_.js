@@ -1459,6 +1459,7 @@ var Viewer_ = {
             renderGraphsLanding()
             if (this.imageIntro) this.imageIntro.css('display', 'block')
         }
+        updateDropdown([], 0)
     },
 
     // This sets the main image url that the shown image derives from.
@@ -2083,14 +2084,8 @@ function updateDropdown(items, selectedIndex) {
 
     const visibleModes = computeVisibleModes(items)
     const hasItems = items.length > 0
-    const allLayers =
-        !hasItems || showingGraphLandingWithItems
-            ? collectAllGraphableLayers()
-            : []
-    const showChrome =
-        hasItems || allLayers.length > 0 || isBuilderOpen() || showModeChooser
-    Viewer_.chromeTop.css('display', showChrome ? 'flex' : 'none')
-    if (!showChrome) return
+    const graphableLayerCount = collectAllGraphableLayers().length
+    Viewer_.chromeTop.css('display', 'flex')
 
     if (
         typeof selectedIndex !== 'number' ||
@@ -2214,6 +2209,7 @@ function updateDropdown(items, selectedIndex) {
     topBarRoot.render(
         React.createElement(ViewerTopBar, {
             visibleModes,
+            graphableLayerCount,
             activeMode: effectiveMode,
             savedPreferredMode,
             showModeChooser,

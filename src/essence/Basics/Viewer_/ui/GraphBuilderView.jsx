@@ -24,7 +24,14 @@ import {
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
 
-const PRIMARY_CHART_IDS = ['scatter', 'line', 'bar', 'histogram', 'boxplot']
+const PRIMARY_CHART_IDS = [
+    'scatter',
+    'line',
+    'bar',
+    'histogram',
+    'heatmap',
+    'sankey',
+]
 
 function formatFieldLabel(name) {
     if (name === '$lon') return 'Longitude'
@@ -468,17 +475,17 @@ export default function GraphBuilderView({
         [fields, scope]
     )
 
-    const primaryCharts = useMemo(
-        () =>
-            PRIMARY_CHART_IDS.map((id) => compatList.find((c) => c.id === id)).filter(
-                Boolean
-            ),
-        [compatList]
-    )
-    const extraCharts = useMemo(
-        () => compatList.filter((c) => !PRIMARY_CHART_IDS.includes(c.id)),
-        [compatList]
-    )
+    const primaryCharts = useMemo(() => {
+        const ids = [...PRIMARY_CHART_IDS]
+        if (isEditMode && !isCustomGraph && chartType && !ids.includes(chartType)) {
+            ids.push(chartType)
+        }
+        return ids
+            .map((id) => compatList.find((c) => c.id === id))
+            .filter(Boolean)
+    }, [compatList, isEditMode, isCustomGraph, chartType])
+
+    const extraCharts = useMemo(() => [], [])
 
     const pushLive = (nextCfg, nextScope, nextLayer = selectedLayerName) => {
         if (isEditMode && typeof onLiveChange === 'function') {
