@@ -64,16 +64,31 @@ export default function ViewerTopBar({
         }
     }, [visibleModes.length, updateTabOverflow])
 
-    // Keep the active mode tab scrolled into view when switching modes
+    // Keep the active mode tab scrolled into view when switching modes or chevron visibility changes
     useEffect(() => {
         const el = tabsRef.current
         if (!el) return
-        const activeBtn = el.querySelector('[role="tab"][aria-selected="true"]')
-        if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
-            activeBtn.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-            updateTabOverflow()
-        }
-    }, [activeMode, visibleModes.length, showModeChooser, updateTabOverflow])
+        const raf = requestAnimationFrame(() => {
+            const activeBtn = el.querySelector(
+                '[role="tab"][aria-selected="true"]'
+            )
+            if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+                activeBtn.scrollIntoView({
+                    inline: 'nearest',
+                    block: 'nearest',
+                })
+                updateTabOverflow()
+            }
+        })
+        return () => cancelAnimationFrame(raf)
+    }, [
+        activeMode,
+        visibleModes.length,
+        showModeChooser,
+        canScrollLeft,
+        canScrollRight,
+        updateTabOverflow,
+    ])
 
     const scrollTabs = (dir) => {
         const el = tabsRef.current
@@ -185,6 +200,7 @@ export default function ViewerTopBar({
                     onScroll={updateTabOverflow}
                 >
                     <Tooltip
+                        placement="bottom"
                         content={
                             hasGraphableLayers
                                 ? `Layer Graphs — ${graphableLayerCount} ${
@@ -199,45 +215,57 @@ export default function ViewerTopBar({
                                 : 'No layers in this mission support graphs'
                         }
                     >
-                        <button
-                            type="button"
-                            role="tab"
-                            data-mode-id="graph"
-                            disabled={!hasGraphableLayers}
-                            aria-selected={isGraphActive}
-                            tabIndex={isGraphActive || !isMediaActive ? 0 : -1}
-                            className={`viewerVscodeTab${
-                                isGraphActive && hasGraphableLayers
-                                    ? ' active'
-                                    : ''
-                            }${!hasGraphableLayers ? ' disabled' : ''}`}
-                            onClick={() => {
-                                if (hasGraphableLayers) onSelectMode?.('graph')
-                            }}
-                            onKeyDown={(e) => handleTabKeyDown(e, 'graph')}
-                        >
-                            <i className="mdi mdi-chart-line mdi-14px" />
-                            <span>Layer Graphs</span>
-                            <span className="viewerVscodeCount">
-                                ({graphableLayerCount})
-                            </span>
-                        </button>
-                    </Tooltip>
-
-                    {totalMediaCount === 0 ? (
-                        <Tooltip content="Select a feature with attached media to view">
+                        <span className="viewerVscodeTabWrap">
                             <button
                                 type="button"
                                 role="tab"
-                                disabled
-                                aria-selected={false}
-                                tabIndex={-1}
-                                className="viewerVscodeTab disabled"
+                                data-mode-id="graph"
+                                disabled={!hasGraphableLayers}
+                                aria-selected={isGraphActive}
+                                tabIndex={
+                                    isGraphActive || !isMediaActive ? 0 : -1
+                                }
+                                className={`viewerVscodeTab${
+                                    isGraphActive && hasGraphableLayers
+                                        ? ' active'
+                                        : ''
+                                }${!hasGraphableLayers ? ' disabled' : ''}`}
+                                onClick={() => {
+                                    if (hasGraphableLayers)
+                                        onSelectMode?.('graph')
+                                }}
+                                onKeyDown={(e) => handleTabKeyDown(e, 'graph')}
                             >
-                                <i className="mdi mdi-image-multiple-outline mdi-14px" />
-                                <span>Feature Media</span>
-                                <span className="viewerVscodeCount">(0)</span>
+                                <i className="mdi mdi-chart-line mdi-14px" />
+                                <span>Layer Graphs</span>
+                                <span className="viewerVscodeCount">
+                                    ({graphableLayerCount})
+                                </span>
                             </button>
+                        </span>
+                    </Tooltip>
+
+                    {totalMediaCount === 0 ? (
+                        <Tooltip
+                            placement="bottom"
+                            content="Select a feature with attached media to view"
+                        >
+                            <span className="viewerVscodeTabWrap">
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    disabled
+                                    aria-selected={false}
+                                    tabIndex={-1}
+                                    className="viewerVscodeTab disabled"
+                                >
+                                    <i className="mdi mdi-image-multiple-outline mdi-14px" />
+                                    <span>Feature Media</span>
+                                    <span className="viewerVscodeCount">
+                                        (0)
+                                    </span>
+                                </button>
+                            </span>
                         </Tooltip>
                     ) : (
                         mediaModes.map((m) => {
@@ -247,32 +275,35 @@ export default function ViewerTopBar({
                             return (
                                 <Tooltip
                                     key={m.id}
+                                    placement="bottom"
                                     content={`${m.label} (${m.count})${
                                         isSaved ? ' — saved default' : ''
                                     }`}
                                 >
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        data-mode-id={m.id}
-                                        aria-selected={isActive}
-                                        tabIndex={isActive ? 0 : -1}
-                                        className={`viewerVscodeTab${
-                                            isActive ? ' active' : ''
-                                        }`}
-                                        onClick={() => onSelectMode?.(m.id)}
-                                        onKeyDown={(e) =>
-                                            handleTabKeyDown(e, m.id)
-                                        }
-                                    >
-                                        <i
-                                            className={`mdi ${m.icon} mdi-14px`}
-                                        />
-                                        <span>{m.label}</span>
-                                        <span className="viewerVscodeCount">
-                                            ({m.count})
-                                        </span>
-                                    </button>
+                                    <span className="viewerVscodeTabWrap">
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            data-mode-id={m.id}
+                                            aria-selected={isActive}
+                                            tabIndex={isActive ? 0 : -1}
+                                            className={`viewerVscodeTab${
+                                                isActive ? ' active' : ''
+                                            }`}
+                                            onClick={() => onSelectMode?.(m.id)}
+                                            onKeyDown={(e) =>
+                                                handleTabKeyDown(e, m.id)
+                                            }
+                                        >
+                                            <i
+                                                className={`mdi ${m.icon} mdi-14px`}
+                                            />
+                                            <span>{m.label}</span>
+                                            <span className="viewerVscodeCount">
+                                                ({m.count})
+                                            </span>
+                                        </button>
+                                    </span>
                                 </Tooltip>
                             )
                         })

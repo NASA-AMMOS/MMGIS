@@ -219,6 +219,21 @@ function createHostApi() {
             if (!Viewer_.baseToolbar) return
             Viewer_.baseToolbar.css('display', visible ? 'flex' : 'none')
         },
+        resetImageAdjustments: () => {
+            $('#Viewer_SettingsSettingsPanel').css('display', 'none')
+            $('#Viewer_SettingsReset').css('display', 'none')
+            $('#osd-settings').removeClass('modified')
+            $('.viewer_rotationslider').val(0)
+            if (Viewer_.imageViewerMap?.viewport) {
+                Viewer_.imageViewerMap.viewport.setRotation(0)
+            }
+            $('.viewer_filterslider_brightness').val(1)
+            $('.viewer_filterslider_contrast').val(1)
+            $('.viewer_filterslider_saturate').val(1)
+            $('#viewer .openseadragon-canvas').css({
+                filter: 'none',
+            })
+        },
         getActionSlot: () => Viewer_.rendererActions,
         setActionStripVisible: (visible) => {
             if (!Viewer_.actionStrip) return
@@ -1624,11 +1639,27 @@ var Viewer_ = {
             return combined.findIndex((it) => classifyItemMode(it) === modeId)
         }
 
-        // Case 1: Only GRAPH mode available (no media on this feature)
-        if (visibleModes.length === 1) {
+        const featureGraphable = isLayerGraphable(layerData, layerName)
+        const featureModes = visibleModes.filter(
+            (m) => m.id !== 'graph' || featureGraphable
+        )
+
+        // Case 1: 0 or 1 mode actually applies to this feature (skip chooser)
+        if (featureModes.length <= 1) {
             modeFallbackInfo = null
             showModeChooser = false
             showingGraphLandingWithItems = false
+            const soleMode = featureModes[0]?.id || 'graph'
+            if (soleMode !== 'graph') {
+                activeMode = soleMode
+                const idx = Math.max(0, findBestIndexForMode(soleMode))
+                Viewer_.setItems(combined, {
+                    feature: enrichedFeature,
+                    layer,
+                    initialIndex: idx,
+                })
+                return
+            }
             activeMode = 'graph'
             if (graphItems.length > 0) {
                 const idx = Math.max(0, findBestIndexForMode('graph'))
@@ -1657,7 +1688,7 @@ var Viewer_ = {
             return
         }
 
-        // Case 2: 2+ modes available (at least 1 media mode + GRAPH)
+        // Case 2: 2+ modes available for this feature
         // 2a. First time hitting a multi-renderer feature -> show one-time chooser
         if (!savedPreferredMode) {
             Viewer_.items = combined
@@ -1677,7 +1708,7 @@ var Viewer_ = {
 
         // 2b. Saved preference exists: use it if available, else temporary fallback
         //     without overwriting savedPreferredMode.
-        const hasSavedMode = visibleModes.some(
+        const hasSavedMode = featureModes.some(
             (m) => m.id === savedPreferredMode
         )
         let targetMode = savedPreferredMode
@@ -1685,7 +1716,7 @@ var Viewer_ = {
             modeFallbackInfo = null
         } else {
             const fallbackEntry =
-                visibleModes.find((m) => m.count > 0) || visibleModes[0]
+                featureModes.find((m) => m.count > 0) || featureModes[0]
             targetMode = fallbackEntry.id
             modeFallbackInfo = {
                 preferredMode: savedPreferredMode,
@@ -1870,35 +1901,35 @@ function buildToolBar() {
                     "<div id='Viewer_SettingsReset' class='mmgisButton3' title='Reset image adjustments' aria-label='Reset image adjustments' style='display: none; height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
                         "<i class='mdi mdi-refresh mdi-18px'></i>",
                     '</div>',
-                    "<div id='Viewer_SettingsSettingsPanel' style='display: none; position: absolute; top: 100%; right: 0; background: var(--color-a); z-index: 20;'>",
-                        '<ul style="position: absolute; right: 0; list-style-type: none; margin: 4px 0 0 0; padding: 8px 8px 5px 8px; border-radius: 3px; width: 220px; background: var(--color-a); border: 1px solid var(--color-a2); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);">',
-                            '<li style="height: 19px; line-height: 19px;">',
-                                '<div style="display: flex; justify-content: space-between;">',
-                                    '<div style="font-size: 13px;">Rotation</div>',
-                                    '<input class="viewer_rotationslider slider2" style="background: var(--color-a3); width: 120px;" type="range" min="0" max="360" step="1" value="0" default="0">',
+                    "<div id='Viewer_SettingsSettingsPanel' style='display: none; position: absolute; top: 100%; right: 0; background: var(--color-a); color: var(--color-f); z-index: 20;'>",
+                        '<ul style="position: absolute; right: 0; list-style-type: none; margin: 4px 0 0 0; padding: 8px 8px 6px 8px; border-radius: 4px; width: min(220px, calc(100cqi - 16px)); max-width: calc(100vw - 32px); box-sizing: border-box; background: var(--color-a); color: var(--color-f); border: 1px solid var(--color-a1-5); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);">',
+                            '<li style="min-height: 22px; line-height: 22px;">',
+                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
+                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Rotation</div>',
+                                    '<input class="viewer_rotationslider slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0" max="360" step="1" value="0" default="0">',
                                 '</div>',
                             '</li>',
-                            '<li style="height: 19px; line-height: 19px;">',
-                                '<div style="display: flex; justify-content: space-between;">',
-                                    '<div style="font-size: 13px;">Brightness</div>',
-                                    '<input class="viewer_filterslider viewer_filterslider_brightness slider2" style="background: var(--color-a3); width: 120px;" type="range" min="0.25" max="2" step="0.05" value="1" default="1">',
+                            '<li style="min-height: 22px; line-height: 22px;">',
+                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
+                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Brightness</div>',
+                                    '<input class="viewer_filterslider viewer_filterslider_brightness slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0.25" max="2" step="0.05" value="1" default="1">',
                                 '</div>',
                             '</li>',
-                            '<li style="height: 19px; line-height: 19px;">',
-                                '<div style="display: flex; justify-content: space-between;">',
-                                    '<div style="font-size: 13px;">Contrast</div>',
-                                    '<input class="viewer_filterslider viewer_filterslider_contrast slider2" style="background: var(--color-a3); width: 120px;" type="range" min="0.25" max="6" step="0.05" value="1" default="1">',
+                            '<li style="min-height: 22px; line-height: 22px;">',
+                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
+                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Contrast</div>',
+                                    '<input class="viewer_filterslider viewer_filterslider_contrast slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0.25" max="6" step="0.05" value="1" default="1">',
                                 '</div>',
                             '</li>',
-                            '<li style="height: 19px; line-height: 19px;">',
-                                '<div style="display: flex; justify-content: space-between;">',
-                                    '<div style="font-size: 13px;">Saturation</div>',
-                                    '<input class="viewer_filterslider viewer_filterslider_saturate slider2" style="background: var(--color-a3); width: 120px;" type="range" min="0" max="2" step="0.05" value="1" default="1">',
+                            '<li style="min-height: 22px; line-height: 22px;">',
+                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
+                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Saturation</div>',
+                                    '<input class="viewer_filterslider viewer_filterslider_saturate slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0" max="2" step="0.05" value="1" default="1">',
                                 '</div>',
                             '</li>',
                         '</ul>',
                     '</div>',
-                '<div>',
+                '</div>',
             ].join('')
         ))
 
@@ -1929,8 +1960,18 @@ function buildToolBar() {
         }
     })
 
+    const updateImageModifiedBadge = () => {
+        const rot = parseFloat($('.viewer_rotationslider').val() || 0)
+        const b = parseFloat($('.viewer_filterslider_brightness').val() || 1)
+        const c = parseFloat($('.viewer_filterslider_contrast').val() || 1)
+        const s = parseFloat($('.viewer_filterslider_saturate').val() || 1)
+        const isModified = rot !== 0 || b !== 1 || c !== 1 || s !== 1
+        $('#osd-settings').toggleClass('modified', isModified)
+    }
+
     $('.viewer_rotationslider').on('input', function () {
         Viewer_.imageViewerMap.viewport.setRotation($(this).val())
+        updateImageModifiedBadge()
     })
     $('#Viewer_SettingsReset').on('click', function () {
         $('.viewer_rotationslider').val(0)
@@ -1940,8 +1981,9 @@ function buildToolBar() {
         $('.viewer_filterslider_contrast').val(1)
         $('.viewer_filterslider_saturate').val(1)
         $('#viewer .openseadragon-canvas').css({
-            filter: 'brightness(1) contrast(1) saturate(1)',
+            filter: 'none',
         })
+        updateImageModifiedBadge()
     })
     $('.viewer_filterslider').on('input', function () {
         const brightness = $(this).hasClass('viewer_filterslider_brightness')
@@ -1964,6 +2006,7 @@ function buildToolBar() {
                 saturation +
                 ')',
         })
+        updateImageModifiedBadge()
     })
 
     Viewer_.toolBarSelector = $('<div>')

@@ -112,10 +112,13 @@
 #viewerPrimaryPane > .osd-custom-buttons #osd-settings {
     position: relative;
     background: var(--color-a);
-    border: 1px solid var(--color-a2);
-    border-radius: 3px;
+    border: 1px solid var(--color-a1-5);
+    border-radius: 4px;
     color: var(--color-f);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+#viewerPrimaryPane > .osd-custom-buttons #osd-settings.modified {
+    border-color: var(--color-c);
 }
 
 #viewerPrimaryPane > .osd-custom-buttons #osd-zoomin,
@@ -127,17 +130,17 @@
     align-items: center;
     justify-content: center;
     background: var(--color-a);
-    border: 1px solid var(--color-a2);
-    border-radius: 3px;
+    border: 1px solid var(--color-a1-5);
+    border-radius: 4px;
     color: var(--color-f);
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 #viewerPrimaryPane > .osd-custom-buttons #osd-zoomin:hover,
 #viewerPrimaryPane > .osd-custom-buttons #osd-zoomout:hover,
 #viewerPrimaryPane > .osd-custom-buttons #osd-home:hover {
     background: var(--color-a1);
-    color: #fff;
+    color: var(--color-f);
 }
 
 #viewerRendererActions {
@@ -270,6 +273,7 @@
     min-width: 0;
     position: relative;
     height: 100%;
+    container-type: inline-size;
 }
 
 #viewerSplitPane {
@@ -1334,6 +1338,12 @@
 .viewerVscodeTabs::-webkit-scrollbar {
     display: none;
 }
+.viewerVscodeTabWrap {
+    display: inline-flex;
+    height: 100%;
+    flex: 0 0 auto;
+}
+
 .viewerVscodeTab {
     flex: 0 0 auto;
     display: inline-flex;

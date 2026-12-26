@@ -164,7 +164,7 @@ export default function (domEl, lookupPath, options, Map_) {
             //Add azel indicators
             buildAzElIndicators()
 
-            animate()
+            startLoop()
             //render();
 
             wasInitialized = true
@@ -234,10 +234,60 @@ export default function (domEl, lookupPath, options, Map_) {
         })
     }
 
+    let rafId = null
+    let isRunning = false
+    let hasOrientationSensor = false
+    if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+        const onOrientCheck = (e) => {
+            if (e && (e.alpha != null || e.beta != null || e.gamma != null)) {
+                hasOrientationSensor = true
+                window.removeEventListener('deviceorientation', onOrientCheck)
+            }
+        }
+        window.addEventListener('deviceorientation', onOrientCheck, {
+            passive: true,
+        })
+    }
+
     function toggleControls() {
+        if (isOrbitControls && !hasOrientationSensor) {
+            return false
+        }
         isOrbitControls = !isOrbitControls
         if (isOrbitControls) controls = orbitControls
         else controls = orientationControls
+        return true
+    }
+
+    function resetView() {
+        isOrbitControls = true
+        controls = orbitControls
+        if (camera) {
+            camera.fov = options.view || 75
+            camera.updateProjectionMatrix()
+        }
+        if (orbitControls && typeof orbitControls.reset === 'function') {
+            orbitControls.reset()
+        }
+        render()
+    }
+
+    function startLoop() {
+        if (isRunning || !renderer) return
+        isRunning = true
+        animate()
+    }
+
+    function pause() {
+        isRunning = false
+        if (rafId != null) {
+            cancelAnimationFrame(rafId)
+            rafId = null
+        }
+    }
+
+    function resume() {
+        startLoop()
     }
 
     let pointId = 0
@@ -331,7 +381,8 @@ export default function (domEl, lookupPath, options, Map_) {
     }
 
     function animate() {
-        requestAnimationFrame(animate)
+        if (!isRunning) return
+        rafId = requestAnimationFrame(animate)
         controls.update()
         azCircle.rotation.y = camera.rotation.y + Math.PI / 2
         elCircleP.rotation.z = -(camera.rotation.y + Math.PI / 2)
@@ -639,7 +690,12 @@ export default function (domEl, lookupPath, options, Map_) {
     }
 
     function resize() {
-        if (renderer != undefined) {
+        if (
+            renderer != undefined &&
+            domEl &&
+            domEl.offsetWidth > 0 &&
+            domEl.offsetHeight > 0
+        ) {
             camera.aspect = domEl.offsetWidth / domEl.offsetHeight
             camera.updateProjectionMatrix()
             renderer.setSize(domEl.offsetWidth, domEl.offsetHeight)
@@ -675,6 +731,7 @@ export default function (domEl, lookupPath, options, Map_) {
 
     // http://stackoverflow.com/questions/21548247/clean-up-threejs-webgl-contexts
     function remove() {
+        pause()
         if (sphere != null) {
             scene.remove(sphere)
             sphere.geometry.dispose()
@@ -862,5 +919,9 @@ export default function (domEl, lookupPath, options, Map_) {
         getTarget: getTarget,
         setTarget: setTarget,
         remove: remove,
+        pause: pause,
+        resume: resume,
+        resetView: resetView,
+        hasOrientationSupport: () => hasOrientationSensor,
     }
 }
