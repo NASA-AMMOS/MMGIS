@@ -97,30 +97,45 @@
     z-index: 6;
 }
 
-#viewerActionStrip .osd-custom-buttons {
+#viewerPrimaryPane > .osd-custom-buttons {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 15;
     display: flex;
-    flex-direction: row !important;
-    align-items: center !important;
+    flex-direction: column;
+    align-items: flex-end;
     gap: 4px;
-    position: relative;
+    pointer-events: auto;
 }
 
-#viewerActionStrip #osd-zoomin,
-#viewerActionStrip #osd-zoomout,
-#viewerActionStrip #osd-home {
-    width: 24px;
-    height: 24px;
+#viewerPrimaryPane > .osd-custom-buttons #osd-settings {
+    position: relative;
+    background: var(--color-a);
+    border: 1px solid var(--color-a2);
+    border-radius: 3px;
+    color: var(--color-f);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+#viewerPrimaryPane > .osd-custom-buttons #osd-zoomin,
+#viewerPrimaryPane > .osd-custom-buttons #osd-zoomout,
+#viewerPrimaryPane > .osd-custom-buttons #osd-home {
+    width: 28px;
+    height: 28px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--color-a1-5);
-    border: 1px solid var(--color-a1);
+    background: var(--color-a);
+    border: 1px solid var(--color-a2);
+    border-radius: 3px;
     color: var(--color-f);
     cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
-#viewerActionStrip #osd-zoomin:hover,
-#viewerActionStrip #osd-zoomout:hover,
-#viewerActionStrip #osd-home:hover {
+#viewerPrimaryPane > .osd-custom-buttons #osd-zoomin:hover,
+#viewerPrimaryPane > .osd-custom-buttons #osd-zoomout:hover,
+#viewerPrimaryPane > .osd-custom-buttons #osd-home:hover {
     background: var(--color-a1);
     color: #fff;
 }

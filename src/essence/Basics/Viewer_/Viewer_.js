@@ -218,15 +218,6 @@ function createHostApi() {
         setBaseToolbarVisible: (visible) => {
             if (!Viewer_.baseToolbar) return
             Viewer_.baseToolbar.css('display', visible ? 'flex' : 'none')
-            if (Viewer_.actionStrip) {
-                const hasCustom =
-                    Viewer_.rendererActions &&
-                    Viewer_.rendererActions.children().length > 0
-                Viewer_.actionStrip.css(
-                    'display',
-                    visible || hasCustom ? 'flex' : 'none'
-                )
-            }
         },
         getActionSlot: () => Viewer_.rendererActions,
         setActionStripVisible: (visible) => {
@@ -1850,11 +1841,11 @@ function buildToolBar() {
         .attr('class', 'osd-custom-buttons')
         .css({
             display: 'none',
-            'flex-direction': 'row',
-            'align-items': 'center',
+            'flex-direction': 'column',
+            'align-items': 'flex-end',
         })
-    if (Viewer_.actionStrip) {
-        Viewer_.actionStrip.prepend(Viewer_.baseToolbar)
+    if (Viewer_.primaryPane) {
+        Viewer_.primaryPane.append(Viewer_.baseToolbar)
     } else {
         Viewer_.toolBar.append(Viewer_.baseToolbar)
     }
@@ -1879,8 +1870,8 @@ function buildToolBar() {
                     "<div id='Viewer_SettingsReset' class='mmgisButton3' title='Reset image adjustments' aria-label='Reset image adjustments' style='display: none; height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
                         "<i class='mdi mdi-refresh mdi-18px'></i>",
                     '</div>',
-                    "<div id='Viewer_SettingsSettingsPanel' style='display: none; position: absolute; top: 100%; right: 0; background: var(--color-a); width: 42px;'>",
-                        '<ul style="position: absolute; left: 0; list-style-type: none; margin: 0; padding: 8px 8px 5px 8px; border-radius: 3px; width: 220px; background: var(--color-a);">',
+                    "<div id='Viewer_SettingsSettingsPanel' style='display: none; position: absolute; top: 100%; right: 0; background: var(--color-a); z-index: 20;'>",
+                        '<ul style="position: absolute; right: 0; list-style-type: none; margin: 4px 0 0 0; padding: 8px 8px 5px 8px; border-radius: 3px; width: 220px; background: var(--color-a); border: 1px solid var(--color-a2); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);">',
                             '<li style="height: 19px; line-height: 19px;">',
                                 '<div style="display: flex; justify-content: space-between;">',
                                     '<div style="font-size: 13px;">Rotation</div>',
