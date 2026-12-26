@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import flat from 'flat'
-import F_ from '../../../Formulae_/Formulae_'
 import {
     Checkbox,
     IconButton,
@@ -10,6 +9,7 @@ import {
     Tooltip,
 } from '@design/components'
 import useFeatureBarStore, { NAV_DEFAULT_FIELD } from './featureBarStore'
+import { getFieldValue } from './featureStepping'
 import styles from './FeatureBar.module.css'
 
 const TAB_INDEX = 300
@@ -138,10 +138,8 @@ function FeatureCard({ feature, getLayers, onNavigate, onPan }) {
                     <span>Value</span>
                     <code>
                         {String(
-                            F_.getIn(
-                                feature.activeLayer.feature.properties,
-                                field
-                            ) ?? '--'
+                            getFieldValue(feature.activeLayer.feature, field) ??
+                                '--'
                         )}
                     </code>
                 </div>

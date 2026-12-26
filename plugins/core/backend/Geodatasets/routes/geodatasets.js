@@ -1856,13 +1856,17 @@ async function queryStep({
   const [rows] = await sequelize.query(
     `SELECT id, value, (loadable AND matches AND rank = 1) AS allowed FROM (
       SELECT id, value, loadable, matches, ${rank} AS rank FROM (
-        SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
+        SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${
+          path
+            ? "COALESCE(NULLIF((properties -> :orderBy)::jsonb, 'null'), (properties #> ARRAY[:path])::jsonb)"
+            : "NULL"
+        } AS value,
           ${all(where)} AS loadable, ${all(shownConditions)} AS matches
         FROM ${table}
         WHERE (${needed}) OR id = :id
       ) AS features
     ) AS ranked WHERE (loadable AND matches AND rank = 1) OR id = :id;`,
-    { replacements: { ...replacements, id, path, start, end } }
+    { replacements: { ...replacements, id, orderBy, path, start, end } }
   );
   return sequelize.query(
     `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${table} WHERE id = :stepId;`,

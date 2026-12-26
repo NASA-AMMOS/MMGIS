@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import {
     compareValues,
     findStep,
+    getFieldValue,
 } from '../../src/essence/Basics/UserInterface_/components/Description/featureStepping.js'
 
 const step = require('../../plugins/core/backend/Geodatasets/lib/step')
@@ -39,6 +40,13 @@ test.describe('Feature stepping', () => {
         for (let i = 0; i < 4; i++)
             order.push(findStep(features, order[i], 'next', 'score', all))
         expect(order).toEqual([0, 3, 1, 2, 4])
+    })
+
+    test('reads nested properties and property names with dots', () => {
+        const feature = { properties: { a: { b: 1 }, 'c.d': 2 } }
+        expect(getFieldValue(feature, 'a.b')).toBe(1)
+        expect(getFieldValue(feature, 'c.d')).toBe(2)
+        expect(getFieldValue(feature, 'e.f')).toBe(null)
     })
 
     test('skips restricted features, even from a restricted one', () => {

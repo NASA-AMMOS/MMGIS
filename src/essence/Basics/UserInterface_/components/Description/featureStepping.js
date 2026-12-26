@@ -16,6 +16,11 @@ export function compareValues(a, b) {
     return collator.compare(String(a), String(b))
 }
 
+// Property names may themselves contain dots, otherwise dots reach into objects
+export function getFieldValue(feature, field) {
+    return F_.getIn(feature.properties, [field]) ?? F_.getIn(feature.properties, field)
+}
+
 /**
  * Finds the feature a step lands on.
  *
@@ -33,7 +38,7 @@ export function findStep(features, currentIdx, direction, field, isAllowed) {
 
     if (field != null && field !== NAV_DEFAULT_FIELD) {
         order.forEach((o) => {
-            o.value = F_.getIn(o.feature.properties, field)
+            o.value = getFieldValue(o.feature, field)
         })
         order.sort((a, b) => compareValues(a.value, b.value) || a.idx - b.idx)
     }
