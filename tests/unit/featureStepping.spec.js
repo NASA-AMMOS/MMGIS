@@ -5,6 +5,11 @@ import {
 } from '../../src/essence/Basics/UserInterface_/components/Description/featureStepping.js'
 
 const step = require('../../plugins/core/backend/Geodatasets/lib/step')
+const {
+    parseFilters,
+    parseSpatialFilter,
+    buildFilters,
+} = require('../../plugins/core/backend/Geodatasets/lib/filters')
 
 // Newest id first, as geodatasets load
 const features = [
@@ -76,5 +81,25 @@ test.describe('Feature stepping', () => {
             expect(
                 values.filter((v) => v !== undefined).sort(compare)
             ).toEqual(sorted)
+    })
+
+    test('layer filters become conditions with their values kept apart', () => {
+        const { conditions, replacements } = buildFilters(
+            parseFilters("OR,a+=+string+x' y,b.c+>+number+2,NOT_AND,d+in+string+1$2"),
+            parseSpatialFilter('1,2,3')
+        )
+        expect(conditions.slice(0, 2)).toEqual([
+            "(properties->>:filter_key_1 = :filter_value_1 OR (properties->'b'->>'c')::FLOAT > :filter_value_2)",
+            'NOT (properties->>:filter_key_4 IN (:filter_value_4_0,:filter_value_4_1))',
+        ])
+        expect(conditions[2]).toContain('ST_MakePoint(2, 1)')
+        expect(replacements).toMatchObject({
+            filter_key_1: 'a',
+            filter_value_1: "x' y",
+            filter_value_2: '2',
+            filter_value_4_0: '1',
+            filter_value_4_1: '2',
+        })
+        expect(buildFilters(null, null).conditions).toEqual([])
     })
 })

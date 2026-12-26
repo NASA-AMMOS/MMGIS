@@ -95,7 +95,7 @@ const Description = {
         }
         if (!Description.L_.activeFeature) Description.clearDescription()
     },
-    // Steps through the loaded features first, then past them if allowed
+    // Finds the feature to step to, loading it first if needed
     _getStepFeature: async (active, direction) => {
         const { L_, Map_ } = Description
         const nav = useFeatureBarStore.getState()
@@ -111,34 +111,14 @@ const Description = {
             b.getEast(),
             b.getNorth(),
         ])
-        const isAllowed = (feature) =>
-            (geometryType == null || feature.geometry?.type === geometryType) &&
-            (!nav.restrictToExtent || booleanIntersects(bounds, feature))
-        const step = (features, currentIdx) =>
-            features[
-                findStep(features, currentIdx, direction, nav.field, isAllowed)
-            ]
-
         const layers = Description.getFeatureLayers(layerName)
-        const loaded = layers.map((l) => l.feature)
-        let currentIdx = layers.indexOf(active.layer)
-        if (currentIdx === -1)
-            currentIdx = loaded.findIndex(
-                (f) =>
-                    f === active.feature ||
-                    sameFeature(f.properties, active.feature.properties)
-            )
-        const loadedStep =
-            currentIdx === -1 ? null : step(loaded, currentIdx)
-        if (loadedStep) return loadedStep
 
-        if (layerData.time?.enabled !== true) return null
-
-        const isDynamicExtent = layerData.variables?.dynamicExtent === true
-        if (isDynamicExtent && layerData.url?.startsWith('geodatasets:')) {
-            // Everything within both the map and time range is already loaded
-            if (nav.restrictToExtent && nav.restrictToTime) return null
-
+        // The browser only has some of these features, so ask the server
+        if (
+            layerData.time?.enabled === true &&
+            layerData.variables?.dynamicExtent === true &&
+            layerData.url?.startsWith('geodatasets:')
+        ) {
             const id = active.feature.properties?._?.idx
             if (id == null) return null
             const feature = await Description._searchStep({
@@ -147,6 +127,9 @@ const Description = {
                 offset: { previous: -1, next: 1 }[direction] || direction,
                 orderBy: nav.field === NAV_DEFAULT_FIELD ? null : nav.field,
                 restrictToGeometryType: geometryType,
+                noDuplicates: layerData.variables.noDuplicates === true,
+                filters: layerData._filterEncoded?.filters,
+                spatialFilter: layerData._filterEncoded?.spatialFilter,
                 ...(nav.restrictToExtent && {
                     minx: b.getWest(),
                     miny: b.getSouth(),
@@ -165,20 +148,74 @@ const Description = {
                 L_.activeFeature?.feature !== active.feature
             )
                 return null
-            return Description._loadFeature(layerName, feature, bounds)
+            const isLoaded = Description._isLoaded(layerName, feature)
+            return isLoaded && booleanIntersects(bounds, feature)
+                ? feature
+                : Description._loadFeature(layerName, feature, bounds)
         }
 
-        const all = L_._localTimeFilterCache[layerName]
-        if (isDynamicExtent || nav.restrictToTime || all == null) return null
+        const isAllowed = (feature) =>
+            (geometryType == null || feature.geometry?.type === geometryType) &&
+            (!nav.restrictToExtent || booleanIntersects(bounds, feature))
+        const step = (features, currentIdx) =>
+            currentIdx === -1
+                ? null
+                : features[
+                      findStep(
+                          features,
+                          currentIdx,
+                          direction,
+                          nav.field,
+                          isAllowed
+                      )
+                  ]
 
-        const features = all.features
-        const feature = step(
-            features,
-            features.findIndex((f) => Description._isSame(f, active.feature))
+        // A local time layer keeps the features outside of the time range
+        const all = L_._localTimeFilterCache[layerName]?.features
+        if (
+            all &&
+            layerData.time?.enabled === true &&
+            !nav.restrictToTime &&
+            !(await Description._isFiltered(layerName))
+        ) {
+            const feature = step(
+                all,
+                all.findIndex((f) => Description._isSame(f, active.feature))
+            )
+            if (!feature) return null
+            const isLoaded = layers.some((l) =>
+                Description._isSame(l.feature, feature)
+            )
+            return isLoaded
+                ? feature
+                : Description._loadFeature(layerName, feature, bounds)
+        }
+
+        const loaded = layers.map((l) => l.feature)
+        let currentIdx = layers.indexOf(active.layer)
+        if (currentIdx === -1)
+            currentIdx = loaded.findIndex(
+                (f) =>
+                    f === active.feature ||
+                    sameFeature(f.properties, active.feature.properties)
+            )
+        return step(loaded, currentIdx)
+    },
+    _isFiltered: async (layerName) => {
+        // Imported here since Filtering depends on this module
+        const { default: Filtering } = await import(
+            '../../../Layers_/Filtering/Filtering'
         )
-        return feature
-            ? Description._loadFeature(layerName, feature, bounds)
-            : null
+        const filter = Filtering.filters[layerName]
+        return (
+            filter?.values?.some((v) => v?.key != null) === true ||
+            filter?.spatial?.center != null
+        )
+    },
+    _isLoaded(layerName, feature) {
+        return Description.getFeatureLayers(layerName).some((l) =>
+            sameFeature(l.feature.properties, feature.properties)
+        )
     },
     _searchStep(body) {
         return new Promise((resolve) => {
@@ -248,10 +285,7 @@ const Description = {
             }
             const timeout = setTimeout(() => finish(null), RELOAD_TIMEOUT)
             L_.subscribeTimeLayerReloadFinish(layerName, () => {
-                const loaded = Description.getFeatureLayers(layerName).some(
-                    (l) => sameFeature(l.feature.properties, feature.properties)
-                )
-                if (loaded) finish(feature)
+                if (Description._isLoaded(layerName, feature)) finish(feature)
             })
         })
     },

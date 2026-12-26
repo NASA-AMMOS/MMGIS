@@ -31,6 +31,11 @@ const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 const { jsonbAccessor } = require("../lib/jsonb");
 const { findStepId } = require("../lib/step");
 const {
+  parseFilters,
+  parseSpatialFilter,
+  buildFilters,
+} = require("../lib/filters");
+const {
   mvtTileBounds,
   MERCATOR_PROJ,
   MERCATOR_WORLD,
@@ -46,8 +51,6 @@ const {
 } = require("../lib/stats");
 
 // Bounds for `in` filter values (`$`-separated list)
-const MAX_IN_VALUES = 500;
-const MAX_IN_VALUE_LENGTH = 1000;
 
 //Returns a geodataset table as a geojson
 router.get("/get/:layer", authorize("data.geodatasets.read"), function (req, res, next) {
@@ -117,33 +120,10 @@ function get(reqtype, req, res, next, options) {
     if (req.query.group_id != null) get_group_id = req.query.group_id;
     if (req.query.id != null) get_id = req.query.id;
     if (req.query.filters != null) {
-      const filterSplit = req.query.filters.split(",");
-      filters = [];
-      filterSplit.forEach((f) => {
-        if (f === "OR" || f === "AND" || f === "NOT_AND" || f === "NOT_OR") {
-          filters.push({
-            isGroup: true,
-            op: f,
-          });
-        } else {
-          const fSplit = f.split("+");
-          filters.push({
-            key: fSplit[0],
-            op: fSplit[1],
-            type: fSplit[2],
-            value: fSplit.slice(3).join("+"),
-          });
-        }
-      });
+      filters = parseFilters(req.query.filters);
     }
-    if (req.query.spatialFilter != null) {
-      const spatialFilterSplit = req.query.spatialFilter.split(",");
-      spatialFilter = {
-        lat: spatialFilterSplit[0],
-        lng: spatialFilterSplit[1],
-        radius: spatialFilterSplit[2],
-      };
-    }
+    if (req.query.spatialFilter != null)
+      spatialFilter = parseSpatialFilter(req.query.spatialFilter);
     if (req.query.limit != null) { const _parsed = parseInt(req.query.limit); paginationLimit = Number.isNaN(_parsed) ? null : Math.min(Math.max(_parsed, 1), 10000); }
     if (req.query.offset != null) { const _parsed = parseInt(req.query.offset); paginationOffset = Number.isNaN(_parsed) ? 0 : Math.max(_parsed, 0); }
 
@@ -353,187 +333,12 @@ function get(reqtype, req, res, next, options) {
           }
 
           // Filters
-          if (filters != null && filters.length > 0) {
-            let filterSQL = [];
-            let currentGroupOp = null;
-            let currentGroup = [];
-
-            filters.forEach((f, i) => {
-              if (f.isGroup === true) {
-                if (
-                  currentGroupOp != null &&
-                  currentGroupOp != f.op &&
-                  currentGroup.length > 0
-                ) {
-                  filterSQL.push(
-                    `${
-                      currentGroupOp == "NOT_AND" || currentGroupOp == "NOT_OR"
-                        ? "NOT "
-                        : ""
-                    }(${currentGroup.join(
-                      ` ${
-                        currentGroupOp == "NOT_AND"
-                          ? "AND"
-                          : currentGroupOp == "NOT_OR"
-                          ? "OR"
-                          : currentGroupOp
-                      } `
-                    )})`
-                  );
-                  currentGroup = [];
-                }
-                currentGroupOp = f.op;
-              } else {
-                let fkey = f.key;
-                let derivedKey = false;
-                if (fkey === "Latitude (Centroid)") {
-                  fkey = `ST_Y(ST_Centroid(geom))`;
-                  derivedKey = true;
-                } else if (fkey === "Longitude (Centroid)") {
-                  fkey = `ST_X(ST_Centroid(geom))`;
-                  derivedKey = true;
-                }
-
-                // Build JSONB accessor (supports nested keys like "a.b.c")
-                const acc = derivedKey ? { text: fkey, replacements: {} } : jsonbAccessor(fkey, `filter_key_${i}`);
-                Object.assign(replacements, acc.replacements);
-                replacements[`filter_value_${i}`] = f.value;
-                const propAccessor = acc.text;
-
-                let op = "=";
-                switch (f.op) {
-                  case ">":
-                    op = ">";
-                    break;
-                  case "<":
-                    op = "<";
-                    break;
-                  case ">=":
-                    op = ">=";
-                    break;
-                  case "<=":
-                    op = "<=";
-                    break;
-                  case "in":
-                    op = "IN";
-                    break;
-                  case "contains":
-                  case "beginswith":
-                  case "endswith":
-                    op = "LIKE";
-                    break;
-                  case "!=":
-                    op = "!=";
-                    break;
-                  case "regex":
-                    op = "~*";
-                    if (typeof f.value === 'string' && f.value.length > 200) {
-                      f.value = f.value.substring(0, 200);
-                    }
-                    break;
-                  case "isnull":
-                    op = "IS NULL";
-                    break;
-                  case "isnotnull":
-                    op = "IS NOT NULL";
-                    break;
-                  case "=":
-                  default:
-                    break;
-                }
-                let value = "";
-                if (op === "IS NULL" || op === "IS NOT NULL") {
-                  const qNull = `${
-                    derivedKey === true ? `${fkey}` : propAccessor
-                  } ${op}`;
-                  if (currentGroupOp == null) filterSQL.push(qNull);
-                  else currentGroup.push(qNull);
-                  return;
-                } else if (op === "IN") {
-                  const valueSplit = String(f.value ?? "")
-                    .split("$")
-                    .slice(0, MAX_IN_VALUES)
-                    .map((v) => v.substring(0, MAX_IN_VALUE_LENGTH));
-                  const values = [];
-                  valueSplit.forEach((v, j) => {
-                    replacements[`filter_value_${i}_${j}`] = v;
-                    values.push(`:filter_value_${i}_${j}`);
-                  });
-                  value = `(${values.join(",")})`;
-                } else if (op === "LIKE") {
-                  if (f.op == "contains")
-                    replacements[`filter_value_${i}`] = `%${f.value}%`;
-                  else if (f.op == "beginswith")
-                    replacements[`filter_value_${i}`] = `${f.value}%`;
-                  else if (f.op == "endswith")
-                    replacements[`filter_value_${i}`] = `%${f.value}`;
-
-                  value = `:filter_value_${i}`;
-                } else {
-                  replacements[`filter_value_${i}`] = f.value;
-                  value = `:filter_value_${i}`;
-                }
-                if (f.type === "number" && op !== "LIKE") {
-                  const q1 = `${
-                    derivedKey === true
-                      ? `${fkey}`
-                      : `(${propAccessor})`
-                  }::FLOAT ${op} ${value}`;
-                  if (currentGroupOp == null) filterSQL.push(q1);
-                  else currentGroup.push(q1);
-                } else {
-                  const q2 = `${
-                    derivedKey === true ? `${fkey}` : propAccessor
-                  } ${op} ${value}`;
-                  if (currentGroupOp == null) filterSQL.push(q2);
-                  else currentGroup.push(q2);
-                }
-              }
-            });
-            // Final group
-            if (currentGroup.length > 0) {
-              filterSQL.push(
-                `${
-                  currentGroupOp == "NOT_AND" || currentGroupOp == "NOT_OR"
-                    ? "NOT "
-                    : ""
-                }(${currentGroup.join(
-                  ` ${
-                    currentGroupOp === "NOT_AND"
-                      ? "AND"
-                      : currentGroupOp === "NOT_OR"
-                      ? "OR"
-                      : currentGroupOp || "AND"
-                  } `
-                )})`
-              );
-            }
-            if (filterSQL.length > 0)
-              q += `${
-                q.indexOf(" WHERE ") === -1 ? " WHERE " : " AND "
-              }${filterSQL.join(` AND `)}`;
-          }
-
-          if (
-            spatialFilter?.lat != null &&
-            spatialFilter?.lng != null &&
-            spatialFilter?.radius != null
-          ) {
-            // prettier-ignore
+          const filterSQL = buildFilters(filters, spatialFilter);
+          Object.assign(replacements, filterSQL.replacements);
+          if (filterSQL.conditions.length > 0)
             q += `${
               q.indexOf(" WHERE ") === -1 ? " WHERE " : " AND "
-            }ST_Intersects(
-              geom,
-              ST_Transform(
-                ST_Buffer(
-                  ST_Transform(
-                    ST_SetSRID(ST_MakePoint(${parseFloat(spatialFilter.lng)}, ${parseFloat(spatialFilter.lat)}), 4326), 3857
-                  ),
-                  ${parseFloat(spatialFilter.radius)}
-                ),
-                4326
-              ))`;
-          }
+            }${filterSQL.conditions.join(` AND `)}`;
 
           if (statsOuterId)
             q = `SELECT * FROM (${q}) AS grouped WHERE id = :get_id`;
@@ -2019,6 +1824,7 @@ async function queryStep({
   orderBy,
   starttime,
   endtime,
+  uniqueBy,
   conditions,
   replacements,
 }) {
@@ -2033,11 +1839,12 @@ async function queryStep({
 
   const path = typeof orderBy === "string" ? orderBy.split(".") : null;
   const [rows] = await sequelize.query(
-    `SELECT * FROM (
-      SELECT id, ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
+    `SELECT ${uniqueBy ? `DISTINCT ON (${uniqueBy})` : ""} id, value, allowed FROM (
+      SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
         COALESCE(${where.join(" AND ") || "TRUE"}, FALSE) AS allowed
       FROM ${table}
-    ) AS features WHERE allowed OR id = :id;`,
+    ) AS features WHERE allowed OR id = :id
+    ${uniqueBy ? `ORDER BY ${uniqueBy}, (id = :id) DESC, id DESC` : ""};`,
     { replacements: { ...replacements, id, path, start, end } }
   );
   return sequelize.query(
@@ -2055,6 +1862,7 @@ async function queryStep({
  * req.body.restrictToGeometryType
  * req.body.offset (i.e. if -1, then return the feature previous to id, or none if there isn't one) (can also be 'first' or 'last')
  * req.body.starttime, req.body.endtime (restricts offset to features within a time range)
+ * req.body.filters, req.body.spatialFilter, req.body.noDuplicates (restricts offset to features GET /get returns with the same values)
  */
 defineRoute(router, {
   method: "post",
@@ -2324,6 +2132,14 @@ defineRoute(router, {
           }
         }
 
+        const filterSQL = buildFilters(
+          typeof req.body.filters === "string"
+            ? parseFilters(req.body.filters)
+            : null,
+          typeof req.body.spatialFilter === "string"
+            ? parseSpatialFilter(req.body.spatialFilter)
+            : null
+        );
         const query =
           hasOffset && !req.body.last
             ? queryStep({
@@ -2333,11 +2149,21 @@ defineRoute(router, {
                 orderBy: req.body.orderBy,
                 starttime: req.body.starttime,
                 endtime: req.body.endtime,
+                uniqueBy:
+                  req.body.noDuplicates === true
+                    ? result.dataValues.group_id_field != null
+                      ? "group_id"
+                      : "geom"
+                    : null,
                 conditions: [
                   bboxCondition,
                   hasGeomTypeFilter && "geometry_type = :geomtype",
+                  ...filterSQL.conditions,
                 ],
-                replacements: { geomtype: req.body.restrictToGeometryType },
+                replacements: {
+                  ...filterSQL.replacements,
+                  geomtype: req.body.restrictToGeometryType,
+                },
               })
             : sequelize.query(q + ";", {
                 replacements,
