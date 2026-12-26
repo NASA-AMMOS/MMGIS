@@ -78,6 +78,9 @@ function buildFilters(filters, spatialFilter) {
         } else if (fkey === "Longitude (Centroid)") {
           fkey = `ST_X(ST_Centroid(geom))`;
           derivedKey = true;
+        } else if (fkey === "geometry.type") {
+          fkey = `REPLACE(ST_GeometryType(geom), 'ST_', '')`;
+          derivedKey = true;
         }
 
         // Build JSONB accessor (supports nested keys like "a.b.c")

@@ -122,6 +122,7 @@ const Description = {
         ) {
             const id = active.feature.properties?._?.idx
             if (id == null) return null
+            const { matches, encoded } = await Description._getFilter(layerName)
             const feature = await Description._searchStep({
                 layer: layerData.url.replace('geodatasets:', ''),
                 id,
@@ -129,8 +130,8 @@ const Description = {
                 orderBy: nav.field === NAV_DEFAULT_FIELD ? null : nav.field,
                 restrictToGeometryType: geometryType,
                 noDuplicates: layerData.variables?.noDuplicates === true,
-                filters: layerData._filterEncoded?.filters,
-                spatialFilter: layerData._filterEncoded?.spatialFilter,
+                filters: encoded.filters,
+                spatialFilter: encoded.spatialFilter,
                 ...(nav.restrictToExtent && {
                     minx: b.getWest(),
                     miny: b.getSouth(),
@@ -145,6 +146,7 @@ const Description = {
             // The selection or layer may have changed in the meantime
             if (
                 !feature ||
+                !matches(feature) ||
                 L_.layers.on[layerName] !== true ||
                 feature.properties._.idx === id ||
                 L_.activeFeature?.feature !== active.feature
@@ -162,7 +164,7 @@ const Description = {
                 ? L_._localTimeFilterCache[layerName]?.features
                 : null
         const matchesFilter = all
-            ? await Description._getFilter(layerName)
+            ? (await Description._getFilter(layerName)).matches
             : () => true
 
         const isAllowed = (feature) =>
@@ -204,17 +206,37 @@ const Description = {
             )
         return step(loaded, currentIdx)
     },
-    // Whether a feature passes the layer's filter from the LayersTool
+    // The layer's filter from the LayersTool, both as a function and as encoded
+    // for the server
     _getFilter: async (layerName) => {
         // Imported here since these depend on this module
-        const [{ default: Filtering }, { default: LocalFilterer }] =
-            await Promise.all([
-                import('../../../Layers_/Filtering/Filtering'),
-                import('../../../../services/LocalFilterer'),
-            ])
+        const [
+            { default: Filtering },
+            { default: LocalFilterer },
+            { default: GeodatasetFilterer },
+        ] = await Promise.all([
+            import('../../../Layers_/Filtering/Filtering'),
+            import('../../../../services/LocalFilterer'),
+            import('../../../Layers_/Filtering/GeodatasetFilterer'),
+        ])
+        // The server already filtered what this layer has loaded
+        const applied = Description.L_.layers.data[layerName]._filterEncoded
+        if (applied) return { matches: () => true, encoded: applied }
+
         const filter = Filtering.filters[layerName]
-        return (feature) =>
-            filter == null || LocalFilterer.matches(feature, filter)
+        const encoded = GeodatasetFilterer.encode(filter)
+        if (encoded.spatialFilter) {
+            // The browser filters by true distance but the server by web
+            // mercator meters, which are longer away from the equator
+            const { lat, lng } = filter.spatial.center
+            const scale = Math.cos((lat * Math.PI) / 180)
+            encoded.spatialFilter = `${lat},${lng},${filter.spatial.radius / scale}`
+        }
+        return {
+            matches: (feature) =>
+                filter == null || LocalFilterer.matches(feature, filter),
+            encoded,
+        }
     },
     // Finds a feature's copy in another list. Identical features are told apart
     // by their position among each other.
