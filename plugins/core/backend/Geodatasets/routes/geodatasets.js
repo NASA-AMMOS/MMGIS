@@ -1848,12 +1848,18 @@ async function queryStep({
   const rank = uniqueBy
     ? `ROW_NUMBER() OVER (PARTITION BY ${uniqueBy}, loadable ORDER BY ${preferStart}id DESC)`
     : "1";
+  // Narrows down the scan. Not wrapped in COALESCE so that indexes can be used.
+  const needed =
+    (uniqueBy ? where : [...where, ...shownConditions])
+      .filter(Boolean)
+      .join(" AND ") || "TRUE";
   const [rows] = await sequelize.query(
     `SELECT id, value, (loadable AND matches AND rank = 1) AS allowed FROM (
       SELECT id, value, loadable, matches, ${rank} AS rank FROM (
         SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
           ${all(where)} AS loadable, ${all(shownConditions)} AS matches
         FROM ${table}
+        WHERE (${needed}) OR id = :id
       ) AS features
     ) AS ranked WHERE (loadable AND matches AND rank = 1) OR id = :id;`,
     { replacements: { ...replacements, id, path, start, end } }
@@ -2015,6 +2021,18 @@ defineRoute(router, {
           res.send({
             status: "failure",
             message: "'offset' must be an integer, 'first' or 'last'.",
+          });
+          return;
+        }
+        if (
+          hasOffset &&
+          [req.body.starttime, req.body.endtime].some(
+            (t) => t && Number.isNaN(Date.parse(t))
+          )
+        ) {
+          res.send({
+            status: "failure",
+            message: "Missing or malformed time parameters.",
           });
           return;
         }
