@@ -227,7 +227,12 @@ function FeatureBar({ getLayers, onNavigate, onPan }) {
         const { target, relatedTarget } = details?.event || {}
         const isStepper = (el) =>
             el instanceof Node && stepperRef.current?.contains(el)
-        if (!next && (isStepper(target) || isStepper(relatedTarget))) return
+        if (
+            !next &&
+            details?.reason !== 'escape-key' &&
+            (isStepper(target) || isStepper(relatedTarget))
+        )
+            return
         set('open')(next)
     }
 
