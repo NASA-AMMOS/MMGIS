@@ -240,79 +240,42 @@ export default function ViewerTopBar({
                             </button>
                         </Tooltip>
                     ) : (
-                        <>
-                            <Tooltip
-                                content={
-                                    mediaModes.length > 1
-                                        ? `Feature Media (${totalMediaCount}) — click to view all media types`
-                                        : `Feature Media (${totalMediaCount})`
-                                }
-                            >
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={showModeChooser}
-                                    tabIndex={-1}
-                                    className={`viewerVscodeTab viewerVscodeMediaGroupTab${
-                                        isMediaActive || showModeChooser
-                                            ? ' groupActive'
-                                            : ''
+                        mediaModes.map((m) => {
+                            const isActive =
+                                !showModeChooser && activeMode === m.id
+                            const isSaved = savedPreferredMode === m.id
+                            return (
+                                <Tooltip
+                                    key={m.id}
+                                    content={`${m.label} (${m.count})${
+                                        isSaved ? ' — saved default' : ''
                                     }`}
-                                    onClick={() => {
-                                        if (
-                                            mediaModes.length > 1 &&
-                                            onShowModeChooser
-                                        ) {
-                                            onShowModeChooser()
-                                        } else if (mediaModes[0]) {
-                                            onSelectMode?.(mediaModes[0].id)
-                                        }
-                                    }}
                                 >
-                                    <i className="mdi mdi-image-multiple-outline mdi-14px" />
-                                    <span>Feature Media</span>
-                                    <span className="viewerVscodeCount">
-                                        ({totalMediaCount})
-                                    </span>
-                                </button>
-                            </Tooltip>
-                            {mediaModes.map((m) => {
-                                const isActive =
-                                    !showModeChooser && activeMode === m.id
-                                const isSaved = savedPreferredMode === m.id
-                                return (
-                                    <Tooltip
-                                        key={m.id}
-                                        content={`${m.label} (${m.count})${
-                                            isSaved ? ' — saved default' : ''
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        data-mode-id={m.id}
+                                        aria-selected={isActive}
+                                        tabIndex={isActive ? 0 : -1}
+                                        className={`viewerVscodeTab${
+                                            isActive ? ' active' : ''
                                         }`}
+                                        onClick={() => onSelectMode?.(m.id)}
+                                        onKeyDown={(e) =>
+                                            handleTabKeyDown(e, m.id)
+                                        }
                                     >
-                                        <button
-                                            type="button"
-                                            role="tab"
-                                            data-mode-id={m.id}
-                                            aria-selected={isActive}
-                                            tabIndex={isActive ? 0 : -1}
-                                            className={`viewerVscodeSubTab${
-                                                isActive ? ' active' : ''
-                                            }`}
-                                            onClick={() => onSelectMode?.(m.id)}
-                                            onKeyDown={(e) =>
-                                                handleTabKeyDown(e, m.id)
-                                            }
-                                        >
-                                            <i
-                                                className={`mdi ${m.icon} mdi-13px`}
-                                            />
-                                            <span>{m.label}</span>
-                                            <span className="viewerVscodeCount">
-                                                ({m.count})
-                                            </span>
-                                        </button>
-                                    </Tooltip>
-                                )
-                            })}
-                        </>
+                                        <i
+                                            className={`mdi ${m.icon} mdi-14px`}
+                                        />
+                                        <span>{m.label}</span>
+                                        <span className="viewerVscodeCount">
+                                            ({m.count})
+                                        </span>
+                                    </button>
+                                </Tooltip>
+                            )
+                        })
                     )}
                 </div>
                 {canScrollRight && (
