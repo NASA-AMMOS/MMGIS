@@ -68,6 +68,7 @@ const ARROW_KEY_ELEMENTS = [
         'radiogroup',
         'slider',
         'spinbutton',
+        'tab',
         'tablist',
         'textbox',
         'tree',

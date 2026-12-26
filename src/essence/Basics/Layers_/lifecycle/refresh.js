@@ -1,3 +1,5 @@
+import { getReloadedActiveFeature } from '../features/identity'
+
 /**
  * Re-acquire a layer's data — the supported way for a plugin to see a change it
  * just made.
@@ -73,14 +75,6 @@ export async function requeryLayers(L_, layerNames) {
         .forEach((name) => staleLayers.add(name))
     if (names.length === 0) return
 
-    let savedActiveFeature
-    if (L_.activeFeature && names.includes(L_.activeFeature.layerName)) {
-        savedActiveFeature = {
-            layerName: L_.activeFeature.layerName,
-            feature: JSON.parse(JSON.stringify(L_.activeFeature.feature)),
-        }
-    }
-
     await Promise.allSettled(
         names.map((name) => {
             const layer = L_.layers.data[name]
@@ -96,10 +90,7 @@ export async function requeryLayers(L_, layerNames) {
         })
     )
 
-    if (savedActiveFeature) {
-        L_.selectFeature(
-            savedActiveFeature.layerName,
-            savedActiveFeature.feature
-        )
-    }
+    const active = getReloadedActiveFeature(L_)
+    if (active && names.includes(active.layerName))
+        L_.selectFeature(active.layerName, active.feature)
 }

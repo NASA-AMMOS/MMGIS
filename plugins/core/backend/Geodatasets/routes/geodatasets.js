@@ -1842,11 +1842,8 @@ async function queryStep({
 
   const path = typeof orderBy === "string" ? orderBy.split(".") : null;
   const all = (list) => `COALESCE(${list.filter(Boolean).join(" AND ") || "TRUE"}, FALSE)`;
-  // Stepping starts from the feature itself even when it's an older duplicate.
-  // First and last don't depend on where they start.
-  const preferStart = typeof offset === "number" ? "(id = :id AND matches) DESC, " : "";
   const rank = uniqueBy
-    ? `ROW_NUMBER() OVER (PARTITION BY ${uniqueBy}, loadable ORDER BY ${preferStart}id DESC)`
+    ? `ROW_NUMBER() OVER (PARTITION BY ${uniqueBy}, loadable ORDER BY id DESC)`
     : "1";
   // Narrows down the scan. Not wrapped in COALESCE so that indexes can be used.
   const needed =

@@ -7,6 +7,7 @@ import { sameFeature } from './identity'
 import $ from 'jquery'
 
 export function setActiveFeature(L_, layer) {
+    L_._deselectedByReload = null
     if (layer && layer.feature && layer.options?.layerName)
         L_.activeFeature = {
             feature: layer.feature,
@@ -79,7 +80,9 @@ export function highlight(L_, layer, forceColor) {
 
             // For some odd reason sometimes the first style does not work
             // This makes sure it does
+            const isActive = L_.activeFeature?.layer === layer
             setTimeout(() => {
+                if (isActive && L_.activeFeature?.layer !== layer) return
                 const savedOptions2 = JSON.parse(
                     JSON.stringify(layer.options)
                 )

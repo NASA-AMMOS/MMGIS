@@ -58,7 +58,7 @@ const GeodatasetFilterer = {
         const encoded = {}
         const { spatial, values, valuesOrder } = filter || {}
         if (
-            spatial?.radius > 0 &&
+            spatial?.radius >= 0 &&
             spatial.center?.lat != null &&
             spatial.center?.lng != null
         )

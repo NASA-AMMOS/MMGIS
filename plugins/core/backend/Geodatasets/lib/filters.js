@@ -43,31 +43,20 @@ function buildFilters(filters, spatialFilter) {
   if (filters != null && filters.length > 0) {
     let currentGroupOp = null;
     let currentGroup = [];
+    const endGroup = () => {
+      if (currentGroup.length === 0) return;
+      const isNegated = currentGroupOp.startsWith("NOT_");
+      const group = currentGroup.join(` ${currentGroupOp.replace("NOT_", "")} `);
+      // A missing value doesn't match, so its negation does
+      conditions.push(
+        isNegated ? `NOT COALESCE((${group}), FALSE)` : `(${group})`
+      );
+      currentGroup = [];
+    };
 
     filters.forEach((f, i) => {
       if (f.isGroup === true) {
-        if (
-          currentGroupOp != null &&
-          currentGroupOp != f.op &&
-          currentGroup.length > 0
-        ) {
-          conditions.push(
-            `${
-              currentGroupOp == "NOT_AND" || currentGroupOp == "NOT_OR"
-                ? "NOT "
-                : ""
-            }(${currentGroup.join(
-              ` ${
-                currentGroupOp == "NOT_AND"
-                  ? "AND"
-                  : currentGroupOp == "NOT_OR"
-                  ? "OR"
-                  : currentGroupOp
-              } `
-            )})`
-          );
-          currentGroup = [];
-        }
+        endGroup();
         currentGroupOp = f.op;
       } else {
         let fkey = f.key;
@@ -179,24 +168,7 @@ function buildFilters(filters, spatialFilter) {
         }
       }
     });
-    // Final group
-    if (currentGroup.length > 0) {
-      conditions.push(
-        `${
-          currentGroupOp == "NOT_AND" || currentGroupOp == "NOT_OR"
-            ? "NOT "
-            : ""
-        }(${currentGroup.join(
-          ` ${
-            currentGroupOp === "NOT_AND"
-              ? "AND"
-              : currentGroupOp === "NOT_OR"
-              ? "OR"
-              : currentGroupOp || "AND"
-          } `
-        )})`
-      );
-    }
+    endGroup();
   }
 
   if (
@@ -204,18 +176,16 @@ function buildFilters(filters, spatialFilter) {
     spatialFilter?.lng != null &&
     spatialFilter?.radius != null
   ) {
-    // prettier-ignore
-    conditions.push(`ST_Intersects(
-        geom,
-        ST_Transform(
-          ST_Buffer(
-            ST_Transform(
-              ST_SetSRID(ST_MakePoint(${parseFloat(spatialFilter.lng)}, ${parseFloat(spatialFilter.lat)}), 4326), 3857
-            ),
-            ${parseFloat(spatialFilter.radius)}
-          ),
-          4326
-        ))`);
+    const point = `ST_SetSRID(ST_MakePoint(${parseFloat(
+      spatialFilter.lng
+    )}, ${parseFloat(spatialFilter.lat)}), 4326)`;
+    const radius = parseFloat(spatialFilter.radius);
+    // The buffer of a radius of 0 is empty
+    conditions.push(
+      radius === 0
+        ? `ST_Intersects(geom, ${point})`
+        : `ST_Intersects(geom, ST_Transform(ST_Buffer(ST_Transform(${point}, 3857), ${radius}), 4326))`
+    );
   }
 
   return { conditions, replacements };

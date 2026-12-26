@@ -1,6 +1,7 @@
 import F_ from '../../Formulae_/Formulae_'
 import LayerInterface from '../interface/LayerInterface'
 import LayerTypeRegistry from '../registry/LayerTypeRegistry'
+import { getReloadedActiveFeature } from '../features/identity'
 
 import $ from 'jquery'
 
@@ -141,18 +142,6 @@ export async function parseConfig(L_, configData, urlOnLayers) {
                 L_.layers.refreshIntervals[d[i].name] = setInterval(
                     async () => {
                         if (L_.layers.on[d[i].name] === true) {
-                            let savedActiveFeature
-                            if (
-                                L_.activeFeature &&
-                                L_.activeFeature.layerName === d[i].name
-                            ) {
-                                savedActiveFeature = {
-                                    layerName: L_.activeFeature.layerName,
-                                    feature: JSON.parse(
-                                        JSON.stringify(L_.activeFeature.feature)
-                                    ),
-                                }
-                            }
                             await L_.TimeControl_.reloadLayer(
                                 d[i].name,
                                 false,
@@ -161,15 +150,9 @@ export async function parseConfig(L_, configData, urlOnLayers) {
                                 true
                             )
                             // Reselect activeFeature
-                            if (
-                                savedActiveFeature &&
-                                savedActiveFeature.layerName === d[i].name
-                            ) {
-                                L_.selectFeature(
-                                    savedActiveFeature.layerName,
-                                    savedActiveFeature.feature
-                                )
-                            }
+                            const active = getReloadedActiveFeature(L_)
+                            if (active?.layerName === d[i].name)
+                                L_.selectFeature(active.layerName, active.feature)
                         }
                     },
                     (d[i].time.refreshIntervalAmount || 60) * 1000

@@ -5,6 +5,7 @@ import $ from 'jquery'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
 import Map_ from '../Map_/Map_'
+import { getReloadedActiveFeature } from '../Layers_/features/identity'
 import LayerInterface from '../Layers_/interface/LayerInterface'
 import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
 import MapRenderer from '../Map_/MapRenderer'
@@ -361,47 +362,6 @@ var TimeControl = {
     reloadTimeLayers: async function () {
         // refresh time enabled layers
         let reloadedLayers = []
-        let savedActiveFeature = null
-
-        // Save active feature if it belongs to a time-enabled layer
-        if (L_.activeFeature) {
-            const activeLayerName = L_.activeFeature.layerName
-            const activeLayer = L_.layers.data[activeLayerName]
-
-            if (
-                activeLayer &&
-                activeLayer.time &&
-                activeLayer.time.enabled === true
-            ) {
-                // Save the active feature details for restoration
-                savedActiveFeature = {
-                    layerName: activeLayerName,
-                    feature: JSON.parse(
-                        JSON.stringify(L_.activeFeature.feature)
-                    ),
-                }
-
-                // If the layer has useKeyAsId or useKeyAsName, save the key/value
-                const keyProp =
-                    activeLayer.variables?.useKeyAsId ||
-                    activeLayer.variables?.useKeyAsName
-                if (keyProp && L_.activeFeature.feature.properties) {
-                    // keyProp might be a path like "properties.id" or just "id"
-                    const keyPath = keyProp.includes('.')
-                        ? keyProp.split('.')
-                        : [keyProp]
-                    const keyValue = F_.getIn(
-                        L_.activeFeature.feature.properties,
-                        keyPath
-                    )
-                    if (keyValue != null) {
-                        savedActiveFeature.key = keyProp
-                        savedActiveFeature.value = keyValue
-                    }
-                }
-            }
-        }
-
         // Kick off all reloads concurrently and wait for every reload's
         // promise to settle. Previously the loop just called reloadLayer
         // fire-and-forget and a setTimeout/500ms was used to "hope" all
@@ -426,6 +386,48 @@ var TimeControl = {
             }
         }
         await Promise.allSettled(reloadPromises)
+
+        let savedActiveFeature = null
+        const active = getReloadedActiveFeature(L_)
+
+        // Save active feature if it belongs to a time-enabled layer
+        if (active) {
+            const activeLayerName = active.layerName
+            const activeLayer = L_.layers.data[activeLayerName]
+
+            if (
+                activeLayer &&
+                activeLayer.time &&
+                activeLayer.time.enabled === true
+            ) {
+                // Save the active feature details for restoration
+                savedActiveFeature = {
+                    layerName: activeLayerName,
+                    feature: JSON.parse(
+                        JSON.stringify(active.feature)
+                    ),
+                }
+
+                // If the layer has useKeyAsId or useKeyAsName, save the key/value
+                const keyProp =
+                    activeLayer.variables?.useKeyAsId ||
+                    activeLayer.variables?.useKeyAsName
+                if (keyProp && active.feature.properties) {
+                    // keyProp might be a path like "properties.id" or just "id"
+                    const keyPath = keyProp.includes('.')
+                        ? keyProp.split('.')
+                        : [keyProp]
+                    const keyValue = F_.getIn(
+                        active.feature.properties,
+                        keyPath
+                    )
+                    if (keyValue != null) {
+                        savedActiveFeature.key = keyProp
+                        savedActiveFeature.value = keyValue
+                    }
+                }
+            }
+        }
 
         // Restore active feature after layers reload
         if (

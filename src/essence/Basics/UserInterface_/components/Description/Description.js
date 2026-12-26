@@ -13,7 +13,14 @@ import useFeatureBarStore, { NAV_DEFAULT_FIELD } from './featureBarStore'
 import { findStep, usesArrowKeys } from './featureStepping'
 import { sameFeature } from '../../../Layers_/features/identity'
 
-const RELOAD_TIMEOUT = 15000
+const STEP_ID = 'Description_step'
+const STEP_TIMEOUT = 15000
+const NAV_OPTIONS = [
+    'field',
+    'restrictToExtent',
+    'restrictToTime',
+    'restrictToGeometryType',
+]
 
 const Description = {
     inited: false,
@@ -79,24 +86,87 @@ const Description = {
             )
     },
     navigate: async (direction) => {
-        const active = Description.L_.activeFeature
-        if (!active || Description._navigating) return
+        const { L_ } = Description
+        const active = L_.activeFeature
+        if (!active || Description._step) return
 
-        Description._navigating = true
+        const controller = new AbortController()
+        const { signal } = controller
+        const step = { active, controller, signal }
+        Description._step = step
+        L_.subscribeOnLayerToggle(STEP_ID, (layerName, isOn) => {
+            if (!isOn && layerName === L_.asLayerUUID(active.layerName))
+                Description._cancelStep()
+        })
         try {
-            const feature = await Description._getStepFeature(active, direction)
-            if (feature) {
-                Description.L_.selectFeature(active.layerName, feature)
-                if (useFeatureBarStore.getState().panTo)
+            const feature = await Description._getStepFeature(step, direction)
+            if (feature && !signal.aborted) {
+                await Description._select(step, feature)
+                if (
+                    !signal.aborted &&
+                    !step.hasPanned &&
+                    useFeatureBarStore.getState().panTo
+                )
                     Description._panToFeature(feature)
             }
         } finally {
-            Description._navigating = false
+            if (Description._step === step) Description._endStep()
         }
-        if (!Description.L_.activeFeature) Description.clearDescription()
+        if (!L_.activeFeature) Description.clearDescription()
+    },
+    _endStep() {
+        Description._step = null
+        Description.L_.unsubscribeOnLayerToggle(STEP_ID)
+    },
+    _cancelStep() {
+        const step = Description._step
+        if (!step) return
+        Description._endStep()
+        step.controller.abort()
+    },
+    // Resolves with a promise's value, or null if it takes too long or the step
+    // was canceled
+    _settle(promise, signal) {
+        return new Promise((resolve) => {
+            const finish = (value) => {
+                clearTimeout(timeout)
+                signal.removeEventListener('abort', cancel)
+                resolve(value)
+            }
+            const cancel = () => finish(null)
+            const timeout = setTimeout(cancel, STEP_TIMEOUT)
+            signal.addEventListener('abort', cancel)
+            if (signal.aborted) cancel()
+            promise.then(finish, cancel)
+        })
+    },
+    // Some layers only finish selecting a feature once they get its properties
+    _select(step, feature) {
+        step.target = feature
+        const selected = new Promise((resolve) => (step.onSelected = resolve))
+        Description.L_.selectFeature(step.active.layerName, feature)
+        return Description._settle(selected, step.signal)
+    },
+    // Selecting or clearing anything else cancels the step in progress
+    _onActiveFeature(layer) {
+        const step = Description._step
+        if (!step || step.isClearing) return
+        const isFeature = (feature) =>
+            feature != null &&
+            layer?.feature != null &&
+            layer.options?.layerName ===
+                Description.L_.asLayerUUID(step.active.layerName) &&
+            (layer.feature === feature ||
+                sameFeature(layer.feature.properties, feature.properties) ||
+                Description._isSame(layer.feature, feature))
+        if (isFeature(step.target)) step.onSelected()
+        // Layer reloads reselect the active feature
+        else if (step.isLoading || !isFeature(step.active.feature))
+            Description._cancelStep()
     },
     // Finds the feature to step to, loading it first if needed
-    _getStepFeature: async (active, direction) => {
+    _getStepFeature: async (step, direction) => {
+        const { active, signal } = step
         const { L_, Map_ } = Description
         const nav = useFeatureBarStore.getState()
         const layerName = L_.asLayerUUID(active.layerName)
@@ -123,7 +193,7 @@ const Description = {
             const id = active.feature.properties?._?.idx
             if (id == null) return null
             const { matches, encoded, isLocal } = await Description._getFilter(layerName)
-            const feature = await Description._searchStep({
+            const search = Description._searchStep({
                 layer: layerData.url.replace('geodatasets:', ''),
                 id,
                 offset: { previous: -1, next: 1 }[direction] || direction,
@@ -153,19 +223,20 @@ const Description = {
                     endtime: TimeControl.getEndTime(),
                 }),
             })
-            // The selection or layer may have changed in the meantime
+            const feature = await Description._settle(search, signal)
+            const navNow = useFeatureBarStore.getState()
             if (
+                signal.aborted ||
                 !feature ||
                 !matches(feature) ||
-                L_.layers.on[layerName] !== true ||
                 feature.properties._.idx === id ||
-                L_.activeFeature?.feature !== active.feature
+                NAV_OPTIONS.some((option) => navNow[option] !== nav[option])
             )
                 return null
             const isLoaded = Description._isLoaded(layerName, feature)
             return isLoaded && booleanIntersects(bounds, feature)
                 ? feature
-                : Description._loadFeature(layerName, feature, bounds, active)
+                : Description._loadFeature(layerName, feature, bounds, step)
         }
 
         // A local time layer keeps the features outside of the time range
@@ -181,7 +252,7 @@ const Description = {
             (geometryType == null || feature.geometry?.type === geometryType) &&
             (!nav.restrictToExtent || booleanIntersects(bounds, feature)) &&
             matchesFilter(feature)
-        const step = (features, currentIdx) =>
+        const stepIn = (features, currentIdx) =>
             currentIdx === -1
                 ? null
                 : features[
@@ -196,14 +267,14 @@ const Description = {
 
         const loaded = layers.map((l) => l.feature)
         if (all) {
-            const feature = step(
+            const feature = stepIn(
                 all,
                 all.indexOf(Description._findSame(all, active.feature, loaded))
             )
             if (!feature) return null
             return (
                 Description._findSame(loaded, feature, all) ||
-                Description._loadFeature(layerName, feature, bounds, active)
+                Description._loadFeature(layerName, feature, bounds, step)
             )
         }
 
@@ -214,7 +285,7 @@ const Description = {
                     f === active.feature ||
                     sameFeature(f.properties, active.feature.properties)
             )
-        return step(loaded, currentIdx)
+        return stepIn(loaded, currentIdx)
     },
     // The layer's filter from the LayersTool, both as a function and as encoded
     // for the server
@@ -281,13 +352,11 @@ const Description = {
     },
     // Moves the map and time range as needed for the layer to load a feature.
     // Reselects the active feature if it couldn't be loaded.
-    _loadFeature: async (layerName, feature, bounds, active) => {
+    _loadFeature: async (layerName, feature, bounds, step) => {
         const { L_ } = Description
+        const { active, signal } = step
         const layerData = L_.layers.data[layerName]
         const { startProp, endProp } = layerData.time
-
-        if (!booleanIntersects(bounds, feature))
-            Description._panToFeature(feature)
 
         let start = TimeControl.getStartTime()
         let end = TimeControl.getEndTime()
@@ -310,9 +379,13 @@ const Description = {
                 ).toISOString()
         })
 
+        const hasNewTime =
+            start !== TimeControl.getStartTime() ||
+            end !== TimeControl.getEndTime()
+
         const isDynamicExtent = layerData.variables?.dynamicExtent === true
         const reloaded = isDynamicExtent
-            ? Description._waitForFeature(layerName, feature)
+            ? Description._waitForFeature(layerName, feature, signal)
             : null
 
         // Ignore the next dynamicExtent move thresholds
@@ -322,13 +395,24 @@ const Description = {
         )
             layerData._ignoreDynamicExtentMoveThreshold = true
         // Disable active feature so that the layer reload doesn't reselect it
+        step.isClearing = true
         L_.setActiveFeature(null)
-        TimeControl.setTime(start, end)
+        step.isClearing = false
+        step.isLoading = true
+
+        const isOutside = !booleanIntersects(bounds, feature)
+        if (isOutside || useFeatureBarStore.getState().panTo) {
+            Description._panToFeature(feature)
+            step.hasPanned = true
+        }
+        // Moving the map already reloads dynamicExtent layers
+        if (hasNewTime || !isDynamicExtent || !isOutside)
+            TimeControl.setTime(start, end)
 
         let loaded
         if (isDynamicExtent) loaded = await reloaded
         else {
-            await TimeControl._reloadPromise
+            await Description._settle(TimeControl._reloadPromise, signal)
             const features = Description.getFeatureLayers(layerName).map(
                 (l) => l.feature
             )
@@ -343,31 +427,30 @@ const Description = {
                 )
         }
 
-        // The selection or layer may have changed in the meantime
-        if (L_.activeFeature || L_.layers.on[layerName] !== true) return null
-        if (!loaded) L_.selectFeature(active.layerName, active.feature)
+        if (signal.aborted) return null
+        if (!loaded) await Description._select(step, active.feature)
         return loaded
     },
     // Resolves once a dynamicExtent layer has loaded a feature.
     // Any layer's reload notifies, so check that it was the right one.
-    _waitForFeature(layerName, feature) {
+    async _waitForFeature(layerName, feature, signal) {
         const { L_ } = Description
         const layerData = L_.layers.data[layerName]
-        return new Promise((resolve) => {
-            const finish = (found) => {
-                clearTimeout(timeout)
-                L_.unsubscribeTimeLayerReloadFinish(layerName)
-                delete layerData._onDynamicExtentFail
-                resolve(found)
-            }
-            const timeout = setTimeout(() => finish(null), RELOAD_TIMEOUT)
-            layerData._onDynamicExtentFail = () => finish(null)
-            L_.subscribeTimeLayerReloadFinish(layerName, () => {
-                if (L_.activeFeature) finish(null)
-                else if (Description._isLoaded(layerName, feature))
-                    finish(feature)
+        const onFail = (layerData._onDynamicExtentFail = () => found(null))
+        let found
+        const reloaded = new Promise((resolve) => {
+            found = resolve
+            L_.subscribeTimeLayerReloadFinish(STEP_ID, () => {
+                if (Description._isLoaded(layerName, feature)) resolve(feature)
             })
         })
+        const loaded = await Description._settle(reloaded, signal)
+        // Unless the next step is already waiting
+        if (layerData._onDynamicExtentFail === onFail) {
+            L_.unsubscribeTimeLayerReloadFinish(STEP_ID)
+            delete layerData._onDynamicExtentFail
+        }
+        return loaded
     },
     updateInfo(force, forceFeature, skipRequery) {
         if (force !== true) {
@@ -517,6 +600,7 @@ const Description = {
         Description._infoAlreadyGone = true
     },
     updatePoint: function (activeLayer) {
+        Description._onActiveFeature(activeLayer)
         const layerData = this.L_.layers.data[activeLayer?.options?.layerName]
         if (layerData == null || !activeLayer.feature) return
 
@@ -572,7 +656,7 @@ const Description = {
         Description._clearDescTimeout = setTimeout(() => {
             if (
                 Description.L_.activeFeature == null &&
-                !Description._navigating
+                !Description._step
             )
                 useFeatureBarStore.setState({ feature: null, open: false })
         }, 1000)

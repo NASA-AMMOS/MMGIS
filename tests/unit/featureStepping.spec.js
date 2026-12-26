@@ -98,7 +98,7 @@ test.describe('Feature stepping', () => {
         )
         expect(conditions.slice(0, 2)).toEqual([
             "(properties->>:filter_key_1 = :filter_value_1 OR (properties->'b'->>'c')::FLOAT > :filter_value_2)",
-            'NOT (properties->>:filter_key_4 IN (:filter_value_4_0,:filter_value_4_1))',
+            'NOT COALESCE((properties->>:filter_key_4 IN (:filter_value_4_0,:filter_value_4_1)), FALSE)',
         ])
         expect(conditions[2]).toContain('ST_MakePoint(2, 1)')
         expect(replacements).toMatchObject({
@@ -109,5 +109,13 @@ test.describe('Feature stepping', () => {
             filter_value_4_1: '2',
         })
         expect(buildFilters(null, null).conditions).toEqual([])
+
+        const groups = buildFilters(
+            parseFilters('OR,a+=+string+1,b+=+string+2,OR,a+=+string+3,NOT_OR,b+=+string+4'),
+            null
+        ).conditions
+        expect(groups).toHaveLength(3)
+        expect(groups[0]).toContain(' OR ')
+        expect(groups[2]).toMatch(/^NOT COALESCE\(/)
     })
 })
