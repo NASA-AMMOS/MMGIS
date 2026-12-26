@@ -29,6 +29,7 @@ const makeNewGeodatasetTable = geodatasets.makeNewGeodatasetTable;
 const updateGeodatasetFieldStats = geodatasets.updateGeodatasetFieldStats;
 
 const { jsonbAccessor } = require("../lib/jsonb");
+const { findStepId } = require("../lib/step");
 const {
   mvtTileBounds,
   MERCATOR_PROJ,
@@ -2010,14 +2011,50 @@ defineRoute(router, {
   },
 });
 
+// Finds the feature `offset` away from `id`, resolving to rows like a query does
+async function queryStep({
+  table,
+  id,
+  offset,
+  orderBy,
+  starttime,
+  endtime,
+  conditions,
+  replacements,
+}) {
+  const where = conditions.filter(Boolean);
+  const start = Date.parse(starttime);
+  const end = Date.parse(endtime);
+  if (!Number.isNaN(start) && !Number.isNaN(end))
+    // The same features GET /get returns for a time range
+    where.push(
+      `COALESCE(start_time, end_time, :start) >= :start AND COALESCE(end_time, start_time, :end) <= :end`
+    );
+
+  const path = typeof orderBy === "string" ? orderBy.split(".") : null;
+  const [rows] = await sequelize.query(
+    `SELECT * FROM (
+      SELECT id, ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
+        COALESCE(${where.join(" AND ") || "TRUE"}, FALSE) AS allowed
+      FROM ${table}
+    ) AS features WHERE allowed OR id = :id;`,
+    { replacements: { ...replacements, id, path, start, end } }
+  );
+  return sequelize.query(
+    `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${table} WHERE id = :stepId;`,
+    { replacements: { stepId: findStepId(rows, id, offset) } }
+  );
+}
+
 /*
  * req.body.layer
  * req.body.key
  * req.body.value
  * req.body.id (specific feature id instead of key:value)
- * req.body.orderBy
+ * req.body.orderBy (property to step through features by, supports dot-notation)
  * req.body.restrictToGeometryType
- * req.body.offset (i.e. if -1, then return feature previous to key:val) (can also be 'first' or 'last')
+ * req.body.offset (i.e. if -1, then return the feature previous to id, or none if there isn't one) (can also be 'first' or 'last')
+ * req.body.starttime, req.body.endtime (restricts offset to features within a time range)
  */
 defineRoute(router, {
   method: "post",
@@ -2139,25 +2176,28 @@ defineRoute(router, {
       if (result) {
         let table = result.dataValues.table;
 
-        let offset = req.body.offset;
-        const origOffset = offset;
-        if (offset === "first") offset = -1;
-        else if (offset === "last") offset = 1;
+        const hasOffset = req.body.offset != null;
+        const isOffsetEnd =
+          req.body.offset === "first" || req.body.offset === "last";
+        const offset = isOffsetEnd
+          ? req.body.offset
+          : parseInt(req.body.offset, 10);
+        const featureId = parseInt(req.body.id, 10);
 
-        let featureId = req.body.id;
-
-        if (offset != null && featureId == null) {
+        if (hasOffset && Number.isNaN(featureId)) {
           res.send({
             status: "failure",
             message: "If 'offset' is set, 'id' must also be set.",
           });
           return;
         }
-        offset = offset != null ? parseInt(offset) : null;
-        featureId = featureId != null ? parseInt(featureId) : null;
-
-        let orderBy = "id";
-        if (req.body.orderBy != null) orderBy = `properties->>:orderBy`;
+        if (hasOffset && Number.isNaN(offset)) {
+          res.send({
+            status: "failure",
+            message: "'offset' must be an integer, 'first' or 'last'.",
+          });
+          return;
+        }
 
         let minx = req.body?.minx;
         let miny = req.body?.miny;
@@ -2239,10 +2279,8 @@ defineRoute(router, {
           `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${Utils.forceAlphaNumUnder(
             table
           )}` +
-          (req.body.last || offset != null
-            ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
-                offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
-              }`
+          (req.body.last
+            ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id DESC LIMIT 1`
             : `${buildNormalWhere(opClause)} LIMIT 5000`);
 
         const sanitizedValue =
@@ -2251,7 +2289,6 @@ defineRoute(router, {
             : null;
 
         const replacements = {
-          orderBy: orderBy || "id",
           geomtype: req.body.restrictToGeometryType,
           value: sanitizedValue,
           ...keyAcc.replacements,
@@ -2280,19 +2317,33 @@ defineRoute(router, {
               q = `SELECT properties, ST_AsGeoJSON(geom), id, start_time, end_time FROM ${Utils.forceAlphaNumUnder(
                 table
               )}` +
-              (req.body.last || offset != null
-                ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id ${
-                    offset != null && !req.body.last ? "ASC" : "DESC LIMIT 1"
-                  }`
+              (req.body.last
+                ? `${where || (hasGeomTypeFilter ? ' WHERE geometry_type = :geomtype' : '')}${where ? geomTypeAnd : ''} ORDER BY id DESC LIMIT 1`
                 : `${buildNormalWhere(opClause)} LIMIT 5000`);
             }
           }
         }
 
-        sequelize
-          .query(q + ";", {
-            replacements,
-          })
+        const query =
+          hasOffset && !req.body.last
+            ? queryStep({
+                table: Utils.forceAlphaNumUnder(table),
+                id: featureId,
+                offset,
+                orderBy: req.body.orderBy,
+                starttime: req.body.starttime,
+                endtime: req.body.endtime,
+                conditions: [
+                  bboxCondition,
+                  hasGeomTypeFilter && "geometry_type = :geomtype",
+                ],
+                replacements: { geomtype: req.body.restrictToGeometryType },
+              })
+            : sequelize.query(q + ";", {
+                replacements,
+              });
+
+        query
           .then(([results]) => {
             let r = [];
             for (let i = 0; i < results.length; i++) {
@@ -2310,34 +2361,6 @@ defineRoute(router, {
               feature.properties = properties;
               feature.geometry = JSON.parse(results[i].st_asgeojson);
               r.push(feature);
-            }
-
-            if (offset != null) {
-              if (orderBy != "id") {
-                r.sort((a, b) => {
-                  let sign = 1;
-                  if (offset > 0) sign = -1;
-                  const af = Utils.getIn(a, `properties.${orderBy}`, 0);
-                  const bf = Utils.getIn(b, `properties.${orderBy}`, 1);
-                  if (typeof af === "string" || typeof bf === "string") {
-                    return af.localeCompare(bf) * sign;
-                  } else return (af - bf) * sign;
-                });
-              }
-
-              const rLen = r.length;
-              if (origOffset === "first" || origOffset === "last") {
-                r = [r[rLen - 1]];
-              } else {
-                for (let i = 0; i < rLen; i++) {
-                  if (r[i].properties._.idx === featureId) {
-                    r = [
-                      r[Math.min(Math.max(0, i + Math.abs(offset)), rLen - 1)],
-                    ]; //abs because we already sort differently by it
-                    break;
-                  }
-                }
-              }
             }
 
             res.send({

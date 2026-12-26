@@ -5,11 +5,15 @@ import { createRoot } from 'react-dom/client'
 import F_ from '../../../Formulae_/Formulae_'
 import LayerTypeRegistry from '../../../Layers_/registry/LayerTypeRegistry'
 import { safeHTML } from '../../../../services/Sanitize'
-import { booleanIntersects, bbox } from '@turf/turf'
+import { booleanIntersects, bbox, bboxPolygon } from '@turf/turf'
 import calls from '../../../../../pre/calls'
 import TimeControl from '../../../TimeControl_/TimeControl'
 import FeatureBar from './FeatureBar'
 import useFeatureBarStore, { NAV_DEFAULT_FIELD } from './featureBarStore'
+import { findStep, usesArrowKeys } from './featureStepping'
+import { sameFeature } from '../../../Layers_/features/identity'
+
+const RELOAD_TIMEOUT = 15000
 
 const Description = {
     inited: false,
@@ -30,7 +34,11 @@ const Description = {
         )
 
         document.addEventListener('keydown', function (event) {
-            if (!event.ctrlKey && !event.shiftKey) {
+            if (
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !usesArrowKeys(event.target)
+            ) {
                 if (event.key === 'ArrowLeft') {
                     Description.navigate('previous')
                 } else if (event.key === 'ArrowRight') {
@@ -54,581 +62,198 @@ const Description = {
         else if (Description.Map_.activeLayer._latlng)
             Description.Map_.map.panTo(Description.Map_.activeLayer._latlng)
     },
-    navigate: async (direction) => {
-        if (Description.L_.activeFeature) {
-            Description.L_.selectFeature(
-                Description.L_.activeFeature.layerName,
-                Description.L_.activeFeature.feature,
-                await Description.getFeatureDistance(
-                    Description.L_.activeFeature,
-                    useFeatureBarStore.getState().field,
-                    direction
-                )
-            )
-            Description.onNavigate()
-        }
-    },
-    onNavigate() {
-        if (Description.L_.activeFeature) {
-            if (useFeatureBarStore.getState().panTo) Description.panToActive()
-        } else {
-            Description.clearDescription()
-        }
-    },
-    getFeatureDistance: async (active, field, direction) => {
-        return new Promise((resolve, reject) => {
-            let passThrough = true
-
-            if (active) {
-                const layerName = Description.L_.asLayerUUID(active.layerName)
-                const layer = Description.L_.layers.layer[layerName]
-                const layerData = Description.L_.layers.data[layerName]
-
-                const isTimeEnabled = layerData.time?.enabled === true
-                const isDynamicExtent =
-                    isTimeEnabled && layerData.variables.dynamicExtent === true
-
-                const nav = useFeatureBarStore.getState()
-
-                let sortedFields = false
-                if (layer) {
-                    let geojson
-
-                    geojson = Description.L_.layers.layer[layerName].toGeoJSON(
-                        Description.L_.GEOJSON_PRECISION
-                    )
-
-                    let features = geojson.features
-
-                    let currentIdx = null
-
-                    const activeFeatureGeom = active.layer.toGeoJSON(
-                        Description.L_.GEOJSON_PRECISION
-                    ).geometry
-
-                    for (let i = 0; i < features.length; i++) {
-                        if (
-                            F_.isEqual(
-                                activeFeatureGeom,
-                                features[i].geometry,
-                                true
-                            )
-                        ) {
-                            if (
-                                F_.isEqual(
-                                    active.feature.properties,
-                                    features[i].properties,
-                                    true
-                                )
-                            ) {
-                                currentIdx = i
-                            }
-                        }
-                        features[i].properties._ =
-                            features[i].properties._ || {}
-                        features[i].properties._.id = i
-                    }
-                    if (currentIdx == null) return 0
-
-                    const hasTimeBounds = nav.restrictToTime
-
-                    let geomTypeRestriction = false
-                    if (nav.restrictToGeometryType) {
-                        geomTypeRestriction =
-                            active?.feature?.geometry?.type || false
-                    }
-                    if (geomTypeRestriction) {
-                        features = features.filter((f) => {
-                            return geomTypeRestriction === f?.geometry?.type
-                        })
-                    }
-
-                    // Limit to current map extent if checkbox is true
-                    let hasBounds = false
-                    const b = Description.Map_.map.getBounds()
-                    const bounds = {
-                        type: 'Feature',
-                        properties: {},
-                        geometry: {
-                            type: 'Polygon',
-                            coordinates: [
-                                [
-                                    [b._northEast.lng, b._northEast.lat],
-                                    [b._southWest.lng, b._northEast.lat],
-                                    [b._southWest.lng, b._southWest.lat],
-                                    [b._northEast.lng, b._southWest.lat],
-                                    [b._northEast.lng, b._northEast.lat],
-                                ],
-                            ],
-                        },
-                    }
-                    if (nav.restrictToExtent) {
-                        hasBounds = true
-                        features = features.filter((f) => {
-                            return booleanIntersects(bounds, f)
-                        })
-                    }
-
-                    let minIndex = Infinity
-                    let maxIndex = -Infinity
-                    for (let i = 0; i < features.length; i++) {
-                        let idx = features[i].properties._.id
-                        if (idx < minIndex) minIndex = idx
-                        if (idx > maxIndex) maxIndex = idx
-                    }
-
-                    // If time-geodataset layer and we're extending past it's limits in the client
-                    if (isTimeEnabled) {
-                        let offset = 0
-                        if (
-                            currentIdx == minIndex &&
-                            (direction === 'previous' || direction === 'first')
-                        ) {
-                            offset = -1
-                        } else if (
-                            currentIdx === maxIndex &&
-                            (direction === 'next' || direction === 'last')
-                        ) {
-                            offset = 1
-                        }
-
-                        if (hasBounds && hasTimeBounds) {
-                            // If the user is restricting the query to within the
-                            // map and existing time range, then we already have
-                            // every feature and don't need to query more data
-                        } else if (offset != 0) {
-                            let geodatasetName = layerData.url
-                            if (
-                                geodatasetName.indexOf('geodatasets:') === 0 &&
-                                isDynamicExtent
-                            ) {
-                                passThrough = false
-                                geodatasetName = geodatasetName.replace(
-                                    'geodatasets:',
-                                    ''
-                                )
-                                const body = {
-                                    layer: geodatasetName,
-                                    id: active.feature.properties._.idx,
-                                    orderBy:
-                                        field === NAV_DEFAULT_FIELD
-                                            ? null
-                                            : field,
-                                    offset:
-                                        direction === 'first' ||
-                                        direction === 'last'
-                                            ? direction
-                                            : offset,
-                                    restrictToGeometryType: geomTypeRestriction,
-                                }
-
-                                if (hasBounds) {
-                                    const c = bounds.geometry.coordinates
-                                    body.minx = c[0][1][0]
-                                    body.miny = c[0][2][1]
-                                    body.maxx = c[0][0][0]
-                                    body.maxy = c[0][0][1]
-                                }
-
-                                // Buffer out time
-                                calls.api(
-                                    'geodatasets_search',
-                                    body,
-                                    function (d) {
-                                        if (d.body && d.body.length > 0) {
-                                            Description._featureNavTimeUpdate(
-                                                layerName,
-                                                d.body[0],
-                                                bounds,
-                                                (f) => {
-                                                    resolve(f)
-                                                }
-                                            )
-                                        }
-                                    }
-                                )
-                            } else {
-                                // It's a regular time layer and we have all its data locally
-
-                                // Use full geojson this time and refind currentIndex
-                                if (
-                                    isTimeEnabled &&
-                                    !isDynamicExtent &&
-                                    Description.L_._localTimeFilterCache[
-                                        layerName
-                                    ] != null
-                                ) {
-                                    features = L.geoJson({
-                                        type: 'FeatureCollection',
-                                        features:
-                                            Description.L_
-                                                ._localTimeFilterCache[
-                                                layerName
-                                            ].features,
-                                    }).toGeoJSON(
-                                        Description.L_.GEOJSON_PRECISION
-                                    ).features
-
-                                    currentIdx = null
-                                    const aP = JSON.parse(
-                                        JSON.stringify(
-                                            active.feature.properties
-                                        )
-                                    )
-                                    if (aP._ != null) delete aP._
-                                    for (let i = 0; i < features.length; i++) {
-                                        if (
-                                            F_.isEqual(
-                                                activeFeatureGeom,
-                                                features[i].geometry,
-                                                true
-                                            )
-                                        ) {
-                                            const fP = features[i].properties
-                                            if (fP._ != null) delete fP._
-                                            if (F_.isEqual(aP, fP, true)) {
-                                                currentIdx = i
-                                            }
-                                        }
-                                        features[i].properties._ =
-                                            features[i].properties._ || {}
-                                        features[i].properties._.id = i
-                                    }
-
-                                    // Reapply restrictions in this case
-                                    if (geomTypeRestriction) {
-                                        features = features.filter((f) => {
-                                            return (
-                                                geomTypeRestriction ===
-                                                f?.geometry?.type
-                                            )
-                                        })
-                                    }
-
-                                    if (hasBounds) {
-                                        features = features.filter((f) => {
-                                            return booleanIntersects(bounds, f)
-                                        })
-                                    }
-                                }
-
-                                if (
-                                    field != null &&
-                                    field != NAV_DEFAULT_FIELD
-                                ) {
-                                    features.sort((a, b) => {
-                                        let sign = 1
-                                        if (
-                                            direction === 'previous' ||
-                                            direction === 'first'
-                                        )
-                                            sign = -1
-                                        const af = F_.getIn(
-                                            a,
-                                            `properties.${field}`,
-                                            0
-                                        )
-                                        const bf = F_.getIn(
-                                            b,
-                                            `properties.${field}`,
-                                            1
-                                        )
-                                        if (
-                                            typeof af === 'string' ||
-                                            typeof bf === 'string'
-                                        ) {
-                                            return af.localeCompare(bf) * sign
-                                        } else return (af - bf) * sign
-                                    })
-                                    sortedFields = true
-                                }
-
-                                if (hasTimeBounds) {
-                                    features = features.map((f) => {
-                                        let startTime
-                                        let endTime
-                                        if (layerData.time.startProp) {
-                                            startTime = F_.getIn(
-                                                f.properties,
-                                                layerData.time.startProp
-                                            )
-                                        }
-                                        if (layerData.time.endProp) {
-                                            endTime = F_.getIn(
-                                                f.properties,
-                                                layerData.time.endProp
-                                            )
-                                        }
-                                        const currentStart = new Date(
-                                            TimeControl.getStartTime()
-                                        ).getTime()
-                                        const currentEnd = new Date(
-                                            TimeControl.getEndTime()
-                                        ).getTime()
-
-                                        startTime =
-                                            startTime != null
-                                                ? new Date(startTime).getTime()
-                                                : null
-                                        endTime =
-                                            endTime != null
-                                                ? new Date(endTime).getTime()
-                                                : null
-
-                                        if (
-                                            startTime == null &&
-                                            endTime == null
-                                        ) {
-                                            return false
-                                        } else if (
-                                            startTime == null &&
-                                            endTime != null
-                                        ) {
-                                            if (
-                                                endTime >= currentStart &&
-                                                endTime <= currentEnd
-                                            )
-                                                return true
-                                        } else if (
-                                            startTime != null &&
-                                            endTime == null
-                                        ) {
-                                            if (
-                                                startTime >= currentStart &&
-                                                startTime <= currentEnd
-                                            )
-                                                return true
-                                        } else if (
-                                            startTime != null &&
-                                            endTime != null
-                                        ) {
-                                            if (
-                                                !(
-                                                    endTime < currentStart ||
-                                                    startTime > currentEnd
-                                                )
-                                            )
-                                                return true
-                                        }
-                                        return false
-                                    })
-                                }
-
-                                // parse through leaflet to ensure matching precision
-                                // Find feature
-                                let nextFeature
-                                if (direction === 'first')
-                                    nextFeature = features[0]
-                                else if (direction === 'last')
-                                    nextFeature = features[features.length - 1]
-                                else {
-                                    for (
-                                        let i = 0;
-                                        i < features.length - 1;
-                                        i++
-                                    ) {
-                                        if (
-                                            features[i].properties &&
-                                            features[i].properties._.id ===
-                                                currentIdx
-                                        ) {
-                                            nextFeature =
-                                                features[
-                                                    i +
-                                                        (sortedFields
-                                                            ? 1
-                                                            : direction ===
-                                                              'previous'
-                                                            ? -1
-                                                            : 1)
-                                                ]
-                                            break
-                                        }
-                                    }
-                                }
-
-                                if (nextFeature) {
-                                    Description._featureNavTimeUpdate(
-                                        layerName,
-                                        nextFeature,
-                                        bounds
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (passThrough === true) {
-                        if (field != null && field != NAV_DEFAULT_FIELD) {
-                            features.sort((a, b) => {
-                                let sign = 1
-                                if (
-                                    direction === 'previous' ||
-                                    direction === 'first'
-                                )
-                                    sign = -1
-                                const af = F_.getIn(a, `properties.${field}`, 0)
-                                const bf = F_.getIn(b, `properties.${field}`, 1)
-                                if (
-                                    typeof af === 'string' ||
-                                    typeof bf === 'string'
-                                ) {
-                                    return af.localeCompare(bf) * sign
-                                } else return (af - bf) * sign
-                            })
-                            sortedFields = true
-                        }
-
-                        let minFieldIndex = minIndex
-                        let maxFieldIndex = maxIndex
-                        if (sortedFields) {
-                            if (
-                                direction === 'previous' ||
-                                direction === 'first'
-                            ) {
-                                minFieldIndex =
-                                    features[features.length - 1].properties._
-                                        .id
-                                maxFieldIndex = features[0].properties._.id
-                            } else {
-                                minFieldIndex = features[0].properties._.id
-                                maxFieldIndex =
-                                    features[features.length - 1].properties._
-                                        .id
-                            }
-                        }
-
-                        if (
-                            hasBounds &&
-                            ((currentIdx == minFieldIndex &&
-                                (direction === 'previous' ||
-                                    direction === 'first')) ||
-                                (currentIdx === maxFieldIndex &&
-                                    (direction === 'next' ||
-                                        direction === 'last')))
-                        ) {
-                            // Stop the selectFeature function from making a relative selection
-                            // if we're already at one of its limits
-                            resolve(0)
-                            return
-                        }
-                        if (
-                            !hasBounds &&
-                            field === NAV_DEFAULT_FIELD &&
-                            direction === 'previous'
-                        ) {
-                            resolve(-1)
-                            return
-                        }
-                        if (
-                            !hasBounds &&
-                            field === NAV_DEFAULT_FIELD &&
-                            direction === 'next'
-                        ) {
-                            resolve(1)
-                            return
-                        }
-
-                        if (direction === 'first') {
-                            resolve(minFieldIndex - currentIdx)
-                            return
-                        } else if (direction === 'last') {
-                            resolve(maxFieldIndex - currentIdx)
-                            return
-                        } else {
-                            for (let i = 0; i < features.length; i++) {
-                                if (
-                                    features[i].properties._.id === currentIdx
-                                ) {
-                                    const nextFeature =
-                                        features[
-                                            i +
-                                                (sortedFields
-                                                    ? 1
-                                                    : direction === 'previous'
-                                                    ? -1
-                                                    : 1)
-                                        ]
-                                    if (nextFeature != null) {
-                                        resolve(
-                                            nextFeature.properties._.id -
-                                                features[i].properties._.id
-                                        )
-                                    }
-                                    return
-                                }
-                            }
-                        }
-                    }
-                }
-                if (passThrough) resolve(0)
-            }
-            if (passThrough) resolve(0)
-        })
-    },
-    _featureNavTimeUpdate(layerName, feature, bounds, cb) {
-        const f = feature
-
-        const layerData = Description.L_.layers.data[layerName]
-
-        // Make sure feature geometry is within screen bounds,
-        // If not, we pan to is regardless of the checkbox
-        if (!booleanIntersects(bounds, f)) {
-            const bboxf = bbox(f)
-            const southWest = new L.LatLng(bboxf[1], bboxf[0])
-            const northEast = new L.LatLng(bboxf[3], bboxf[2])
+    _panToFeature(feature) {
+        const [west, south, east, north] = bbox(feature)
+        if (west === east && south === north)
+            Description.Map_.map.panTo([south, west], { animate: false })
+        else
             Description.Map_.map.fitBounds(
-                new L.LatLngBounds(southWest, northEast)
+                [
+                    [south, west],
+                    [north, east],
+                ],
+                { animate: false }
             )
+    },
+    navigate: async (direction) => {
+        const active = Description.L_.activeFeature
+        if (!active || Description._navigating) return
+
+        Description._navigating = true
+        try {
+            const feature = await Description._getStepFeature(active, direction)
+            if (feature) {
+                Description.L_.selectFeature(active.layerName, feature)
+                if (useFeatureBarStore.getState().panTo)
+                    Description._panToFeature(feature)
+            } else if (!Description.L_.activeFeature) {
+                // The step was found but never loaded, so go back
+                Description.L_.selectFeature(active.layerName, active.feature)
+            }
+        } finally {
+            Description._navigating = false
+        }
+        if (!Description.L_.activeFeature) Description.clearDescription()
+    },
+    // Steps through the loaded features first, then past them if allowed
+    _getStepFeature: async (active, direction) => {
+        const { L_, Map_ } = Description
+        const nav = useFeatureBarStore.getState()
+        const layerName = L_.asLayerUUID(active.layerName)
+        const layerData = L_.layers.data[layerName]
+        const geometryType = nav.restrictToGeometryType
+            ? active.feature.geometry?.type
+            : null
+        const b = Map_.map.getBounds()
+        const bounds = bboxPolygon([
+            b.getWest(),
+            b.getSouth(),
+            b.getEast(),
+            b.getNorth(),
+        ])
+        const isAllowed = (feature) =>
+            (geometryType == null || feature.geometry?.type === geometryType) &&
+            (!nav.restrictToExtent || booleanIntersects(bounds, feature))
+        const step = (features, currentIdx) =>
+            features[
+                findStep(features, currentIdx, direction, nav.field, isAllowed)
+            ]
+
+        const layers = Description.getFeatureLayers(layerName)
+        const loaded = layers.map((l) => l.feature)
+        let currentIdx = layers.indexOf(active.layer)
+        if (currentIdx === -1)
+            currentIdx = loaded.findIndex(
+                (f) =>
+                    f === active.feature ||
+                    sameFeature(f.properties, active.feature.properties)
+            )
+        const loadedStep =
+            currentIdx === -1 ? null : step(loaded, currentIdx)
+        if (loadedStep) return loadedStep
+
+        if (layerData.time?.enabled !== true) return null
+
+        const isDynamicExtent = layerData.variables?.dynamicExtent === true
+        if (isDynamicExtent && layerData.url?.startsWith('geodatasets:')) {
+            // Everything within both the map and time range is already loaded
+            if (nav.restrictToExtent && nav.restrictToTime) return null
+
+            const id = active.feature.properties?._?.idx
+            if (id == null) return null
+            const feature = await Description._searchStep({
+                layer: layerData.url.replace('geodatasets:', ''),
+                id,
+                offset: { previous: -1, next: 1 }[direction] || direction,
+                orderBy: nav.field === NAV_DEFAULT_FIELD ? null : nav.field,
+                restrictToGeometryType: geometryType,
+                ...(nav.restrictToExtent && {
+                    minx: b.getWest(),
+                    miny: b.getSouth(),
+                    maxx: b.getEast(),
+                    maxy: b.getNorth(),
+                }),
+                ...(nav.restrictToTime && {
+                    starttime: TimeControl.getStartTime(),
+                    endtime: TimeControl.getEndTime(),
+                }),
+            })
+            // Another feature may have been selected in the meantime
+            if (
+                !feature ||
+                feature.properties._.idx === id ||
+                L_.activeFeature?.feature !== active.feature
+            )
+                return null
+            return Description._loadFeature(layerName, feature, bounds)
         }
 
-        // Next adjust time
-        let startTime
-        let endTime
-        if (layerData.time.startProp) {
-            startTime = F_.getIn(f.properties, layerData.time.startProp)
-        }
-        if (layerData.time.endProp) {
-            endTime = F_.getIn(f.properties, layerData.time.endProp)
-        }
-        const currentStart = new Date(TimeControl.getStartTime()).getTime()
-        const currentEnd = new Date(TimeControl.getEndTime()).getTime()
+        const all = L_._localTimeFilterCache[layerName]
+        if (isDynamicExtent || nav.restrictToTime || all == null) return null
 
-        const desiredStart =
-            startTime != null ? new Date(startTime).getTime() : currentStart
-        const desiredEnd =
-            endTime != null ? new Date(endTime).getTime() : currentEnd
-
-        let nextStart =
-            startTime != null && desiredStart < currentStart
-                ? startTime
-                : TimeControl.getStartTime()
-        let nextEnd =
-            endTime != null && desiredEnd > currentEnd
-                ? endTime
-                : TimeControl.getEndTime()
-
-        // If this is an endTime only feature, account for bumping back the start if needed
-        if (startTime == null && endTime != null && desiredEnd < currentStart) {
-            nextStart = endTime
-            nextEnd = TimeControl.getEndTime()
-        }
-
-        Description.L_.subscribeTimeLayerReloadFinish(layerName, () => {
-            Description.L_.unsubscribeTimeLayerReloadFinish(layerName)
-            cb(f)
-            return
+        const features = all.features
+        const feature = step(
+            features,
+            features.findIndex((f) => Description._isSame(f, active.feature))
+        )
+        return feature
+            ? Description._loadFeature(layerName, feature, bounds)
+            : null
+    },
+    _searchStep(body) {
+        return new Promise((resolve) => {
+            calls.api(
+                'geodatasets_search',
+                body,
+                (d) => resolve(d?.body?.[0]),
+                () => resolve(null)
+            )
         })
+    },
+    // Compares without what the map adds to a feature's properties
+    _isSame(a, b) {
+        const strip = ({ geometry, properties }) => {
+            const { _, style, ...rest } = properties || {}
+            return { geometry, properties: rest }
+        }
+        return F_.isEqual(strip(a), strip(b), true)
+    },
+    // Moves the map and time range as needed for the layer to load a feature
+    _loadFeature: async (layerName, feature, bounds) => {
+        const { L_ } = Description
+        const layerData = L_.layers.data[layerName]
+        const { startProp, endProp } = layerData.time
+
+        if (!booleanIntersects(bounds, feature))
+            Description._panToFeature(feature)
+
+        let start = TimeControl.getStartTime()
+        let end = TimeControl.getEndTime()
+        const featureStart = startProp && F_.getIn(feature.properties, startProp)
+        const featureEnd = endProp && F_.getIn(feature.properties, endProp)
+        const times = [featureStart, featureEnd].filter(Boolean)
+        times.forEach((t) => {
+            if (new Date(t) < new Date(start)) start = t
+            if (new Date(t) > new Date(end)) end = t
+        })
+
+        const isDynamicExtent = layerData.variables?.dynamicExtent === true
+        const reloaded = isDynamicExtent
+            ? Description._waitForFeature(layerName, feature)
+            : null
 
         // Ignore the next dynamicExtent move thresholds
         if (
-            layerData.variables?.dynamicExtent === true &&
-            layerData.variables?.dynamicExtentMoveThreshold != null
+            isDynamicExtent &&
+            layerData.variables.dynamicExtentMoveThreshold != null
         )
             layerData._ignoreDynamicExtentMoveThreshold = true
         // Disable active feature so that the layer reload doesn't reselect it
-        Description.L_.setActiveFeature(null)
-        TimeControl.setTime(nextStart, nextEnd)
+        L_.setActiveFeature(null)
+        TimeControl.setTime(start, end)
+
+        if (isDynamicExtent) return reloaded
+        await TimeControl._reloadPromise
+        return feature
+    },
+    // Resolves once a dynamicExtent layer has loaded a feature.
+    // Any layer's reload notifies, so check that it was the right one.
+    _waitForFeature(layerName, feature) {
+        const { L_ } = Description
+        return new Promise((resolve) => {
+            const finish = (found) => {
+                clearTimeout(timeout)
+                L_.unsubscribeTimeLayerReloadFinish(layerName)
+                resolve(found)
+            }
+            const timeout = setTimeout(() => finish(null), RELOAD_TIMEOUT)
+            L_.subscribeTimeLayerReloadFinish(layerName, () => {
+                const loaded = Description.getFeatureLayers(layerName).some(
+                    (l) => sameFeature(l.feature.properties, feature.properties)
+                )
+                if (loaded) finish(feature)
+            })
+        })
     },
     updateInfo(force, forceFeature, skipRequery) {
         if (force !== true) {
