@@ -1828,8 +1828,10 @@ async function queryStep({
   conditions,
   replacements,
 }) {
+  // `allowed` is part of what's unique so that a starting feature outside of the
+  // restrictions doesn't stand in for a duplicate of it that's within them
   const where = conditions.filter(Boolean);
-  const start = Date.parse(starttime);
+  const start = Date.parse(starttime || "1970-01-01T00:00:00Z");
   const end = Date.parse(endtime);
   if (!Number.isNaN(start) && !Number.isNaN(end))
     // The same features GET /get returns for a time range
@@ -1839,12 +1841,12 @@ async function queryStep({
 
   const path = typeof orderBy === "string" ? orderBy.split(".") : null;
   const [rows] = await sequelize.query(
-    `SELECT ${uniqueBy ? `DISTINCT ON (${uniqueBy})` : ""} id, value, allowed FROM (
+    `SELECT ${uniqueBy ? `DISTINCT ON (${uniqueBy}, allowed)` : ""} id, value, allowed FROM (
       SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${path ? "properties #> ARRAY[:path]" : "NULL"} AS value,
         COALESCE(${where.join(" AND ") || "TRUE"}, FALSE) AS allowed
       FROM ${table}
     ) AS features WHERE allowed OR id = :id
-    ${uniqueBy ? `ORDER BY ${uniqueBy}, (id = :id) DESC, id DESC` : ""};`,
+    ${uniqueBy ? `ORDER BY ${uniqueBy}, allowed, (id = :id) DESC, id DESC` : ""};`,
     { replacements: { ...replacements, id, path, start, end } }
   );
   return sequelize.query(
@@ -2150,7 +2152,7 @@ defineRoute(router, {
                 starttime: req.body.starttime,
                 endtime: req.body.endtime,
                 uniqueBy:
-                  req.body.noDuplicates === true
+                  String(req.body.noDuplicates) === "true"
                     ? result.dataValues.group_id_field != null
                       ? "group_id"
                       : "geom"
