@@ -27,6 +27,7 @@ import ViewerTopBar from './ui/ViewerTopBar'
 import ViewerGraphsLanding from './ui/ViewerGraphsLanding'
 import ViewerModeChooser from './ui/ViewerModeChooser'
 import GraphBuilderView from './ui/GraphBuilderView'
+import ImageFloatingControls from './ui/ImageFloatingControls'
 
 import './Viewer_.css'
 
@@ -124,6 +125,9 @@ let splitMode = false
 let splitGraphIndex = -1
 let resizeObserver = null
 let topBarRoot = null
+let imageHudRoot = null
+let imageHudVisible = false
+let imageHudResetToken = 0
 let landingRoot = null
 let builderRoot = null
 let builderState = null
@@ -216,23 +220,18 @@ function createHostApi() {
             Viewer_.toolBarLoading.css('opacity', visible ? '1' : '0')
         },
         setBaseToolbarVisible: (visible) => {
-            if (!Viewer_.baseToolbar) return
-            Viewer_.baseToolbar.css('display', visible ? 'flex' : 'none')
+            imageHudVisible = Boolean(visible)
+            renderImageHud()
         },
         resetImageAdjustments: () => {
-            $('#Viewer_SettingsSettingsPanel').css('display', 'none')
-            $('#Viewer_SettingsReset').css('display', 'none')
-            $('#osd-settings').removeClass('modified')
-            $('.viewer_rotationslider').val(0)
+            imageHudResetToken += 1
             if (Viewer_.imageViewerMap?.viewport) {
                 Viewer_.imageViewerMap.viewport.setRotation(0)
             }
-            $('.viewer_filterslider_brightness').val(1)
-            $('.viewer_filterslider_contrast').val(1)
-            $('.viewer_filterslider_saturate').val(1)
             $('#viewer .openseadragon-canvas').css({
                 filter: 'none',
             })
+            renderImageHud()
         },
         getActionSlot: () => Viewer_.rendererActions,
         setActionStripVisible: (visible) => {
@@ -737,7 +736,8 @@ async function activateGraphLayer(entry, initialIndex = 0) {
 
 function hideActiveRendererForOverlay() {
     if (host) host.hideActive()
-    if (Viewer_.baseToolbar) Viewer_.baseToolbar.css('display', 'none')
+    imageHudVisible = false
+    renderImageHud()
     if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
     if (Viewer_.actionStrip) Viewer_.actionStrip.css('display', 'none')
     if (splitMode) setSplitMode(false)
@@ -1227,6 +1227,8 @@ var Viewer_ = {
         this.viewer = $('#viewer')
         this.viewer.empty()
         topBarRoot = null
+        imageHudRoot = null
+        imageHudVisible = false
         landingRoot = null
         builderRoot = null
 
@@ -1426,7 +1428,8 @@ var Viewer_ = {
         if (host) {
             host.clear()
         } else {
-            if (this.baseToolbar) this.baseToolbar.css('display', 'none')
+            imageHudVisible = false
+            renderImageHud()
             renderGraphsLanding()
             if (this.imageIntro) this.imageIntro.css('display', 'block')
         }
@@ -1819,6 +1822,46 @@ var Viewer_ = {
     },
 }
 
+function renderImageHud() {
+    if (!Viewer_.baseToolbar || !Viewer_.baseToolbar[0]) return
+    if (!imageHudRoot) {
+        imageHudRoot = createRoot(Viewer_.baseToolbar[0])
+    }
+    imageHudRoot.render(
+        React.createElement(ImageFloatingControls, {
+            visible: imageHudVisible,
+            resetToken: imageHudResetToken,
+            onZoomIn: () => {
+                const vp = Viewer_.imageViewerMap?.viewport
+                if (!vp) return
+                vp.zoomBy(1.25)
+                vp.applyConstraints()
+            },
+            onZoomOut: () => {
+                const vp = Viewer_.imageViewerMap?.viewport
+                if (!vp) return
+                vp.zoomBy(0.8)
+                vp.applyConstraints()
+            },
+            onHome: () => {
+                Viewer_.imageViewerMap?.viewport?.goHome()
+            },
+            onRotationChange: (deg) => {
+                Viewer_.imageViewerMap?.viewport?.setRotation(deg)
+            },
+            onFilterChange: ({ brightness, contrast, saturation }) => {
+                const isDefault =
+                    brightness === 1 && contrast === 1 && saturation === 1
+                $('#viewer .openseadragon-canvas').css({
+                    filter: isDefault
+                        ? 'none'
+                        : `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`,
+                })
+            },
+        })
+    )
+}
+
 function buildToolBar() {
     $('#viewerToolBar').html('')
 
@@ -1833,146 +1876,13 @@ function buildToolBar() {
     $('#viewerToolBar').append(toolBarContainer)
     Viewer_.toolBar = toolBarContainer
 
-    Viewer_.baseToolbar = $('<div>')
-        .attr('class', 'osd-custom-buttons')
-        .css({
-            display: 'none',
-            'flex-direction': 'column',
-            'align-items': 'flex-end',
-        })
+    Viewer_.baseToolbar = $('<div>').attr('class', 'viewerImageHudMount')
     if (Viewer_.primaryPane) {
         Viewer_.primaryPane.append(Viewer_.baseToolbar)
     } else {
         Viewer_.toolBar.append(Viewer_.baseToolbar)
     }
-
-    // prettier-ignore
-    Viewer_.baseToolbar.append($('<div>')
-        .attr('id', 'osd-settings')
-        .css({
-            'display': 'flex',
-            'width': 'auto',
-            'padding': '0px 6px'
-        })
-        .html(
-            [
-                '<div>',
-                    "<div id='Viewer_Settings' class='mmgisButton3' title='Image adjustments' aria-label='Image adjustments' style='height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
-                        "<i class='mdi mdi-tune mdi-18px'></i>",
-                    '</div>',
-                    "<div id='Viewer_SettingsSettings' class='mmgisButton3' title='Toggle adjustment sliders' aria-label='Toggle adjustment sliders' style='height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
-                        "<i class='mdi mdi-menu-down mdi-18px'></i>",
-                    '</div>',
-                    "<div id='Viewer_SettingsReset' class='mmgisButton3' title='Reset image adjustments' aria-label='Reset image adjustments' style='display: none; height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
-                        "<i class='mdi mdi-refresh mdi-18px'></i>",
-                    '</div>',
-                    "<div id='Viewer_SettingsSettingsPanel' style='display: none; position: absolute; top: 100%; right: 0; background: var(--color-a); color: var(--color-f); z-index: 20;'>",
-                        '<ul style="position: absolute; right: 0; list-style-type: none; margin: 4px 0 0 0; padding: 8px 8px 6px 8px; border-radius: 4px; width: min(220px, calc(100cqi - 16px)); max-width: calc(100vw - 32px); box-sizing: border-box; background: var(--color-a); color: var(--color-f); border: 1px solid var(--color-a1-5); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);">',
-                            '<li style="min-height: 22px; line-height: 22px;">',
-                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
-                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Rotation</div>',
-                                    '<input class="viewer_rotationslider slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0" max="360" step="1" value="0" default="0">',
-                                '</div>',
-                            '</li>',
-                            '<li style="min-height: 22px; line-height: 22px;">',
-                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
-                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Brightness</div>',
-                                    '<input class="viewer_filterslider viewer_filterslider_brightness slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0.25" max="2" step="0.05" value="1" default="1">',
-                                '</div>',
-                            '</li>',
-                            '<li style="min-height: 22px; line-height: 22px;">',
-                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
-                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Contrast</div>',
-                                    '<input class="viewer_filterslider viewer_filterslider_contrast slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0.25" max="6" step="0.05" value="1" default="1">',
-                                '</div>',
-                            '</li>',
-                            '<li style="min-height: 22px; line-height: 22px;">',
-                                '<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">',
-                                    '<div style="font-size: 12px; color: var(--color-f); flex: 0 0 auto;">Saturation</div>',
-                                    '<input class="viewer_filterslider viewer_filterslider_saturate slider2" style="background: var(--color-a3); width: 100%; max-width: 116px; min-width: 56px; flex: 1 1 70px;" type="range" min="0" max="2" step="0.05" value="1" default="1">',
-                                '</div>',
-                            '</li>',
-                        '</ul>',
-                    '</div>',
-                '</div>',
-            ].join('')
-        ))
-
-    Viewer_.baseToolbar.append(
-        $('<div>')
-            .attr('id', 'osd-zoomin')
-            .html("<i class='mdi mdi-plus mdi-18px'></i>")
-    )
-    Viewer_.baseToolbar.append(
-        $('<div>')
-            .attr('id', 'osd-zoomout')
-            .html("<i class='mdi mdi-minus mdi-18px'></i>")
-    )
-    Viewer_.baseToolbar.append(
-        $('<div>')
-            .attr('id', 'osd-home')
-            .html("<i class='mdi mdi-home-variant-outline mdi-18px'></i>")
-    )
-
-    $('#Viewer_SettingsSettings, #Viewer_Settings').click(function () {
-        const display = $('#Viewer_SettingsSettingsPanel').css('display')
-        if (display === 'none') {
-            $('#Viewer_SettingsSettingsPanel').css('display', 'inherit')
-            $('#Viewer_SettingsReset').css('display', 'inline')
-        } else {
-            $('#Viewer_SettingsSettingsPanel').css('display', 'none')
-            $('#Viewer_SettingsReset').css('display', 'none')
-        }
-    })
-
-    const updateImageModifiedBadge = () => {
-        const rot = parseFloat($('.viewer_rotationslider').val() || 0)
-        const b = parseFloat($('.viewer_filterslider_brightness').val() || 1)
-        const c = parseFloat($('.viewer_filterslider_contrast').val() || 1)
-        const s = parseFloat($('.viewer_filterslider_saturate').val() || 1)
-        const isModified = rot !== 0 || b !== 1 || c !== 1 || s !== 1
-        $('#osd-settings').toggleClass('modified', isModified)
-    }
-
-    $('.viewer_rotationslider').on('input', function () {
-        Viewer_.imageViewerMap.viewport.setRotation($(this).val())
-        updateImageModifiedBadge()
-    })
-    $('#Viewer_SettingsReset').on('click', function () {
-        $('.viewer_rotationslider').val(0)
-        Viewer_.imageViewerMap.viewport.setRotation(0)
-
-        $('.viewer_filterslider_brightness').val(1)
-        $('.viewer_filterslider_contrast').val(1)
-        $('.viewer_filterslider_saturate').val(1)
-        $('#viewer .openseadragon-canvas').css({
-            filter: 'none',
-        })
-        updateImageModifiedBadge()
-    })
-    $('.viewer_filterslider').on('input', function () {
-        const brightness = $(this).hasClass('viewer_filterslider_brightness')
-            ? $(this).val()
-            : $('.viewer_filterslider_brightness').val()
-        const contrast = $(this).hasClass('viewer_filterslider_contrast')
-            ? $(this).val()
-            : $('.viewer_filterslider_contrast').val()
-        const saturation = $(this).hasClass('viewer_filterslider_saturate')
-            ? $(this).val()
-            : $('.viewer_filterslider_saturate').val()
-
-        $('#viewer .openseadragon-canvas').css({
-            filter:
-                'brightness(' +
-                brightness +
-                ') contrast(' +
-                contrast +
-                ') saturate(' +
-                saturation +
-                ')',
-        })
-        updateImageModifiedBadge()
-    })
+    renderImageHud()
 
     Viewer_.toolBarSelector = $('<div>')
         .attr('id', 'viewer_dropdownselector')

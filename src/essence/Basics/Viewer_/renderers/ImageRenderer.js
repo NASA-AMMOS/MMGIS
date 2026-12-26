@@ -22,10 +22,8 @@ export function createImageRenderer() {
 
         osdMap = window.OpenSeadragon({
             id: 'imageViewerMap',
+            showNavigationControl: false,
             showFullPageControl: false,
-            zoomInButton: 'osd-zoomin',
-            zoomOutButton: 'osd-zoomout',
-            homeButton: 'osd-home',
             showNavigator: true,
             navigatorPosition: 'ABSOLUTE',
             navigatorTop: 'calc( 100% - 135px )',

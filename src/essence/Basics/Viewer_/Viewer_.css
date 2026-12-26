@@ -97,50 +97,173 @@
     z-index: 6;
 }
 
-#viewerPrimaryPane > .osd-custom-buttons {
+.viewerImageHudMount {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    top: 10px;
+    right: 10px;
     z-index: 15;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+    pointer-events: none;
+}
+
+.viewerImageHudRoot {
+    position: relative;
     pointer-events: auto;
 }
 
-#viewerPrimaryPane > .osd-custom-buttons #osd-settings {
-    position: relative;
-    background: var(--color-a);
-    border: 1px solid var(--color-a1-5);
+.viewerImageHudRail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3px;
+    gap: 2px;
     border-radius: 4px;
-    color: var(--color-f);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-#viewerPrimaryPane > .osd-custom-buttons #osd-settings.modified {
-    border-color: var(--color-c);
+    background: color-mix(in srgb, var(--color-a) 88%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--color-a1-5);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
-#viewerPrimaryPane > .osd-custom-buttons #osd-zoomin,
-#viewerPrimaryPane > .osd-custom-buttons #osd-zoomout,
-#viewerPrimaryPane > .osd-custom-buttons #osd-home {
-    width: 28px;
-    height: 28px;
+.viewerImageHudBtnWrap {
+    position: relative;
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--color-a);
-    border: 1px solid var(--color-a1-5);
-    border-radius: 4px;
-    color: var(--color-f);
-    cursor: pointer;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
-#viewerPrimaryPane > .osd-custom-buttons #osd-zoomin:hover,
-#viewerPrimaryPane > .osd-custom-buttons #osd-zoomout:hover,
-#viewerPrimaryPane > .osd-custom-buttons #osd-home:hover {
-    background: var(--color-a1);
+
+.viewerImageHudBtn {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    border-radius: 3px !important;
+    color: var(--color-a5) !important;
+}
+
+.viewerImageHudBtn:hover {
+    color: var(--color-f) !important;
+}
+
+.viewerImageHudBtn.active {
+    background: color-mix(in srgb, var(--color-c) 16%, transparent) !important;
+    color: var(--color-c) !important;
+}
+
+.viewerImageHudModDot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-c);
+    box-shadow: 0 0 0 1.5px var(--color-a);
+    pointer-events: none;
+}
+
+.viewerImageHudDivider {
+    width: calc(100% - 8px);
+    height: 1px;
+    background: var(--color-a1-5);
+    margin: 2px 0;
+}
+
+.viewerImageAdjustPopover {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 8px);
+    width: min(224px, calc(100cqi - 60px));
+    max-width: calc(100vw - 64px);
+    box-sizing: border-box;
+    padding: 9px 11px 10px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--color-a) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--color-a1-5);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.28);
     color: var(--color-f);
+    z-index: 20;
+}
+
+.viewerImageAdjustHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--color-a1-5);
+}
+
+.viewerImageAdjustTitle {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-h);
+}
+
+.viewerImageAdjustReset {
+    height: 22px !important;
+    padding: 0 7px !important;
+    font-size: 10.5px !important;
+    gap: 4px !important;
+}
+
+.viewerImageAdjustRow {
+    margin-bottom: 8px;
+}
+
+.viewerImageAdjustRow:last-child {
+    margin-bottom: 0;
+}
+
+.viewerImageAdjustMeta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    margin-bottom: 2px;
+}
+
+.viewerImageAdjustLabel {
+    color: var(--color-a5);
+    font-weight: 500;
+}
+
+.viewerImageAdjustVal {
+    font-variant-numeric: tabular-nums;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--color-f);
+}
+
+.viewerImageAdjustVal.changed {
+    color: var(--color-c);
+}
+
+.viewerImageQuickRot {
+    display: flex;
+    gap: 4px;
+    margin-top: 5px;
+}
+
+.viewerImageQuickRotBtn {
+    flex: 1;
+    border: 1px solid var(--color-a1-5);
+    background: var(--color-a1);
+    color: var(--color-a5);
+    font-size: 10px;
+    font-weight: 500;
+    border-radius: 3px;
+    padding: 2px 0;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.viewerImageQuickRotBtn:hover,
+.viewerImageQuickRotBtn.active {
+    border-color: var(--color-c);
+    color: var(--color-c);
+    background: color-mix(in srgb, var(--color-c) 14%, transparent);
 }
 
 #viewerRendererActions {
