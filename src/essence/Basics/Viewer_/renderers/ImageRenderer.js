@@ -105,7 +105,7 @@ export function createImageRenderer() {
         }
         setTimeout(() => {
             if (osdMap && osdMap.viewport) {
-                osdMap.viewport.fitBounds(osdMap.viewport.getHomeBounds(), true)
+                osdMap.viewport.applyConstraints(true)
             }
         }, 10)
     }

@@ -11,7 +11,11 @@ export function buildPieOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
     const catField = config.categoryField || config.xField || config.seriesField || config.groupBy
     const valField = config.valueField || config.yField || null
-    const aggMode = config.aggregate || (valField ? 'sum' : 'count')
+    const aggMode = valField
+        ? config.aggregate && config.aggregate !== 'count'
+            ? config.aggregate
+            : 'sum'
+        : 'count'
     const activeIds = getActiveFeatureIdSet(selection, config)
 
     const grouped = groupAndAggregateRows(rows, catField, valField, aggMode)
@@ -23,7 +27,13 @@ export function buildPieOption(data, selection = {}, config = {}) {
             featureIds: b.featureIds,
             selected: hasActive,
             itemStyle: hasActive
-                ? { borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
+                ? {
+                      color: b.mapColor || undefined,
+                      borderColor: HIGHLIGHT_COLOR,
+                      borderWidth: 2.5,
+                  }
+                : b.mapColor
+                ? { color: b.mapColor }
                 : undefined,
         }
     })
@@ -44,10 +54,17 @@ export function buildPieOption(data, selection = {}, config = {}) {
             {
                 name: catField || 'Categories',
                 type: 'pie',
-                radius: config.donut === false ? '65%' : ['38%', '68%'],
-                center: ['50%', '48%'],
+                radius: config.donut === false ? '56%' : ['32%', '56%'],
+                center: ['50%', '46%'],
+                avoidLabelOverlap: true,
                 selectedMode: 'single',
-                label: { color: '#ddd', fontSize: 11 },
+                label: {
+                    color: '#ddd',
+                    fontSize: 11,
+                    overflow: 'truncate',
+                    width: 84,
+                },
+                labelLine: { length: 10, length2: 8 },
                 data: slices,
             },
         ],

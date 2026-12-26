@@ -54,16 +54,31 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
         })
     }
 
+    const sortCats = (arr) => {
+        const allNum = arr.length > 1 && arr.every((v) => toFiniteNumber(v) != null)
+        return allNum
+            ? [...arr].sort((a, b) => Number(a) - Number(b))
+            : arr
+    }
+    const sortedX = sortCats(xCats)
+    const sortedY = sortCats(yCats)
+    const xRemap = new Map(sortedX.map((v, i) => [v, i]))
+    const yRemap = new Map(sortedY.map((v, i) => [v, i]))
+    const remappedCells = cells.map((c) => ({
+        ...c,
+        value: [xRemap.get(xCats[c.value[0]]), yRemap.get(yCats[c.value[1]]), c.value[2]],
+    }))
+
     const axes = cartesianAxes(config, 'category')
-    axes.xAxis.data = xCats
+    axes.xAxis.data = sortedX
     axes.yAxis.type = 'category'
-    axes.yAxis.data = yCats
+    axes.yAxis.data = sortedY
 
     return {
         ...baseThemeOption(config),
         grid: {
             left: 68,
-            right: 54,
+            right: 78,
             top: config.title ? 40 : 20,
             bottom: 44,
         },
@@ -73,7 +88,7 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
             {
                 name: valueField || 'Value',
                 type: 'heatmap',
-                data: cells,
+                data: remappedCells,
                 emphasis: {
                     itemStyle: {
                         shadowBlur: 8,

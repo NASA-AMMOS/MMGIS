@@ -2,16 +2,18 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--color-a-5);
+    background: var(--color-a, #1d1f20);
+    container-type: inline-size;
+    container-name: viewer;
 }
 
-/* Band 1: Unified VSCode-style Item Tab Strip */
+/* Band 1: Unified Item Tab Strip */
 #viewerChromeTop {
     display: none;
     height: auto;
-    min-height: 36px;
-    background: var(--color-a-5);
-    border-bottom: 1px solid var(--color-a1);
+    min-height: 32px;
+    background: var(--color-a, #1d1f20);
+    border-bottom: 1px solid var(--color-a1-5, #2a2d2f);
     align-items: stretch;
     justify-content: space-between;
     z-index: 6;
@@ -85,12 +87,12 @@
 #viewerActionStrip {
     display: none;
     min-height: 30px;
-    background: var(--color-m3, #1b1d1e);
-    border-bottom: 1px solid var(--color-a1);
+    background: var(--color-a, #1d1f20);
+    border-bottom: 1px solid var(--color-a1-5, #2a2d2f);
     padding: 3px 8px;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
     z-index: 6;
 }
@@ -302,8 +304,8 @@
     display: none;
     height: 24px;
     min-height: 24px;
-    background: var(--color-a-5);
-    border-top: 1px solid var(--color-a1);
+    background: var(--color-a, #1d1f20);
+    border-top: 1px solid var(--color-a1-5, #2a2d2f);
     padding: 0 8px;
     align-items: center;
     justify-content: space-between;
@@ -583,11 +585,12 @@
     position: relative;
     inset: auto;
     order: -1;
-    flex: 0 0 auto;
-    max-height: 46%;
+    flex: 0 1 auto;
+    max-height: 52%;
+    overflow: hidden;
     border-bottom: 1px solid var(--color-c, #08aeea);
-    background: var(--color-a-5, #0f1010);
-    padding: 8px 10px;
+    background: var(--color-a, #1d1f20);
+    padding: 0;
 }
 .viewerGraphBuilder {
     width: 100%;
@@ -783,23 +786,29 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
 }
 .viewerBreadcrumbSep {
     color: var(--color-a4, #6c7278);
     font-size: 11px;
     padding: 0 2px;
     user-select: none;
+    flex-shrink: 0;
 }
 .viewerBreadcrumbBtn {
-    padding: 2px 6px !important;
+    padding: 2px 5px !important;
     min-height: 24px !important;
-    font-size: 11.5px !important;
+    font-size: 11px !important;
     color: var(--color-a5, #b4bcc2) !important;
     white-space: nowrap;
+    max-width: 115px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .viewerBreadcrumbBtn:hover {
-    color: #fff !important;
+    color: var(--color-f, #fff) !important;
 }
 .viewerBreadcrumbCurrent {
     font-size: 11.5px;
@@ -809,6 +818,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 140px;
 }
 .viewerBreadcrumbText {
     font-size: 11.5px;
@@ -817,14 +827,50 @@
     white-space: nowrap;
 }
 .viewerItemSelectWrap {
-    min-width: 130px;
-    max-width: 240px;
-    flex: 1 1 130px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 135px;
+    max-width: 260px;
+    flex: 1 1 150px;
     overflow: hidden;
 }
 .viewerSplitSelectWrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     min-width: 120px;
-    max-width: 180px;
+    max-width: 190px;
+}
+.viewerPaneBadge {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: var(--color-h, #dbb658);
+    background: var(--color-a1, #26292b);
+    border: 1px solid var(--color-a1-5, #33373a);
+    border-radius: 4px;
+    padding: 2px 4px;
+    flex-shrink: 0;
+}
+.viewerActionIconBtn {
+    width: 26px !important;
+    height: 26px !important;
+    padding: 0 !important;
+    border-radius: 4px !important;
+    color: var(--color-a5, #b4bcc2) !important;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+}
+.viewerActionIconBtn:hover {
+    background: var(--color-a1, #26292b) !important;
+    color: var(--color-f, #fff) !important;
+    border-color: var(--color-a1-5, #33373a) !important;
+}
+.viewerActionIconBtn.active {
+    background: var(--color-c, #08aeea) !important;
+    color: #fff !important;
+    border-color: var(--color-c, #08aeea) !important;
 }
 
 /* Drill-Down Landing (Pick Layer -> Layer Graphs + Ad-Hoc) */
@@ -863,19 +909,21 @@
 .viewerLandingList {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
 }
 .viewerLandingRowBtn {
     width: 100%;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
-    gap: 10px;
-    padding: 9px 11px !important;
+    gap: 8px;
+    padding: 7px 10px !important;
     height: auto !important;
+    min-height: 36px !important;
+    border-radius: 4px !important;
     text-align: left;
     background: var(--color-a, #1d1f20) !important;
-    border: 1px solid var(--color-a1, #3a3e40) !important;
+    border: 1px solid var(--color-a1-5, #2f3335) !important;
 }
 .viewerLandingRowBtn:hover {
     border-color: var(--color-c, #08aeea) !important;
@@ -993,13 +1041,27 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    padding: 18px 16px;
+    padding: 20px 18px;
     text-align: center;
+    border: 1px dashed var(--color-a2, #3a3e40);
+    border-radius: 4px;
+    background: var(--color-a, #1d1f20);
 }
-.viewerGraphEmptyText {
-    font-size: 12.5px;
+.viewerGraphEmptyIcon {
+    color: var(--color-a4, #7c848a);
+}
+.viewerGraphEmptyMsg {
+    font-size: 12px;
     color: var(--color-a5, #b4bcc2);
-    max-width: 320px;
+    max-width: 300px;
+    line-height: 1.4;
+}
+.viewerGraphEmptyActions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
 }
 
 /* =========================================================================
@@ -1047,16 +1109,31 @@
     flex: 0 0 auto;
     max-height: 52%;
     overflow-y: auto;
-    padding: 10px 12px 12px;
-    border-top: 1px solid var(--color-a2, #3a3e40);
+    padding: 8px 10px 10px;
+    border-top: 1px solid var(--color-a1-5, #2f3335);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
-.viewerBuilderOverlay.docked .viewerBuilderBody {
-    flex: 1;
+#viewerBuilderOverlay.docked .viewerBuilderOptA {
+    height: auto;
+    max-height: 100%;
+    background: var(--color-a, #1d1f20);
+}
+#viewerBuilderOverlay.docked .viewerBuilderBody {
+    flex: 1 1 auto;
     max-height: none;
     border-top: none;
+    padding: 8px 10px;
+}
+.viewerBuilderAxisChecks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 6px 8px;
+    border: 1px solid var(--color-a1-5, #2f3335);
+    border-radius: 4px;
+    background: var(--color-a-5, #141617);
 }
 .viewerBuilderSection {
     display: flex;
@@ -1216,12 +1293,22 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 4px 8px;
-    min-height: 34px;
-    background: var(--color-a-5, #0f1010);
-    border-bottom: 1px solid var(--color-a1, #26292b);
+    gap: 4px;
+    padding: 3px 8px;
+    min-height: 32px;
+    background: var(--color-a, #1d1f20);
+    border-bottom: 1px solid var(--color-a1-5, #2a2d2f);
     box-sizing: border-box;
+    position: relative;
+}
+.viewerModeStrip.hasScrollLeft .viewerModeStripTabs {
+    mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 100%);
+}
+.viewerModeStrip.hasScrollRight .viewerModeStripTabs {
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 14px), transparent 100%);
+}
+.viewerModeStrip.hasScrollLeft.hasScrollRight .viewerModeStripTabs {
+    mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
 .viewerModeStripScrollBtn {
     flex: 0 0 auto;
@@ -1267,6 +1354,12 @@
 }
 .viewerModeTabCount {
     margin-left: 1px;
+}
+.viewerModeTab.active .viewerModeTabCount,
+.viewerModeTab.active:hover .viewerModeTabCount {
+    background: rgba(0, 0, 0, 0.24) !important;
+    color: #fff !important;
+    border-color: rgba(255, 255, 255, 0.3) !important;
 }
 .viewerModeStripPills {
     display: flex;
@@ -1396,4 +1489,36 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Container-query responsiveness for 2-Pane Split & Narrow Builder */
+@container viewer (max-width: 560px) {
+    #viewerCanvasArea {
+        flex-direction: column;
+    }
+    #viewerPrimaryPane {
+        width: 100%;
+        height: auto;
+        min-height: 0;
+    }
+    #viewerSplitPane {
+        width: 100%;
+        height: auto;
+        min-height: 0;
+        border-left: none;
+        border-top: 1px solid var(--color-a1-5, #2f3335);
+    }
+}
+
+@container viewer (max-width: 340px) {
+    .viewerBuilderPrimaryStrip {
+        grid-template-columns: repeat(3, 1fr);
+    }
+    .viewerBuilderAxisSwapRow,
+    .viewerBuilderTwoCol {
+        grid-template-columns: 1fr;
+    }
+    .viewerBuilderSwapBtn {
+        justify-self: center;
+    }
 }

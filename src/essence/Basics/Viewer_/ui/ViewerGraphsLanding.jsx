@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Button, Chip } from '../../../../design-system/components'
 import { CHART_ICONS } from '../graph/GraphBuilder'
 
@@ -35,7 +35,7 @@ function MultiLayerGraphCard({ entry, onClick }) {
                 <Chip size="sm" variant="warning">
                     Multi-Layer
                 </Chip>
-                <span className="viewerLandingChevron">→</span>
+                <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
             </span>
         </Button>
     )
@@ -57,6 +57,18 @@ export default function ViewerGraphsLanding({
     onSelectMultiLayerGraph,
     onOpenAdhoc,
 }) {
+    const [loadingLayerName, setLoadingLayerName] = useState(null)
+
+    const handleLayerClick = async (entry) => {
+        if (!entry.isOn) {
+            setLoadingLayerName(entry.layerName)
+        }
+        try {
+            await onSelectLayer?.(entry)
+        } finally {
+            setLoadingLayerName(null)
+        }
+    }
     // Step 2: Layer's available graphs + optional Custom Graph card at the bottom
     if (selectedLayer) {
         const singleGraphs = (selectedLayer.graphs || []).filter(
@@ -123,7 +135,7 @@ export default function ViewerGraphsLanding({
                                             </span>
                                         </span>
                                     </span>
-                                    <span className="viewerLandingChevron">→</span>
+                                    <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
                                 </Button>
                             )
                         })}
@@ -164,7 +176,7 @@ export default function ViewerGraphsLanding({
                                     </span>
                                 </span>
                             </span>
-                            <span className="viewerLandingChevron">→</span>
+                            <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
                         </Button>
                     </>
                 )}
@@ -192,42 +204,64 @@ export default function ViewerGraphsLanding({
                                 mg.layerNames.includes(entry.layerName)
                         ).length
                         const graphCount = ownCount + multiCount
+                        const isLoading = loadingLayerName === entry.layerName
+                        const presetPart =
+                            graphCount > 0
+                                ? `${graphCount} ${
+                                      graphCount === 1 ? 'preset' : 'presets'
+                                  }`
+                                : null
+                        const customPart = entry.customGraphsEnabled
+                            ? 'Custom'
+                            : null
+                        const featPart =
+                            !presetPart && entry.featureCount > 0
+                                ? `${entry.featureCount} ${
+                                      entry.featureCount === 1
+                                          ? 'feature'
+                                          : 'features'
+                                  }`
+                                : null
+                        const subtitle = isLoading
+                            ? 'Turning layer on…'
+                            : [presetPart, featPart, customPart]
+                                  .filter(Boolean)
+                                  .join(' · ') || 'Custom Graphs'
                         return (
                             <Button
                                 key={entry.layerName}
                                 variant="ghost"
                                 size="md"
+                                disabled={isLoading}
                                 className="viewerLandingRowBtn"
-                                onClick={() => onSelectLayer(entry)}
+                                onClick={() => handleLayerClick(entry)}
                             >
                                 <span className="viewerLandingRowMeta">
                                     <span className="viewerLandingRowTitle">
                                         {entry.displayName}
                                     </span>
                                     <span className="viewerLandingRowSub">
-                                        {graphCount > 0
-                                            ? `${graphCount} preset ${
-                                                  graphCount === 1
-                                                      ? 'graph'
-                                                      : 'graphs'
-                                              }`
-                                            : entry.featureCount > 0
-                                            ? `${entry.featureCount} ${
-                                                  entry.featureCount === 1
-                                                      ? 'feature'
-                                                      : 'features'
-                                              } · custom graph`
-                                            : 'Custom graphs enabled'}
+                                        {subtitle}
                                     </span>
                                 </span>
                                 <span className="viewerLandingRowRight">
                                     <Chip
                                         size="sm"
-                                        variant={entry.isOn ? 'success' : 'default'}
+                                        variant={
+                                            isLoading
+                                                ? 'accent'
+                                                : entry.isOn
+                                                ? 'success'
+                                                : 'default'
+                                        }
                                     >
-                                        {entry.isOn ? 'ON' : 'OFF'}
+                                        {isLoading
+                                            ? 'Loading'
+                                            : entry.isOn
+                                            ? 'ON'
+                                            : 'OFF'}
                                     </Chip>
-                                    <span className="viewerLandingChevron">→</span>
+                                    <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
                                 </span>
                             </Button>
                         )

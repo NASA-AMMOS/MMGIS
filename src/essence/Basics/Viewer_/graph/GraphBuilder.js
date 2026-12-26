@@ -149,9 +149,15 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
     //    or directly from raw feature properties.
     const stats = new Map()
     let hasZ = false
+    const parentKeys = new Set()
 
     const propObjects = []
     if (arrayProperty) {
+        for (const f of sample.slice(0, 20)) {
+            if (f?.properties && typeof f.properties === 'object') {
+                Object.keys(f.properties).forEach((k) => parentKeys.add(k))
+            }
+        }
         const expanded = featuresToRows(sample.slice(0, 50), { arrayProperty })
         for (const row of expanded.slice(0, 400)) {
             if (row?.values && typeof row.values === 'object') {
@@ -194,7 +200,14 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
             if (val === null || val === undefined || val === '') continue
             let s = stats.get(key)
             if (!s) {
-                s = { num: 0, str: 0, time: 0, arr: 0, total: 0 }
+                s = {
+                    num: 0,
+                    str: 0,
+                    time: 0,
+                    arr: 0,
+                    total: 0,
+                    distinct: new Set(),
+                }
                 stats.set(key, s)
             }
             s.total += 1
@@ -204,6 +217,7 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
                 // Skip nested objects in flat dropdowns
             } else if (toFiniteNumber(val) !== null && typeof val !== 'boolean') {
                 s.num += 1
+                if (s.distinct.size < 60) s.distinct.add(String(val))
             } else if (
                 typeof val === 'string' &&
                 ISO_DATE_RE.test(val.trim()) &&
@@ -212,6 +226,7 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
                 s.time += 1
             } else {
                 s.str += 1
+                if (s.distinct.size < 60) s.distinct.add(String(val))
             }
         }
     }
@@ -237,6 +252,31 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
             categorical.push(key)
         }
     }
+
+    // Prefer child-row varying fields over constant inherited parent fields when expanding arrays/datasets
+    if (arrayProperty && propObjects.length > 1) {
+        const scoreNumeric = (k) => {
+            const s = stats.get(k)
+            const isChild = !parentKeys.has(k)
+            const varies = (s?.distinct?.size || 0) > 1
+            return (isChild ? 2 : 0) + (varies ? 1 : 0)
+        }
+        numeric.sort((a, b) => scoreNumeric(b) - scoreNumeric(a))
+    }
+
+    // Prefer low-cardinality grouping fields (2..20 unique values) before unique name/ID columns
+    const isNameLike = (k) => /^(name|title|label|id|fid|uid|description)$/i.test(k)
+    const catRank = (k) => {
+        const s = stats.get(k)
+        const d = s?.distinct?.size || 0
+        const total = s?.total || 1
+        const isGroupable = d >= 2 && d <= Math.min(20, Math.max(2, total - 1))
+        if (isGroupable && !isNameLike(k)) return 0
+        if (isGroupable) return 1
+        if (!isNameLike(k) && d > 1) return 2
+        return 3
+    }
+    categorical.sort((a, b) => catRank(a) - catRank(b))
 
     const virtual = ['$lon', '$lat']
     if (hasZ) virtual.push('$depth')
@@ -549,9 +589,16 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
             base.title ||
             `${type === 'radar' ? 'Radar' : 'Parallel'} (${cfg.fields.length} fields)`
     } else if (type === 'polar') {
-        cfg.xField = base.xField || numOrCoord[0] || '$lon'
-        if (numOrCoord[1]) cfg.yField = base.yField || numOrCoord[1]
-        cfg.title = base.title || `${formatFieldLabel(cfg.xField)} Polar`
+        cfg.angleField =
+            base.angleField || base.xField || numOrCoord[0] || '$lon'
+        cfg.xField = cfg.angleField
+        const mag = base.valueField || base.yField || numOrCoord[1] || ''
+        if (mag) {
+            cfg.valueField = mag
+            cfg.yField = mag
+        }
+        cfg.title =
+            base.title || `${formatFieldLabel(cfg.angleField)} Polar`
     } else if (type === 'heatmap') {
         cfg.xField = base.xField || cat[0] || numOrCoord[0] || '$lon'
         cfg.yField = base.yField || cat[1] || numOrCoord[1] || '$lat'
@@ -559,14 +606,45 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         cfg.title =
             base.title ||
             `${formatFieldLabel(cfg.xField)} × ${formatFieldLabel(cfg.yField)}`
-    } else if (type === 'sunburst' || type === 'treemap' || type === 'sankey') {
-        cfg.hierarchyFields =
-            Array.isArray(base.hierarchyFields) && base.hierarchyFields.length >= 2
-                ? base.hierarchyFields
-                : cat.slice(0, 3)
+    } else if (type === 'sunburst' || type === 'treemap') {
+        const first =
+            base.categoryField ||
+            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[0]) ||
+            cat[0] ||
+            numOrCoord[0] ||
+            ''
+        const second =
+            base.subCategoryField ||
+            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[1]) ||
+            cat.find((c) => c !== first) ||
+            ''
+        cfg.categoryField = first
+        if (second) cfg.subCategoryField = second
+        if (base.valueField) cfg.valueField = base.valueField
+        cfg.hierarchyFields = [first, second].filter(Boolean)
         cfg.title =
             base.title ||
             `${type.charAt(0).toUpperCase() + type.slice(1)} (${cfg.hierarchyFields.join(' → ')})`
+    } else if (type === 'sankey') {
+        const src =
+            base.sourceField ||
+            (Array.isArray(base.stageFields) && base.stageFields[0]) ||
+            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[0]) ||
+            cat[0] ||
+            ''
+        const tgt =
+            base.targetField ||
+            (Array.isArray(base.stageFields) && base.stageFields[1]) ||
+            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[1]) ||
+            cat.find((c) => c !== src) ||
+            ''
+        cfg.sourceField = src
+        cfg.targetField = tgt
+        if (base.valueField) cfg.valueField = base.valueField
+        cfg.stageFields = [src, tgt].filter(Boolean)
+        cfg.hierarchyFields = cfg.stageFields
+        cfg.title =
+            base.title || `Sankey (${cfg.stageFields.join(' → ')})`
     }
 
     return cfg

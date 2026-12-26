@@ -379,9 +379,9 @@ test.describe('Viewer GraphConfig', () => {
         const items = layerGraphsToItems(layerData, 'Samples')
         expect(items).toHaveLength(2)
         expect(items[0].type).toBe('graph')
-        expect(items[0].name).toBe('Temp Trend [Graph]')
+        expect(items[0].name).toBe('Temp Trend')
         expect(items[0].config.scope).toBe('feature')
-        expect(items[1].name).toBe('Phylogeny [Graph]')
+        expect(items[1].name).toBe('Phylogeny')
         expect(items[1].config.source).toBe('tree')
         expect(items[1].config.scope).toBe('layer')
 

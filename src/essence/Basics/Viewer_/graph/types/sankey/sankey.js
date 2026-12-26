@@ -75,13 +75,20 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
         }
     }
 
+    const maxDepth = Math.max(0, stages.length - 1)
     const nodes = Array.from(nodeMap.values()).map((n) => {
         const baseColor = colorMap && colorMap[n.displayName] ? colorMap[n.displayName] : undefined
+        const isLastStage = n.depth >= maxDepth && maxDepth > 0
         return {
             name: n.name,
             depth: n.depth,
             featureIds: n.featureIds,
-            label: { formatter: () => n.displayName, color: '#ddd', fontSize: 11 },
+            label: {
+                formatter: () => n.displayName,
+                color: '#ddd',
+                fontSize: 11,
+                position: isLastStage ? 'left' : 'right',
+            },
             itemStyle: n.hasActive
                 ? { color: baseColor || HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 2 }
                 : baseColor
@@ -112,8 +119,8 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
                 type: 'sankey',
                 top: config.title ? 40 : 16,
                 bottom: 16,
-                left: 16,
-                right: 96,
+                left: 14,
+                right: 14,
                 emphasis: { focus: 'adjacency' },
                 lineStyle: { color: 'gradient', curveness: 0.5 },
                 data: nodes,

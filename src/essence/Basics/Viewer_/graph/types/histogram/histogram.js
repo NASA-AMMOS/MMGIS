@@ -123,6 +123,9 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
     )
     axes.xAxis.data = labels
     axes.xAxis.axisLabel = { ...axes.xAxis.axisLabel, rotate: labels.length > 8 ? 30 : 0 }
+    if (!usePercent) {
+        axes.yAxis.minInterval = 1
+    }
 
     return {
         ...baseThemeOption(config),

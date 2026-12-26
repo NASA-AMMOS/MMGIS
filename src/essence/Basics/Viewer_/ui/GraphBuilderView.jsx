@@ -112,7 +112,59 @@ function getChartFieldSpec(chartType) {
             return {
                 x: null,
                 y: null,
-                color: null,
+                isMultiAxis: true,
+                color: {
+                    key: 'labelField',
+                    label: 'Series Label',
+                    pool: 'cat',
+                    noneLabel: '(Auto)',
+                },
+                more: [],
+            }
+        case 'treemap':
+            return {
+                x: { key: 'categoryField', label: 'Category', pool: 'cat' },
+                y: {
+                    key: 'subCategoryField',
+                    label: 'Sub-Category (opt.)',
+                    pool: 'cat',
+                    optional: true,
+                },
+                color: {
+                    key: 'valueField',
+                    label: 'Size By',
+                    pool: 'numCoord',
+                    noneLabel: 'Count',
+                },
+                more: [],
+            }
+        case 'sunburst':
+            return {
+                x: { key: 'categoryField', label: 'Inner Ring', pool: 'cat' },
+                y: {
+                    key: 'subCategoryField',
+                    label: 'Outer Ring (opt.)',
+                    pool: 'cat',
+                    optional: true,
+                },
+                color: {
+                    key: 'valueField',
+                    label: 'Size By',
+                    pool: 'numCoord',
+                    noneLabel: 'Count',
+                },
+                more: [],
+            }
+        case 'sankey':
+            return {
+                x: { key: 'sourceField', label: 'Source Stage', pool: 'cat' },
+                y: { key: 'targetField', label: 'Target Stage', pool: 'cat' },
+                color: {
+                    key: 'valueField',
+                    label: 'Flow Weight',
+                    pool: 'numCoord',
+                    noneLabel: 'Count',
+                },
                 more: [],
             }
         case 'heatmap':
@@ -151,6 +203,7 @@ export default function GraphBuilderView({
     featureLabel = null,
     featureLayerName = null,
     isEditMode = false,
+    isCustomGraph = false,
     onEnsureLayerLoaded,
     onLiveChange,
     onApply,
@@ -440,7 +493,25 @@ export default function GraphBuilderView({
         if (!newScope || (newScope === 'feature' && !hasLayerFeature)) return
         wantedFeatureScopeRef.current = newScope === 'feature'
         setScope(newScope)
-        const nextCfg = { ...config, scope: newScope }
+        let nextCfg = { ...config, scope: newScope }
+        // Reset auto-selected dataset/feature row source when returning to layer/viewport scope
+        if (
+            newScope !== 'feature' &&
+            config.arrayProperty &&
+            (config.arrayProperty === '_dataset.results' ||
+                config.arrayProperty === '_geodataset.results')
+        ) {
+            const flatFields = inspectLayerFields(
+                inspectionFeatures,
+                currentLayer?.layerData,
+                { arrayProperty: null }
+            )
+            nextCfg = buildDefaultConfigForType(chartType, flatFields, {
+                scope: newScope,
+                includeZero: config.includeZero,
+            })
+            delete nextCfg.arrayProperty
+        }
         setConfig(nextCfg)
         pushLive(nextCfg, newScope)
     }
@@ -494,23 +565,71 @@ export default function GraphBuilderView({
         if (chartType === 'bar' && key === 'yField') {
             nextCfg.aggregate = cleanVal ? 'sum' : 'count'
         }
+        if (chartType === 'pie' && key === 'valueField') {
+            nextCfg.aggregate = cleanVal ? 'sum' : 'count'
+        }
+        if (chartType === 'polar') {
+            if (key === 'angleField') nextCfg.xField = cleanVal
+            if (key === 'valueField') nextCfg.yField = cleanVal
+        }
+        if (chartType === 'treemap' || chartType === 'sunburst') {
+            const cat =
+                key === 'categoryField' ? cleanVal : nextCfg.categoryField
+            const sub =
+                key === 'subCategoryField' ? cleanVal : nextCfg.subCategoryField
+            nextCfg.hierarchyFields = [cat, sub].filter(Boolean)
+        }
+        if (chartType === 'sankey') {
+            const src = key === 'sourceField' ? cleanVal : nextCfg.sourceField
+            const tgt = key === 'targetField' ? cleanVal : nextCfg.targetField
+            nextCfg.stageFields = [src, tgt].filter(Boolean)
+            nextCfg.hierarchyFields = nextCfg.stageFields
+        }
         if (key === 'groupBy') {
             nextCfg.categoryField = cleanVal
             nextCfg.xField = cleanVal
         }
-        if (key === 'categoryField') {
+        if (key === 'categoryField' && chartType !== 'treemap' && chartType !== 'sunburst') {
             nextCfg.groupBy = cleanVal
             nextCfg.xField = cleanVal
         }
         // Keep title synced for default ad-hoc titles
-        const xVal = nextCfg.xField || nextCfg.valueField || nextCfg.groupBy || nextCfg.categoryField
-        const yVal = nextCfg.yField
+        const xVal =
+            nextCfg.xField ||
+            nextCfg.angleField ||
+            nextCfg.sourceField ||
+            nextCfg.valueField ||
+            nextCfg.groupBy ||
+            nextCfg.categoryField
+        const yVal = nextCfg.yField || nextCfg.targetField
         if (!initialConfig?.title) {
             if (chartType === 'histogram' && xVal) {
                 nextCfg.title = `${formatFieldLabel(xVal)} Distribution`
             } else if (xVal && yVal) {
                 nextCfg.title = `${formatFieldLabel(xVal)} vs ${formatFieldLabel(yVal)}`
             }
+        }
+        setConfig(nextCfg)
+        pushLive(nextCfg, scope)
+    }
+
+    const handleToggleMultiAxisField = (fieldName, checked) => {
+        const current = Array.isArray(config.fields)
+            ? config.fields
+            : Array.isArray(config.indicators)
+            ? config.indicators
+            : Array.isArray(config.dimensions)
+            ? config.dimensions
+            : (fields.numeric || []).slice(0, 6)
+        let next = checked
+            ? Array.from(new Set([...current, fieldName]))
+            : current.filter((f) => f !== fieldName)
+        if (next.length < 2) return
+        const nextCfg = {
+            ...config,
+            fields: next,
+            ...(chartType === 'radar' ? { indicators: next } : {}),
+            ...(chartType === 'parallel' ? { dimensions: next } : {}),
         }
         setConfig(nextCfg)
         pushLive(nextCfg, scope)
@@ -689,11 +808,54 @@ export default function GraphBuilderView({
         }
     }, [])
 
-    const xVal = fieldSpec.x ? config[fieldSpec.x.key] || '__none__' : '__none__'
-    const yVal = fieldSpec.y ? config[fieldSpec.y.key] || '__none__' : '__none__'
+    const xOptions = fieldSpec.x
+        ? buildFieldOptions(fieldSpec.x.pool, fieldSpec.x.optional)
+        : []
+    const yOptions = fieldSpec.y
+        ? buildFieldOptions(fieldSpec.y.pool, fieldSpec.y.optional)
+        : []
+    const colorOptions = fieldSpec.color
+        ? buildFieldOptions(
+              fieldSpec.color.pool,
+              true,
+              fieldSpec.color.noneLabel || 'Match Map Style'
+          )
+        : []
+
+    const rawX = fieldSpec.x ? config[fieldSpec.x.key] : null
+    const rawY = fieldSpec.y ? config[fieldSpec.y.key] : null
+    const xVal = fieldSpec.x
+        ? rawX && xOptions.some((o) => o.value === rawX)
+            ? rawX
+            : fieldSpec.x.optional
+            ? '__none__'
+            : xOptions[0]?.value || ''
+        : ''
+    const yVal = fieldSpec.y
+        ? rawY && yOptions.some((o) => o.value === rawY)
+            ? rawY
+            : fieldSpec.y.optional
+            ? '__none__'
+            : yOptions[0]?.value || ''
+        : ''
     const colorVal = fieldSpec.color
-        ? config[fieldSpec.color.key] || '__none__'
+        ? config[fieldSpec.color.key] &&
+          colorOptions.some((o) => o.value === config[fieldSpec.color.key])
+            ? config[fieldSpec.color.key]
+            : '__none__'
         : '__none__'
+
+    const activeMultiAxes = useMemo(() => {
+        if (!fieldSpec.isMultiAxis) return []
+        const list = Array.isArray(config.fields)
+            ? config.fields
+            : Array.isArray(config.indicators)
+            ? config.indicators
+            : Array.isArray(config.dimensions)
+            ? config.dimensions
+            : (fields.numeric || []).slice(0, 6)
+        return list
+    }, [fieldSpec.isMultiAxis, config.fields, config.indicators, config.dimensions, fields.numeric])
 
     return (
         <div className="viewerBuilderOptA">
@@ -736,14 +898,20 @@ export default function GraphBuilderView({
             <div className="viewerBuilderBody">
                 {isEditMode && (
                     <div className="viewerBuilderHeader">
-                        <span className="viewerBuilderTitle">Edit Graph (Live)</span>
-                        <IconButton
-                            size="sm"
-                            aria-label="Close graph editor"
-                            onClick={onCancel}
-                        >
-                            <i className="mdi mdi-close mdi-16px" />
-                        </IconButton>
+                        <span className="viewerBuilderTitle">
+                            {isCustomGraph
+                                ? 'Custom Graph Editor'
+                                : 'Edit Graph (Live)'}
+                        </span>
+                        <Tooltip content="Collapse editor">
+                            <IconButton
+                                size="sm"
+                                aria-label="Collapse graph editor"
+                                onClick={onCancel}
+                            >
+                                <i className="mdi mdi-chevron-up mdi-16px" />
+                            </IconButton>
+                        </Tooltip>
                     </div>
                 )}
 
@@ -862,8 +1030,10 @@ export default function GraphBuilderView({
                 {(fieldSpec.x || fieldSpec.y) && (
                     <div
                         className={
-                            fieldSpec.x && fieldSpec.y
+                            fieldSpec.x && fieldSpec.y && canSwapXY
                                 ? 'viewerBuilderAxisSwapRow'
+                                : fieldSpec.x && fieldSpec.y
+                                ? 'viewerBuilderTwoCol'
                                 : 'viewerBuilderSingleAxis'
                         }
                     >
@@ -877,20 +1047,16 @@ export default function GraphBuilderView({
                                     onValueChange={(v) =>
                                         handleFieldChange(fieldSpec.x.key, v)
                                     }
-                                    options={buildFieldOptions(
-                                        fieldSpec.x.pool,
-                                        fieldSpec.x.optional
-                                    )}
+                                    options={xOptions}
                                     aria-label={fieldSpec.x.label}
                                 />
                             </div>
                         )}
 
-                        {fieldSpec.x && fieldSpec.y && (
+                        {fieldSpec.x && fieldSpec.y && canSwapXY && (
                             <Tooltip content="Swap X and Y axes">
                                 <IconButton
                                     size="sm"
-                                    disabled={!canSwapXY}
                                     aria-label="Swap X and Y axes"
                                     className="viewerBuilderSwapBtn"
                                     onClick={handleSwapXY}
@@ -910,10 +1076,7 @@ export default function GraphBuilderView({
                                     onValueChange={(v) =>
                                         handleFieldChange(fieldSpec.y.key, v)
                                     }
-                                    options={buildFieldOptions(
-                                        fieldSpec.y.pool,
-                                        fieldSpec.y.optional
-                                    )}
+                                    options={yOptions}
                                     aria-label={fieldSpec.y.label}
                                 />
                             </div>
@@ -921,73 +1084,106 @@ export default function GraphBuilderView({
                     </div>
                 )}
 
-                {/* Scope & Color Row */}
-                <div className="viewerBuilderScopeColorRow">
+                {/* Multi-axis selector for Radar & Parallel */}
+                {fieldSpec.isMultiAxis && (fields.numeric || []).length > 0 && (
                     <div className="viewerBuilderFieldCol">
-                        <span className="viewerBuilderLabel">Scope</span>
-                        <Toggle.Group>
-                            <Tooltip content="Plot all features in this layer">
-                                <Toggle
-                                    pressed={scope === 'layer'}
-                                    onPressedChange={() =>
-                                        handleScopeChange('layer')
-                                    }
-                                >
-                                    Layer
-                                </Toggle>
-                            </Tooltip>
-                            <Tooltip content="Plot only features inside current map bounds">
-                                <Toggle
-                                    pressed={scope === 'viewport'}
-                                    onPressedChange={() =>
-                                        handleScopeChange('viewport')
-                                    }
-                                >
-                                    Viewport
-                                </Toggle>
-                            </Tooltip>
-                            <Tooltip
-                                content={
-                                    hasLayerFeature
-                                        ? 'Plot only the selected feature on this layer'
-                                        : 'Select a feature on this layer first'
-                                }
-                            >
-                                <Toggle
-                                    pressed={scope === 'feature'}
-                                    disabled={!hasLayerFeature}
-                                    onPressedChange={() => {
-                                        if (hasLayerFeature) {
-                                            handleScopeChange('feature')
+                        <span className="viewerBuilderLabel">
+                            Axes ({activeMultiAxes.length} selected, min 2)
+                        </span>
+                        <div className="viewerBuilderAxisChecks">
+                            {(fields.numeric || []).map((fname) => {
+                                const isChecked = activeMultiAxes.includes(fname)
+                                return (
+                                    <Checkbox
+                                        key={fname}
+                                        showCheck
+                                        checked={isChecked}
+                                        disabled={
+                                            isChecked &&
+                                            activeMultiAxes.length <= 2
                                         }
-                                    }}
-                                >
-                                    Feature
-                                </Toggle>
-                            </Tooltip>
-                        </Toggle.Group>
-                    </div>
-
-                    {fieldSpec.color && (
-                        <div className="viewerBuilderFieldCol viewerBuilderColorCol">
-                            <span className="viewerBuilderLabel">
-                                {fieldSpec.color.label}
-                            </span>
-                            <Select
-                                value={colorVal}
-                                onValueChange={(v) =>
-                                    handleFieldChange(fieldSpec.color.key, v)
-                                }
-                                options={buildFieldOptions(
-                                    fieldSpec.color.pool,
-                                    true,
-                                    fieldSpec.color.noneLabel || 'Match Map Style'
-                                )}
-                                aria-label={fieldSpec.color.label}
-                            />
+                                        onCheckedChange={(checked) =>
+                                            handleToggleMultiAxisField(
+                                                fname,
+                                                Boolean(checked)
+                                            )
+                                        }
+                                    >
+                                        {formatFieldLabel(fname)}
+                                    </Checkbox>
+                                )
+                            })}
                         </div>
-                    )}
-                </div>
+                    </div>
+                )}
+
+                {/* Scope & Color Row (omit duplicate Scope in docked live editor since GraphActionBar has Scope) */}
+                {(!isEditMode || fieldSpec.color) && (
+                    <div className="viewerBuilderScopeColorRow">
+                        {!isEditMode && (
+                            <div className="viewerBuilderFieldCol">
+                                <span className="viewerBuilderLabel">Scope</span>
+                                <Toggle.Group>
+                                    <Tooltip content="Plot all features in this layer">
+                                        <Toggle
+                                            pressed={scope === 'layer'}
+                                            onPressedChange={() =>
+                                                handleScopeChange('layer')
+                                            }
+                                        >
+                                            Layer
+                                        </Toggle>
+                                    </Tooltip>
+                                    <Tooltip content="Plot only features inside current map bounds">
+                                        <Toggle
+                                            pressed={scope === 'viewport'}
+                                            onPressedChange={() =>
+                                                handleScopeChange('viewport')
+                                            }
+                                        >
+                                            Viewport
+                                        </Toggle>
+                                    </Tooltip>
+                                    <Tooltip
+                                        content={
+                                            hasLayerFeature
+                                                ? 'Plot only the selected feature on this layer'
+                                                : 'Select a feature on this layer first'
+                                        }
+                                    >
+                                        <Toggle
+                                            pressed={scope === 'feature'}
+                                            disabled={!hasLayerFeature}
+                                            onPressedChange={() => {
+                                                if (hasLayerFeature) {
+                                                    handleScopeChange('feature')
+                                                }
+                                            }}
+                                        >
+                                            Feature
+                                        </Toggle>
+                                    </Tooltip>
+                                </Toggle.Group>
+                            </div>
+                        )}
+
+                        {fieldSpec.color && (
+                            <div className="viewerBuilderFieldCol viewerBuilderColorCol">
+                                <span className="viewerBuilderLabel">
+                                    {fieldSpec.color.label}
+                                </span>
+                                <Select
+                                    value={colorVal}
+                                    onValueChange={(v) =>
+                                        handleFieldChange(fieldSpec.color.key, v)
+                                    }
+                                    options={colorOptions}
+                                    aria-label={fieldSpec.color.label}
+                                />
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {hasLayerFeature && featureLabel && (
                     <div className="viewerBuilderStatusRow">

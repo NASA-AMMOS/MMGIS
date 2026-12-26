@@ -25,6 +25,8 @@ const ReactPDF = (props) => {
 
     useEffect(() => {
         setZoom(3)
+        setPageNumber(1)
+        setNumPages(undefined)
     }, [pdfPath])
 
     function onDocumentLoadSuccess({ numPages }: { numPages: number }): void {
@@ -67,31 +69,34 @@ const ReactPDF = (props) => {
                         className='pdfViewer-toolbarButton pdfViewer-pageUp'
                         title='Previous Page'
                         id='pdfViewer-previous'
+                        aria-disabled={pageNumber <= 1}
                         onClick={() => {
+                            if (pageNumber <= 1) return
                             setPageNumber(Math.max(1, pageNumber - 1))
                         }}
                         style={{
-                            width: '30px',
-                            height: '30px',
+                            width: '28px',
+                            height: '28px',
                             background: 'var(--color-a)',
-                            marginRight: '5px',
-                            borderRadius: '3px',
-                            cursor: 'pointer',
+                            marginRight: '4px',
+                            borderRadius: '4px',
+                            cursor: pageNumber <= 1 ? 'default' : 'pointer',
+                            opacity: pageNumber <= 1 ? 0.4 : 1,
                             textAlign: 'center',
                             userSelect: 'none',
-                            lineHeight: '30px',
-                            fontSize: '22px',
+                            lineHeight: '28px',
+                            fontSize: '18px',
                         }}
                     >
                         <span className='mdi mdi-arrow-left'></span>
                     </div>
                     <div
                         style={{
-                            height: '30px',
+                            height: '28px',
                             background: 'var(--color-a)',
                             display: 'flex',
-                            marginRight: '5px',
-                            borderRadius: '3px',
+                            marginRight: '4px',
+                            borderRadius: '4px',
                         }}
                     >
                         <input
@@ -100,36 +105,40 @@ const ReactPDF = (props) => {
                             className='pdfViewer-toolbarField pdfViewer-pageNumber'
                             value={pageNumber}
                             onChange={(e) => {
+                                const parsed = parseInt(e.target.value, 10)
+                                if (!Number.isFinite(parsed)) return
+                                const maxPage =
+                                    typeof numPages === 'number' && numPages > 0
+                                        ? numPages
+                                        : 1
                                 setPageNumber(
-                                    Math.max(
-                                        1,
-                                        Math.min(numPages, e.target.val())
-                                    )
+                                    Math.max(1, Math.min(maxPage, parsed))
                                 )
                             }}
                             step={1}
                             min={1}
+                            max={numPages || 1}
                             style={{
                                 width: '38px',
-                                height: '30px',
-                                borderRadius: '3px',
+                                height: '28px',
+                                borderRadius: '4px',
                                 padding: '0px 4px',
-                                lineHeight: '30px',
+                                lineHeight: '28px',
                                 color: 'var(--color-a7)',
                                 background: 'var(--color-a1)',
                                 textAlign: 'right',
                                 outline: 'none',
                                 border: 'none',
-                                fontSize: '16px',
+                                fontSize: '13px',
                                 userSelect: 'none',
                             }}
                         />
                         <div
                             style={{
-                                height: '30px',
-                                lineHeight: '30px',
+                                height: '28px',
+                                lineHeight: '28px',
                                 color: 'var(--color-a7)',
-                                fontSize: '16px',
+                                fontSize: '13px',
                                 padding: '0px 6px 0px 4px',
                                 userSelect: 'none',
                             }}
@@ -139,20 +148,27 @@ const ReactPDF = (props) => {
                         className='pdfViewer-toolbarButton pdfViewer-pageDown'
                         title='Next Page'
                         id='pdfViewer-next'
+                        aria-disabled={!numPages || pageNumber >= numPages}
                         onClick={() => {
+                            if (!numPages || pageNumber >= numPages) return
                             setPageNumber(Math.min(numPages, pageNumber + 1))
                         }}
                         style={{
-                            width: '30px',
-                            height: '30px',
+                            width: '28px',
+                            height: '28px',
                             background: 'var(--color-a)',
-                            marginRight: '5px',
-                            borderRadius: '3px',
-                            cursor: 'pointer',
+                            marginRight: '4px',
+                            borderRadius: '4px',
+                            cursor:
+                                !numPages || pageNumber >= numPages
+                                    ? 'default'
+                                    : 'pointer',
+                            opacity:
+                                !numPages || pageNumber >= numPages ? 0.4 : 1,
                             textAlign: 'center',
                             userSelect: 'none',
-                            lineHeight: '30px',
-                            fontSize: '22px',
+                            lineHeight: '28px',
+                            fontSize: '18px',
                         }}
                     >
                         <span className='mdi mdi-arrow-right'></span>

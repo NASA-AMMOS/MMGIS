@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import {
     Button,
+    IconButton,
     IconTextButton,
     Toggle,
     Menu,
@@ -13,6 +14,10 @@ export function GraphActionBar({
     hasFeature,
     onChangeScope,
     canCompare,
+    canPin = true,
+    canBrush = false,
+    brushActive = false,
+    onToggleBrush,
     overlayChips = [],
     pinChips = [],
     availableOverlayLayers = [],
@@ -22,6 +27,7 @@ export function GraphActionBar({
     onRemovePin,
     onClearAllComparisons,
     canEdit,
+    isEditorOpen = false,
     onOpenEdit,
     canExportCsv,
     onExportCsv,
@@ -68,7 +74,7 @@ export function GraphActionBar({
                         placement="bottom"
                     >
                         <Toggle
-                            pressed={currentScope === 'feature'}
+                            pressed={hasFeature && currentScope === 'feature'}
                             disabled={!hasFeature}
                             onPressedChange={() => {
                                 if (hasFeature) onChangeScope('feature')
@@ -91,15 +97,17 @@ export function GraphActionBar({
                                 }
                             >
                                 {totalComparisons > 0
-                                    ? `Compare (${totalComparisons})`
+                                    ? `${totalComparisons}`
                                     : 'Compare'}
                             </IconTextButton>
                         }
                     >
-                        <Menu.Item onClick={onPinSnapshot}>
-                            <i className="mdi mdi-pin-outline mdi-14px" />
-                            <span>Pin Snapshot of Current View</span>
-                        </Menu.Item>
+                        {canPin && (
+                            <Menu.Item onClick={onPinSnapshot}>
+                                <i className="mdi mdi-pin-outline mdi-14px" />
+                                <span>Pin Snapshot of Current View</span>
+                            </Menu.Item>
+                        )}
                         {availableOverlayLayers.map((ov) => (
                             <Menu.Item
                                 key={ov.name}
@@ -127,7 +135,9 @@ export function GraphActionBar({
                         removeLabel={`Remove ${ov.label} overlay`}
                     >
                         {ov.label}
-                        {ov.inViewCount === 0 ? ' (0 in view)' : ` (${ov.inViewCount})`}
+                        {ov.inViewCount === 0
+                            ? ' (0 in view)'
+                            : ` (${ov.inViewCount})`}
                     </Chip>
                 ))}
 
@@ -145,13 +155,39 @@ export function GraphActionBar({
             </div>
 
             <div className="viewerGraphActionGroup">
+                {canBrush && (
+                    <Tooltip
+                        content={
+                            brushActive
+                                ? 'Disable box-select brushing'
+                                : 'Enable box-select brushing to highlight features on map'
+                        }
+                        placement="bottom"
+                    >
+                        <IconButton
+                            size="sm"
+                            aria-label="Toggle scatter brushing"
+                            className={`viewerActionIconBtn${
+                                brushActive ? ' active' : ''
+                            }`}
+                            onClick={onToggleBrush}
+                        >
+                            <i className="mdi mdi-select-drag mdi-16px" />
+                        </IconButton>
+                    </Tooltip>
+                )}
                 {canEdit && (
                     <Tooltip
-                        content="Edit chart type, scope, or X/Y fields live"
+                        content={
+                            isEditorOpen
+                                ? 'Collapse graph editor'
+                                : 'Edit chart type and fields live'
+                        }
                         placement="bottom"
                     >
                         <IconTextButton
                             size="sm"
+                            active={isEditorOpen}
                             icon={<i className="mdi mdi-tune mdi-14px" />}
                             onClick={onOpenEdit}
                         >
@@ -161,38 +197,60 @@ export function GraphActionBar({
                 )}
                 {canExportCsv && (
                     <Tooltip
-                        content="Download plotted data as a CSV file"
+                        content={
+                            csvSaved
+                                ? 'CSV downloaded'
+                                : 'Export plotted data as CSV'
+                        }
                         placement="bottom"
                     >
-                        <Button
+                        <IconButton
                             size="sm"
-                            variant="secondary"
+                            aria-label="Export CSV"
+                            className="viewerActionIconBtn"
                             onClick={() => {
                                 onExportCsv()
                                 setCsvSaved(true)
                                 setTimeout(() => setCsvSaved(false), 1200)
                             }}
                         >
-                            {csvSaved ? '✓ CSV' : '↓ CSV'}
-                        </Button>
+                            <i
+                                className={`mdi ${
+                                    csvSaved
+                                        ? 'mdi-check'
+                                        : 'mdi-file-delimited-outline'
+                                } mdi-16px`}
+                            />
+                        </IconButton>
                     </Tooltip>
                 )}
                 {canExportPng && (
                     <Tooltip
-                        content="Download chart as a PNG image"
+                        content={
+                            pngSaved
+                                ? 'PNG downloaded'
+                                : 'Export chart as PNG image'
+                        }
                         placement="bottom"
                     >
-                        <Button
+                        <IconButton
                             size="sm"
-                            variant="secondary"
+                            aria-label="Export PNG"
+                            className="viewerActionIconBtn"
                             onClick={() => {
                                 onExportPng()
                                 setPngSaved(true)
                                 setTimeout(() => setPngSaved(false), 1200)
                             }}
                         >
-                            {pngSaved ? '✓ PNG' : '↓ PNG'}
-                        </Button>
+                            <i
+                                className={`mdi ${
+                                    pngSaved
+                                        ? 'mdi-check'
+                                        : 'mdi-image-outline'
+                                } mdi-16px`}
+                            />
+                        </IconButton>
                     </Tooltip>
                 )}
             </div>
@@ -213,15 +271,40 @@ export function GraphStatusActions({ onZoom, onClear }) {
     )
 }
 
-export function GraphEmptyState({ message, canEdit, onEdit }) {
+export function GraphEmptyState({
+    message,
+    canEdit,
+    onEdit,
+    canZoomToLayer,
+    onZoomToLayer,
+    canSwitchToLayer,
+    onSwitchToLayer,
+}) {
     return (
         <div className="viewerGraphEmptyState">
-            <div>{message}</div>
-            {canEdit && (
-                <Button size="sm" variant="primary" onClick={onEdit}>
-                    Edit Graph
-                </Button>
-            )}
+            <i className="mdi mdi-chart-line-variant mdi-24px viewerGraphEmptyIcon" />
+            <div className="viewerGraphEmptyMsg">{message}</div>
+            <div className="viewerGraphEmptyActions">
+                {canZoomToLayer && (
+                    <Button size="sm" variant="secondary" onClick={onZoomToLayer}>
+                        Zoom to Layer
+                    </Button>
+                )}
+                {canSwitchToLayer && (
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={onSwitchToLayer}
+                    >
+                        Show Layer
+                    </Button>
+                )}
+                {canEdit && (
+                    <Button size="sm" variant="primary" onClick={onEdit}>
+                        Edit Graph
+                    </Button>
+                )}
+            </div>
         </div>
     )
 }

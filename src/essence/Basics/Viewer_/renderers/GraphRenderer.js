@@ -310,7 +310,7 @@ function triggerDownload(filename, content, mimeType) {
     setTimeout(() => URL.revokeObjectURL(url), 500)
 }
 
-function rowsToCsv(rows) {
+function rowsToCsv(rows, config = {}) {
     if (!Array.isArray(rows) || rows.length === 0) return ''
     const flatRows = rows.map((r) => {
         if (!r || typeof r !== 'object') return {}
@@ -322,16 +322,36 @@ function rowsToCsv(rows) {
         }
         return r
     })
-    const keys = Array.from(
-        flatRows.reduce((set, r) => {
-            Object.keys(r || {}).forEach((k) => {
-                if (k !== '_feature' && k !== 'feature' && k !== 'values') {
-                    set.add(k)
-                }
-            })
-            return set
-        }, new Set())
-    )
+    const priorityFields = [
+        config.xField,
+        config.yField,
+        config.categoryField,
+        config.subCategoryField,
+        config.valueField,
+        config.groupBy,
+        config.colorField,
+        config.sizeField,
+        config.labelField,
+    ].filter(Boolean)
+    const rawKeys = new Set()
+    flatRows.forEach((r) => {
+        Object.entries(r || {}).forEach(([k, v]) => {
+            if (
+                k === '_feature' ||
+                k === 'feature' ||
+                k === 'values' ||
+                k.startsWith('_')
+            ) {
+                return
+            }
+            if (v != null && typeof v === 'object') return
+            rawKeys.add(k)
+        })
+    })
+    const keys = [
+        ...priorityFields.filter((k) => rawKeys.has(k)),
+        ...Array.from(rawKeys).filter((k) => !priorityFields.includes(k)),
+    ]
     const escapeCell = (v) => {
         if (v == null) return ''
         const s = typeof v === 'object' ? JSON.stringify(v) : String(v)
@@ -427,13 +447,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 right: '0',
                 height: '26px',
                 padding: '0 10px',
-                background: 'rgba(20, 20, 20, 0.92)',
-                'border-top': '1px solid #2e2e2e',
+                background: 'var(--color-a, #1d1f20)',
+                'border-top': '1px solid var(--color-a1-5, #2a2d2f)',
                 display: 'none',
                 'align-items': 'center',
                 'justify-content': 'space-between',
                 'font-size': '11px',
-                color: '#bbb',
+                color: 'var(--color-a5, #b4b8bb)',
                 'z-index': 4,
             })
         container.append(selectionBarEl)
@@ -455,23 +475,52 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         container.append(statusEl)
     }
 
-    function setStatus(msg, showEditAction = false) {
+    function setStatus(msg, opts = {}) {
         if (!statusEl) return
+        const options =
+            typeof opts === 'boolean' ? { showEditAction: opts } : opts || {}
+        const showEdit = Boolean(options.showEditAction)
+        const showZoom = Boolean(options.showZoomToLayer)
+        const showLayerScope = Boolean(options.showSwitchToLayer)
+        const hasAction = showEdit || showZoom || showLayerScope
         if (msg) {
             statusEl.css({
                 display: 'flex',
-                'pointer-events': showEditAction ? 'auto' : 'none',
+                'pointer-events': hasAction ? 'auto' : 'none',
             })
             if (!statusRoot) {
                 statusRoot = createRoot(statusEl[0])
             }
+            const layerName = getCurrentLayerName()
             statusRoot.render(
                 React.createElement(GraphEmptyState, {
                     message: msg,
                     canEdit:
-                        showEditAction &&
+                        showEdit &&
                         typeof hostApi?.openGraphEditor === 'function',
                     onEdit: () => openInlineEditor(),
+                    canZoomToLayer:
+                        showZoom &&
+                        Boolean(layerName) &&
+                        typeof hostApi?.zoomToLayer === 'function',
+                    onZoomToLayer: () => hostApi?.zoomToLayer?.(layerName),
+                    canSwitchToLayer: showLayerScope,
+                    onSwitchToLayer: () => {
+                        if (!currentItem?.config) return
+                        currentItem.config = {
+                            ...currentItem.config,
+                            scope: 'layer',
+                        }
+                        hostApi?.saveGraphOverride?.(
+                            layerName,
+                            currentItem.graphId,
+                            currentItem.config,
+                            Boolean(currentItem.custom)
+                        )
+                        brushedIds = new Set()
+                        setupListeners(currentItem.config)
+                        loadAndRender()
+                    },
                 })
             )
         } else {
@@ -487,15 +536,34 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             currentItem.config = {
                 ...currentItem.config,
                 ...nextCfg,
-                chartType: nextCfg.chartType || nextCfg.type || currentItem.config?.chartType || 'scatter',
-                source: nextCfg.source || currentItem.config?.source || 'geojson',
+                chartType:
+                    nextCfg.chartType ||
+                    nextCfg.type ||
+                    currentItem.config?.chartType ||
+                    'scatter',
+                source:
+                    nextCfg.source || currentItem.config?.source || 'geojson',
             }
-            if (nextCfg.title) currentItem.name = nextCfg.title
+            if (currentItem.custom && nextCfg.title) {
+                currentItem.name = nextCfg.title
+            }
+            hostApi?.saveGraphOverride?.(
+                getCurrentLayerName(),
+                currentItem.graphId,
+                currentItem.config,
+                Boolean(currentItem.custom)
+            )
             brushedIds = new Set()
             setupListeners(currentItem.config)
             loadAndRender()
         }
-        hostApi.openGraphEditor(currentItem, applyConfig, applyConfig)
+        hostApi.openGraphEditor(
+            currentItem,
+            applyConfig,
+            applyConfig,
+            () => updateCompareBar()
+        )
+        updateCompareBar()
     }
 
     function getCurrentLayerName() {
@@ -857,6 +925,17 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             statusNode.append(
                 $('<span>').text(labelText).css({ color, 'font-weight': weight })
             )
+            if ((config.scope || 'layer') === 'viewport') {
+                appendSep()
+                statusNode.append(
+                    $('<span>')
+                        .text('Synced to map')
+                        .css({
+                            color: 'var(--color-c, #08aeea)',
+                            'font-size': '10px',
+                        })
+                )
+            }
             hostApi.setStatusBar(statusNode, actions)
             return
         }
@@ -921,7 +1000,18 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             typeDef?.supportsComparison !== undefined
                 ? Boolean(typeDef.supportsComparison)
                 : COMPARABLE_CHART_TYPES.has(chartType)
-        const canCompare = currentData?.kind === 'table' && supportsComparison
+        const hasRows =
+            currentData?.kind === 'table'
+                ? Array.isArray(currentData.rows) && currentData.rows.length > 0
+                : currentData?.kind === 'tree'
+                ? Boolean(currentData.root)
+                : false
+        const canCompare =
+            currentData?.kind === 'table' &&
+            supportsComparison &&
+            (hasRows || comparisonGroups.length > 0 || overlayLayerNames.length > 0)
+        const canBrush = chartType === 'scatter' && hasRows
+        const brushActive = Boolean(currentItem?.config?.enableBrush)
 
         const actionSlot = !isSplitPane && typeof hostApi?.getActionSlot === 'function'
             ? hostApi.getActionSlot()
@@ -991,11 +1081,36 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                             return
                         }
                         currentItem.config = { ...currentItem.config, scope: sc }
+                        hostApi?.saveGraphOverride?.(
+                            getCurrentLayerName(),
+                            currentItem.graphId,
+                            currentItem.config,
+                            Boolean(currentItem.custom)
+                        )
                         brushedIds = new Set()
                         setupListeners(currentItem.config)
                         loadAndRender()
                     },
                     canCompare,
+                    canPin: hasRows && supportsComparison,
+                    canBrush,
+                    brushActive,
+                    onToggleBrush: () => {
+                        if (!currentItem?.config) return
+                        const nextBrush = !currentItem.config.enableBrush
+                        currentItem.config = {
+                            ...currentItem.config,
+                            enableBrush: nextBrush,
+                        }
+                        hostApi?.saveGraphOverride?.(
+                            getCurrentLayerName(),
+                            currentItem.graphId,
+                            currentItem.config,
+                            Boolean(currentItem.custom)
+                        )
+                        brushedIds = new Set()
+                        renderOption()
+                    },
                     overlayChips,
                     pinChips,
                     availableOverlayLayers: availableOverlays,
@@ -1025,6 +1140,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                         loadAndRender()
                     },
                     canEdit: typeof hostApi?.openGraphEditor === 'function',
+                    isEditorOpen: Boolean(hostApi?.isGraphEditorOpen?.()),
                     onOpenEdit: () => openInlineEditor(),
                     canExportCsv:
                         currentData?.kind === 'table' &&
@@ -1036,32 +1152,45 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                                       brushedIds.has(String(r.featureId))
                                   )
                                 : currentData.rows
-                        const csv = rowsToCsv(rows)
-                        const slug = (currentItem?.name || 'graph').replace(
-                            /[^a-z0-9_-]+/gi,
-                            '_'
-                        )
+                        const csv = rowsToCsv(rows, currentItem?.config || {})
+                        const cleanName = String(
+                            currentItem?.name || 'graph'
+                        ).replace(/\s*\[Graph\]\s*$/i, '')
+                        const slug = cleanName
+                            .replace(/[^a-z0-9_-]+/gi, '_')
+                            .replace(/^_+|_+$/g, '')
                         triggerDownload(
-                            `${slug}.csv`,
+                            `${slug || 'graph'}.csv`,
                             csv,
                             'text/csv;charset=utf-8'
                         )
                     },
-                    canExportPng: Boolean(chart),
+                    canExportPng: Boolean(chart) && hasRows,
                     onExportPng: () => {
                         try {
+                            const computedBg =
+                                typeof window !== 'undefined'
+                                    ? window
+                                          .getComputedStyle(
+                                              document.documentElement
+                                          )
+                                          .getPropertyValue('--color-a')
+                                          .trim()
+                                    : ''
                             const dataUrl = chart.getDataURL({
                                 type: 'png',
                                 pixelRatio: 2,
-                                backgroundColor: '#1d1f20',
+                                backgroundColor: computedBg || '#1d1f20',
                             })
                             const a = document.createElement('a')
-                            const slug = (currentItem?.name || 'graph').replace(
-                                /[^a-z0-9_-]+/gi,
-                                '_'
-                            )
+                            const cleanName = String(
+                                currentItem?.name || 'graph'
+                            ).replace(/\s*\[Graph\]\s*$/i, '')
+                            const slug = cleanName
+                                .replace(/[^a-z0-9_-]+/gi, '_')
+                                .replace(/^_+|_+$/g, '')
                             a.href = dataUrl
-                            a.download = `${slug}.png`
+                            a.download = `${slug || 'graph'}.png`
                             document.body.appendChild(a)
                             a.click()
                             document.body.removeChild(a)
@@ -1100,12 +1229,19 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         ) {
             instance.clear()
             const layerDisplay = getLayerDisplayName(getCurrentLayerName())
-            const isFeatureScoped =
-                (config.scope || 'feature') === 'feature' && !activeFeature
+            const scope = config.scope || 'feature'
+            const isFeatureScoped = scope === 'feature' && !activeFeature
+            const isViewportEmpty = scope === 'viewport'
             const emptyMsg = isFeatureScoped
                 ? `Click a feature on ${layerDisplay} to view this graph.`
-                : 'No data available for this selection.'
-            setStatus(emptyMsg, !isFeatureScoped)
+                : isViewportEmpty
+                ? `No features from ${layerDisplay} in the current map view.`
+                : `No data available for ${layerDisplay}.`
+            setStatus(emptyMsg, {
+                showEditAction: !isFeatureScoped,
+                showZoomToLayer: isViewportEmpty || !isFeatureScoped,
+                showSwitchToLayer: isFeatureScoped || isViewportEmpty,
+            })
             return
         }
 
@@ -1335,6 +1471,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         ensureChart()
         setupListeners(item.config || {})
         loadAndRender()
+
+        if (item?.openEditorOnShow && !isSplitPane) {
+            delete item.openEditorOnShow
+            if (!hostApi?.isGraphEditorOpen?.()) {
+                openInlineEditor()
+            }
+        }
     }
 
     function canReuse(currItem, nextItem) {

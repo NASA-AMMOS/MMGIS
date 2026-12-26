@@ -76,8 +76,28 @@ export function getMapViewportBounds(map) {
         ) {
             const rect = container.getBoundingClientRect()
             if (rect && rect.width > 0 && rect.height > 0) {
+                let effectiveHeight = rect.height
+                if (typeof document !== 'undefined') {
+                    const timeEl = document.getElementById('timeUI')
+                    if (timeEl) {
+                        const tRect = timeEl.getBoundingClientRect()
+                        if (
+                            tRect.height > 0 &&
+                            tRect.top < rect.bottom &&
+                            tRect.bottom > rect.top
+                        ) {
+                            effectiveHeight = Math.max(
+                                1,
+                                Math.min(rect.height, tRect.top - rect.top)
+                            )
+                        }
+                    }
+                }
                 const nw = map.containerPointToLatLng([0, 0])
-                const se = map.containerPointToLatLng([rect.width, rect.height])
+                const se = map.containerPointToLatLng([
+                    rect.width,
+                    effectiveHeight,
+                ])
                 if (
                     nw &&
                     se &&

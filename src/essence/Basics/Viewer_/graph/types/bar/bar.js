@@ -9,6 +9,7 @@ import {
     resolveYFields,
     defaultResolveMatchIds,
     groupAndAggregateRows,
+    ensureVisibleColor,
 } from '../../GraphHelpers.js'
 
 /**
@@ -41,6 +42,8 @@ export function buildBarOption(data, selection = {}, config = {}) {
                         featureIds: b.featureIds,
                         itemStyle: hasActive
                             ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
+                            : b.mapColor
+                            ? { color: b.mapColor }
                             : undefined,
                     }
                 }),
@@ -64,7 +67,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
                     itemStyle: isActive
                         ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
                         : yFields.length === 1 && row.mapColor
-                        ? { color: row.mapColor }
+                        ? { color: ensureVisibleColor(row.mapColor) }
                         : undefined,
                 }
             }),
@@ -79,6 +82,9 @@ export function buildBarOption(data, selection = {}, config = {}) {
         axes.yAxis.data = categories
     } else {
         axes.xAxis.data = categories
+        if (useAggregate && (config.aggregate === 'count' || (!config.valueField && yFields.length === 0))) {
+            axes.yAxis.minInterval = 1
+        }
     }
 
     return {

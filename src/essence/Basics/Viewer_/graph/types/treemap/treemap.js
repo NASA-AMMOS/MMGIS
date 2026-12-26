@@ -41,8 +41,16 @@ export function buildTreemapOption(data, selection = {}, config = {}) {
         nodes = rawNodes.map((n) => decorateTreeNodes(n, activeIds))
     } else {
         const rows = data?.rows || []
-        const catField = config.categoryField || config.xField
-        const subField = config.subCategoryField || config.seriesField || null
+        const hierarchy = Array.isArray(config.hierarchyFields)
+            ? config.hierarchyFields.filter(Boolean)
+            : []
+        const catField =
+            config.categoryField || hierarchy[0] || config.xField
+        const subField =
+            config.subCategoryField ||
+            hierarchy[1] ||
+            config.seriesField ||
+            null
         const valField = config.valueField || config.yField || null
 
         const groups = new Map()

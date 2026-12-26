@@ -19,6 +19,10 @@ import {
     isLayerCustomGraphsEnabled,
     isLayerGraphable,
 } from './graph/GraphConfig'
+import {
+    inspectLayerFields,
+    buildDefaultConfigForType,
+} from './graph/GraphBuilder'
 import ViewerTopBar from './ui/ViewerTopBar'
 import ViewerGraphsLanding from './ui/ViewerGraphsLanding'
 import ViewerModeChooser from './ui/ViewerModeChooser'
@@ -34,14 +38,14 @@ const VIEWER_MODES = [
         tag: 'IMG',
         label: 'Image',
         icon: 'mdi-image-outline',
-        desc: 'Zoomable high-resolution imagery',
+        desc: 'Zoomable imagery',
     },
     {
         id: 'photosphere',
         tag: '360',
         label: '360°',
         icon: 'mdi-sphere',
-        desc: 'Interactive panoramic photosphere',
+        desc: '360° panorama',
     },
     {
         id: 'model',
@@ -55,30 +59,64 @@ const VIEWER_MODES = [
         tag: 'PDF',
         label: 'PDF',
         icon: 'mdi-file-pdf-box',
-        desc: 'Document & field log',
+        desc: 'PDF document',
     },
     {
         id: 'video',
         tag: 'VID',
         label: 'Video',
         icon: 'mdi-video-outline',
-        desc: 'Video playback',
+        desc: 'Video player',
     },
     {
         id: 'gif',
         tag: 'GIF',
         label: 'GIF',
         icon: 'mdi-file-gif-box',
-        desc: 'Animated loop',
+        desc: 'Animated GIF',
     },
     {
         id: 'graph',
         tag: 'GRAPH',
         label: 'Graphs',
         icon: 'mdi-chart-scatter-plot',
-        desc: 'Preset & custom interactive charts',
+        desc: 'Preset & custom charts',
     },
 ]
+
+// Session-scoped graph overrides so feature clicks don't wipe live Scope / Edit changes
+const sessionGraphOverrides = new Map() // key: `${layerName}::${graphId}` -> config
+const sessionCustomGraphs = new Map() // key: layerName -> custom graph item
+
+function getGraphOverrideKey(layerName, graphId) {
+    return `${layerName || ''}::${graphId || ''}`
+}
+
+function applySessionOverridesToGraphItems(graphItems, layerName, layerData) {
+    const out = (graphItems || []).map((it) => {
+        const key = getGraphOverrideKey(layerName || it.layerName, it.graphId)
+        const saved = sessionGraphOverrides.get(key)
+        if (!saved) return it
+        return {
+            ...it,
+            config: { ...(it.config || {}), ...saved },
+        }
+    })
+    if (
+        layerName &&
+        sessionCustomGraphs.has(layerName) &&
+        isLayerCustomGraphsEnabled(layerData)
+    ) {
+        const customItem = sessionCustomGraphs.get(layerName)
+        if (!out.some((it) => it.graphId === customItem.graphId)) {
+            out.push({
+                ...customItem,
+                config: { ...(customItem.config || {}) },
+            })
+        }
+    }
+    return out
+}
 
 let host = null
 let splitRenderer = null
@@ -99,12 +137,18 @@ let showingGraphLandingWithItems = false
 
 function classifyItemMode(item) {
     if (!item) return 'image'
+    if (host && typeof host.matchRenderer === 'function') {
+        const matched = host.matchRenderer(item)
+        if (matched?.id) return matched.id
+    }
     if (item.type === 'graph') return 'graph'
     if (item.isPanoramic) return 'photosphere'
     if (item.isModel) return 'model'
+    if (item.isVideo) return 'video'
+    if (item.isGif) return 'gif'
     const ext = item.url ? F_.getExtension(item.url).toLowerCase() : ''
     if (ext === 'pdf') return 'pdf'
-    if (['mp4', 'webm', 'ogg', 'mov'].includes(ext)) return 'video'
+    if (['mp4', 'webm'].includes(ext)) return 'video'
     if (ext === 'gif') return 'gif'
     return 'image'
 }
@@ -234,7 +278,11 @@ function createHostApi() {
                 Viewer_.changeImages(feature, layer)
             }
         },
-        openGraphEditor: (item, onApply, onLiveChange) => {
+        openGraphEditor: (item, onApply, onLiveChange, onClose) => {
+            if (isBuilderOpen()) {
+                closeBuilderOverlay()
+                return
+            }
             openBuilderOverlay({
                 initialLayerName:
                     item?.layerName ||
@@ -242,9 +290,38 @@ function createHostApi() {
                     null,
                 initialConfig: item?.config || null,
                 isEditMode: true,
+                isCustomGraph: Boolean(item?.custom),
                 onApply,
                 onLiveChange,
+                onClose,
             })
+        },
+        isGraphEditorOpen: () => isBuilderOpen(),
+        saveGraphOverride: (layerName, graphId, config, isCustom) => {
+            if (!layerName || !graphId || !config) return
+            const cfgCopy = { ...config }
+            sessionGraphOverrides.set(
+                getGraphOverrideKey(layerName, graphId),
+                cfgCopy
+            )
+            if (isCustom) {
+                const existing = sessionCustomGraphs.get(layerName) || {
+                    type: 'graph',
+                    graphId,
+                    name: cfgCopy.title || 'Custom Graph',
+                    layerName,
+                    custom: true,
+                }
+                sessionCustomGraphs.set(layerName, {
+                    ...existing,
+                    name: cfgCopy.title || existing.name || 'Custom Graph',
+                    config: cfgCopy,
+                })
+            }
+        },
+        zoomToLayer: (layerName) => {
+            if (!layerName) return
+            zoomToLayerExtent(layerName, L_.layers?.data?.[layerName])
         },
     }
 }
@@ -648,7 +725,11 @@ async function activateGraphLayer(entry, initialIndex = 0) {
     }
     await zoomToLayerExtent(layerName, entry.layerData)
     if (token !== navRequestToken) return
-    const graphItems = layerGraphsToItems(entry.layerData, layerName)
+    const graphItems = applySessionOverridesToGraphItems(
+        layerGraphsToItems(entry.layerData, layerName),
+        layerName,
+        entry.layerData
+    )
     if (graphItems.length > 0) {
         const candidateFeat = Viewer_.feature || L_.activeFeature?.feature || null
         const candidateLayer = Viewer_.layer || L_.activeFeature?.layer || null
@@ -678,9 +759,16 @@ function hideActiveRendererForOverlay() {
 
 function renderModeChooserOverlay() {
     if (!Viewer_.imageIntro) return
-    const modes = computeVisibleModes(Viewer_.items || [])
-    const featureName = getFeatureDisplayName(Viewer_.feature)
     const layerName = Viewer_.layer?.options?.layerName || null
+    const layerData = layerName ? L_.layers?.data?.[layerName] : null
+    const featureGraphable = Boolean(
+        (Viewer_.items || []).some((it) => it?.type === 'graph') ||
+            (layerData && isLayerGraphable(layerData, layerName))
+    )
+    const modes = computeVisibleModes(Viewer_.items || []).filter(
+        (m) => m.id !== 'graph' || featureGraphable
+    )
+    const featureName = getFeatureDisplayName(Viewer_.feature)
     const layerDisplayName = getLayerDisplayLabel(layerName)
 
     if (!landingRoot) {
@@ -733,9 +821,20 @@ function selectViewerMode(modeId) {
 
     // No prebuilt items for this mode (e.g., GRAPH clicked on a media-only feature)
     if (modeId === 'graph') {
-        showingGraphLandingWithItems = items.length > 0
-        navSelectedLayerName =
+        const curLayerName =
             Viewer_.layer?.options?.layerName || navSelectedLayerName || null
+        if (curLayerName && isCustomGraphOnlyLayer(curLayerName)) {
+            openCustomGraphForLayer(curLayerName, {
+                feature: Viewer_.feature || null,
+                layer: Viewer_.layer || null,
+                preserveMediaItems: items.filter(
+                    (it) => classifyItemMode(it) !== 'graph'
+                ),
+            })
+            return
+        }
+        showingGraphLandingWithItems = items.length > 0
+        navSelectedLayerName = curLayerName
         hideActiveRendererForOverlay()
         renderGraphsLanding()
         if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
@@ -749,23 +848,13 @@ function navigateToLayersList() {
     modeFallbackInfo = null
     activeMode = 'graph'
     closeBuilderOverlay()
-    const hasMedia = (Viewer_.items || []).some(
-        (it) => classifyItemMode(it) !== 'graph'
+    showingGraphLandingWithItems = Boolean(
+        Viewer_.items && Viewer_.items.length > 0
     )
-    if (hasMedia) {
-        showingGraphLandingWithItems = true
-        hideActiveRendererForOverlay()
-        renderGraphsLanding()
-        if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
-        updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
-    } else if (Viewer_.items && Viewer_.items.length > 0) {
-        showingGraphLandingWithItems = false
-        Viewer_.clearImage()
-    } else {
-        showingGraphLandingWithItems = false
-        renderGraphsLanding()
-        updateDropdown([], 0)
-    }
+    hideActiveRendererForOverlay()
+    renderGraphsLanding()
+    if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
+    updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
 }
 
 function isCustomGraphOnlyLayer(layerName) {
@@ -777,43 +866,105 @@ function isCustomGraphOnlyLayer(layerName) {
     return !multiLayerGraphs.some((mg) => mg.layerNames.includes(layerName))
 }
 
+async function openCustomGraphForLayer(layerName, opts = {}) {
+    if (!layerName) return
+    const token = ++navRequestToken
+    navSelectedLayerName = layerName
+    const layerData = L_.layers?.data?.[layerName]
+    if (
+        layerData &&
+        !L_.layers.on?.[layerName] &&
+        typeof L_.toggleLayer === 'function'
+    ) {
+        try {
+            await L_.toggleLayer(layerData)
+        } catch (e) {}
+        if (token !== navRequestToken) return
+    }
+    const allVec = collectMissionVectorLayers()
+    const layerEntry = allVec.find((l) => l.name === layerName)
+    let customItem = sessionCustomGraphs.get(layerName)
+    if (!customItem) {
+        const fieldInfo = inspectLayerFields(layerEntry?.features || [])
+        const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
+            chartType: 'scatter',
+        }
+        const normalizedCfg = {
+            ...defCfg,
+            chartType: defCfg.chartType || 'scatter',
+            type: defCfg.chartType || 'scatter',
+            source: 'geojson',
+            scope: defCfg.scope || 'layer',
+            enableBrush:
+                (defCfg.chartType || 'scatter') === 'scatter'
+                    ? true
+                    : defCfg.enableBrush,
+        }
+        customItem = {
+            type: 'graph',
+            graphId: `custom-${layerName}`,
+            name: normalizedCfg.title || 'Custom Graph',
+            layerName,
+            config: normalizedCfg,
+            custom: true,
+        }
+        sessionCustomGraphs.set(layerName, customItem)
+    }
+    const itemToShow = {
+        ...customItem,
+        config: { ...(customItem.config || {}) },
+        openEditorOnShow: true,
+    }
+    const presetItems = applySessionOverridesToGraphItems(
+        layerGraphsToItems(layerData, layerName),
+        layerName,
+        layerData
+    ).filter((it) => it.graphId !== itemToShow.graphId)
+    const mediaItems = Array.isArray(opts.preserveMediaItems)
+        ? opts.preserveMediaItems
+        : []
+    const nextItems = [...mediaItems, ...presetItems, itemToShow]
+    const candidateFeat =
+        opts.feature !== undefined
+            ? opts.feature
+            : Viewer_.feature || L_.activeFeature?.feature || null
+    const candidateLayer =
+        opts.layer !== undefined
+            ? opts.layer
+            : Viewer_.layer || L_.activeFeature?.layer || null
+    const candidateLayerName =
+        candidateLayer?.options?.layerName ||
+        L_.activeFeature?.layerName ||
+        null
+    const norm = (n) =>
+        n && typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(n) : n
+    const sameLayer =
+        candidateFeat &&
+        (!candidateLayerName || norm(candidateLayerName) === norm(layerName))
+    Viewer_.setItems(nextItems, {
+        feature: sameLayer ? candidateFeat : null,
+        layer: sameLayer ? candidateLayer : null,
+        initialIndex: nextItems.length - 1,
+    })
+}
+
 function navigateToLayerGraphs(layerName) {
     navSelectedLayerName = layerName || null
     showModeChooser = false
     modeFallbackInfo = null
     activeMode = 'graph'
     closeBuilderOverlay()
-    const hasMedia = (Viewer_.items || []).some(
-        (it) => classifyItemMode(it) !== 'graph'
-    )
     if (layerName && isCustomGraphOnlyLayer(layerName)) {
-        if (hasMedia) {
-            showingGraphLandingWithItems = true
-            hideActiveRendererForOverlay()
-        } else if (Viewer_.items && Viewer_.items.length > 0) {
-            showingGraphLandingWithItems = false
-            Viewer_.clearImage()
-            navSelectedLayerName = layerName
-        } else {
-            showingGraphLandingWithItems = false
-        }
-        openBuilderOverlay({ layerName })
+        openCustomGraphForLayer(layerName)
         return
     }
-    if (hasMedia) {
-        showingGraphLandingWithItems = true
-        hideActiveRendererForOverlay()
-        renderGraphsLanding()
-        if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
-        updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
-    } else if (Viewer_.items && Viewer_.items.length > 0) {
-        showingGraphLandingWithItems = false
-        Viewer_.clearImage()
-    } else {
-        showingGraphLandingWithItems = false
-        renderGraphsLanding()
-        updateDropdown([], 0)
-    }
+    showingGraphLandingWithItems = Boolean(
+        Viewer_.items && Viewer_.items.length > 0
+    )
+    hideActiveRendererForOverlay()
+    renderGraphsLanding()
+    if (Viewer_.imageIntro) Viewer_.imageIntro.css('display', 'block')
+    updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
 }
 
 let builderLayerDataUpdatedHandler = null
@@ -829,6 +980,7 @@ function teardownBuilderLayerListener() {
 }
 
 function closeBuilderOverlay() {
+    const prevOnClose = builderState?.onClose
     teardownBuilderLayerListener()
     builderState = null
     if (builderRoot) {
@@ -851,6 +1003,7 @@ function closeBuilderOverlay() {
         Viewer_.imageIntro.css('display', 'block')
     }
     if (host) host.resize()
+    if (typeof prevOnClose === 'function') prevOnClose()
     updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
 }
 
@@ -911,7 +1064,9 @@ function openBuilderOverlay(opts = {}) {
         featureLabel: getFeatureDisplayName(activeFeat),
         featureLayerName: activeFeatLayerName,
         isEditMode,
+        isCustomGraph: Boolean(opts.isCustomGraph),
         onCancel: closeBuilderOverlay,
+        onClose: opts.onClose,
         onEnsureLayerLoaded: async (layerName) => {
             const layerData = L_.layers?.data?.[layerName]
             if (
@@ -1023,19 +1178,7 @@ function renderGraphsLanding() {
             onSelectLayer: async (entry) => {
                 navSelectedLayerName = entry.layerName
                 if (isCustomGraphOnlyLayer(entry.layerName)) {
-                    const layerData = L_.layers?.data?.[entry.layerName]
-                    if (
-                        layerData &&
-                        !L_.layers.on?.[entry.layerName] &&
-                        typeof L_.toggleLayer === 'function'
-                    ) {
-                        const token = ++navRequestToken
-                        try {
-                            await L_.toggleLayer(layerData)
-                        } catch (e) {}
-                        if (token !== navRequestToken) return
-                    }
-                    openBuilderOverlay({ layerName: entry.layerName })
+                    await openCustomGraphForLayer(entry.layerName)
                     return
                 }
                 renderGraphsLanding()
@@ -1043,8 +1186,7 @@ function renderGraphsLanding() {
             },
             onSelectGraph: (entry, idx) => activateGraphLayer(entry, idx),
             onSelectMultiLayerGraph: (mg) => activateMultiLayerGraph(mg),
-            onOpenAdhoc: (layerName) =>
-                openBuilderOverlay({ layerName }),
+            onOpenAdhoc: (layerName) => openCustomGraphForLayer(layerName),
         })
     )
 }
@@ -1277,6 +1419,14 @@ var Viewer_ = {
         if (!layerName) return
         const token = ++navRequestToken
         const layerData = L_.layers?.data?.[layerName]
+        const curFeatLayer = Viewer_.layer?.options?.layerName || null
+        if (curFeatLayer && curFeatLayer !== layerName) {
+            Viewer_.items = []
+            Viewer_.images = []
+            Viewer_.feature = null
+            Viewer_.layer = null
+            Viewer_.lastImageId = null
+        }
         if (
             layerData &&
             !L_.layers.on?.[layerName] &&
@@ -1410,22 +1560,29 @@ var Viewer_ = {
         const enrichedFeature =
             enrichFeatureForGraph(feature, layerName, layer) || feature
 
-        // If the Ad-Hoc Graph Builder is open, update its live selection context
-        // instead of clobbering the Viewer behind the builder overlay.
+        // If the docked Graph Editor is open, update both the editor context
+        // AND the live GraphRenderer behind it instead of clobbering the drawer.
         if (isBuilderOpen() && builderState) {
-            Viewer_.feature = feature
+            Viewer_.feature = enrichedFeature
             Viewer_.layer = layer
             builderState = {
                 ...builderState,
-                hasFeature: Boolean(feature),
-                selectedFeature: enrichFeatureForGraph(
-                    feature || null,
-                    layerName
-                ),
-                featureLabel: getFeatureDisplayName(feature),
+                hasFeature: Boolean(enrichedFeature),
+                selectedFeature: enrichedFeature,
+                featureLabel: getFeatureDisplayName(enrichedFeature),
                 featureLayerName: layerName,
             }
             renderActiveBuilder()
+            const activeItem =
+                Viewer_.lastImageId != null
+                    ? Viewer_.items?.[Viewer_.lastImageId]
+                    : null
+            if (activeItem?.type === 'graph' && host) {
+                host.updateSelection(activeItem, {
+                    feature: enrichedFeature,
+                    layer,
+                })
+            }
             return
         }
 
@@ -1434,7 +1591,11 @@ var Viewer_ = {
             feature.properties,
             layer?.options?.metadata ? layer.options.metadata.base_url || '' : ''
         )
-        const graphItems = layerGraphsToItems(layerData, layerName)
+        const graphItems = applySessionOverridesToGraphItems(
+            layerGraphsToItems(layerData, layerName),
+            layerName,
+            layerData
+        )
         const combined = [...(images || []), ...graphItems]
 
         // Don't refresh if the same exact point is clicked,
@@ -1483,6 +1644,11 @@ var Viewer_ = {
                     feature: enrichedFeature,
                     layer,
                     initialIndex: idx,
+                })
+            } else if (layerName && isCustomGraphOnlyLayer(layerName)) {
+                openCustomGraphForLayer(layerName, {
+                    feature: enrichedFeature,
+                    layer,
                 })
             } else {
                 Viewer_.items = []
@@ -1545,12 +1711,22 @@ var Viewer_ = {
                 initialIndex: targetIdx,
             })
         } else if (targetMode === 'graph') {
+            if (layerName && isCustomGraphOnlyLayer(layerName)) {
+                openCustomGraphForLayer(layerName, {
+                    feature: enrichedFeature,
+                    layer,
+                    preserveMediaItems: combined.filter(
+                        (it) => classifyItemMode(it) !== 'graph'
+                    ),
+                })
+                return
+            }
             // Saved preference is 'graph', feature has media + 0 prebuilt graphs:
-            // show Graphs landing for this layer (ad-hoc ready) while preserving
+            // show Graphs landing for this layer while preserving
             // combined items so Band 1 media pills still switch immediately.
             Viewer_.items = combined
             Viewer_.images = combined
-            Viewer_.feature = feature
+            Viewer_.feature = enrichedFeature
             Viewer_.layer = layer
             Viewer_.lastImageId = 0
             activeMode = 'graph'
@@ -1693,13 +1869,13 @@ function buildToolBar() {
         .html(
             [
                 '<div>',
-                    "<div id='Viewer_Settings' class='mmgisButton3' title='Link' style='height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
+                    "<div id='Viewer_Settings' class='mmgisButton3' title='Image adjustments' aria-label='Image adjustments' style='height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
                         "<i class='mdi mdi-tune mdi-18px'></i>",
                     '</div>',
-                    "<div id='Viewer_SettingsSettings' class='mmgisButton3' style='height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
+                    "<div id='Viewer_SettingsSettings' class='mmgisButton3' title='Toggle adjustment sliders' aria-label='Toggle adjustment sliders' style='height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
                         "<i class='mdi mdi-menu-down mdi-18px'></i>",
                     '</div>',
-                    "<div id='Viewer_SettingsReset' class='mmgisButton3' style='display: none; height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
+                    "<div id='Viewer_SettingsReset' class='mmgisButton3' title='Reset image adjustments' aria-label='Reset image adjustments' style='display: none; height: unset; line-height: 24px; margin: unset; padding-left: unset; padding-right: unset; border-radius: unset;'>",
                         "<i class='mdi mdi-refresh mdi-18px'></i>",
                     '</div>',
                     "<div id='Viewer_SettingsSettingsPanel' style='display: none; position: absolute; top: 100%; right: 0; background: var(--color-a); width: 42px;'>",
@@ -1992,13 +2168,21 @@ function updateDropdown(items, selectedIndex) {
                 Viewer_.layer?.options?.layerName ||
                 navSelectedLayerName ||
                 null
+            const customOnly = isCustomGraphOnlyLayer(activeLayerName)
             breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
             if (activeLayerName) {
-                breadcrumbs.push({
-                    label: getLayerDisplayLabel(activeLayerName),
-                    onClick: () => navigateToLayerGraphs(activeLayerName),
-                })
-                onBack = () => navigateToLayerGraphs(activeLayerName)
+                breadcrumbs.push(
+                    customOnly
+                        ? { label: getLayerDisplayLabel(activeLayerName) }
+                        : {
+                              label: getLayerDisplayLabel(activeLayerName),
+                              onClick: () =>
+                                  navigateToLayerGraphs(activeLayerName),
+                          }
+                )
+                onBack = customOnly
+                    ? navigateToLayersList
+                    : () => navigateToLayerGraphs(activeLayerName)
             } else {
                 onBack = navigateToLayersList
             }

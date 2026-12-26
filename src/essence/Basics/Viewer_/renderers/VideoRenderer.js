@@ -13,10 +13,10 @@ export function createVideoRenderer() {
             .css({
                 position: 'absolute',
                 width: '100%',
-                top: '40px',
-                height: 'calc(100% - 80px)',
+                top: '0',
+                height: '100%',
                 display: 'none',
-                background: 'black',
+                background: 'var(--color-a, #000)',
             })
         viewerEl.append(container)
 
@@ -71,7 +71,7 @@ export function createVideoRenderer() {
             if (!item) return false
             if (item.isVideo) return true
             const ext = getUrlExtension(item.url)
-            return ext === 'webm' || ext === 'mp4'
+            return ['webm', 'mp4', 'ogg', 'mov'].includes(ext)
         },
         mount,
         show,

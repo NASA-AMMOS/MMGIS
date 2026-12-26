@@ -46,7 +46,7 @@ export function normalizeGraphSpec(spec, index, layerName, layerTime = null) {
     return {
         type: 'graph',
         graphId,
-        name: `${name} [Graph]`,
+        name,
         layerName: layerName || null,
         config: {
             ...spec,

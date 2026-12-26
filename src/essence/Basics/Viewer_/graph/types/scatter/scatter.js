@@ -11,6 +11,7 @@ import {
     defaultResolveMatchIds,
     resolveComparisonGroups,
     buildContinuousVisualMap,
+    ensureVisibleColor,
 } from '../../GraphHelpers.js'
 
 /**
@@ -68,7 +69,10 @@ export function buildScatterOption(data, selection = {}, config = {}) {
     const groups = new Map()
     if (compGroups) {
         for (const g of compGroups) {
-            groups.set(g.label, { rows: g.rows, color: g.color })
+            groups.set(g.label, {
+                rows: g.rows,
+                color: g.id === '__current__' ? null : g.color,
+            })
         }
     } else {
         for (const row of rows) {
@@ -141,7 +145,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                 row.mapColor
             const baseItemStyle = useFeatureMapColor
                 ? {
-                      color: row.mapColor,
+                      color: ensureVisibleColor(row.mapColor),
                       opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.9,
                   }
                 : { opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.85 }

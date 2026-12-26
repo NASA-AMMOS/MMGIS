@@ -64,6 +64,17 @@ export default function ViewerTopBar({
         }
     }, [visibleModes.length, updateTabOverflow])
 
+    // Keep the active mode tab scrolled into view when switching modes
+    useEffect(() => {
+        const el = tabsRef.current
+        if (!el) return
+        const activeBtn = el.querySelector('[role="tab"][aria-selected="true"]')
+        if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+            activeBtn.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+            updateTabOverflow()
+        }
+    }, [activeMode, visibleModes.length, showModeChooser, updateTabOverflow])
+
     const scrollTabs = (dir) => {
         const el = tabsRef.current
         if (!el) return
@@ -108,10 +119,18 @@ export default function ViewerTopBar({
     }
 
     const hasModeItems = modeItems.length > 0
+    const showItemPicker =
+        modeItems.length > 1 || (activeMode === 'graph' && modeItems.length > 0)
     const hasBreadcrumbs = breadcrumbs.length > 0
+    const showModeStrip =
+        visibleModes.length > 1 ||
+        (visibleModes.length === 1 && visibleModes[0].id !== 'graph')
     const showSubBar =
         !showModeChooser &&
-        (hasBreadcrumbs || hasModeItems || canSplit || Boolean(modeFallbackInfo))
+        (hasBreadcrumbs ||
+            showItemPicker ||
+            canSplit ||
+            Boolean(modeFallbackInfo))
 
     const itemOptions = modeItems.map(({ item, idx }, pos) => ({
         value: String(idx),
@@ -122,14 +141,18 @@ export default function ViewerTopBar({
 
     return (
         <div className="viewerChromeStack">
-            {/* Band 1: Fixed Top Mode Tabs — compact intrinsic width (Page 3 style) */}
-            {visibleModes.length > 0 && (
-                <div className="viewerModeStrip">
+            {/* Band 1: Fixed Top Mode Tabs — hidden when Graphs is the only visible mode */}
+            {showModeStrip && (
+                <div
+                    className={`viewerModeStrip${
+                        canScrollLeft ? ' hasScrollLeft' : ''
+                    }${canScrollRight ? ' hasScrollRight' : ''}`}
+                >
                     {canScrollLeft && (
                         <IconButton
                             size="sm"
                             aria-label="Scroll modes left"
-                            className="viewerModeScrollBtn"
+                            className="viewerModeStripScrollBtn"
                             onClick={() => scrollTabs(-1)}
                         >
                             <i className="mdi mdi-chevron-left mdi-16px" />
@@ -199,7 +222,7 @@ export default function ViewerTopBar({
                         <IconButton
                             size="sm"
                             aria-label="Scroll modes right"
-                            className="viewerModeScrollBtn"
+                            className="viewerModeStripScrollBtn"
                             onClick={() => scrollTabs(1)}
                         >
                             <i className="mdi mdi-chevron-right mdi-16px" />
@@ -283,7 +306,7 @@ export default function ViewerTopBar({
                             </nav>
                         )}
 
-                        {!hasBreadcrumbs && hasModeItems && (
+                        {!hasBreadcrumbs && modeItems.length > 1 && (
                             <Chip size="sm" variant="default">
                                 {(activePosInMode >= 0 ? activePosInMode : 0) +
                                     1}{' '}
@@ -291,8 +314,11 @@ export default function ViewerTopBar({
                             </Chip>
                         )}
 
-                        {hasModeItems && (
+                        {showItemPicker && (
                             <div className="viewerItemSelectWrap">
+                                {splitMode && (
+                                    <span className="viewerPaneBadge">P1</span>
+                                )}
                                 <Select
                                     value={String(activeIndex)}
                                     onValueChange={(val) => {
@@ -300,7 +326,11 @@ export default function ViewerTopBar({
                                             onSelectItem(Number(val))
                                     }}
                                     options={itemOptions}
-                                    aria-label="Select viewer item"
+                                    aria-label={
+                                        splitMode
+                                            ? 'Select Pane 1 graph'
+                                            : 'Select viewer item'
+                                    }
                                 />
                             </div>
                         )}
@@ -322,6 +352,7 @@ export default function ViewerTopBar({
                     <div className="viewerTopBarRight">
                         {canSplit && splitMode && graphOptions.length > 1 && (
                             <div className="viewerSplitSelectWrap">
+                                <span className="viewerPaneBadge">P2</span>
                                 <Select
                                     value={String(splitGraphIndex)}
                                     onValueChange={(val) => {
@@ -330,23 +361,23 @@ export default function ViewerTopBar({
                                     }}
                                     options={graphOptions}
                                     placeholder="Pane 2"
-                                    aria-label="Select second pane graph"
+                                    aria-label="Select Pane 2 graph"
                                 />
                             </div>
                         )}
 
                         {canSplit && (
-                            <Tooltip content="Toggle 2-pane split view to display two graphs side by side">
-                                <IconTextButton
-                                    icon={
-                                        <i className="mdi mdi-view-split-vertical mdi-14px" />
-                                    }
+                            <Tooltip content="Toggle 2-pane split view">
+                                <IconButton
                                     size="sm"
-                                    active={splitMode}
+                                    aria-label="Toggle 2-pane split view"
+                                    className={`viewerActionIconBtn${
+                                        splitMode ? ' active' : ''
+                                    }`}
                                     onClick={onToggleSplit}
                                 >
-                                    2-Pane
-                                </IconTextButton>
+                                    <i className="mdi mdi-view-split-vertical mdi-16px" />
+                                </IconButton>
                             </Tooltip>
                         )}
                     </div>

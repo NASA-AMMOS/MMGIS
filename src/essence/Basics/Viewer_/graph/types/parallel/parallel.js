@@ -11,6 +11,7 @@ import {
     defaultResolveMatchIds,
     resolveComparisonGroups,
     buildContinuousVisualMap,
+    ensureVisibleColor,
 } from '../../GraphHelpers.js'
 
 export function buildParallelOption(data, selection = {}, config = {}) {
@@ -67,7 +68,9 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                           opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
                       }
                     : {
-                          color: '#08aeea',
+                          color: row.mapColor
+                              ? ensureVisibleColor(row.mapColor)
+                              : '#08aeea',
                           width: 1.3,
                           opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
                       },

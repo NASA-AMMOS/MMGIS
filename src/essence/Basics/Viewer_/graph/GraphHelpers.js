@@ -19,6 +19,29 @@ export const DEFAULT_PALETTE = [
 export const HIGHLIGHT_COLOR = '#ff4d4f'
 export const PATH_HIGHLIGHT_COLOR = '#08aeea'
 
+/**
+ * Ensures hex colors (e.g. Viridis dark purple `#440154`) remain visible
+ * on dark graph canvases by lifting very low-luminance colors.
+ */
+export function ensureVisibleColor(color) {
+    if (typeof color !== 'string') return color
+    const m = /^#([0-9a-f]{6})$/i.exec(color.trim())
+    if (!m) return color
+    const hex = m[1]
+    const r = parseInt(hex.slice(0, 2), 16)
+    const g = parseInt(hex.slice(2, 4), 16)
+    const b = parseInt(hex.slice(4, 6), 16)
+    const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+    if (lum >= 0.16) return color
+    const mix = 0.42
+    const lr = Math.min(255, Math.round(r + (220 - r) * mix))
+    const lg = Math.min(255, Math.round(g + (220 - g) * mix))
+    const lb = Math.min(255, Math.round(b + (240 - b) * mix))
+    return `#${lr.toString(16).padStart(2, '0')}${lg
+        .toString(16)
+        .padStart(2, '0')}${lb.toString(16).padStart(2, '0')}`
+}
+
 export function isPlainObject(v) {
     return v != null && typeof v === 'object' && !Array.isArray(v)
 }
@@ -117,6 +140,7 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
     const primaryAxis = {
         type: xType,
         scale: scaleX && xType === 'value' ? true : undefined,
+        minInterval: xKey === '$vertexIndex' && xType === 'value' ? 1 : undefined,
         name: formatFieldLabel(xKey, config.xLabel || xKey, config),
         nameLocation: 'middle',
         nameGap: 28,
@@ -253,11 +277,18 @@ export function groupAndAggregateRows(rows, groupField, valueField = null, aggre
                 min: Infinity,
                 max: -Infinity,
                 featureIds: [],
+                colorCounts: new Map(),
             })
         }
         const b = buckets.get(key)
         b.count += 1
         b.featureIds.push(row.featureId)
+        if (row.mapColor) {
+            b.colorCounts.set(
+                row.mapColor,
+                (b.colorCounts.get(row.mapColor) || 0) + 1
+            )
+        }
         if (valueField) {
             const num = toFiniteNumber(getProp(row.values, valueField))
             if (num != null) {
@@ -280,11 +311,20 @@ export function groupAndAggregateRows(rows, groupField, valueField = null, aggre
         } else if (mode === 'max' && valueField) {
             value = Number.isFinite(b.max) ? b.max : 0
         }
+        let dominantColor = null
+        let topCount = 0
+        for (const [col, cnt] of b.colorCounts.entries()) {
+            if (cnt > topCount) {
+                topCount = cnt
+                dominantColor = col
+            }
+        }
         return {
             name: b.name,
             value: Number(value.toFixed(4)),
             count: b.count,
             featureIds: b.featureIds,
+            mapColor: dominantColor ? ensureVisibleColor(dominantColor) : null,
         }
     })
 }
