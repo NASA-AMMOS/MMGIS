@@ -252,10 +252,16 @@ function FeatureBar({ getLayers, onNavigate, onPan }) {
                         tabIndex={TAB_INDEX}
                         title={`${feature.layerLabel}\n${feature.key}: ${feature.name}`}
                     >
-                        <Badge feature={feature} />
+                        <span
+                            className={styles.strip}
+                            style={{ '--feature-color': feature.color }}
+                        />
                         <span className={styles.names}>
                             <span>{feature.layerLabel}</span>
-                            <strong>{feature.name}</strong>
+                            <span className={styles.property}>
+                                <strong>{feature.name}</strong>
+                                <span>{feature.key}</span>
+                            </span>
                         </span>
                         <i className="mdi mdi-chevron-down" />
                     </button>
