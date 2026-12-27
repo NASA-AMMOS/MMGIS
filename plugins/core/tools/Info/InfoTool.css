@@ -406,18 +406,38 @@
     justify-content: center;
     font-size: 16px;
     flex-shrink: 0;
+    --it-cat-color: var(--color-p10);
+    color: var(--it-cat-color);
+    background: color-mix(in srgb, var(--it-cat-color) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--it-cat-color) 42%, transparent);
 }
 
-.infoToolRowIconMedia {
-    background: rgba(8, 174, 234, 0.16);
-    color: #5cd6ff;
-    border: 1px solid rgba(8, 174, 234, 0.35);
+.infoToolRowIconCat-image {
+    --it-cat-color: var(--color-p10);
+}
+
+.infoToolRowIconCat-360 {
+    --it-cat-color: var(--color-p7);
+}
+
+.infoToolRowIconCat-model {
+    --it-cat-color: var(--color-p3);
+}
+
+.infoToolRowIconCat-pdf {
+    --it-cat-color: var(--color-p4);
+}
+
+.infoToolRowIconCat-video {
+    --it-cat-color: var(--color-p11);
+}
+
+.infoToolRowIconCat-gif {
+    --it-cat-color: var(--color-p1);
 }
 
 .infoToolRowIconLink {
-    background: rgba(219, 182, 88, 0.14);
-    color: var(--color-h);
-    border: 1px solid rgba(219, 182, 88, 0.35);
+    --it-cat-color: var(--color-p0);
 }
 
 .infoToolRowText {

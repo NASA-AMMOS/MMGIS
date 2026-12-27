@@ -2668,3 +2668,102 @@
     text-transform: uppercase;
     color: var(--color-a4, #949a9e);
 }
+
+/* Unified Feature Media Hero & Action Bar (matches Layer Graphs Hero) */
+.viewerMediaDropdownRow {
+    padding-left: 0;
+}
+
+.viewerImageHudHero {
+    position: relative;
+    top: auto;
+    right: auto;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    z-index: 30;
+}
+
+.viewerMediaActionBar {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px;
+    border-radius: 6px;
+    border: 1px solid var(--color-a1, #3a3e40);
+    background: color-mix(in srgb, var(--color-a-5, #0f1010) 76%, transparent);
+    flex-shrink: 0;
+}
+
+.viewerMediaActionBtn {
+    width: 26px !important;
+    height: 24px !important;
+    min-width: 26px !important;
+    border-radius: 4px !important;
+    border: none !important;
+    background: transparent !important;
+    color: var(--color-a5, #b4b8bb) !important;
+    padding: 0 !important;
+}
+
+.viewerMediaActionBtn:hover:not(:disabled) {
+    background: var(--color-a1, #3a3e40) !important;
+    color: var(--color-l, #ffffff) !important;
+}
+
+.viewerMediaActionBtn.active {
+    background: var(--color-c2, #0792c5) !important;
+    color: var(--color-c2-text, #ffffff) !important;
+}
+
+.viewerMediaActionSep {
+    width: 1px;
+    height: 16px;
+    background: var(--color-a1, #3a3e40);
+    margin: 0 2px;
+}
+
+.viewerImageAdjustPopoverHero {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 60;
+}
+
+.viewerPdfPageBox {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding-right: 5px;
+    border-radius: 4px;
+    background: var(--color-a1, #3a3e40);
+    border: 1px solid var(--color-a1-5, #2c2f30);
+}
+
+.viewerPdfPageInput {
+    width: 32px;
+    height: 22px;
+    padding: 0 3px;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--color-f, #e1e1e1);
+    text-align: right;
+    font-size: 11.5px;
+    line-height: 22px;
+}
+
+.viewerPdfPageTotal {
+    font-size: 11px;
+    color: var(--color-a5, #b4b8bb);
+    padding-left: 2px;
+    user-select: none;
+}
+
+.viewerPdfZoomVal {
+    font-size: 11px;
+    color: var(--color-a5, #b4b8bb);
+    min-width: 34px;
+    text-align: center;
+    user-select: none;
+}

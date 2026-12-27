@@ -52,15 +52,14 @@ export function createPDFRenderer() {
             pdfviewer = PDFViewer()
         }
 
-        pdfviewer.changePDF(item.url, 'pdfViewerContainer', (err) => {
-            if (err) {
-                console.log(err)
-            }
+        pdfviewer.changePDF(item.url, 'pdfViewerContainer', (controls) => {
+            hostApi?.setMediaHeroActions?.(controls)
         })
     }
 
     function hide() {
         if (container) container.css('display', 'none')
+        hostApi?.setMediaHeroActions?.(null)
     }
 
     return {

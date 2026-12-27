@@ -12,6 +12,7 @@ import {
     GraphHeroEditButton,
     GraphHeroRefreshButton,
 } from './GraphControls'
+import ImageFloatingControls from './ImageFloatingControls'
 import LayerInfoModal from '../../UserInterface_/LayerSettings/LayerInfoModal/LayerInfoModal'
 
 /**
@@ -33,6 +34,8 @@ export default function ViewerTopBar({
     activeIndex = 0,
     graphHeroMeta = null,
     graphHeroActions = null,
+    mediaHeroMeta = null,
+    mediaHeroActions = null,
     onSelectItem,
 }) {
     const tabsRef = useRef(null)
@@ -158,6 +161,12 @@ export default function ViewerTopBar({
 
     const showGraphHero =
         !showModeChooser && activeMode === 'graph' && Boolean(graphHeroMeta)
+    const showMediaHero =
+        !showModeChooser &&
+        activeMode != null &&
+        activeMode !== 'graph' &&
+        Boolean(mediaHeroMeta) &&
+        modeItems.length > 0
     const showItemPicker = modeItems.length > 1
     const singleGraphTitle =
         activeMode === 'graph' && modeItems.length === 1
@@ -173,6 +182,7 @@ export default function ViewerTopBar({
     const showSubBar =
         !showModeChooser &&
         !showGraphHero &&
+        !showMediaHero &&
         (hasBreadcrumbs || showItemPicker || Boolean(modeFallbackInfo))
 
     const itemOptions = modeItems.map(({ item, idx }, pos) => ({
@@ -527,7 +537,258 @@ export default function ViewerTopBar({
                 </div>
             )}
 
-            {/* Band 2 (Media Modes): Per-Renderer Sub-Bar */}
+            {/* Band 2 (Media Modes): Unified LayersTool-inspired Feature Media Hero */}
+            {showMediaHero && (
+                <div
+                    className="viewerGraphHero viewerMediaHero"
+                    style={{
+                        '--viewer-layer-color':
+                            mediaHeroMeta.layerColor ||
+                            'var(--color-vector, #245980)',
+                    }}
+                >
+                    <div className="viewerGraphTitleBlock">
+                        <div className="viewerGraphCrumbRow">
+                            <nav
+                                className="viewerGraphCrumbNav"
+                                aria-label="Feature media context"
+                            >
+                                <span
+                                    className="viewerGraphTypeBadge"
+                                    title={`${mediaHeroMeta.layerTypeLabel} Layer`}
+                                    aria-hidden="true"
+                                >
+                                    <i
+                                        className={`mdi ${mediaHeroMeta.layerIcon} mdi-12px`}
+                                    />
+                                </span>
+                                <span className="viewerGraphCrumbLayerPrefix">
+                                    Layer:
+                                </span>
+                                <span
+                                    className="viewerGraphCrumbLayerName"
+                                    title={mediaHeroMeta.layerDisplayName}
+                                >
+                                    {mediaHeroMeta.layerDisplayName}
+                                </span>
+                                <span
+                                    className="viewerGraphCrumbSep"
+                                    aria-hidden="true"
+                                >
+                                    ›
+                                </span>
+                                <span className="viewerGraphCrumbLayerPrefix">
+                                    Feature:
+                                </span>
+                                <span
+                                    className="viewerGraphCrumbLayerName"
+                                    title={mediaHeroMeta.featureName}
+                                >
+                                    {mediaHeroMeta.featureName}
+                                </span>
+                            </nav>
+                            <div className="viewerGraphHeroTopRight">
+                                {mediaHeroMeta.layerName && (
+                                    <Tooltip
+                                        content="Layer information"
+                                        placement="bottom"
+                                    >
+                                        <IconButton
+                                            size="sm"
+                                            aria-label="Layer information"
+                                            className="viewerGraphInfoBtn"
+                                            onClick={() =>
+                                                LayerInfoModal.open(
+                                                    mediaHeroMeta.layerName
+                                                )
+                                            }
+                                        >
+                                            <i className="mdi mdi-information-outline mdi-16px" />
+                                        </IconButton>
+                                    </Tooltip>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="viewerGraphDropdownRow viewerMediaDropdownRow">
+                            <Select
+                                value={String(activeIndex)}
+                                onValueChange={(val) => {
+                                    if (val != null) onSelectItem(Number(val))
+                                }}
+                                options={itemOptions}
+                                aria-label="Select media item"
+                                className="viewerGraphPresetSelect"
+                            />
+
+                            {mediaHeroMeta.mode === 'image' &&
+                                mediaHeroMeta.imageHudVisible && (
+                                    <ImageFloatingControls
+                                        visible
+                                        variant="hero"
+                                        resetToken={
+                                            mediaHeroMeta.imageHudResetToken
+                                        }
+                                        {...mediaHeroMeta.imageCallbacks}
+                                    />
+                                )}
+
+                            {mediaHeroActions?.kind === 'reset' && (
+                                <div className="viewerMediaActionBar">
+                                    <Tooltip
+                                        content={
+                                            mediaHeroActions.label ||
+                                            'Reset view'
+                                        }
+                                        placement="bottom"
+                                    >
+                                        <IconButton
+                                            size="sm"
+                                            aria-label={
+                                                mediaHeroActions.label ||
+                                                'Reset view'
+                                            }
+                                            className="viewerMediaActionBtn"
+                                            onClick={mediaHeroActions.onReset}
+                                        >
+                                            <i className="mdi mdi-home-variant-outline mdi-16px" />
+                                        </IconButton>
+                                    </Tooltip>
+                                </div>
+                            )}
+
+                            {mediaHeroActions?.kind === 'pdf' && (
+                                <div className="viewerMediaActionBar viewerPdfActionBar">
+                                    <Tooltip
+                                        content="Previous page"
+                                        placement="bottom"
+                                    >
+                                        <span>
+                                            <IconButton
+                                                id="pdfViewer-previous"
+                                                className="viewerMediaActionBtn pdfViewer-toolbarButton pdfViewer-pageUp"
+                                                size="sm"
+                                                aria-label="Previous page"
+                                                disabled={
+                                                    mediaHeroActions.isPrevDisabled
+                                                }
+                                                onClick={
+                                                    mediaHeroActions.onPrev
+                                                }
+                                            >
+                                                <i className="mdi mdi-arrow-left mdi-16px" />
+                                            </IconButton>
+                                        </span>
+                                    </Tooltip>
+                                    <div className="viewerPdfPageBox">
+                                        <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            aria-label="Page number"
+                                            id="pdfViewer-pageNumber"
+                                            className="pdfViewer-toolbarField pdfViewer-pageNumber viewerPdfPageInput"
+                                            value={mediaHeroActions.pageDraft}
+                                            onChange={(e) =>
+                                                mediaHeroActions.onPageDraftChange?.(
+                                                    e.target.value
+                                                )
+                                            }
+                                            onBlur={() =>
+                                                mediaHeroActions.onCommitPageDraft?.(
+                                                    mediaHeroActions.pageDraft
+                                                )
+                                            }
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    mediaHeroActions.onCommitPageDraft?.(
+                                                        mediaHeroActions.pageDraft
+                                                    )
+                                                    e.currentTarget.blur()
+                                                } else if (e.key === 'Escape') {
+                                                    mediaHeroActions.onCancelPageDraft?.()
+                                                    e.currentTarget.blur()
+                                                }
+                                            }}
+                                        />
+                                        <span className="viewerPdfPageTotal">
+                                            {`/ ${mediaHeroActions.numPages || '--'}`}
+                                        </span>
+                                    </div>
+                                    <Tooltip
+                                        content="Next page"
+                                        placement="bottom"
+                                    >
+                                        <span>
+                                            <IconButton
+                                                id="pdfViewer-next"
+                                                className="viewerMediaActionBtn pdfViewer-toolbarButton pdfViewer-pageDown"
+                                                size="sm"
+                                                aria-label="Next page"
+                                                disabled={
+                                                    mediaHeroActions.isNextDisabled
+                                                }
+                                                onClick={
+                                                    mediaHeroActions.onNext
+                                                }
+                                            >
+                                                <i className="mdi mdi-arrow-right mdi-16px" />
+                                            </IconButton>
+                                        </span>
+                                    </Tooltip>
+                                    <span className="viewerMediaActionSep" />
+                                    <Tooltip
+                                        content="Zoom out"
+                                        placement="bottom"
+                                    >
+                                        <span>
+                                            <IconButton
+                                                id="pdfViewer-zoomOut"
+                                                className="viewerMediaActionBtn pdfViewer-toolbarButton pdfViewer-zoomOut"
+                                                size="sm"
+                                                aria-label="Zoom out"
+                                                disabled={
+                                                    mediaHeroActions.isZoomOutDisabled
+                                                }
+                                                onClick={
+                                                    mediaHeroActions.onZoomOut
+                                                }
+                                            >
+                                                <i className="mdi mdi-minus mdi-16px" />
+                                            </IconButton>
+                                        </span>
+                                    </Tooltip>
+                                    <span className="viewerPdfZoomVal">
+                                        {`${mediaHeroActions.zoomPercent}%`}
+                                    </span>
+                                    <Tooltip
+                                        content="Zoom in"
+                                        placement="bottom"
+                                    >
+                                        <span>
+                                            <IconButton
+                                                id="pdfViewer-zoomIn"
+                                                className="viewerMediaActionBtn pdfViewer-toolbarButton pdfViewer-zoomIn"
+                                                size="sm"
+                                                aria-label="Zoom in"
+                                                disabled={
+                                                    mediaHeroActions.isZoomInDisabled
+                                                }
+                                                onClick={
+                                                    mediaHeroActions.onZoomIn
+                                                }
+                                            >
+                                                <i className="mdi mdi-plus mdi-16px" />
+                                            </IconButton>
+                                        </span>
+                                    </Tooltip>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Band 2 (Fallback Sub-Bar) */}
             {showSubBar && (
                 <div className="viewerTopBarInner">
                     <div className="viewerTopBarLeft">

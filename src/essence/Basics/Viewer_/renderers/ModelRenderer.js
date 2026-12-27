@@ -1,75 +1,23 @@
 import $ from 'jquery'
-import React from 'react'
-import { createRoot } from 'react-dom/client'
 import F_ from '../../Formulae_/Formulae_'
 import L_ from '../../Layers_/Layers_'
 import ModelViewer from '../ModelViewer'
-import { IconButton, Tooltip } from '../../../../design-system/components'
-
-function ModelActionControls({ onReset }) {
-    return (
-        <div
-            style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-            }}
-        >
-            <Tooltip content="Reset 3D camera view" placement="bottom">
-                <IconButton
-                    size="sm"
-                    aria-label="Reset 3D camera view"
-                    onClick={onReset}
-                >
-                    <i className="mdi mdi-home-variant-outline mdi-16px" />
-                </IconButton>
-            </Tooltip>
-            <Tooltip
-                content="Drag to orbit · Right-drag to pan · Scroll to zoom"
-                placement="bottom"
-            >
-                <IconButton
-                    size="sm"
-                    aria-label="3D model controls help"
-                >
-                    <i className="mdi mdi-help-circle-outline mdi-16px" />
-                </IconButton>
-            </Tooltip>
-        </div>
-    )
-}
 
 export function createModelRenderer() {
     let container = null
     let modelviewer = null
     let hostApi = null
-    let actionRoot = null
-    let actionMountEl = null
 
     function mountActions() {
-        const slot = hostApi?.getActionSlot?.()
-        if (!slot || !slot.length) return
-        slot.empty()
-        actionMountEl = document.createElement('div')
-        slot[0].appendChild(actionMountEl)
-        actionRoot = createRoot(actionMountEl)
-        actionRoot.render(
-            React.createElement(ModelActionControls, {
-                onReset: () => modelviewer?.resetView?.(),
-            })
-        )
-        hostApi.setActionStripVisible?.(true)
+        hostApi?.setMediaHeroActions?.({
+            kind: 'reset',
+            label: 'Reset 3D camera view',
+            onReset: () => modelviewer?.resetView?.(),
+        })
     }
 
     function unmountActions() {
-        if (actionRoot) {
-            actionRoot.unmount()
-            actionRoot = null
-        }
-        if (actionMountEl && actionMountEl.parentNode) {
-            actionMountEl.parentNode.removeChild(actionMountEl)
-        }
-        actionMountEl = null
+        hostApi?.setMediaHeroActions?.(null)
     }
 
     function mount(viewerEl, host) {

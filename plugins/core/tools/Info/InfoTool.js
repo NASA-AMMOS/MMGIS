@@ -698,24 +698,44 @@ var InfoTool = {
 
         const classifyMedia = (item) => {
             if (item?.isPanoramic) {
-                return { label: '360°', icon: 'mdi-sphere' }
+                return { label: '360°', icon: 'mdi-sphere', category: '360' }
             }
             if (item?.isModel) {
-                return { label: '3D Model', icon: 'mdi-cube-outline' }
+                return {
+                    label: '3D Model',
+                    icon: 'mdi-cube-outline',
+                    category: 'model',
+                }
             }
             const ext = item?.url
                 ? F_.getExtension(item.url).toLowerCase()
                 : ''
             if (item?.isVideo || ext === 'mp4' || ext === 'webm') {
-                return { label: 'Video', icon: 'mdi-video-outline' }
+                return {
+                    label: 'Video',
+                    icon: 'mdi-video-outline',
+                    category: 'video',
+                }
             }
             if (item?.isGif || ext === 'gif') {
-                return { label: 'GIF', icon: 'mdi-file-gif-box' }
+                return {
+                    label: 'GIF',
+                    icon: 'mdi-file-gif-box',
+                    category: 'gif',
+                }
             }
             if (ext === 'pdf') {
-                return { label: 'PDF', icon: 'mdi-file-pdf-box' }
+                return {
+                    label: 'PDF',
+                    icon: 'mdi-file-pdf-box',
+                    category: 'pdf',
+                }
             }
-            return { label: 'Image', icon: 'mdi-image-outline' }
+            return {
+                label: 'Image',
+                icon: 'mdi-image-outline',
+                category: 'image',
+            }
         }
 
         const totalMediaLinks = mediaItems.length + collectedLinks.length
@@ -737,7 +757,7 @@ var InfoTool = {
                                 : `Media ${idx + 1}`)
                         return [
                             `<button type="button" class="infoToolFullRow infoToolMediaRow" data-media-idx="${idx}" title="Open in Viewer: ${escapeHtml(title)}">`,
-                            `  <span class="infoToolRowIcon infoToolRowIconMedia"><i class="mdi ${meta.icon}"></i></span>`,
+                            `  <span class="infoToolRowIcon infoToolRowIconCat-${meta.category}"><i class="mdi ${meta.icon}"></i></span>`,
                             `  <span class="infoToolRowText">`,
                             `    <span class="infoToolRowTitle">${escapeHtml(title)}</span>`,
                             `    <span class="infoToolRowSub">${escapeHtml(meta.label)} · Open in Viewer</span>`,

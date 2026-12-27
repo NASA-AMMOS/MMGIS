@@ -11,7 +11,7 @@ import 'react-pdf/dist/Page/TextLayer.css'
 pdfjs.GlobalWorkerOptions.workerSrc = '/public/workers/pdf.worker.min.mjs'
 
 const ReactPDF = (props) => {
-    const { pdfPath } = props
+    const { pdfPath, onControlsChange } = props
     const [numPages, setNumPages] = useState()
     const [pageNumber, setPageNumber] = useState(1)
     const [pageDraft, setPageDraft] = useState('1')
@@ -63,6 +63,58 @@ const ReactPDF = (props) => {
     const isZoomOutDisabled = zoom <= 0
     const isZoomInDisabled = zoom >= zoomLevels.length - 1
 
+    useEffect(() => {
+        if (typeof onControlsChange !== 'function') return
+        onControlsChange({
+            kind: 'pdf',
+            pageNumber,
+            numPages,
+            pageDraft,
+            zoomPercent: Math.round(zoomLevels[zoom] * 100),
+            isPrevDisabled,
+            isNextDisabled,
+            isZoomOutDisabled,
+            isZoomInDisabled,
+            onPrev: () => {
+                if (isPrevDisabled) return
+                setPageNumber((p) => Math.max(1, p - 1))
+            },
+            onNext: () => {
+                if (isNextDisabled) return
+                setPageNumber((p) => Math.min(numPages, p + 1))
+            },
+            onPageDraftChange: (val) => {
+                const clean = String(val).replace(/[^0-9]/g, '')
+                setPageDraft(clean)
+                const parsed = parseInt(clean, 10)
+                if (
+                    Number.isFinite(parsed) &&
+                    typeof numPages === 'number' &&
+                    numPages > 0 &&
+                    parsed >= 1 &&
+                    parsed <= numPages
+                ) {
+                    setPageNumber(parsed)
+                }
+            },
+            onCommitPageDraft: (raw) => commitPageDraft(raw),
+            onCancelPageDraft: () => setPageDraft(String(pageNumber)),
+            onZoomOut: () => setZoom((z) => Math.max(0, z - 1)),
+            onZoomIn: () =>
+                setZoom((z) => Math.min(zoomLevels.length - 1, z + 1)),
+        })
+    }, [
+        onControlsChange,
+        pageNumber,
+        numPages,
+        pageDraft,
+        zoom,
+        isPrevDisabled,
+        isNextDisabled,
+        isZoomOutDisabled,
+        isZoomInDisabled,
+    ])
+
     return (
         <div
             ref={ref}
@@ -74,6 +126,7 @@ const ReactPDF = (props) => {
                 position: 'relative',
             }}
         >
+            {typeof onControlsChange !== 'function' && (
             <div
                 style={{
                     flex: '0 0 auto',
@@ -241,6 +294,7 @@ const ReactPDF = (props) => {
                     </span>
                 </Tooltip>
             </div>
+            )}
             <div
                 ref={scrollRef}
                 style={{ flex: '1 1 auto', overflow: 'auto', padding: '8px' }}
@@ -275,12 +329,14 @@ const ReactPDF = (props) => {
 export default function (options) {
     options = options || {}
 
-    async function changePDF(pdfPath, canvasId) {
+    async function changePDF(pdfPath, canvasId, onControlsChange) {
         const container = document.getElementById('pdfViewerWrapper')
         if (!container._reactRoot) {
             container._reactRoot = createRoot(container)
         }
-        container._reactRoot.render(<ReactPDF pdfPath={pdfPath} />)
+        container._reactRoot.render(
+            <ReactPDF pdfPath={pdfPath} onControlsChange={onControlsChange} />
+        )
     }
 
     return {

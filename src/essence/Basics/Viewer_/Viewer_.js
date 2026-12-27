@@ -27,7 +27,6 @@ import ViewerTopBar from './ui/ViewerTopBar'
 import ViewerGraphsLanding from './ui/ViewerGraphsLanding'
 import ViewerModeChooser from './ui/ViewerModeChooser'
 import GraphBuilderView from './ui/GraphBuilderView'
-import ImageFloatingControls from './ui/ImageFloatingControls'
 import useUIStore from '../UserInterface_/store/uiStore'
 
 import './Viewer_.css'
@@ -124,6 +123,7 @@ let host = null
 let resizeObserver = null
 let topBarRoot = null
 let graphHeroActions = null
+let mediaHeroActions = null
 let imageHudRoot = null
 let imageHudVisible = false
 let imageHudResetToken = 0
@@ -220,7 +220,7 @@ function createHostApi() {
         },
         setBaseToolbarVisible: (visible) => {
             imageHudVisible = Boolean(visible)
-            renderImageHud()
+            updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
         },
         resetImageAdjustments: () => {
             imageHudResetToken += 1
@@ -230,7 +230,7 @@ function createHostApi() {
             $('#viewer .openseadragon-canvas').css({
                 filter: 'none',
             })
-            renderImageHud()
+            updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
         },
         getActionSlot: () => Viewer_.rendererActions,
         setActionStripVisible: (visible) => {
@@ -241,6 +241,10 @@ function createHostApi() {
         },
         setGraphHeroActions: (actions) => {
             graphHeroActions = actions || null
+            updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+        },
+        setMediaHeroActions: (actions) => {
+            mediaHeroActions = actions || null
             updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
         },
         setStatusBar: () => {},
@@ -1337,6 +1341,7 @@ var Viewer_ = {
         host = createViewerHost({
             onEmpty: () => {
                 hostApi.setBaseToolbarVisible(false)
+                mediaHeroActions = null
                 if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
                 hostApi.setActionStripVisible(false)
                 closeBuilderOverlay()
@@ -1348,6 +1353,7 @@ var Viewer_ = {
                 if (Viewer_.Map_) {
                     Viewer_.Map_.rmNotNull(Viewer_.Map_.tempPhotosphereWedge)
                 }
+                mediaHeroActions = null
                 if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
                 hostApi.setActionStripVisible(false)
                 Viewer_.url = item.url || null
@@ -1952,43 +1958,39 @@ var Viewer_ = {
 }
 
 function renderImageHud() {
-    if (!Viewer_.baseToolbar || !Viewer_.baseToolbar[0]) return
-    if (!imageHudRoot) {
-        imageHudRoot = createRoot(Viewer_.baseToolbar[0])
+    // Image controls are rendered inline inside the Media Hero in ViewerTopBar
+}
+
+function getImageHeroCallbacks() {
+    return {
+        onZoomIn: () => {
+            const vp = Viewer_.imageViewerMap?.viewport
+            if (!vp) return
+            vp.zoomBy(1.25)
+            vp.applyConstraints()
+        },
+        onZoomOut: () => {
+            const vp = Viewer_.imageViewerMap?.viewport
+            if (!vp) return
+            vp.zoomBy(0.8)
+            vp.applyConstraints()
+        },
+        onHome: () => {
+            Viewer_.imageViewerMap?.viewport?.goHome()
+        },
+        onRotationChange: (deg) => {
+            Viewer_.imageViewerMap?.viewport?.setRotation(deg)
+        },
+        onFilterChange: ({ brightness, contrast, saturation }) => {
+            const isDefault =
+                brightness === 1 && contrast === 1 && saturation === 1
+            $('#viewer .openseadragon-canvas').css({
+                filter: isDefault
+                    ? 'none'
+                    : `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`,
+            })
+        },
     }
-    imageHudRoot.render(
-        React.createElement(ImageFloatingControls, {
-            visible: imageHudVisible,
-            resetToken: imageHudResetToken,
-            onZoomIn: () => {
-                const vp = Viewer_.imageViewerMap?.viewport
-                if (!vp) return
-                vp.zoomBy(1.25)
-                vp.applyConstraints()
-            },
-            onZoomOut: () => {
-                const vp = Viewer_.imageViewerMap?.viewport
-                if (!vp) return
-                vp.zoomBy(0.8)
-                vp.applyConstraints()
-            },
-            onHome: () => {
-                Viewer_.imageViewerMap?.viewport?.goHome()
-            },
-            onRotationChange: (deg) => {
-                Viewer_.imageViewerMap?.viewport?.setRotation(deg)
-            },
-            onFilterChange: ({ brightness, contrast, saturation }) => {
-                const isDefault =
-                    brightness === 1 && contrast === 1 && saturation === 1
-                $('#viewer .openseadragon-canvas').css({
-                    filter: isDefault
-                        ? 'none'
-                        : `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`,
-                })
-            },
-        })
-    )
 }
 
 function buildToolBar() {
@@ -2204,6 +2206,39 @@ function updateDropdown(items, selectedIndex) {
         }
     }
 
+    let mediaHeroMeta = null
+    if (
+        !showModeChooser &&
+        effectiveMode &&
+        effectiveMode !== 'graph' &&
+        modeItems.length > 0
+    ) {
+        const mediaLayerName = Viewer_.layer?.options?.layerName || null
+        const mediaLayerData = mediaLayerName
+            ? L_.layers?.data?.[mediaLayerName]
+            : null
+        const typeCfg = mediaLayerData?.type
+            ? LayerTypeRegistry.getConfig(mediaLayerData.type)
+            : null
+        mediaHeroMeta = {
+            mode: effectiveMode,
+            layerName: mediaLayerName,
+            layerDisplayName:
+                getLayerDisplayLabel(mediaLayerName) || 'Layer',
+            layerColor: typeCfg?.color || 'var(--color-vector, #245980)',
+            layerIcon: typeCfg?.icon || 'mdi-vector-polygon',
+            layerTypeLabel:
+                typeCfg?.displayName || mediaLayerData?.type || 'Vector',
+            featureName:
+                getFeatureDisplayName(Viewer_.feature) ||
+                activeItem?.name ||
+                'Feature',
+            imageHudVisible,
+            imageHudResetToken,
+            imageCallbacks: getImageHeroCallbacks(),
+        }
+    }
+
     if (!topBarRoot) {
         topBarRoot = createRoot(Viewer_.chromeTop[0])
     }
@@ -2223,6 +2258,8 @@ function updateDropdown(items, selectedIndex) {
             graphHeroMeta,
             graphHeroActions:
                 graphHeroMeta?.isActiveGraph ? graphHeroActions : null,
+            mediaHeroMeta,
+            mediaHeroActions: mediaHeroMeta ? mediaHeroActions : null,
             onSelectItem: (idx) => {
                 if (idx !== Viewer_.lastImageId) {
                     Viewer_.changeImage(idx)
