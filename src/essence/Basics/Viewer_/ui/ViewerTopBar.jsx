@@ -7,8 +7,9 @@ import {
     Tooltip,
 } from '../../../../design-system/components'
 import {
+    GraphHeroDataSourceSwitcher,
+    GraphHeroDownloadButton,
     GraphHeroEditButton,
-    GraphHeroTopRightControls,
 } from './GraphControls'
 
 /**
@@ -403,16 +404,12 @@ export default function ViewerTopBar({
                                 )}
                             </nav>
                             {graphHeroMeta.isActiveGraph && graphHeroActions && (
-                                <GraphHeroTopRightControls
+                                <GraphHeroDataSourceSwitcher
                                     currentScope={graphHeroActions.currentScope}
                                     hasFeature={graphHeroActions.hasFeature}
                                     onChangeScope={
                                         graphHeroActions.onChangeScope
                                     }
-                                    canExportCsv={graphHeroActions.canExportCsv}
-                                    onExportCsv={graphHeroActions.onExportCsv}
-                                    canExportPng={graphHeroActions.canExportPng}
-                                    onExportPng={graphHeroActions.onExportPng}
                                 />
                             )}
                             {!graphHeroMeta.isActiveGraph &&
@@ -469,6 +466,22 @@ export default function ViewerTopBar({
                                             : graphHeroMeta.activeTitle ||
                                               'Graph'}
                                     </div>
+                                )}
+                                {graphHeroActions && (
+                                    <GraphHeroDownloadButton
+                                        canExportCsv={
+                                            graphHeroActions.canExportCsv
+                                        }
+                                        onExportCsv={
+                                            graphHeroActions.onExportCsv
+                                        }
+                                        canExportPng={
+                                            graphHeroActions.canExportPng
+                                        }
+                                        onExportPng={
+                                            graphHeroActions.onExportPng
+                                        }
+                                    />
                                 )}
                             </div>
                         )}

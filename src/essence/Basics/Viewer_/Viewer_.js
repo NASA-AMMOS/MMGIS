@@ -1529,11 +1529,39 @@ var Viewer_ = {
         const enrichedFeature =
             enrichFeatureForGraph(feature, layerName, layer) || feature
 
-        // If the docked Graph Editor is open, update both the editor context
-        // AND the live GraphRenderer behind it instead of clobbering the drawer.
+        // If the docked Graph Editor is open, update the editor context,
+        // live GraphRenderer selection, AND the clicked feature's media tabs
+        // without clobbering the open graph or editor drawer.
         if (isBuilderOpen() && builderState) {
             Viewer_.feature = enrichedFeature
             Viewer_.layer = layer
+            const newMediaItems =
+                L_.propertiesToImages(
+                    feature.properties,
+                    layer?.options?.metadata
+                        ? layer.options.metadata.base_url || ''
+                        : ''
+                ) || []
+            const prevItems = Viewer_.items || []
+            const activeItem =
+                Viewer_.lastImageId != null
+                    ? prevItems[Viewer_.lastImageId]
+                    : null
+            const existingGraphItems = prevItems.filter(
+                (it) => classifyItemMode(it) === 'graph'
+            )
+            const nextItems = [...newMediaItems, ...existingGraphItems]
+            let nextIndex =
+                activeItem != null ? nextItems.indexOf(activeItem) : -1
+            if (nextIndex < 0) {
+                nextIndex = nextItems.findIndex(
+                    (it) => classifyItemMode(it) === 'graph'
+                )
+            }
+            if (nextIndex < 0) nextIndex = 0
+            Viewer_.items = nextItems
+            Viewer_.images = nextItems
+            Viewer_.lastImageId = nextItems.length > 0 ? nextIndex : null
             builderState = {
                 ...builderState,
                 hasFeature: Boolean(enrichedFeature),
@@ -1542,10 +1570,7 @@ var Viewer_ = {
                 featureLayerName: layerName,
             }
             renderActiveBuilder()
-            const activeItem =
-                Viewer_.lastImageId != null
-                    ? Viewer_.items?.[Viewer_.lastImageId]
-                    : null
+            updateDropdown(nextItems, nextIndex)
             if (activeItem?.type === 'graph' && host) {
                 host.updateSelection(activeItem, {
                     feature: enrichedFeature,

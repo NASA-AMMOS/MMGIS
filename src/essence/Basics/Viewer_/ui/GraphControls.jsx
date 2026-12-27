@@ -7,10 +7,7 @@ import {
     Tooltip,
 } from '../../../../design-system/components'
 
-export function GraphHeroTopRightControls({
-    currentScope,
-    hasFeature,
-    onChangeScope,
+export function GraphHeroDownloadButton({
     canExportCsv,
     onExportCsv,
     canExportPng,
@@ -18,96 +15,113 @@ export function GraphHeroTopRightControls({
 }) {
     const [exportSaved, setExportSaved] = useState(null)
     const canExportAny = Boolean(canExportCsv || canExportPng)
+    if (!canExportAny) return null
 
     return (
-        <div className="viewerGraphHeroTopRight">
-            {canExportAny && (
-                <Menu
-                    align="end"
-                    trigger={
-                        <Tooltip
-                            content={
-                                exportSaved
-                                    ? `${exportSaved} downloaded`
-                                    : 'Download chart or data'
-                            }
-                            placement="bottom"
-                        >
-                            <IconButton
-                                size="sm"
-                                aria-label="Download graph"
-                                className="viewerGraphExportBtn"
-                            >
-                                <i
-                                    className={`mdi ${
-                                        exportSaved
-                                            ? 'mdi-check'
-                                            : 'mdi-download-outline'
-                                    } mdi-16px`}
-                                />
-                            </IconButton>
-                        </Tooltip>
+        <Menu
+            align="end"
+            trigger={
+                <Tooltip
+                    content={
+                        exportSaved
+                            ? `${exportSaved} downloaded`
+                            : 'Download chart or data'
                     }
+                    placement="bottom"
                 >
-                    {canExportCsv && (
-                        <Menu.Item
-                            onClick={() => {
-                                onExportCsv()
-                                setExportSaved('CSV')
-                                setTimeout(() => setExportSaved(null), 1200)
-                            }}
-                        >
-                            <i className="mdi mdi-file-delimited-outline mdi-14px" />
-                            <span>Export Data (CSV)</span>
-                        </Menu.Item>
-                    )}
-                    {canExportPng && (
-                        <Menu.Item
-                            onClick={() => {
-                                onExportPng()
-                                setExportSaved('PNG')
-                                setTimeout(() => setExportSaved(null), 1200)
-                            }}
-                        >
-                            <i className="mdi mdi-image-outline mdi-14px" />
-                            <span>Export Image (PNG)</span>
-                        </Menu.Item>
-                    )}
-                </Menu>
+                    <IconButton
+                        size="sm"
+                        aria-label="Download graph"
+                        className="viewerGraphExportBtn"
+                    >
+                        <i
+                            className={`mdi ${
+                                exportSaved
+                                    ? 'mdi-check'
+                                    : 'mdi-download-outline'
+                            } mdi-16px`}
+                        />
+                    </IconButton>
+                </Tooltip>
+            }
+        >
+            {canExportCsv && (
+                <Menu.Item
+                    onClick={() => {
+                        onExportCsv()
+                        setExportSaved('CSV')
+                        setTimeout(() => setExportSaved(null), 1200)
+                    }}
+                >
+                    <i className="mdi mdi-file-delimited-outline mdi-14px" />
+                    <span>Export Data (CSV)</span>
+                </Menu.Item>
             )}
+            {canExportPng && (
+                <Menu.Item
+                    onClick={() => {
+                        onExportPng()
+                        setExportSaved('PNG')
+                        setTimeout(() => setExportSaved(null), 1200)
+                    }}
+                >
+                    <i className="mdi mdi-image-outline mdi-14px" />
+                    <span>Export Image (PNG)</span>
+                </Menu.Item>
+            )}
+        </Menu>
+    )
+}
 
+export function GraphHeroDataSourceSwitcher({
+    currentScope,
+    hasFeature,
+    onChangeScope,
+}) {
+    return (
+        <div className="viewerGraphHeroTopRight">
             <Toggle.Group
                 className="viewerGraphViewPill"
                 aria-label="Data Source"
             >
                 <Tooltip
-                    content="Plot all features in this layer"
+                    content="Entire layer — plot all features in this layer"
                     placement="bottom"
                 >
                     <Toggle
                         pressed={currentScope === 'layer'}
+                        aria-label="Entire layer"
                         onPressedChange={() => onChangeScope('layer')}
                     >
                         <span className="viewerScopeFull">Entire layer</span>
                         <span className="viewerScopeShort">Layer</span>
+                        <i
+                            className="mdi mdi-layers-outline mdi-14px viewerScopeIcon"
+                            aria-hidden="true"
+                        />
                     </Toggle>
                 </Tooltip>
                 <Tooltip
-                    content="Plot only features inside the current map view"
+                    content="Map Viewport — plot only features inside the current map view"
                     placement="bottom"
                 >
                     <Toggle
                         pressed={currentScope === 'viewport'}
+                        aria-label="Map Viewport"
                         onPressedChange={() => onChangeScope('viewport')}
                     >
                         <span className="viewerScopeFull">Map Viewport</span>
                         <span className="viewerScopeShort">Viewport</span>
+                        <i
+                            className="mdi mdi-crop-free mdi-14px viewerScopeIcon"
+                            aria-hidden="true"
+                        />
                     </Toggle>
                 </Tooltip>
                 <Tooltip
                     content={
                         hasFeature
-                            ? 'Plot only the currently selected feature'
+                            ? 'Selected Feature — plot only the currently selected feature'
                             : 'Click a feature on the map to enable Selected Feature scope'
                     }
                     placement="bottom"
@@ -116,6 +130,7 @@ export function GraphHeroTopRightControls({
                         <Toggle
                             pressed={hasFeature && currentScope === 'feature'}
                             disabled={!hasFeature}
+                            aria-label="Selected Feature"
                             onPressedChange={() => {
                                 if (hasFeature) onChangeScope('feature')
                             }}
@@ -124,6 +139,10 @@ export function GraphHeroTopRightControls({
                                 Selected Feature
                             </span>
                             <span className="viewerScopeShort">Feature</span>
+                            <i
+                                className="mdi mdi-map-marker-outline mdi-14px viewerScopeIcon"
+                                aria-hidden="true"
+                            />
                         </Toggle>
                     </span>
                 </Tooltip>
@@ -177,10 +196,12 @@ export function GraphActionBar({
                     onOpenEdit={onOpenEdit}
                 />
             )}
-            <GraphHeroTopRightControls
+            <GraphHeroDataSourceSwitcher
                 currentScope={currentScope}
                 hasFeature={hasFeature}
                 onChangeScope={onChangeScope}
+            />
+            <GraphHeroDownloadButton
                 canExportCsv={canExportCsv}
                 onExportCsv={onExportCsv}
                 canExportPng={canExportPng}
