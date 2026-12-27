@@ -24,6 +24,7 @@ export default function ViewerTopBar({
     onBack,
     modeItems = [],
     activeIndex = 0,
+    graphHeroMeta = null,
     onSelectItem,
 }) {
     const tabsRef = useRef(null)
@@ -147,6 +148,8 @@ export default function ViewerTopBar({
         }
     }
 
+    const showGraphHero =
+        !showModeChooser && activeMode === 'graph' && Boolean(graphHeroMeta)
     const showItemPicker = modeItems.length > 1
     const singleGraphTitle =
         activeMode === 'graph' && modeItems.length === 1
@@ -161,6 +164,7 @@ export default function ViewerTopBar({
         (hasInteractiveBreadcrumbs || showItemPicker || Boolean(singleGraphTitle))
     const showSubBar =
         !showModeChooser &&
+        !showGraphHero &&
         (hasBreadcrumbs || showItemPicker || Boolean(modeFallbackInfo))
 
     const itemOptions = modeItems.map(({ item, idx }, pos) => ({
@@ -322,7 +326,125 @@ export default function ViewerTopBar({
                 )}
             </div>
 
-            {/* Band 2: Per-Renderer Sub-Bar */}
+            {/* Band 2 (Graph Mode): LayersTool-inspired tinted Layer Hero */}
+            {showGraphHero && (
+                <div
+                    className={`viewerGraphHero${
+                        graphHeroMeta.isActiveGraph ? ' hasActionDock' : ''
+                    }`}
+                    style={{
+                        '--viewer-layer-color':
+                            graphHeroMeta.layerColor ||
+                            'var(--color-vector, #245980)',
+                    }}
+                >
+                    <div className="viewerGraphTitleBlock">
+                        <div className="viewerGraphCrumbRow">
+                            {onBack && (
+                                <Tooltip content="Back to Graphs">
+                                    <IconButton
+                                        size="sm"
+                                        aria-label="Back to Graphs"
+                                        className="viewerGraphBackBtn"
+                                        onClick={onBack}
+                                    >
+                                        <i className="mdi mdi-arrow-left mdi-16px" />
+                                    </IconButton>
+                                </Tooltip>
+                            )}
+                            <nav
+                                className="viewerGraphCrumbNav"
+                                aria-label="Graph navigation"
+                            >
+                                <button
+                                    type="button"
+                                    className="viewerGraphCrumbLink"
+                                    onClick={graphHeroMeta.onClickGraphs}
+                                >
+                                    Graphs
+                                </button>
+                                <span
+                                    className="viewerGraphCrumbSep"
+                                    aria-hidden="true"
+                                >
+                                    ›
+                                </span>
+                                <span
+                                    className="viewerGraphTypeBadge"
+                                    title={`${graphHeroMeta.layerTypeLabel} Layer`}
+                                    aria-hidden="true"
+                                >
+                                    <i
+                                        className={`mdi ${graphHeroMeta.layerIcon} mdi-12px`}
+                                    />
+                                </span>
+                                <span className="viewerGraphCrumbLayerPrefix">
+                                    Layer:
+                                </span>
+                                {graphHeroMeta.onClickLayer ? (
+                                    <button
+                                        type="button"
+                                        className="viewerGraphCrumbLayerName viewerGraphCrumbLayerBtn"
+                                        title={graphHeroMeta.layerDisplayName}
+                                        onClick={graphHeroMeta.onClickLayer}
+                                    >
+                                        {graphHeroMeta.layerDisplayName}
+                                    </button>
+                                ) : (
+                                    <span
+                                        className="viewerGraphCrumbLayerName"
+                                        title={graphHeroMeta.layerDisplayName}
+                                    >
+                                        {graphHeroMeta.layerDisplayName}
+                                    </span>
+                                )}
+                                {graphHeroMeta.isModified && (
+                                    <Tooltip content="Modified from preset">
+                                        <span
+                                            className="viewerGraphChangedDot"
+                                            aria-label="Modified from preset"
+                                        />
+                                    </Tooltip>
+                                )}
+                            </nav>
+                        </div>
+
+                        {graphHeroMeta.isActiveGraph && (
+                            <div className="viewerGraphDropdownRow">
+                                {modeItems.length > 1 ? (
+                                    <Select
+                                        value={String(activeIndex)}
+                                        onValueChange={(val) => {
+                                            if (val != null)
+                                                onSelectItem(Number(val))
+                                        }}
+                                        options={itemOptions}
+                                        aria-label="Select graph preset"
+                                        className="viewerGraphPresetSelect"
+                                    />
+                                ) : (
+                                    <div
+                                        className="viewerGraphStaticTitle"
+                                        title={
+                                            graphHeroMeta.isCustomGraph
+                                                ? 'Custom Graph'
+                                                : graphHeroMeta.activeTitle ||
+                                                  'Graph'
+                                        }
+                                    >
+                                        {graphHeroMeta.isCustomGraph
+                                            ? 'Custom Graph'
+                                            : graphHeroMeta.activeTitle ||
+                                              'Graph'}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Band 2 (Media Modes): Per-Renderer Sub-Bar */}
             {showSubBar && (
                 <div className="viewerTopBarInner">
                     <div className="viewerTopBarLeft">

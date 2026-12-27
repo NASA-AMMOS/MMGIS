@@ -908,212 +908,261 @@ export default function GraphBuilderView({
                 </div>
             )}
 
-            {/* Pinned Editor Header (does not scroll out of view) */}
-            {isEditMode && (
-                <div className="viewerBuilderHeader">
-                    <div className="viewerBuilderHeaderLeft">
-                        <span className="viewerBuilderTitle">
-                            {isCustomGraph
-                                ? 'Custom Graph'
-                                : 'Edit Graph'}
-                        </span>
-                        {!isCustomGraph && isModified && (
-                            <Chip size="sm" variant="accent">
-                                Modified
-                            </Chip>
-                        )}
-                    </div>
-                    <div className="viewerBuilderHeaderActions">
-                        {!isCustomGraph &&
-                            isModified &&
-                            typeof onReset === 'function' && (
-                                <Tooltip content="Reset to preset defaults">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="viewerBuilderResetBtn"
-                                        onClick={onReset}
-                                    >
-                                        Reset
-                                    </Button>
+            {/* Compact Controls Body (LayersTool .layerSettingsSection cards) */}
+            <div className="viewerBuilderBody">
+                {/* Card 1: Chart Type */}
+                <div className="viewerLtSectionCard">
+                    <div className="viewerLtSectionHead">
+                        <h4 className="viewerLtSectionTitle">
+                            <i className="mdi mdi-chart-scatter-plot mdi-14px viewerLtSectionIcon" />
+                            <span>Chart Type</span>
+                            {!isCustomGraph && isModified && (
+                                <Tooltip content="Modified from preset">
+                                    <span
+                                        className="viewerGraphChangedDot"
+                                        aria-label="Modified from preset"
+                                    />
                                 </Tooltip>
                             )}
-                        <Tooltip content="Collapse editor">
-                            <IconButton
-                                size="sm"
-                                aria-label="Collapse graph editor"
-                                onClick={onCancel}
-                            >
-                                <i className="mdi mdi-chevron-up mdi-16px" />
-                            </IconButton>
-                        </Tooltip>
+                        </h4>
+                        <div className="viewerLtSectionActions">
+                            {!isCustomGraph &&
+                                isModified &&
+                                typeof onReset === 'function' && (
+                                    <Tooltip content="Reset to preset defaults">
+                                        <IconButton
+                                            size="sm"
+                                            aria-label="Reset to preset defaults"
+                                            className="viewerLtHeadIconBtn"
+                                            onClick={onReset}
+                                        >
+                                            <i className="mdi mdi-restore mdi-15px" />
+                                        </IconButton>
+                                    </Tooltip>
+                                )}
+                        </div>
                     </div>
-                </div>
-            )}
-
-            {/* Compact Controls Body */}
-            <div className="viewerBuilderBody">
-                {/* Chart Type Strip */}
-                <div className="viewerBuilderSection">
-                    <div className="viewerBuilderSectionRow">
-                        <span className="viewerBuilderLabel">Chart Type</span>
-                    </div>
-                    <div className="viewerBuilderPrimaryStrip">
-                        {primaryCharts.map((ct) => {
-                            const isSelected = ct.id === chartType
-                            const isDisabled = ct.status === 'disabled'
-                            return (
-                                <Tooltip
-                                    key={ct.id}
-                                    content={ct.reason || ct.label}
-                                >
-                                    <Button
-                                        variant={isSelected ? 'primary' : 'ghost'}
-                                        size="sm"
-                                        disabled={isDisabled}
-                                        className={`viewerBuilderChartTile${
-                                            isSelected ? ' active' : ''
-                                        }`}
-                                        onClick={() => handleSelectChart(ct.id)}
-                                    >
-                                        <span
-                                            className="viewerBuilderChartIcon"
-                                            dangerouslySetInnerHTML={{
-                                                __html:
-                                                    CHART_ICONS[ct.id] ||
-                                                    CHART_ICONS.scatter,
-                                            }}
-                                        />
-                                        <span className="viewerBuilderChartLabel">
-                                            {ct.label}
-                                        </span>
-                                    </Button>
-                                </Tooltip>
-                            )
-                        })}
-                    </div>
-                </div>
-
-                {/* Expandable Row Source (arrays, coord_properties, linked Postgres datasets) */}
-                {fields.rowSources && fields.rowSources.length > 0 && (
-                    <div className="viewerBuilderFieldCol">
-                        <span className="viewerBuilderLabel">Data Rows</span>
-                        <Select
-                            value={config.arrayProperty || '__none__'}
-                            onValueChange={handleArrayPropertyChange}
-                            options={[
-                                {
-                                    value: '__none__',
-                                    label: 'One row per feature',
-                                },
-                                ...fields.rowSources.map((rs) => ({
-                                    value: rs.id,
-                                    label: rs.label,
-                                })),
-                            ]}
-                            aria-label="Data Rows"
-                        />
-                    </div>
-                )}
-
-                {/* X Axis | Swap X/Y | Y Axis */}
-                {(fieldSpec.x || fieldSpec.y) && (
-                    <div
-                        className={
-                            fieldSpec.x && fieldSpec.y && canSwapXY
-                                ? 'viewerBuilderAxisSwapRow'
-                                : fieldSpec.x && fieldSpec.y
-                                ? 'viewerBuilderTwoCol'
-                                : 'viewerBuilderSingleAxis'
-                        }
-                    >
-                        {fieldSpec.x && (
-                            <div className="viewerBuilderFieldCol">
-                                <span className="viewerBuilderLabel">
-                                    {fieldSpec.x.label}
-                                </span>
-                                <Select
-                                    value={xVal}
-                                    onValueChange={(v) =>
-                                        handleFieldChange(fieldSpec.x.key, v)
-                                    }
-                                    options={xOptions}
-                                    aria-label={fieldSpec.x.label}
-                                />
-                            </div>
-                        )}
-
-                        {fieldSpec.x && fieldSpec.y && canSwapXY && (
-                            <Tooltip content="Swap X and Y axes">
-                                <IconButton
-                                    size="sm"
-                                    aria-label="Swap X and Y axes"
-                                    className="viewerBuilderSwapBtn"
-                                    onClick={handleSwapXY}
-                                >
-                                    <i className="mdi mdi-swap-horizontal mdi-16px viewerSwapIconH" />
-                                    <i className="mdi mdi-swap-vertical mdi-16px viewerSwapIconV" />
-                                </IconButton>
-                            </Tooltip>
-                        )}
-
-                        {fieldSpec.y && (
-                            <div className="viewerBuilderFieldCol">
-                                <span className="viewerBuilderLabel">
-                                    {fieldSpec.y.label}
-                                </span>
-                                <Select
-                                    value={yVal}
-                                    onValueChange={(v) =>
-                                        handleFieldChange(fieldSpec.y.key, v)
-                                    }
-                                    options={yOptions}
-                                    aria-label={fieldSpec.y.label}
-                                />
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {/* Multi-axis selector for Radar & Parallel */}
-                {fieldSpec.isMultiAxis && (fields.numeric || []).length > 0 && (
-                    <div className="viewerBuilderFieldCol">
-                        <span className="viewerBuilderLabel">
-                            Axes ({activeMultiAxes.length} selected, min 2)
-                        </span>
-                        <div className="viewerBuilderAxisChecks">
-                            {(fields.numeric || []).map((fname) => {
-                                const isChecked = activeMultiAxes.includes(fname)
+                    <div className="viewerLtSectionBody">
+                        <div className="viewerBuilderPrimaryStrip">
+                            {primaryCharts.map((ct) => {
+                                const isSelected = ct.id === chartType
+                                const isDisabled = ct.status === 'disabled'
                                 return (
-                                    <Checkbox
-                                        key={fname}
-                                        showCheck
-                                        checked={isChecked}
-                                        disabled={
-                                            isChecked &&
-                                            activeMultiAxes.length <= 2
-                                        }
-                                        onCheckedChange={(checked) =>
-                                            handleToggleMultiAxisField(
-                                                fname,
-                                                Boolean(checked)
-                                            )
-                                        }
+                                    <Tooltip
+                                        key={ct.id}
+                                        content={ct.reason || ct.label}
                                     >
-                                        {formatFieldLabel(fname)}
-                                    </Checkbox>
+                                        <Button
+                                            variant={
+                                                isSelected ? 'primary' : 'ghost'
+                                            }
+                                            size="sm"
+                                            disabled={isDisabled}
+                                            className={`viewerBuilderChartTile${
+                                                isSelected ? ' active' : ''
+                                            }`}
+                                            onClick={() =>
+                                                handleSelectChart(ct.id)
+                                            }
+                                        >
+                                            <span
+                                                className="viewerBuilderChartIcon"
+                                                dangerouslySetInnerHTML={{
+                                                    __html:
+                                                        CHART_ICONS[ct.id] ||
+                                                        CHART_ICONS.scatter,
+                                                }}
+                                            />
+                                            <span className="viewerBuilderChartLabel">
+                                                {ct.label}
+                                            </span>
+                                        </Button>
+                                    </Tooltip>
                                 )
                             })}
                         </div>
                     </div>
-                )}
+                </div>
 
-                {/* Scope & Color Row (omit duplicate Scope in docked live editor since GraphActionBar has Scope) */}
-                {(!isEditMode || fieldSpec.color) && (
-                    <div className="viewerBuilderScopeColorRow">
+                {/* Card 2: Axes & Encoding */}
+                <div className="viewerLtSectionCard">
+                    <div className="viewerLtSectionHead">
+                        <h4 className="viewerLtSectionTitle">
+                            <i className="mdi mdi-tune-variant mdi-14px viewerLtSectionIcon" />
+                            <span>Axes &amp; Encoding</span>
+                        </h4>
+                        <div className="viewerLtSectionActions">
+                            {fieldSpec.x && fieldSpec.y && canSwapXY && (
+                                <Tooltip content="Swap X and Y axes">
+                                    <IconButton
+                                        size="sm"
+                                        aria-label="Swap X and Y axes"
+                                        className="viewerLtHeadIconBtn"
+                                        onClick={handleSwapXY}
+                                    >
+                                        <i className="mdi mdi-swap-horizontal mdi-15px" />
+                                    </IconButton>
+                                </Tooltip>
+                            )}
+                        </div>
+                    </div>
+                    <div className="viewerLtSectionBody">
+                        {/* Expandable Row Source (arrays, coord_properties, linked Postgres datasets) */}
+                        {fields.rowSources && fields.rowSources.length > 0 && (
+                            <div className="viewerLtFieldRow">
+                                <span className="viewerLtFieldLabel">
+                                    Data Rows
+                                </span>
+                                <Select
+                                    value={config.arrayProperty || '__none__'}
+                                    onValueChange={handleArrayPropertyChange}
+                                    options={[
+                                        {
+                                            value: '__none__',
+                                            label: 'One row per feature',
+                                        },
+                                        ...fields.rowSources.map((rs) => ({
+                                            value: rs.id,
+                                            label: rs.label,
+                                        })),
+                                    ]}
+                                    aria-label="Data Rows"
+                                />
+                            </div>
+                        )}
+
+                        {/* X Axis | Swap X/Y | Y Axis */}
+                        {(fieldSpec.x || fieldSpec.y) && (
+                            <div
+                                className={
+                                    fieldSpec.x && fieldSpec.y && canSwapXY
+                                        ? 'viewerBuilderAxisSwapRow'
+                                        : fieldSpec.x && fieldSpec.y
+                                        ? 'viewerBuilderTwoCol'
+                                        : 'viewerBuilderSingleAxis'
+                                }
+                            >
+                                {fieldSpec.x && (
+                                    <div className="viewerBuilderFieldCol">
+                                        <span className="viewerBuilderLabel">
+                                            {fieldSpec.x.label}
+                                        </span>
+                                        <Select
+                                            value={xVal}
+                                            onValueChange={(v) =>
+                                                handleFieldChange(
+                                                    fieldSpec.x.key,
+                                                    v
+                                                )
+                                            }
+                                            options={xOptions}
+                                            aria-label={fieldSpec.x.label}
+                                        />
+                                    </div>
+                                )}
+
+                                {fieldSpec.x && fieldSpec.y && canSwapXY && (
+                                    <Tooltip content="Swap X and Y axes">
+                                        <IconButton
+                                            size="sm"
+                                            aria-label="Swap X and Y axes"
+                                            className="viewerBuilderSwapBtn"
+                                            onClick={handleSwapXY}
+                                        >
+                                            <i className="mdi mdi-swap-horizontal mdi-16px viewerSwapIconH" />
+                                            <i className="mdi mdi-swap-vertical mdi-16px viewerSwapIconV" />
+                                        </IconButton>
+                                    </Tooltip>
+                                )}
+
+                                {fieldSpec.y && (
+                                    <div className="viewerBuilderFieldCol">
+                                        <span className="viewerBuilderLabel">
+                                            {fieldSpec.y.label}
+                                        </span>
+                                        <Select
+                                            value={yVal}
+                                            onValueChange={(v) =>
+                                                handleFieldChange(
+                                                    fieldSpec.y.key,
+                                                    v
+                                                )
+                                            }
+                                            options={yOptions}
+                                            aria-label={fieldSpec.y.label}
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Multi-axis selector for Radar & Parallel */}
+                        {fieldSpec.isMultiAxis &&
+                            (fields.numeric || []).length > 0 && (
+                                <div className="viewerBuilderFieldCol">
+                                    <span className="viewerBuilderLabel">
+                                        Axes ({activeMultiAxes.length} selected,
+                                        min 2)
+                                    </span>
+                                    <div className="viewerBuilderAxisChecks">
+                                        {(fields.numeric || []).map((fname) => {
+                                            const isChecked =
+                                                activeMultiAxes.includes(fname)
+                                            return (
+                                                <Checkbox
+                                                    key={fname}
+                                                    showCheck
+                                                    checked={isChecked}
+                                                    disabled={
+                                                        isChecked &&
+                                                        activeMultiAxes.length <=
+                                                            2
+                                                    }
+                                                    onCheckedChange={(
+                                                        checked
+                                                    ) =>
+                                                        handleToggleMultiAxisField(
+                                                            fname,
+                                                            Boolean(checked)
+                                                        )
+                                                    }
+                                                >
+                                                    {formatFieldLabel(fname)}
+                                                </Checkbox>
+                                            )
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                        {/* Color By row */}
+                        {fieldSpec.color && (
+                            <div className="viewerLtFieldRow">
+                                <span className="viewerLtFieldLabel">
+                                    {fieldSpec.color.label === 'Color'
+                                        ? 'Color By'
+                                        : fieldSpec.color.label}
+                                </span>
+                                <Select
+                                    value={colorVal}
+                                    onValueChange={(v) =>
+                                        handleFieldChange(
+                                            fieldSpec.color.key,
+                                            v
+                                        )
+                                    }
+                                    options={colorOptions}
+                                    aria-label={fieldSpec.color.label}
+                                />
+                            </div>
+                        )}
+
+                        {/* Scope selector only when standalone (not docked under GraphActionBar) */}
                         {!isEditMode && (
                             <div className="viewerBuilderFieldCol">
-                                <span className="viewerBuilderLabel">Scope</span>
+                                <span className="viewerBuilderLabel">
+                                    Data Source
+                                </span>
                                 <Toggle.Group>
                                     <Tooltip content="Plot all features in this layer">
                                         <Toggle
@@ -1122,7 +1171,7 @@ export default function GraphBuilderView({
                                                 handleScopeChange('layer')
                                             }
                                         >
-                                            Layer
+                                            Entire layer
                                         </Toggle>
                                     </Tooltip>
                                     <Tooltip content="Plot only features inside current map bounds">
@@ -1132,7 +1181,7 @@ export default function GraphBuilderView({
                                                 handleScopeChange('viewport')
                                             }
                                         >
-                                            Viewport
+                                            Map Viewport
                                         </Toggle>
                                     </Tooltip>
                                     <Tooltip
@@ -1151,157 +1200,42 @@ export default function GraphBuilderView({
                                                 }
                                             }}
                                         >
-                                            Feature
+                                            Selected Feature
                                         </Toggle>
                                     </Tooltip>
                                 </Toggle.Group>
                             </div>
                         )}
 
-                        {fieldSpec.color && (
-                            <div className="viewerBuilderFieldCol viewerBuilderColorCol">
-                                <span className="viewerBuilderLabel">
-                                    {fieldSpec.color.label}
+                        {/* Bar Aggregation Selector */}
+                        {chartType === 'bar' && config.yField && (
+                            <div className="viewerLtFieldRow">
+                                <span className="viewerLtFieldLabel">
+                                    Aggregate
                                 </span>
                                 <Select
-                                    value={colorVal}
+                                    value={config.aggregate || 'mean'}
                                     onValueChange={(v) =>
-                                        handleFieldChange(fieldSpec.color.key, v)
+                                        handleFieldChange('aggregate', v)
                                     }
-                                    options={colorOptions}
-                                    aria-label={fieldSpec.color.label}
+                                    options={[
+                                        {
+                                            value: 'mean',
+                                            label: 'Mean (Average)',
+                                        },
+                                        { value: 'sum', label: 'Sum' },
+                                        { value: 'min', label: 'Min' },
+                                        { value: 'max', label: 'Max' },
+                                        { value: 'count', label: 'Count' },
+                                    ]}
+                                    aria-label="Aggregate"
                                 />
                             </div>
                         )}
-                    </div>
-                )}
 
-                {hasLayerFeature && featureLabel && (
-                    <div className="viewerBuilderStatusRow">
-                        <Chip size="sm" variant="accent">
-                            Selected: {featureLabel}
-                            {featureLayerName
-                                ? ` (${
-                                      L_.layers?.data?.[featureLayerName]
-                                          ?.display_name || featureLayerName
-                                  })`
-                                : ''}
-                        </Chip>
-                    </div>
-                )}
-
-                {/* Bar Aggregation Selector */}
-                {chartType === 'bar' && config.yField && (
-                    <div className="viewerBuilderFieldCol">
-                        <span className="viewerBuilderLabel">Aggregate</span>
-                        <Select
-                            value={config.aggregate || 'mean'}
-                            onValueChange={(v) =>
-                                handleFieldChange('aggregate', v)
-                            }
-                            options={[
-                                { value: 'mean', label: 'Mean (Average)' },
-                                { value: 'sum', label: 'Sum' },
-                                { value: 'min', label: 'Min' },
-                                { value: 'max', label: 'Max' },
-                                { value: 'count', label: 'Count' },
-                            ]}
-                            aria-label="Aggregate"
-                        />
-                    </div>
-                )}
-
-                {/* Collapsible More Options (extra fields + Include 0 on Y Axis + Histogram Bins) */}
-                {(fieldSpec.more?.length > 0 ||
-                    ['scatter', 'line', 'boxplot', 'histogram'].includes(chartType)) && (
-                    <Collapsible
-                        open={moreOpen}
-                        onOpenChange={setMoreOpen}
-                        className="viewerBuilderCollapsible"
-                    >
-                        <Collapsible.Trigger className="viewerBuilderCollapsibleTrigger">
-                            <span>
-                                More Options
-                                {fieldSpec.more?.length > 0
-                                    ? ` (${fieldSpec.more
-                                          .map((f) => f.label)
-                                          .join(', ')})`
-                                    : chartType === 'histogram'
-                                    ? ' (Bins)'
-                                    : ''}
-                            </span>
-                            <i
-                                className={`mdi mdi-chevron-${
-                                    moreOpen ? 'up' : 'down'
-                                } mdi-14px`}
-                            />
-                        </Collapsible.Trigger>
-                        <Collapsible.Content className="viewerBuilderCollapsibleContent">
-                            {fieldSpec.more?.length > 0 && (
-                                <div className="viewerBuilderTwoCol">
-                                    {fieldSpec.more.map((f) => (
-                                        <div
-                                            key={f.key}
-                                            className="viewerBuilderFieldCol"
-                                        >
-                                            <span className="viewerBuilderLabel">
-                                                {f.label}
-                                            </span>
-                                            <Select
-                                                value={
-                                                    config[f.key] || '__none__'
-                                                }
-                                                onValueChange={(v) =>
-                                                    handleFieldChange(f.key, v)
-                                                }
-                                                options={buildFieldOptions(
-                                                    f.pool,
-                                                    true,
-                                                    '(Auto)'
-                                                )}
-                                                aria-label={f.label}
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                            {chartType === 'histogram' && (
-                                <div className="viewerBuilderFieldCol">
-                                    <span className="viewerBuilderLabel">
-                                        Bins
-                                    </span>
-                                    <Select
-                                        value={
-                                            config.bins
-                                                ? String(config.bins)
-                                                : '__auto__'
-                                        }
-                                        onValueChange={(v) => {
-                                            const nextCfg = { ...config }
-                                            if (v === '__auto__') {
-                                                delete nextCfg.bins
-                                            } else {
-                                                nextCfg.bins = Number(v)
-                                            }
-                                            setConfig(nextCfg)
-                                            pushLive(nextCfg, scope)
-                                        }}
-                                        options={[
-                                            { value: '__auto__', label: 'Auto' },
-                                            { value: '5', label: '5 bins' },
-                                            { value: '8', label: '8 bins' },
-                                            { value: '10', label: '10 bins' },
-                                            { value: '15', label: '15 bins' },
-                                            { value: '20', label: '20 bins' },
-                                            { value: '30', label: '30 bins' },
-                                        ]}
-                                        aria-label="Histogram Bins"
-                                    />
-                                </div>
-                            )}
-                            {['scatter', 'line', 'boxplot'].includes(
-                                chartType
-                            ) && (
+                        {/* Direct Include 0 on Y axis checkbox */}
+                        {['scatter', 'line', 'boxplot'].includes(chartType) && (
+                            <div className="viewerLtCheckRow">
                                 <Checkbox
                                     showCheck
                                     checked={Boolean(config.includeZero)}
@@ -1316,10 +1250,145 @@ export default function GraphBuilderView({
                                 >
                                     Include 0 on Y axis
                                 </Checkbox>
-                            )}
-                        </Collapsible.Content>
-                    </Collapsible>
-                )}
+                            </div>
+                        )}
+
+                        {hasLayerFeature && featureLabel && (
+                            <div className="viewerBuilderStatusRow">
+                                <Chip size="sm" variant="accent">
+                                    Selected: {featureLabel}
+                                    {featureLayerName
+                                        ? ` (${
+                                              L_.layers?.data?.[
+                                                  featureLayerName
+                                              ]?.display_name ||
+                                              featureLayerName
+                                          })`
+                                        : ''}
+                                </Chip>
+                            </div>
+                        )}
+
+                        {/* Collapsible More Options (extra fields + Histogram Bins) */}
+                        {(fieldSpec.more?.length > 0 ||
+                            chartType === 'histogram') && (
+                            <Collapsible
+                                open={moreOpen}
+                                onOpenChange={setMoreOpen}
+                                className="viewerBuilderCollapsible"
+                            >
+                                <Collapsible.Trigger className="viewerBuilderCollapsibleTrigger">
+                                    <span>
+                                        More Options
+                                        {fieldSpec.more?.length > 0
+                                            ? ` (${fieldSpec.more
+                                                  .map((f) => f.label)
+                                                  .join(', ')})`
+                                            : chartType === 'histogram'
+                                            ? ' (Bins)'
+                                            : ''}
+                                    </span>
+                                    <i
+                                        className={`mdi mdi-chevron-${
+                                            moreOpen ? 'up' : 'down'
+                                        } mdi-14px`}
+                                    />
+                                </Collapsible.Trigger>
+                                <Collapsible.Content className="viewerBuilderCollapsibleContent">
+                                    {fieldSpec.more?.length > 0 && (
+                                        <div className="viewerBuilderTwoCol">
+                                            {fieldSpec.more.map((f) => (
+                                                <div
+                                                    key={f.key}
+                                                    className="viewerBuilderFieldCol"
+                                                >
+                                                    <span className="viewerBuilderLabel">
+                                                        {f.label}
+                                                    </span>
+                                                    <Select
+                                                        value={
+                                                            config[f.key] ||
+                                                            '__none__'
+                                                        }
+                                                        onValueChange={(v) =>
+                                                            handleFieldChange(
+                                                                f.key,
+                                                                v
+                                                            )
+                                                        }
+                                                        options={buildFieldOptions(
+                                                            f.pool,
+                                                            true,
+                                                            '(Auto)'
+                                                        )}
+                                                        aria-label={f.label}
+                                                    />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {chartType === 'histogram' && (
+                                        <div className="viewerLtFieldRow">
+                                            <span className="viewerLtFieldLabel">
+                                                Bins
+                                            </span>
+                                            <Select
+                                                value={
+                                                    config.bins
+                                                        ? String(config.bins)
+                                                        : '__auto__'
+                                                }
+                                                onValueChange={(v) => {
+                                                    const nextCfg = {
+                                                        ...config,
+                                                    }
+                                                    if (v === '__auto__') {
+                                                        delete nextCfg.bins
+                                                    } else {
+                                                        nextCfg.bins = Number(v)
+                                                    }
+                                                    setConfig(nextCfg)
+                                                    pushLive(nextCfg, scope)
+                                                }}
+                                                options={[
+                                                    {
+                                                        value: '__auto__',
+                                                        label: 'Auto',
+                                                    },
+                                                    {
+                                                        value: '5',
+                                                        label: '5 bins',
+                                                    },
+                                                    {
+                                                        value: '8',
+                                                        label: '8 bins',
+                                                    },
+                                                    {
+                                                        value: '10',
+                                                        label: '10 bins',
+                                                    },
+                                                    {
+                                                        value: '15',
+                                                        label: '15 bins',
+                                                    },
+                                                    {
+                                                        value: '20',
+                                                        label: '20 bins',
+                                                    },
+                                                    {
+                                                        value: '30',
+                                                        label: '30 bins',
+                                                    },
+                                                ]}
+                                                aria-label="Histogram Bins"
+                                            />
+                                        </div>
+                                    )}
+                                </Collapsible.Content>
+                            </Collapsible>
+                        )}
+                    </div>
+                </div>
             </div>
         </div>
     )

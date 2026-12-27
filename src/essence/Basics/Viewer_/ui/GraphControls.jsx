@@ -5,28 +5,15 @@ import {
     Toggle,
     Menu,
     Tooltip,
-    Chip,
 } from '../../../../design-system/components'
 
 export function GraphActionBar({
     currentScope,
     hasFeature,
     onChangeScope,
-    canCompare,
-    canPin = true,
-    canBrush = false,
-    brushActive = false,
-    onToggleBrush,
-    overlayChips = [],
-    pinChips = [],
-    availableOverlayLayers = [],
-    onPinSnapshot,
-    onAddOverlay,
-    onRemoveOverlay,
-    onRemovePin,
-    onClearAllComparisons,
     canEdit,
     isEditorOpen = false,
+    isModified = false,
     onOpenEdit,
     canExportCsv,
     onExportCsv,
@@ -34,14 +21,16 @@ export function GraphActionBar({
     onExportPng,
 }) {
     const [exportSaved, setExportSaved] = useState(null)
-
-    const totalComparisons = overlayChips.length + pinChips.length
     const canExportAny = Boolean(canExportCsv || canExportPng)
 
     return (
         <div className="viewerGraphActionBar">
-            <div className="viewerGraphActionGroup">
-                <Toggle.Group>
+            <div className="viewerGraphSourceGroup">
+                <span className="viewerGraphSourceLabel">Data Source:</span>
+                <Toggle.Group
+                    className="viewerGraphViewPill"
+                    aria-label="Data Source"
+                >
                     <Tooltip
                         content="Plot all features in this layer"
                         placement="bottom"
@@ -50,7 +39,8 @@ export function GraphActionBar({
                             pressed={currentScope === 'layer'}
                             onPressedChange={() => onChangeScope('layer')}
                         >
-                            Layer
+                            <span className="viewerScopeFull">Entire layer</span>
+                            <span className="viewerScopeShort">Layer</span>
                         </Toggle>
                     </Tooltip>
                     <Tooltip
@@ -61,147 +51,41 @@ export function GraphActionBar({
                             pressed={currentScope === 'viewport'}
                             onPressedChange={() => onChangeScope('viewport')}
                         >
-                            Viewport
+                            <span className="viewerScopeFull">Map Viewport</span>
+                            <span className="viewerScopeShort">Viewport</span>
                         </Toggle>
                     </Tooltip>
                     <Tooltip
                         content={
                             hasFeature
                                 ? 'Plot only the currently selected feature'
-                                : 'Click a feature on the map to enable Feature scope'
+                                : 'Click a feature on the map to enable Selected Feature scope'
                         }
                         placement="bottom"
                     >
                         <span className="viewerToggleTipWrap">
                             <Toggle
-                                pressed={hasFeature && currentScope === 'feature'}
+                                pressed={
+                                    hasFeature && currentScope === 'feature'
+                                }
                                 disabled={!hasFeature}
                                 onPressedChange={() => {
                                     if (hasFeature) onChangeScope('feature')
                                 }}
                             >
-                                Feature
+                                <span className="viewerScopeFull">
+                                    Selected Feature
+                                </span>
+                                <span className="viewerScopeShort">
+                                    Feature
+                                </span>
                             </Toggle>
                         </span>
                     </Tooltip>
                 </Toggle.Group>
-
-                {canCompare && (
-                    <Menu
-                        align="start"
-                        trigger={
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className={`viewerActionPillBtn${
-                                    totalComparisons > 0 ? ' active' : ''
-                                }`}
-                            >
-                                <i className="mdi mdi-compare mdi-14px" />
-                                <span>
-                                    {totalComparisons > 0
-                                        ? `Compare (${totalComparisons})`
-                                        : 'Compare'}
-                                </span>
-                            </Button>
-                        }
-                    >
-                        {canPin && (
-                            <Menu.Item onClick={onPinSnapshot}>
-                                <i className="mdi mdi-pin-outline mdi-14px" />
-                                <span>Pin Snapshot of Current View</span>
-                            </Menu.Item>
-                        )}
-                        {availableOverlayLayers.map((ov) => (
-                            <Menu.Item
-                                key={ov.name}
-                                onClick={() => onAddOverlay(ov.name)}
-                            >
-                                <i className="mdi mdi-layers-plus mdi-14px" />
-                                <span>Overlay: {ov.displayName}</span>
-                            </Menu.Item>
-                        ))}
-                        {totalComparisons > 0 && (
-                            <Menu.Item danger onClick={onClearAllComparisons}>
-                                <i className="mdi mdi-close-circle-outline mdi-14px" />
-                                <span>Clear All Comparisons</span>
-                            </Menu.Item>
-                        )}
-                    </Menu>
-                )}
-
-                {overlayChips.map((ov) => (
-                    <Chip
-                        key={ov.name}
-                        size="sm"
-                        color={ov.color}
-                        onRemove={() => onRemoveOverlay(ov.name)}
-                        removeLabel={`Remove ${ov.label} overlay`}
-                    >
-                        {ov.label}
-                        {ov.inViewCount === 0
-                            ? ' (0 in view)'
-                            : ` (${ov.inViewCount})`}
-                    </Chip>
-                ))}
-
-                {pinChips.map((pin) => (
-                    <Chip
-                        key={pin.id}
-                        size="sm"
-                        color={pin.color}
-                        onRemove={() => onRemovePin(pin.id)}
-                        removeLabel={`Remove ${pin.label}`}
-                    >
-                        {pin.label}
-                    </Chip>
-                ))}
             </div>
 
-            <div className="viewerGraphActionGroup">
-                {canBrush && (
-                    <Tooltip
-                        content={
-                            brushActive
-                                ? 'Disable drag-to-select brushing'
-                                : 'Drag on chart to select points & highlight on map'
-                        }
-                        placement="bottom"
-                    >
-                        <IconButton
-                            size="sm"
-                            aria-label="Toggle scatter brushing"
-                            className={`viewerActionIconBtn${
-                                brushActive ? ' active' : ''
-                            }`}
-                            onClick={onToggleBrush}
-                        >
-                            <i className="mdi mdi-select-drag mdi-16px" />
-                        </IconButton>
-                    </Tooltip>
-                )}
-                {canEdit && (
-                    <Tooltip
-                        content={
-                            isEditorOpen
-                                ? 'Close graph editor'
-                                : 'Edit chart type and fields live'
-                        }
-                        placement="bottom"
-                    >
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className={`viewerActionPillBtn${
-                                isEditorOpen ? ' active' : ''
-                            }`}
-                            onClick={onOpenEdit}
-                        >
-                            <i className="mdi mdi-tune mdi-14px" />
-                            <span>Edit</span>
-                        </Button>
-                    </Tooltip>
-                )}
+            <div className="viewerGraphActionsRight">
                 {canExportAny && (
                     <Menu
                         align="end"
@@ -217,7 +101,7 @@ export function GraphActionBar({
                                 <IconButton
                                     size="sm"
                                     aria-label="Export graph"
-                                    className="viewerActionIconBtn"
+                                    className="viewerGraphExportBtn"
                                 >
                                     <i
                                         className={`mdi ${
@@ -255,6 +139,35 @@ export function GraphActionBar({
                             </Menu.Item>
                         )}
                     </Menu>
+                )}
+
+                {canEdit && (
+                    <Tooltip
+                        content={
+                            isEditorOpen
+                                ? 'Close graph editor'
+                                : 'Edit chart type and fields live'
+                        }
+                        placement="bottom"
+                    >
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className={`viewerGraphEditBtn${
+                                isEditorOpen ? ' active' : ''
+                            }`}
+                            onClick={onOpenEdit}
+                        >
+                            <i className="mdi mdi-tune mdi-15px" />
+                            <span>Edit</span>
+                            {isModified && (
+                                <span
+                                    className="viewerGraphChangedDot"
+                                    aria-hidden="true"
+                                />
+                            )}
+                        </Button>
+                    </Tooltip>
                 )}
             </div>
         </div>

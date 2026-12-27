@@ -5,7 +5,6 @@ import L from 'leaflet'
 import * as echarts from 'echarts'
 import F_ from '../../Formulae_/Formulae_'
 import L_ from '../../Layers_/Layers_'
-import LayerTypeRegistry from '../../Layers_/registry/LayerTypeRegistry'
 import TimeControl from '../../TimeControl_/TimeControl'
 import {
     acquireGraphData,
@@ -22,14 +21,6 @@ import {
 } from '../ui/GraphControls'
 
 let rendererInstanceSeq = 0
-const COMPARABLE_CHART_TYPES = new Set([
-    'line',
-    'scatter',
-    'histogram',
-    'boxplot',
-    'radar',
-    'parallel',
-])
 
 function getLeafletLayerGroup(layerName) {
     if (!layerName || !L_.layers?.layer) return null
@@ -172,92 +163,6 @@ function getLayerDisplayName(layerName) {
     return data?.display_name || data?.name || layerName
 }
 
-const OVERLAY_PALETTE = [
-    '#38d39f',
-    '#f6c85f',
-    '#ff6b6b',
-    '#a78bfa',
-    '#f97316',
-    '#ec4899',
-]
-
-function stableColorForKey(key) {
-    const str = String(key || '')
-    let hash = 0
-    for (let i = 0; i < str.length; i++) {
-        hash = (hash * 31 + str.charCodeAt(i)) >>> 0
-    }
-    return OVERLAY_PALETTE[hash % OVERLAY_PALETTE.length]
-}
-
-function getRequiredChartFields(config) {
-    if (!config || typeof config !== 'object') return []
-    const fields = []
-    for (const k of ['xField', 'yField', 'valueField', 'categoryField']) {
-        if (typeof config[k] === 'string' && config[k].trim()) {
-            fields.push(config[k].trim())
-        }
-    }
-    for (const arrKey of ['yFields', 'fields']) {
-        if (Array.isArray(config[arrKey])) {
-            for (const f of config[arrKey]) {
-                if (typeof f === 'string' && f.trim()) fields.push(f.trim())
-            }
-        }
-    }
-    return Array.from(new Set(fields))
-}
-
-function layerHasMatchingFields(features, requiredFields) {
-    if (!Array.isArray(requiredFields) || requiredFields.length === 0) {
-        return true
-    }
-    for (const f of features) {
-        const props = f?.properties || {}
-        const allPresent = requiredFields.every((field) => {
-            if (field.startsWith('$')) return true
-            const v = getProp(props, field)
-            return v !== undefined && v !== null && v !== ''
-        })
-        if (allPresent) return true
-    }
-    return false
-}
-
-function listOverlayableLayers(excludeLayerName, config) {
-    const allData = L_.layers?.data || {}
-    const excludeUuid =
-        excludeLayerName && typeof L_.asLayerUUID === 'function'
-            ? L_.asLayerUUID(excludeLayerName)
-            : null
-    const requiredFields = getRequiredChartFields(config)
-    const seen = new Set()
-    const results = []
-    Object.entries(allData).forEach(([key, layerData]) => {
-        if (!layerData || typeof layerData !== 'object') return
-        if (LayerTypeRegistry.category(layerData.type) !== 'vector') return
-        const id = layerData.name || key
-        if (!id || seen.has(id)) return
-        if (
-            id === excludeLayerName ||
-            key === excludeLayerName ||
-            (excludeUuid && (id === excludeUuid || key === excludeUuid))
-        ) {
-            return
-        }
-        const feats = getLeafletLayerFeatures(id)
-        if (feats.length === 0) return
-        if (!layerHasMatchingFields(feats, requiredFields)) return
-        seen.add(id)
-        results.push({
-            name: id,
-            displayName: layerData.display_name || id,
-            count: feats.length,
-        })
-    })
-    return results
-}
-
 function getMapBoundsObject(map_) {
     return getMapViewportBounds(map_?.map)
 }
@@ -390,9 +295,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let hoverHighlightActive = false
     let mapFocusActive = false
     const dimmedSublayers = new Map()
-    let comparisonGroups = []
-    let overlayLayerNames = []
-    let overlayGroups = []
     let requestToken = 0
     let moveEndHandler = null
     let mapResizeObserver = null
@@ -644,10 +546,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             currentItem,
             applyConfig,
             applyConfig,
-            () => updateCompareBar(),
+            () => updateActionBar(),
             resetPreset
         )
-        updateCompareBar()
+        updateActionBar()
     }
 
     function getCurrentLayerName() {
@@ -979,67 +881,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         selectionBarEl.append(actions)
     }
 
-    function pinCurrentSelection() {
-        if (!currentData?.rows?.length) return
-        const config = currentItem?.config || {}
-        const idx = comparisonGroups.length + 1
-        let pinnedRows = currentData.rows.slice()
-        let label = `Pin ${idx} (${pinnedRows.length})`
-
-        if (brushedIds.size > 0) {
-            const subset = currentData.rows.filter((r) => brushedIds.has(String(r.featureId)))
-            if (subset.length > 0) {
-                pinnedRows = subset
-                label = `Selection ${idx} (${subset.length})`
-            }
-        } else if (config.scope === 'layer' && activeFeature) {
-            const idField = config.idField || config.nodeIdField || null
-            const activeId = getFeatureId(activeFeature, idField)
-            const matched = activeId != null
-                ? currentData.rows.filter((r) => String(r.featureId) === String(activeId))
-                : []
-            if (matched.length > 0) {
-                pinnedRows = matched
-                const featLabel =
-                    (config.labelField && getProp(activeFeature.properties, config.labelField)) ||
-                    activeFeature.properties?.name ||
-                    activeFeature.properties?.STN ||
-                    activeId
-                label = String(featLabel)
-            }
-        } else if (config.scope === 'feature' && activeFeature?.properties?.name) {
-            label = String(activeFeature.properties.name)
-        }
-
-        const pinId = `pin-${Date.now()}-${idx}`
-        comparisonGroups.push({
-            id: pinId,
-            label,
-            color: stableColorForKey(pinId),
-            rows: pinnedRows,
-        })
-        renderOption()
-    }
-
-    function updateCompareBar() {
-        const chartType = currentItem?.config?.chartType || 'line'
-        const typeDef = registry.getGraphType(chartType)
-        const supportsComparison =
-            typeDef?.supportsComparison !== undefined
-                ? Boolean(typeDef.supportsComparison)
-                : COMPARABLE_CHART_TYPES.has(chartType)
+    function updateActionBar() {
         const hasRows =
             currentData?.kind === 'table'
                 ? Array.isArray(currentData.rows) && currentData.rows.length > 0
                 : currentData?.kind === 'tree'
                 ? Boolean(currentData.root)
                 : false
-        const canCompare =
-            currentData?.kind === 'table' &&
-            supportsComparison &&
-            (hasRows || comparisonGroups.length > 0 || overlayLayerNames.length > 0)
-        const canBrush = chartType === 'scatter' && hasRows
-        const brushActive = Boolean(currentItem?.config?.enableBrush)
 
         const actionSlot = !isSplitPane && typeof hostApi?.getActionSlot === 'function'
             ? hostApi.getActionSlot()
@@ -1050,34 +898,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             const config = currentItem?.config || {}
             const hasFeature = Boolean(activeFeature)
             const activeScope = config.scope || 'layer'
-
-            const availableOverlays = canCompare
-                ? listOverlayableLayers(getCurrentLayerName(), config).filter(
-                      (l) => !overlayLayerNames.includes(l.name)
-                  )
-                : []
-
-            const overlayChips = canCompare
-                ? overlayLayerNames.map((ovName) => {
-                      const matchedGroup = overlayGroups.find(
-                          (g) => g.id === `overlay-${ovName}`
-                      )
-                      return {
-                          name: ovName,
-                          label: getLayerDisplayName(ovName),
-                          color: stableColorForKey(`overlay-${ovName}`),
-                          inViewCount: matchedGroup?.rows?.length || 0,
-                      }
-                  })
-                : []
-
-            const pinChips = canCompare
-                ? comparisonGroups.map((grp) => ({
-                      id: grp.id,
-                      label: grp.label,
-                      color: grp.color || stableColorForKey(grp.id),
-                  }))
-                : []
 
             if (
                 !actionRoot ||
@@ -1100,6 +920,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 actionRoot = createRoot(actionMountDiv)
             }
 
+            const isModified = Boolean(
+                hostApi?.isGraphModified?.(
+                    getCurrentLayerName(),
+                    currentItem?.graphId,
+                    Boolean(currentItem?.custom)
+                )
+            )
+
             actionRoot.render(
                 React.createElement(GraphActionBar, {
                     currentScope: activeScope,
@@ -1119,90 +947,20 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                         setupListeners(currentItem.config)
                         loadAndRender()
                     },
-                    canCompare,
-                    canPin: hasRows && supportsComparison,
-                    canBrush,
-                    brushActive,
-                    onToggleBrush: () => {
-                        if (!currentItem?.config) return
-                        const nextBrush = !currentItem.config.enableBrush
-                        currentItem.config = {
-                            ...currentItem.config,
-                            enableBrush: nextBrush,
-                        }
-                        hostApi?.saveGraphOverride?.(
-                            getCurrentLayerName(),
-                            currentItem.graphId,
-                            currentItem.config,
-                            Boolean(currentItem.custom)
-                        )
-                        brushedIds = new Set()
-                        if (!nextBrush) {
-                            activateBrushCursor(false)
-                            restoreMapHighlight(true)
-                        }
-                        renderOption()
-                        if (nextBrush) {
-                            activateBrushCursor(true)
-                        }
-                    },
-                    overlayChips,
-                    pinChips,
-                    availableOverlayLayers: availableOverlays,
-                    onPinSnapshot: () => pinCurrentSelection(),
-                    onAddOverlay: (ovName) => {
-                        if (!overlayLayerNames.includes(ovName)) {
-                            overlayLayerNames = [...overlayLayerNames, ovName]
-                            loadAndRender()
-                        }
-                    },
-                    onRemoveOverlay: (ovName) => {
-                        overlayLayerNames = overlayLayerNames.filter(
-                            (n) => n !== ovName
-                        )
-                        loadAndRender()
-                    },
-                    onRemovePin: (pinId) => {
-                        comparisonGroups = comparisonGroups.filter(
-                            (g) => g.id !== pinId
-                        )
-                        renderOption()
-                    },
-                    onClearAllComparisons: () => {
-                        comparisonGroups = []
-                        overlayLayerNames = []
-                        overlayGroups = []
-                        loadAndRender()
-                    },
                     canEdit: typeof hostApi?.openGraphEditor === 'function',
                     isEditorOpen: Boolean(hostApi?.isGraphEditorOpen?.()),
+                    isModified,
                     onOpenEdit: () => openInlineEditor(),
                     canExportCsv:
                         currentData?.kind === 'table' &&
                         currentData.rows?.length > 0,
                     onExportCsv: () => {
-                        const baseRows =
+                        const exportRows =
                             brushedIds.size > 0
                                 ? currentData.rows.filter((r) =>
                                       brushedIds.has(String(r.featureId))
                                   )
                                 : currentData.rows
-                        let exportRows = baseRows
-                        if (comparisonGroups.length > 0 || overlayGroups.length > 0) {
-                            const currentLabel = getLayerDisplayName(getCurrentLayerName())
-                            exportRows = [
-                                ...baseRows.map((r) => ({
-                                    ...r,
-                                    values: { series: currentLabel, ...(r.values || {}) },
-                                })),
-                                ...[...overlayGroups, ...comparisonGroups].flatMap((g) =>
-                                    (g.rows || []).map((r) => ({
-                                        ...r,
-                                        values: { series: g.label, ...(r.values || {}) },
-                                    }))
-                                ),
-                            ]
-                        }
                         const csv = rowsToCsv(exportRows, currentItem?.config || {})
                         const cleanName = String(
                             currentItem?.name || 'graph'
@@ -1248,7 +1006,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                     },
                 })
             )
-            hostApi?.setActionStripVisible?.(true)
+            hostApi?.setActionStripVisible?.(true, { isGraph: true })
             return
         }
 
@@ -1264,15 +1022,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const config = currentItem.config || {}
         const chartType = config.chartType || config.type || 'line'
 
-        updateCompareBar()
+        updateActionBar()
         updateSelectionBar()
-
-        const allComparisonGroups = [...overlayGroups, ...comparisonGroups]
 
         if (
             (currentData.kind === 'table' &&
-                currentData.rows.length === 0 &&
-                allComparisonGroups.length === 0) ||
+                currentData.rows.length === 0) ||
             (currentData.kind === 'tree' && !currentData.root)
         ) {
             instance.clear()
@@ -1320,7 +1075,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 activeFeature,
                 hoveredFeature,
                 timeState: getCurrentTimeState(),
-                comparisonGroups: allComparisonGroups,
                 currentLabel:
                     (activeFeatName && String(activeFeatName)) ||
                     getLayerDisplayName(getCurrentLayerName()),
@@ -1377,56 +1131,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             })
             if (token !== requestToken) return
 
-            const nextOverlayGroups = []
-            if (data?.kind === 'table' && overlayLayerNames.length > 0) {
-                for (const ovName of overlayLayerNames) {
-                    const ovFeatures = getLeafletLayerFeatures(ovName)
-                    if (ovFeatures.length === 0) continue
-                    try {
-                        const ovConfig = {
-                            ...config,
-                            scope:
-                                config.scope === 'viewport'
-                                    ? 'viewport'
-                                    : 'layer',
-                        }
-                        const ovData = await acquireGraphData(ovConfig, {
-                            activeFeature: null,
-                            layerFeatures: ovFeatures,
-                            bounds,
-                            timeState,
-                            rootPath,
-                            treeCache,
-                            resolveUrl: resolveMissionUrl,
-                        })
-                        if (token !== requestToken) return
-                        if (
-                            ovData?.kind === 'table' &&
-                            Array.isArray(ovData.rows) &&
-                            ovData.rows.length > 0
-                        ) {
-                            nextOverlayGroups.push({
-                                id: `overlay-${ovName}`,
-                                label: getLayerDisplayName(ovName),
-                                color: stableColorForKey(`overlay-${ovName}`),
-                                rows: ovData.rows,
-                            })
-                        }
-                    } catch {
-                        // Skip overlay layers that fail to adapt
-                    }
-                }
-            }
-
             currentData = data
-            overlayGroups = nextOverlayGroups
             hostApi?.setLoading('Loading', false)
             renderOption()
         } catch (err) {
             if (token !== requestToken) return
             console.error('Viewer GraphRenderer failed to load data:', err)
             currentData = null
-            overlayGroups = []
             hostApi?.setLoading('Loading', false)
             if (chart) chart.clear()
             setStatus(err?.message || 'Failed to load graph data.')
@@ -1498,10 +1209,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 const updatedLayer = norm(e?.detail?.layerName)
                 if (!updatedLayer) return
                 const activeLayer = norm(getCurrentLayerName())
-                const matchesOverlay = overlayLayerNames.some(
-                    (ov) => norm(ov) === updatedLayer
-                )
-                if (updatedLayer === activeLayer || matchesOverlay) {
+                if (updatedLayer === activeLayer) {
                     if (layerUpdateDebounceTimer) {
                         clearTimeout(layerUpdateDebounceTimer)
                     }
@@ -1525,12 +1233,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         hostApi?.setIntroVisible(false)
 
         if (currentItem?.graphId !== item?.graphId) {
-            comparisonGroups = []
             brushedIds = new Set()
-            overlayLayerNames = Array.isArray(item?.config?.overlayLayers)
-                ? item.config.overlayLayers.filter(Boolean)
-                : []
-            overlayGroups = []
         }
         currentItem = item
         currentCtx = ctx

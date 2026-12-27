@@ -231,10 +231,21 @@ function createHostApi() {
             renderImageHud()
         },
         getActionSlot: () => Viewer_.rendererActions,
-        setActionStripVisible: (visible) => {
+        setActionStripVisible: (visible, opts = {}) => {
             if (!Viewer_.actionStrip) return
-            Viewer_.actionStrip.css('display', visible ? 'flex' : 'none')
+            Viewer_.actionStrip
+                .toggleClass('viewerGraphHeroDock', Boolean(visible && opts.isGraph))
+                .css('display', visible ? 'flex' : 'none')
         },
+        isGraphModified: (layerName, graphId, isCustom) =>
+            Boolean(
+                !isCustom &&
+                    layerName &&
+                    graphId &&
+                    sessionGraphOverrides.has(
+                        getGraphOverrideKey(layerName, graphId)
+                    )
+            ),
         setStatusBar: () => {},
         setIntroVisible: (visible) => {
             if (!Viewer_.imageIntro) return
@@ -2036,6 +2047,68 @@ function updateDropdown(items, selectedIndex) {
                   .map((item, idx) => ({ item, idx }))
                   .filter(({ item }) => classifyItemMode(item) === effectiveMode)
 
+    const hideActionDock = () => {
+        if (Viewer_.actionStrip) {
+            Viewer_.actionStrip
+                .removeClass('viewerGraphHeroDock')
+                .css('display', 'none')
+        }
+    }
+    if (!showModeChooser && effectiveMode === 'graph' && (!activeItem || activeItem.type !== 'graph')) {
+        hideActionDock()
+    }
+
+    let graphHeroMeta = null
+    if (!showModeChooser && effectiveMode === 'graph') {
+        const heroLayerName =
+            (activeItem?.type === 'graph' && activeItem.layerName) ||
+            (builderOpen && !builderState?.isEditMode && builderState?.initialLayerName) ||
+            navSelectedLayerName ||
+            (activeItem?.type === 'graph' && Viewer_.layer?.options?.layerName) ||
+            null
+        if (heroLayerName || activeItem?.type === 'graph') {
+            const heroLayerData = heroLayerName
+                ? L_.layers?.data?.[heroLayerName]
+                : null
+            const typeCfg = heroLayerData?.type
+                ? LayerTypeRegistry.getConfig(heroLayerData.type)
+                : null
+            const isActiveGraph = Boolean(activeItem?.type === 'graph')
+            const isCustomGraph = Boolean(activeItem?.custom)
+            const overrideKey =
+                heroLayerName && activeItem?.graphId
+                    ? getGraphOverrideKey(heroLayerName, activeItem.graphId)
+                    : null
+            graphHeroMeta = {
+                layerName: heroLayerName,
+                layerDisplayName:
+                    getLayerDisplayLabel(heroLayerName) ||
+                    (activeItem?.name ? 'Multi-Layer' : 'Layer'),
+                layerColor: typeCfg?.color || 'var(--color-vector, #245980)',
+                layerIcon: typeCfg?.icon || 'mdi-vector-polygon',
+                layerTypeLabel:
+                    typeCfg?.displayName || heroLayerData?.type || 'Vector',
+                isActiveGraph,
+                isCustomGraph,
+                isModified: Boolean(
+                    !isCustomGraph &&
+                        overrideKey &&
+                        sessionGraphOverrides.has(overrideKey)
+                ),
+                activeTitle:
+                    activeItem?.name ||
+                    (isCustomGraph ? 'Custom Graph' : null),
+                onClickGraphs: navigateToLayersList,
+                onClickLayer:
+                    isActiveGraph &&
+                    heroLayerName &&
+                    !isCustomGraphOnlyLayer(heroLayerName)
+                        ? () => navigateToLayerGraphs(heroLayerName)
+                        : null,
+            }
+        }
+    }
+
     if (!topBarRoot) {
         topBarRoot = createRoot(Viewer_.chromeTop[0])
     }
@@ -2052,6 +2125,7 @@ function updateDropdown(items, selectedIndex) {
             onBack,
             modeItems,
             activeIndex: selectedIndex,
+            graphHeroMeta,
             onSelectItem: (idx) => {
                 if (idx !== Viewer_.lastImageId) {
                     Viewer_.changeImage(idx)
