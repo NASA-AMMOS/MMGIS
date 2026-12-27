@@ -244,4 +244,100 @@ test.describe('Layer Filtering', () => {
     // Feature count should be approximately the same (filter state preserved)
     expect(countAfter).toBeGreaterThanOrEqual(0);
   });
+
+  for (const scenario of [
+    'property rule first',
+    'group first',
+    'first rule deleted',
+    'spatial only',
+  ])
+    test(`filter stays applied after a layer reload: ${scenario}`, async ({ page }) => {
+      const pageErrors = [];
+      page.on('pageerror', (error) => pageErrors.push(error.message));
+      const layer = await page.evaluate(() => {
+        const { name, display_name } = Object.values(window.L_.layers.data).find(
+          (l) => l.type === 'vector' && l.display_name === 'Points Basic',
+        );
+        return { name, label: display_name };
+      });
+      await page.getByLabel('Search layers').fill(layer.label);
+      await page
+        .locator('.lt-layerRow')
+        .filter({ hasText: layer.label })
+        .first()
+        .locator('.lt-title')
+        .click();
+      const filter = page.locator('#layersTool_filtering');
+      await expect(filter).toBeVisible();
+
+      const countFeatures = () =>
+        page.evaluate(
+          (name) => window.L_.layers.layer[name].toGeoJSON().features.length,
+          layer.name,
+        );
+      const total = await countFeatures();
+
+      if (scenario === 'spatial only') {
+        const { point, radius } = await page.evaluate((name) => {
+          const map = window.mmgisAPI.map;
+          const latlngs = window.L_.layers.layer[name]
+            .getLayers()
+            .map((marker) => marker.getLatLng());
+          map.setView(latlngs[0], map.getZoom(), { animate: false });
+          const { x, y } = map.latLngToContainerPoint(latlngs[0]);
+          const bounds = map.getContainer().getBoundingClientRect();
+          return {
+            point: { x: bounds.x + x + 30, y: bounds.y + y + 30 },
+            radius: Math.round(
+              Math.max(...latlngs.map((latlng) => map.distance(latlngs[0], latlng))) / 2,
+            ),
+          };
+        }, layer.name);
+        await filter.locator('#layerTool_filtering_filters_spatial_draw').click();
+        await page.mouse.click(point.x, point.y);
+        await expect(filter.locator('#layerTool_filtering_filters_spatial')).toHaveClass(/drawn/);
+        await filter.locator('#layerTool_filtering_filters_spatial_radius').fill(String(radius));
+      } else {
+        const condition = await page.evaluate((name) => {
+          const { features } = window.L_.layers.layer[name].toGeoJSON();
+          for (const key of Object.keys(features[0].properties)) {
+            const value = features[0].properties[key];
+            if (typeof value === 'string' && features.some((f) => f.properties[key] !== value))
+              return { key, value };
+          }
+          return null;
+        }, layer.name);
+        expect(condition).not.toBeNull();
+
+        const add = (label) => filter.getByRole('button', { name: label }).click();
+        if (scenario === 'group first') await add('Add group');
+        if (scenario === 'first rule deleted') await add('Add rule');
+        await add('Add rule');
+        if (scenario === 'first rule deleted')
+          await filter
+            .locator('.layersTool_filtering_value .layerTool_filtering_filters_clear')
+            .first()
+            .click();
+
+        const keyInput = filter.locator('.layersTool_filtering_value_key_input');
+        await expect(keyInput).toHaveCount(1);
+        await keyInput.fill(condition.key);
+        await keyInput.press('Tab');
+        const valueInput = filter.locator('.layersTool_filtering_value_value_input');
+        await valueInput.fill(condition.value);
+        await valueInput.press('Tab');
+      }
+
+      await filter.locator('#layersTool_filtering_submit').click();
+      await expect.poll(countFeatures).toBeLessThan(total);
+      const filtered = await countFeatures();
+      expect(filtered).toBeGreaterThan(0);
+
+      await page.evaluate(
+        (name) => window.L_.Map_.refreshLayer(window.L_.layers.data[name]),
+        layer.name,
+      );
+      await expect.poll(countFeatures).toBe(filtered);
+      expect(pageErrors).toEqual([]);
+    });
 });

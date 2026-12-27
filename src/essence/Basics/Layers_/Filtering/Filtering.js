@@ -1106,10 +1106,12 @@ const Filtering = {
     },
     // Let other places of the code trigger filters as needed
     triggerFilter: function (layerName) {
-        if (Filtering.filters[layerName]) {
-            if (Filtering.filters[layerName]?.values?.[0]?.type != null)
-                Filtering.applyFilter(layerName, { source: 'trigger' })
-        }
+        const filter = Filtering.filters[layerName]
+        if (
+            filter?.values?.some((v) => v?.type != null) ||
+            filter?.spatial?.center != null
+        )
+            Filtering.applyFilter(layerName, { source: 'trigger' })
     },
     // Useful for dynamicExtent layers so that the data and aggs match the visible features
     updateGeoJSON: async function (layerName) {
@@ -1122,6 +1124,8 @@ const Filtering = {
 
             if (Filtering.filters[layerName]?.values) {
                 Filtering.filters[layerName]?.values.forEach((v, idx) => {
+                    // Deleted rules leave null entries
+                    if (v == null) return
                     // Property and Value AutoComplete
                     Filtering.updateKeysAutoComplete(idx, layerName)
                     Filtering.updateValuesAutoComplete(idx, layerName)
