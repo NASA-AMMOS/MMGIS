@@ -8,11 +8,9 @@ import {
 } from '../../../../design-system/components'
 
 /**
- * Option 1 Fixed Multi-Renderer Viewer Top Chrome:
- *   Row 1 (Fixed Mode Strip): Always anchored in the same position at the top.
- *          Shows only media renderers present on the feature (hides empty media tabs),
- *          and ALWAYS shows GRAPH (since ad-hoc graphs are always an option).
- *   Row 2 (Per-Renderer Sub-Bar): Breadcrumbs / item Select (scoped to activeMode) / 2-Pane split.
+ * Always-visible VSCode-style Viewer Top Chrome:
+ *   Row 1: Layer Graphs (N) | Feature Media (0) or per-type media tabs
+ *   Row 2 (Per-Renderer Sub-Bar): Breadcrumbs & multi-item Select (hidden on Step 1)
  */
 export default function ViewerTopBar({
     visibleModes = [],
@@ -22,18 +20,11 @@ export default function ViewerTopBar({
     showModeChooser = false,
     modeFallbackInfo = null,
     onSelectMode,
-    onShowModeChooser,
     breadcrumbs = [],
     onBack,
     modeItems = [],
     activeIndex = 0,
     onSelectItem,
-    canSplit = false,
-    splitMode = false,
-    onToggleSplit,
-    splitGraphIndex = -1,
-    onChangeSplitIndex,
-    graphOptions = [],
 }) {
     const tabsRef = useRef(null)
     const [canScrollLeft, setCanScrollLeft] = useState(false)
@@ -156,16 +147,21 @@ export default function ViewerTopBar({
         }
     }
 
-    const hasModeItems = modeItems.length > 0
-    const showItemPicker =
-        modeItems.length > 1 || (activeMode === 'graph' && modeItems.length > 0)
-    const hasBreadcrumbs = breadcrumbs.length > 0
+    const showItemPicker = modeItems.length > 1
+    const singleGraphTitle =
+        activeMode === 'graph' && modeItems.length === 1
+            ? modeItems[0]?.item?.name || null
+            : null
+    const hasInteractiveBreadcrumbs =
+        Boolean(onBack) ||
+        breadcrumbs.length > 1 ||
+        breadcrumbs.some((c) => typeof c.onClick === 'function')
+    const hasBreadcrumbs =
+        breadcrumbs.length > 0 &&
+        (hasInteractiveBreadcrumbs || showItemPicker || Boolean(singleGraphTitle))
     const showSubBar =
         !showModeChooser &&
-        (hasBreadcrumbs ||
-            showItemPicker ||
-            canSplit ||
-            Boolean(modeFallbackInfo))
+        (hasBreadcrumbs || showItemPicker || Boolean(modeFallbackInfo))
 
     const itemOptions = modeItems.map(({ item, idx }, pos) => ({
         value: String(idx),
@@ -236,7 +232,7 @@ export default function ViewerTopBar({
                                 }}
                                 onKeyDown={(e) => handleTabKeyDown(e, 'graph')}
                             >
-                                <i className="mdi mdi-chart-line mdi-14px" />
+                                <i className="mdi mdi-chart-scatter-plot mdi-14px" />
                                 <span>Layer Graphs</span>
                                 <span className="viewerVscodeCount">
                                     ({graphableLayerCount})
@@ -244,6 +240,11 @@ export default function ViewerTopBar({
                             </button>
                         </span>
                     </Tooltip>
+
+                    <span
+                        className="viewerVscodeTabDivider"
+                        aria-hidden="true"
+                    />
 
                     {totalMediaCount === 0 ? (
                         <Tooltip
@@ -377,7 +378,20 @@ export default function ViewerTopBar({
                                         </React.Fragment>
                                     )
                                 })}
-                                {hasModeItems && (
+                                {singleGraphTitle && (
+                                    <>
+                                        <span className="viewerBreadcrumbSep">
+                                            /
+                                        </span>
+                                        <span
+                                            className="viewerBreadcrumbCurrent"
+                                            title={singleGraphTitle}
+                                        >
+                                            {singleGraphTitle}
+                                        </span>
+                                    </>
+                                )}
+                                {showItemPicker && (
                                     <span className="viewerBreadcrumbSep">/</span>
                                 )}
                             </nav>
@@ -393,9 +407,6 @@ export default function ViewerTopBar({
 
                         {showItemPicker && (
                             <div className="viewerItemSelectWrap">
-                                {splitMode && (
-                                    <span className="viewerPaneBadge">P1</span>
-                                )}
                                 <Select
                                     value={String(activeIndex)}
                                     onValueChange={(val) => {
@@ -403,11 +414,7 @@ export default function ViewerTopBar({
                                             onSelectItem(Number(val))
                                     }}
                                     options={itemOptions}
-                                    aria-label={
-                                        splitMode
-                                            ? 'Select Pane 1 graph'
-                                            : 'Select viewer item'
-                                    }
+                                    aria-label="Select viewer item"
                                 />
                             </div>
                         )}
@@ -422,39 +429,6 @@ export default function ViewerTopBar({
                                         showing {modeFallbackInfo.fallbackLabel}
                                     </Chip>
                                 </span>
-                            </Tooltip>
-                        )}
-                    </div>
-
-                    <div className="viewerTopBarRight">
-                        {canSplit && splitMode && graphOptions.length > 1 && (
-                            <div className="viewerSplitSelectWrap">
-                                <span className="viewerPaneBadge">P2</span>
-                                <Select
-                                    value={String(splitGraphIndex)}
-                                    onValueChange={(val) => {
-                                        if (val != null)
-                                            onChangeSplitIndex(Number(val))
-                                    }}
-                                    options={graphOptions}
-                                    placeholder="Pane 2"
-                                    aria-label="Select Pane 2 graph"
-                                />
-                            </div>
-                        )}
-
-                        {canSplit && (
-                            <Tooltip content="Toggle 2-pane split view">
-                                <IconButton
-                                    size="sm"
-                                    aria-label="Toggle 2-pane split view"
-                                    className={`viewerActionIconBtn${
-                                        splitMode ? ' active' : ''
-                                    }`}
-                                    onClick={onToggleSplit}
-                                >
-                                    <i className="mdi mdi-view-split-vertical mdi-16px" />
-                                </IconButton>
                             </Tooltip>
                         )}
                     </div>

@@ -211,14 +211,14 @@ export default function GraphBuilderView({
     featureLayerName = null,
     isEditMode = false,
     isCustomGraph = false,
+    isModified = false,
+    onReset,
     onEnsureLayerLoaded,
     onLiveChange,
-    onApply,
     onCancel,
 }) {
     const [layers, setLayers] = useState(initialLayers)
     const [loadingLayer, setLoadingLayer] = useState(false)
-    const [showAllCharts, setShowAllCharts] = useState(false)
     const [moreOpen, setMoreOpen] = useState(false)
     const [viewportTick, setViewportTick] = useState(0)
     const previewElRef = useRef(null)
@@ -409,13 +409,6 @@ export default function GraphBuilderView({
         chartType,
     ])
 
-    // If initial chartType is outside the primary 5, auto-expand the chart drawer
-    useEffect(() => {
-        if (!PRIMARY_CHART_IDS.includes(chartType)) {
-            setShowAllCharts(true)
-        }
-    }, [chartType])
-
     // Auto-load OFF layer or wait for an ON layer whose features are still fetching asynchronously
     useEffect(() => {
         let cancelled = false
@@ -485,8 +478,6 @@ export default function GraphBuilderView({
             .filter(Boolean)
     }, [compatList, isEditMode, isCustomGraph, chartType])
 
-    const extraCharts = useMemo(() => [], [])
-
     const pushLive = (nextCfg, nextScope, nextLayer = selectedLayerName) => {
         if (isEditMode && typeof onLiveChange === 'function') {
             onLiveChange({
@@ -542,7 +533,9 @@ export default function GraphBuilderView({
                 ? config.xField
                 : undefined
         const preserveY =
-            config.yField && targetYValid.has(config.yField)
+            config.yField &&
+            targetYValid.has(config.yField) &&
+            !(ctId === 'bar' && config.yField.startsWith('$'))
                 ? config.yField
                 : undefined
         const nextCfg = buildDefaultConfigForType(ctId, fields, {
@@ -552,6 +545,10 @@ export default function GraphBuilderView({
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
         })
+        if (ctId === 'bar' && !preserveY) {
+            delete nextCfg.yField
+            nextCfg.aggregate = 'count'
+        }
         if (
             (ctId === 'scatter' || ctId === 'line') &&
             nextCfg.xField &&
@@ -570,7 +567,17 @@ export default function GraphBuilderView({
         const cleanVal = val === '__none__' || !val ? undefined : val
         const nextCfg = { ...config, [key]: cleanVal }
         if (chartType === 'bar' && key === 'yField') {
-            nextCfg.aggregate = cleanVal ? 'sum' : 'count'
+            nextCfg.aggregate = cleanVal
+                ? nextCfg.aggregate && nextCfg.aggregate !== 'count'
+                    ? nextCfg.aggregate
+                    : 'mean'
+                : 'count'
+        }
+        if (chartType === 'bar' && key === 'aggregate') {
+            nextCfg.aggregate = cleanVal || 'count'
+            if (nextCfg.aggregate === 'count') {
+                delete nextCfg.yField
+            }
         }
         if (chartType === 'pie' && key === 'valueField') {
             nextCfg.aggregate = cleanVal ? 'sum' : 'count'
@@ -901,15 +908,36 @@ export default function GraphBuilderView({
                 </div>
             )}
 
-            {/* Compact Controls Body */}
-            <div className="viewerBuilderBody">
-                {isEditMode && (
-                    <div className="viewerBuilderHeader">
+            {/* Pinned Editor Header (does not scroll out of view) */}
+            {isEditMode && (
+                <div className="viewerBuilderHeader">
+                    <div className="viewerBuilderHeaderLeft">
                         <span className="viewerBuilderTitle">
                             {isCustomGraph
-                                ? 'Custom Graph Editor'
-                                : 'Edit Graph (Live)'}
+                                ? 'Custom Graph'
+                                : 'Edit Graph'}
                         </span>
+                        {!isCustomGraph && isModified && (
+                            <Chip size="sm" variant="accent">
+                                Modified
+                            </Chip>
+                        )}
+                    </div>
+                    <div className="viewerBuilderHeaderActions">
+                        {!isCustomGraph &&
+                            isModified &&
+                            typeof onReset === 'function' && (
+                                <Tooltip content="Reset to preset defaults">
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="viewerBuilderResetBtn"
+                                        onClick={onReset}
+                                    >
+                                        Reset
+                                    </Button>
+                                </Tooltip>
+                            )}
                         <Tooltip content="Collapse editor">
                             <IconButton
                                 size="sm"
@@ -920,24 +948,15 @@ export default function GraphBuilderView({
                             </IconButton>
                         </Tooltip>
                     </div>
-                )}
+                </div>
+            )}
 
-                {/* Chart Type Strip (5 core + More drawer) */}
+            {/* Compact Controls Body */}
+            <div className="viewerBuilderBody">
+                {/* Chart Type Strip */}
                 <div className="viewerBuilderSection">
                     <div className="viewerBuilderSectionRow">
                         <span className="viewerBuilderLabel">Chart Type</span>
-                        {extraCharts.length > 0 && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="viewerBuilderMoreBtn"
-                                onClick={() => setShowAllCharts((v) => !v)}
-                            >
-                                {showAllCharts
-                                    ? 'Less ▴'
-                                    : `More (${extraCharts.length}) ▾`}
-                            </Button>
-                        )}
                     </div>
                     <div className="viewerBuilderPrimaryStrip">
                         {primaryCharts.map((ct) => {
@@ -973,42 +992,6 @@ export default function GraphBuilderView({
                             )
                         })}
                     </div>
-                    {showAllCharts && extraCharts.length > 0 && (
-                        <div className="viewerBuilderPrimaryStrip viewerBuilderExtraStrip">
-                            {extraCharts.map((ct) => {
-                                const isSelected = ct.id === chartType
-                                const isDisabled = ct.status === 'disabled'
-                                return (
-                                    <Tooltip
-                                        key={ct.id}
-                                        content={ct.reason || ct.label}
-                                    >
-                                        <Button
-                                            variant={isSelected ? 'primary' : 'ghost'}
-                                            size="sm"
-                                            disabled={isDisabled}
-                                            className={`viewerBuilderChartTile${
-                                                isSelected ? ' active' : ''
-                                            }`}
-                                            onClick={() => handleSelectChart(ct.id)}
-                                        >
-                                            <span
-                                                className="viewerBuilderChartIcon"
-                                                dangerouslySetInnerHTML={{
-                                                    __html:
-                                                        CHART_ICONS[ct.id] ||
-                                                        CHART_ICONS.scatter,
-                                                }}
-                                            />
-                                            <span className="viewerBuilderChartLabel">
-                                                {ct.label}
-                                            </span>
-                                        </Button>
-                                    </Tooltip>
-                                )
-                            })}
-                        </div>
-                    )}
                 </div>
 
                 {/* Expandable Row Source (arrays, coord_properties, linked Postgres datasets) */}
@@ -1068,7 +1051,8 @@ export default function GraphBuilderView({
                                     className="viewerBuilderSwapBtn"
                                     onClick={handleSwapXY}
                                 >
-                                    <i className="mdi mdi-swap-horizontal mdi-16px" />
+                                    <i className="mdi mdi-swap-horizontal mdi-16px viewerSwapIconH" />
+                                    <i className="mdi mdi-swap-vertical mdi-16px viewerSwapIconV" />
                                 </IconButton>
                             </Tooltip>
                         )}
@@ -1206,9 +1190,30 @@ export default function GraphBuilderView({
                     </div>
                 )}
 
-                {/* Collapsible More Options (extra fields + Include 0 on Y Axis for scaled charts) */}
+                {/* Bar Aggregation Selector */}
+                {chartType === 'bar' && config.yField && (
+                    <div className="viewerBuilderFieldCol">
+                        <span className="viewerBuilderLabel">Aggregate</span>
+                        <Select
+                            value={config.aggregate || 'mean'}
+                            onValueChange={(v) =>
+                                handleFieldChange('aggregate', v)
+                            }
+                            options={[
+                                { value: 'mean', label: 'Mean (Average)' },
+                                { value: 'sum', label: 'Sum' },
+                                { value: 'min', label: 'Min' },
+                                { value: 'max', label: 'Max' },
+                                { value: 'count', label: 'Count' },
+                            ]}
+                            aria-label="Aggregate"
+                        />
+                    </div>
+                )}
+
+                {/* Collapsible More Options (extra fields + Include 0 on Y Axis + Histogram Bins) */}
                 {(fieldSpec.more?.length > 0 ||
-                    ['scatter', 'line', 'boxplot'].includes(chartType)) && (
+                    ['scatter', 'line', 'boxplot', 'histogram'].includes(chartType)) && (
                     <Collapsible
                         open={moreOpen}
                         onOpenChange={setMoreOpen}
@@ -1221,6 +1226,8 @@ export default function GraphBuilderView({
                                     ? ` (${fieldSpec.more
                                           .map((f) => f.label)
                                           .join(', ')})`
+                                    : chartType === 'histogram'
+                                    ? ' (Bins)'
                                     : ''}
                             </span>
                             <i
@@ -1258,6 +1265,40 @@ export default function GraphBuilderView({
                                     ))}
                                 </div>
                             )}
+                            {chartType === 'histogram' && (
+                                <div className="viewerBuilderFieldCol">
+                                    <span className="viewerBuilderLabel">
+                                        Bins
+                                    </span>
+                                    <Select
+                                        value={
+                                            config.bins
+                                                ? String(config.bins)
+                                                : '__auto__'
+                                        }
+                                        onValueChange={(v) => {
+                                            const nextCfg = { ...config }
+                                            if (v === '__auto__') {
+                                                delete nextCfg.bins
+                                            } else {
+                                                nextCfg.bins = Number(v)
+                                            }
+                                            setConfig(nextCfg)
+                                            pushLive(nextCfg, scope)
+                                        }}
+                                        options={[
+                                            { value: '__auto__', label: 'Auto' },
+                                            { value: '5', label: '5 bins' },
+                                            { value: '8', label: '8 bins' },
+                                            { value: '10', label: '10 bins' },
+                                            { value: '15', label: '15 bins' },
+                                            { value: '20', label: '20 bins' },
+                                            { value: '30', label: '30 bins' },
+                                        ]}
+                                        aria-label="Histogram Bins"
+                                    />
+                                </div>
+                            )}
                             {['scatter', 'line', 'boxplot'].includes(
                                 chartType
                             ) && (
@@ -1280,28 +1321,6 @@ export default function GraphBuilderView({
                     </Collapsible>
                 )}
             </div>
-
-            {/* Footer only in live Edit Mode (Ad-Hoc IS the live graph) */}
-            {isEditMode && (
-                <div className="viewerBuilderStickyFooter">
-                    <Button variant="ghost" size="sm" onClick={onCancel}>
-                        Cancel
-                    </Button>
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        className="viewerBuilderPrimaryCta"
-                        onClick={() =>
-                            onApply({
-                                layerName: selectedLayerName,
-                                config: { ...config, scope },
-                            })
-                        }
-                    >
-                        Done
-                    </Button>
-                </div>
-            )}
         </div>
     )
 }

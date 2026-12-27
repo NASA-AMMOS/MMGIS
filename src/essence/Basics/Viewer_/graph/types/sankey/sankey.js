@@ -7,6 +7,7 @@ import {
     getActiveFeatureIdSet,
     resolveFieldList,
     defaultResolveMatchIds,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 export function buildSankeyOption(data, selection = {}, config = {}) {
@@ -41,6 +42,28 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
         return n
     }
 
+    const theme = getGraphThemeColors()
+    const MAX_STAGE_NODES = 18
+    const stageCounts = stages.map(() => new Map())
+    for (const row of rows) {
+        const rawWeight = valueField ? toFiniteNumber(getProp(row.values, valueField)) : 1
+        const weight = rawWeight != null && rawWeight > 0 ? rawWeight : 1
+        for (let i = 0; i < stages.length; i++) {
+            const field = stages[i]
+            const raw = getProp(row.values, field)
+            const val = raw != null && String(raw).trim() !== '' ? String(raw).trim() : `Unknown ${field}`
+            stageCounts[i].set(val, (stageCounts[i].get(val) || 0) + weight)
+        }
+    }
+    const allowedStageValues = stageCounts.map((counts) => {
+        if (counts.size <= MAX_STAGE_NODES) return null
+        const top = Array.from(counts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, MAX_STAGE_NODES - 1)
+            .map(([k]) => k)
+        return new Set(top)
+    })
+
     for (const row of rows) {
         const rawWeight = valueField ? toFiniteNumber(getProp(row.values, valueField)) : 1
         const weight = rawWeight != null && rawWeight > 0 ? rawWeight : 1
@@ -49,7 +72,11 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
         for (let i = 0; i < stages.length; i++) {
             const field = stages[i]
             const raw = getProp(row.values, field)
-            const val = raw != null && String(raw).trim() !== '' ? String(raw).trim() : `Unknown ${field}`
+            const rawVal = raw != null && String(raw).trim() !== '' ? String(raw).trim() : `Unknown ${field}`
+            const val =
+                allowedStageValues[i] && !allowedStageValues[i].has(rawVal)
+                    ? 'Other'
+                    : rawVal
             const key = `${i}:${val}`
             ensureNode(key, val, i, row.featureId)
             rowStageKeys.push(key)
@@ -85,12 +112,14 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
             featureIds: n.featureIds,
             label: {
                 formatter: () => n.displayName,
-                color: '#ddd',
+                color: theme.text,
                 fontSize: 11,
                 position: isLastStage ? 'left' : 'right',
+                overflow: 'truncate',
+                width: 96,
             },
             itemStyle: n.hasActive
-                ? { color: baseColor || HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 2 }
+                ? { color: baseColor || HIGHLIGHT_COLOR, borderColor: theme.highlightBorder, borderWidth: 2 }
                 : baseColor
                 ? { color: baseColor }
                 : undefined,
@@ -107,20 +136,21 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
             : { opacity: 0.35 },
     }))
 
+    const baseOpt = baseThemeOption(config)
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
         tooltip: {
-            ...baseThemeOption(config).tooltip,
+            ...baseOpt.tooltip,
             trigger: 'item',
         },
         series: [
             {
                 name: config.title || 'Flow',
                 type: 'sankey',
-                top: config.title ? 40 : 16,
+                top: config.title ? (config.subtitle ? 52 : 40) : 16,
                 bottom: 16,
                 left: 14,
-                right: 14,
+                right: 16,
                 emphasis: { focus: 'adjacency' },
                 lineStyle: { color: 'gradient', curveness: 0.5 },
                 data: nodes,

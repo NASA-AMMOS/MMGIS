@@ -498,13 +498,12 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     const rawNum = f.numeric || []
     const isIdLike = (name) =>
         /^(id|fid|gid|objectid|ogc_fid|_id|index)$/i.test(String(name || ''))
-    const num = [
-        ...rawNum.filter((n) => !isIdLike(n)),
-        ...rawNum.filter((n) => isIdLike(n)),
-    ]
+    const nonIdNum = rawNum.filter((n) => !isIdLike(n))
+    const idNum = rawNum.filter((n) => isIdLike(n))
+    const num = [...nonIdNum, ...idNum]
     const cat = f.categorical || []
     const time = f.temporal || []
-    const numOrCoord = [...num, ...(f.virtual || ['$lon', '$lat'])]
+    const numOrCoord = [...nonIdNum, ...(f.virtual || ['$lon', '$lat']), ...idNum]
 
     const cfg = {
         title: base.title || `${type.charAt(0).toUpperCase() + type.slice(1)} Graph`,

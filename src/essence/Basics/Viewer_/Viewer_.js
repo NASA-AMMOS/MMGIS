@@ -120,9 +120,6 @@ function applySessionOverridesToGraphItems(graphItems, layerName, layerData) {
 }
 
 let host = null
-let splitRenderer = null
-let splitMode = false
-let splitGraphIndex = -1
 let resizeObserver = null
 let topBarRoot = null
 let imageHudRoot = null
@@ -264,25 +261,66 @@ function createHostApi() {
                 Viewer_.changeImages(feature, layer)
             }
         },
-        openGraphEditor: (item, onApply, onLiveChange, onClose) => {
+        openGraphEditor: (item, onApply, onLiveChange, onClose, onReset) => {
             if (isBuilderOpen()) {
                 closeBuilderOverlay()
                 return
             }
+            const itemLayer =
+                item?.layerName || Viewer_.layer?.options?.layerName || null
+            const overrideKey =
+                itemLayer && item?.graphId
+                    ? getGraphOverrideKey(itemLayer, item.graphId)
+                    : null
             openBuilderOverlay({
-                initialLayerName:
-                    item?.layerName ||
-                    Viewer_.layer?.options?.layerName ||
-                    null,
+                initialLayerName: itemLayer,
                 initialConfig: item?.config || null,
                 isEditMode: true,
                 isCustomGraph: Boolean(item?.custom),
+                isModified: Boolean(
+                    overrideKey &&
+                        !item?.custom &&
+                        sessionGraphOverrides.has(overrideKey)
+                ),
+                overrideKey,
                 onApply,
                 onLiveChange,
                 onClose,
+                onReset,
             })
         },
         isGraphEditorOpen: () => isBuilderOpen(),
+        onGraphItemUpdated: (updatedItem) => {
+            if (!updatedItem) return
+            if (builderState && builderState.overrideKey && !updatedItem.custom) {
+                builderState = {
+                    ...builderState,
+                    isModified: sessionGraphOverrides.has(
+                        builderState.overrideKey
+                    ),
+                }
+                renderActiveBuilder()
+            }
+            updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+        },
+        resetGraphOverride: (layerName, graphId) => {
+            if (!layerName || !graphId) return null
+            const key = getGraphOverrideKey(layerName, graphId)
+            sessionGraphOverrides.delete(key)
+            const layerData = L_.layers?.data?.[layerName]
+            const freshItems = layerGraphsToItems(layerData, layerName)
+            const orig = freshItems.find((it) => it.graphId === graphId)
+            if (builderState) {
+                builderState = {
+                    ...builderState,
+                    initialConfig: orig?.config ? { ...orig.config } : null,
+                    isModified: false,
+                    resetVersion: (builderState.resetVersion || 0) + 1,
+                }
+                renderActiveBuilder()
+            }
+            return orig?.config ? { ...orig.config } : null
+        },
         saveGraphOverride: (layerName, graphId, config, isCustom) => {
             if (!layerName || !graphId || !config) return
             const cfgCopy = { ...config }
@@ -688,12 +726,18 @@ async function activateMultiLayerGraph(mg) {
         mg.primaryLayerName
     )
     if (graphItems.length > 0) {
+        const preservedMedia = (Viewer_.items || []).filter(
+            (it) => classifyItemMode(it) !== 'graph'
+        )
+        const nextItems = [...preservedMedia, ...graphItems]
         const activeFeat = Viewer_.feature || L_.activeFeature?.feature || null
         const activeLayer = Viewer_.layer || L_.activeFeature?.layer || null
-        Viewer_.setItems(graphItems, {
+        Viewer_.setItems(nextItems, {
             feature: activeFeat,
             layer: activeLayer,
-            initialIndex: Math.min(mg.graphIndex || 0, graphItems.length - 1),
+            initialIndex:
+                preservedMedia.length +
+                Math.min(mg.graphIndex || 0, graphItems.length - 1),
         })
     }
 }
@@ -717,19 +761,18 @@ async function activateGraphLayer(entry, initialIndex = 0) {
         entry.layerData
     )
     if (graphItems.length > 0) {
+        const preservedMedia = (Viewer_.items || []).filter(
+            (it) => classifyItemMode(it) !== 'graph'
+        )
+        const nextItems = [...preservedMedia, ...graphItems]
         const candidateFeat = Viewer_.feature || L_.activeFeature?.feature || null
         const candidateLayer = Viewer_.layer || L_.activeFeature?.layer || null
-        const candidateLayerName =
-            candidateLayer?.options?.layerName || L_.activeFeature?.layerName || null
-        const norm = (n) =>
-            n && typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(n) : n
-        const sameLayer =
-            candidateFeat &&
-            (!candidateLayerName || norm(candidateLayerName) === norm(layerName))
-        Viewer_.setItems(graphItems, {
-            feature: sameLayer ? candidateFeat : null,
-            layer: sameLayer ? candidateLayer : null,
-            initialIndex: Math.min(initialIndex, graphItems.length - 1),
+        Viewer_.setItems(nextItems, {
+            feature: candidateFeat,
+            layer: candidateLayer,
+            initialIndex:
+                preservedMedia.length +
+                Math.min(initialIndex, graphItems.length - 1),
         })
     }
 }
@@ -740,7 +783,6 @@ function hideActiveRendererForOverlay() {
     renderImageHud()
     if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
     if (Viewer_.actionStrip) Viewer_.actionStrip.css('display', 'none')
-    if (splitMode) setSplitMode(false)
 }
 
 function renderModeChooserOverlay() {
@@ -771,22 +813,21 @@ function renderModeChooserOverlay() {
     Viewer_.imageIntro.css('display', 'block')
 }
 
-function openModeChooser() {
-    showModeChooser = true
-    showingGraphLandingWithItems = false
-    activeMode = null
-    modeFallbackInfo = null
-    closeBuilderOverlay()
-    hideActiveRendererForOverlay()
-    renderModeChooserOverlay()
-    updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
-}
-
 function selectViewerMode(modeId) {
     if (!modeId) return
     const items = Viewer_.items || []
     if (Viewer_.feature) {
-        savedPreferredMode = modeId
+        const featLayerName = Viewer_.layer?.options?.layerName || null
+        const featLayerData = featLayerName
+            ? L_.layers?.data?.[featLayerName]
+            : null
+        const featSupportsGraph = Boolean(
+            items.some((it) => it?.type === 'graph') ||
+                (featLayerData && isLayerGraphable(featLayerData, featLayerName))
+        )
+        if (modeId !== 'graph' || featSupportsGraph) {
+            savedPreferredMode = modeId
+        }
     }
     activeMode = modeId
     showModeChooser = false
@@ -908,7 +949,7 @@ async function openCustomGraphForLayer(layerName, opts = {}) {
     ).filter((it) => it.graphId !== itemToShow.graphId)
     const mediaItems = Array.isArray(opts.preserveMediaItems)
         ? opts.preserveMediaItems
-        : []
+        : (Viewer_.items || []).filter((it) => classifyItemMode(it) !== 'graph')
     const nextItems = [...mediaItems, ...presetItems, itemToShow]
     const candidateFeat =
         opts.feature !== undefined
@@ -918,18 +959,9 @@ async function openCustomGraphForLayer(layerName, opts = {}) {
         opts.layer !== undefined
             ? opts.layer
             : Viewer_.layer || L_.activeFeature?.layer || null
-    const candidateLayerName =
-        candidateLayer?.options?.layerName ||
-        L_.activeFeature?.layerName ||
-        null
-    const norm = (n) =>
-        n && typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(n) : n
-    const sameLayer =
-        candidateFeat &&
-        (!candidateLayerName || norm(candidateLayerName) === norm(layerName))
     Viewer_.setItems(nextItems, {
-        feature: sameLayer ? candidateFeat : null,
-        layer: sameLayer ? candidateLayer : null,
+        feature: candidateFeat,
+        layer: candidateLayer,
         initialIndex: nextItems.length - 1,
     })
 }
@@ -998,7 +1030,12 @@ function renderActiveBuilder() {
     if (!builderRoot) {
         builderRoot = createRoot(Viewer_.builderOverlay[0])
     }
-    builderRoot.render(React.createElement(GraphBuilderView, builderState))
+    builderRoot.render(
+        React.createElement(GraphBuilderView, {
+            ...builderState,
+            key: builderState.resetVersion || 0,
+        })
+    )
 }
 
 function openBuilderOverlay(opts = {}) {
@@ -1051,6 +1088,9 @@ function openBuilderOverlay(opts = {}) {
         featureLayerName: activeFeatLayerName,
         isEditMode,
         isCustomGraph: Boolean(opts.isCustomGraph),
+        isModified: Boolean(opts.isModified),
+        overrideKey: opts.overrideKey || null,
+        onReset: typeof opts.onReset === 'function' ? opts.onReset : null,
         onCancel: closeBuilderOverlay,
         onClose: opts.onClose,
         onEnsureLayerLoaded: async (layerName) => {
@@ -1211,9 +1251,6 @@ var Viewer_ = {
     rendererActions: null,
     canvasArea: null,
     primaryPane: null,
-    splitPane: null,
-    splitPaneSelect: null,
-    splitPaneBody: null,
     lookupPath: null,
     toolBar: null,
     toolBarSelector: null,
@@ -1242,13 +1279,10 @@ var Viewer_ = {
         this.actionStrip.append(this.rendererActions)
         this.viewer.append(this.actionStrip)
 
-        // Band 3: Unobstructed Canvas Area (1-Pane or 2-Pane Split)
+        // Band 3: Unobstructed Canvas Area
         this.canvasArea = $('<div>').attr('id', 'viewerCanvasArea')
         this.primaryPane = $('<div>').attr('id', 'viewerPrimaryPane')
-        this.splitPane = $('<div>').attr('id', 'viewerSplitPane')
-        this.splitPaneBody = $('<div>').attr('id', 'viewerSplitPaneBody')
-        this.splitPane.append(this.splitPaneBody)
-        this.canvasArea.append(this.primaryPane).append(this.splitPane)
+        this.canvasArea.append(this.primaryPane)
         this.viewer.append(this.canvasArea)
 
         this.imageIntro = $('<div>')
@@ -1282,7 +1316,6 @@ var Viewer_ = {
                 renderGraphsLanding()
                 hostApi.setIntroVisible(true)
                 updateDropdown([], 0)
-                setSplitMode(false)
             },
             onBeforeShow: (item) => {
                 if (Viewer_.Map_) {
@@ -1483,8 +1516,6 @@ var Viewer_ = {
             initialIndex,
             setLocAfter,
         })
-        refreshSplitControls(list, initialIndex)
-        if (splitMode) renderSplitPane()
     },
 
     onFeatureDeselect: function () {
@@ -1514,15 +1545,6 @@ var Viewer_ = {
                     feature: null,
                     layer: null,
                 })
-                if (splitMode && splitRenderer) {
-                    const splitItem = Viewer_.items?.[splitGraphIndex]
-                    if (splitItem) {
-                        splitRenderer.updateSelection?.(splitItem, {
-                            feature: null,
-                            layer: null,
-                        })
-                    }
-                }
             }
         }
     },
@@ -1686,12 +1708,15 @@ var Viewer_ = {
             const fallbackEntry =
                 featureModes.find((m) => m.count > 0) || featureModes[0]
             targetMode = fallbackEntry.id
-            modeFallbackInfo = {
-                preferredMode: savedPreferredMode,
-                preferredLabel: getModeMeta(savedPreferredMode).label,
-                fallbackMode: targetMode,
-                fallbackLabel: getModeMeta(targetMode).label,
-            }
+            modeFallbackInfo =
+                savedPreferredMode === 'graph'
+                    ? null
+                    : {
+                          preferredMode: savedPreferredMode,
+                          preferredLabel: getModeMeta(savedPreferredMode).label,
+                          fallbackMode: targetMode,
+                          fallbackLabel: getModeMeta(targetMode).label,
+                      }
         }
 
         const targetIdx = findBestIndexForMode(targetMode)
@@ -1747,8 +1772,6 @@ var Viewer_ = {
             layer: Viewer_.layer,
             setLocAfter: Boolean(setLocAfter),
         })
-        refreshSplitControls(Viewer_.items, imageId)
-        if (splitMode) renderSplitPane()
     },
 
     calculateBounds: function () {
@@ -1767,9 +1790,6 @@ var Viewer_ = {
         if (host) {
             host.highlight(layer)
         }
-        if (splitMode && splitRenderer) {
-            splitRenderer.highlight?.(layer)
-        }
     },
 
     invalidateSize: function () {
@@ -1784,9 +1804,6 @@ var Viewer_ = {
         }
         if (host) {
             host.resize()
-        }
-        if (splitMode && splitRenderer) {
-            splitRenderer.resize?.()
         }
     },
 
@@ -1904,83 +1921,6 @@ function buildToolBar() {
     Viewer_.toolBar.append(Viewer_.toolBarhelp)
 }
 
-function getGraphItemIndices(items) {
-    const indices = []
-    ;(items || []).forEach((it, idx) => {
-        if (it && it.type === 'graph') indices.push(idx)
-    })
-    return indices
-}
-
-function refreshSplitControls(items, selectedIndex) {
-    const graphIndices = getGraphItemIndices(items)
-    const activeItem = items?.[selectedIndex]
-    const canSplit =
-        graphIndices.length >= 2 && activeItem && activeItem.type === 'graph'
-    if (!canSplit && splitMode) {
-        setSplitMode(false)
-        return
-    }
-    if (canSplit) {
-        if (
-            splitGraphIndex < 0 ||
-            splitGraphIndex === selectedIndex ||
-            !graphIndices.includes(splitGraphIndex)
-        ) {
-            splitGraphIndex =
-                graphIndices.find((idx) => idx !== selectedIndex) ??
-                graphIndices[0]
-        }
-    }
-    updateDropdown(items, selectedIndex)
-}
-
-function setSplitMode(enabled) {
-    splitMode = Boolean(enabled)
-    if (Viewer_.splitPane) {
-        Viewer_.splitPane.css('display', splitMode ? 'flex' : 'none')
-    }
-    if (!splitMode && splitRenderer) {
-        splitRenderer.hide?.()
-    }
-    refreshSplitControls(Viewer_.items, Viewer_.lastImageId)
-    if (splitMode) {
-        renderSplitPane()
-    }
-    setTimeout(() => {
-        if (host) host.resize()
-        if (splitMode && splitRenderer) splitRenderer.resize?.()
-    }, 10)
-}
-
-function toggleSplitMode() {
-    setSplitMode(!splitMode)
-}
-
-function renderSplitPane() {
-    if (!splitMode || !Viewer_.splitPaneBody) return
-    const item = Viewer_.items?.[splitGraphIndex]
-    if (!item || item.type !== 'graph') return
-    if (!splitRenderer) {
-        splitRenderer = createGraphRenderer(defaultGraphRegistry, {
-            isSplitPane: true,
-        })
-        splitRenderer.mount(Viewer_.splitPaneBody, {
-            getMap: () => Viewer_.Map_,
-            setLoading: () => {},
-            setIntroVisible: () => {},
-            setBaseToolbarVisible: () => {},
-            selectFeature: (feature, layer) => {
-                if (feature && layer) Viewer_.changeImages(feature, layer)
-            },
-        })
-    }
-    splitRenderer.show(item, {
-        feature: Viewer_.feature,
-        layer: Viewer_.layer,
-    })
-}
-
 function getLayerDisplayLabel(layerName) {
     if (!layerName) return null
     const data = L_.layers?.data?.[layerName]
@@ -2011,18 +1951,10 @@ function updateDropdown(items, selectedIndex) {
               ? classifyItemMode(items[selectedIndex])
               : 'graph')
 
-    const graphIndices = getGraphItemIndices(items)
     const activeItem =
         showingGraphLandingWithItems || showModeChooser
             ? null
             : items[selectedIndex]
-    const canSplit =
-        effectiveMode === 'graph' &&
-        !showingGraphLandingWithItems &&
-        !showModeChooser &&
-        graphIndices.length >= 2 &&
-        activeItem &&
-        activeItem.type === 'graph'
 
     // Breadcrumb trail for the Graph drill-down workflow:
     //   Step 1 (Pick Layer):          Layers
@@ -2104,14 +2036,6 @@ function updateDropdown(items, selectedIndex) {
                   .map((item, idx) => ({ item, idx }))
                   .filter(({ item }) => classifyItemMode(item) === effectiveMode)
 
-    const graphOptions = items
-        .map((item, idx) => ({ item, idx }))
-        .filter(({ item }) => item && item.type === 'graph')
-        .map(({ item, idx }) => ({
-            value: String(idx),
-            label: item.name || `Graph ${idx + 1}`,
-        }))
-
     if (!topBarRoot) {
         topBarRoot = createRoot(Viewer_.chromeTop[0])
     }
@@ -2124,8 +2048,6 @@ function updateDropdown(items, selectedIndex) {
             showModeChooser,
             modeFallbackInfo,
             onSelectMode: (modeId) => selectViewerMode(modeId),
-            onShowModeChooser:
-                visibleModes.length >= 2 ? () => openModeChooser() : null,
             breadcrumbs,
             onBack,
             modeItems,
@@ -2135,16 +2057,6 @@ function updateDropdown(items, selectedIndex) {
                     Viewer_.changeImage(idx)
                 }
             },
-            canSplit: canSplit && !(builderOpen && !builderState?.isEditMode),
-            splitMode: splitMode && canSplit,
-            onToggleSplit: () => toggleSplitMode(),
-            splitGraphIndex,
-            onChangeSplitIndex: (idx) => {
-                splitGraphIndex = idx
-                renderSplitPane()
-                updateDropdown(items, selectedIndex)
-            },
-            graphOptions,
         })
     )
 }

@@ -7,6 +7,7 @@ import {
     toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 /**
@@ -105,6 +106,7 @@ export function buildImageOverlayOption(data, selection = {}, config = {}) {
         })
     })
 
+    const theme = getGraphThemeColors()
     return {
         ...baseThemeOption(config),
         graphic,
@@ -119,8 +121,8 @@ export function buildImageOverlayOption(data, selection = {}, config = {}) {
             min: xMin,
             max: xMax,
             show: config.showAxes === true,
-            axisLine: { lineStyle: { color: '#555' } },
-            axisLabel: { color: '#bbb', fontSize: 10 },
+            axisLine: { lineStyle: { color: theme.axisLine } },
+            axisLabel: { color: theme.axisLabel, fontSize: 10 },
             splitLine: { show: false },
         },
         yAxis: {
@@ -128,8 +130,8 @@ export function buildImageOverlayOption(data, selection = {}, config = {}) {
             min: yMin,
             max: yMax,
             show: config.showAxes === true,
-            axisLine: { lineStyle: { color: '#555' } },
-            axisLabel: { color: '#bbb', fontSize: 10 },
+            axisLine: { lineStyle: { color: theme.axisLine } },
+            axisLabel: { color: theme.axisLabel, fontSize: 10 },
             splitLine: { show: false },
         },
         series,

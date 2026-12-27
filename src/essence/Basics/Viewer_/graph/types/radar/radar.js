@@ -9,6 +9,7 @@ import {
     resolveFieldList,
     defaultResolveMatchIds,
     resolveComparisonGroups,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 function computeMedian(values) {
@@ -149,6 +150,7 @@ export function buildRadarOption(data, selection = {}, config = {}) {
         radarData.push(baselineEntry)
     }
 
+    const theme = getGraphThemeColors()
     return {
         ...baseThemeOption(config),
         legend:
@@ -156,16 +158,22 @@ export function buildRadarOption(data, selection = {}, config = {}) {
                 ? {
                       type: 'scroll',
                       bottom: 6,
-                      textStyle: { color: '#ccc', fontSize: 10 },
+                      textStyle: { color: theme.text, fontSize: 10 },
                   }
                 : undefined,
         radar: {
             indicator,
             radius: '62%',
-            axisName: { color: '#ccc', fontSize: 11 },
-            splitLine: { lineStyle: { color: '#333' } },
-            splitArea: { areaStyle: { color: ['rgba(255,255,255,0.02)', 'rgba(255,255,255,0.04)'] } },
-            axisLine: { lineStyle: { color: '#444' } },
+            axisName: { color: theme.text, fontSize: 11 },
+            splitLine: { lineStyle: { color: theme.splitLine } },
+            splitArea: {
+                areaStyle: {
+                    color: theme.isLight
+                        ? ['rgba(15,23,42,0.02)', 'rgba(15,23,42,0.05)']
+                        : ['rgba(255,255,255,0.02)', 'rgba(255,255,255,0.04)'],
+                },
+            },
+            axisLine: { lineStyle: { color: theme.axisLine } },
         },
         series: [
             {

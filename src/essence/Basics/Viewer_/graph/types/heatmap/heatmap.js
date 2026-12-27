@@ -27,13 +27,43 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
     const yIndex = new Map()
     const finiteVals = []
 
-    const cells = []
+    const rawCells = []
+    const xCounts = new Map()
+    const yCounts = new Map()
     for (const row of rows) {
-        const xv = String(getProp(row.values, xField) ?? '')
-        const yv = String(getProp(row.values, yField) ?? '')
+        const rawX = getProp(row.values, xField)
+        const rawY = getProp(row.values, yField)
+        const xv =
+            rawX != null && String(rawX).trim() !== ''
+                ? String(rawX).trim()
+                : '(Empty)'
+        const yv =
+            rawY != null && String(rawY).trim() !== ''
+                ? String(rawY).trim()
+                : '(Empty)'
         const val = valueField != null ? toFiniteNumber(getProp(row.values, valueField)) : 1
         if (val == null) continue
+        xCounts.set(xv, (xCounts.get(xv) || 0) + 1)
+        yCounts.set(yv, (yCounts.get(yv) || 0) + 1)
+        rawCells.push({ xv, yv, val, featureId: row.featureId })
+    }
 
+    const MAX_CATS = 24
+    const capMap = (counts) => {
+        if (counts.size <= MAX_CATS) return null
+        const top = Array.from(counts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, MAX_CATS - 1)
+            .map(([k]) => k)
+        return new Set(top)
+    }
+    const allowedX = capMap(xCounts)
+    const allowedY = capMap(yCounts)
+
+    const cells = []
+    for (const item of rawCells) {
+        const xv = allowedX && !allowedX.has(item.xv) ? 'Other' : item.xv
+        const yv = allowedY && !allowedY.has(item.yv) ? 'Other' : item.yv
         if (!xIndex.has(xv)) {
             xIndex.set(xv, xCats.length)
             xCats.push(xv)
@@ -42,12 +72,12 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
             yIndex.set(yv, yCats.length)
             yCats.push(yv)
         }
-        finiteVals.push(val)
+        finiteVals.push(item.val)
 
-        const isActive = activeIds.has(row.featureId)
+        const isActive = activeIds.has(item.featureId)
         cells.push({
-            value: [xIndex.get(xv), yIndex.get(yv), val],
-            featureId: row.featureId,
+            value: [xIndex.get(xv), yIndex.get(yv), item.val],
+            featureId: item.featureId,
             itemStyle: isActive
                 ? { borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
                 : undefined,

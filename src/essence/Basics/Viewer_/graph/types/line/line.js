@@ -1,6 +1,7 @@
 import meta from './line.json'
 import { getProp, parseTimestamp } from '../../GraphDataAdapters.js'
 import {
+    DEFAULT_PALETTE,
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
@@ -11,6 +12,9 @@ import {
     inferXType,
     defaultResolveMatchIds,
     resolveComparisonGroups,
+    getGraphThemeColors,
+    formatFieldLabel,
+    ensureVisibleColor,
 } from '../../GraphHelpers.js'
 
 function formatPointValue(rawX, xType) {
@@ -95,6 +99,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
     const activeIds = getActiveFeatureIdSet(selection, config)
     const hoveredIds = getHoveredFeatureIdSet(selection, config)
     const { markLine, markArea } = buildTimeMarkers(selection, xType)
+    const theme = getGraphThemeColors()
     const compGroups = resolveComparisonGroups(data, selection)
     const seriesList = []
 
@@ -120,11 +125,11 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 isActive || isHovered
                     ? {
                           color: isHovered && !isActive ? '#f6c85f' : HIGHLIGHT_COLOR,
-                          borderColor: '#fff',
+                          borderColor: theme.highlightBorder,
                           borderWidth: 2,
                       }
                     : useRowMapColor && row.mapColor
-                    ? { color: row.mapColor }
+                    ? { color: ensureVisibleColor(row.mapColor) }
                     : undefined,
         }
     }
@@ -187,22 +192,31 @@ export function buildLineOption(data, selection = {}, config = {}) {
             }
             groups.get(fid).rows.push(row)
         }
-        let first = true
+        const distinctColors = new Set(
+            Array.from(groups.values())
+                .map((g) => g.color)
+                .filter(Boolean)
+        )
+        const usePalette = distinctColors.size < groups.size
+        let idx = 0
         for (const g of groups.values()) {
             const ordered = sortRowsForAxis(g.rows, xField, xType)
+            const seriesColor = usePalette
+                ? DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length]
+                : ensureVisibleColor(g.color)
             seriesList.push({
                 name: g.label,
                 type: 'line',
                 smooth: Boolean(config.smooth),
                 areaStyle: config.area ? { opacity: 0.12 } : undefined,
-                lineStyle: g.color ? { color: g.color } : undefined,
-                itemStyle: g.color ? { color: g.color } : undefined,
+                lineStyle: seriesColor ? { color: seriesColor } : undefined,
+                itemStyle: seriesColor ? { color: seriesColor } : undefined,
                 showSymbol: ordered.length <= 80,
-                markLine: first ? markLine : undefined,
-                markArea: first ? markArea : undefined,
-                data: ordered.map((row) => toPoint(row, yKey, true)),
+                markLine: idx === 0 ? markLine : undefined,
+                markArea: idx === 0 ? markArea : undefined,
+                data: ordered.map((row) => toPoint(row, yKey, !usePalette)),
             })
-            first = false
+            idx++
         }
     } else {
         const ordered = sortRowsForAxis(rows, xField, xType)
@@ -230,18 +244,45 @@ export function buildLineOption(data, selection = {}, config = {}) {
 
     const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
     const showSliderZoom = rows.length > 20
+    const xLabelText = formatFieldLabel(xField, config.xLabel || xField, config)
+    const yLabelText = formatFieldLabel(
+        yFields[0],
+        config.yLabel || yFields[0],
+        config
+    )
+    const hasSubtitle = Boolean(config.subtitle)
+    const baseOpt = baseThemeOption(config)
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
         tooltip: {
-            ...baseThemeOption(config).tooltip,
+            ...baseOpt.tooltip,
             trigger: 'axis',
+            formatter: (params) => {
+                const items = Array.isArray(params) ? params : [params]
+                if (!items.length) return ''
+                const firstVal = Array.isArray(items[0]?.data?.value)
+                    ? items[0].data.value[0]
+                    : items[0]?.axisValueLabel ?? items[0]?.axisValue ?? ''
+                const lines = [`<strong>${xLabelText}: ${firstVal}</strong>`]
+                for (const it of items) {
+                    const yVal = Array.isArray(it?.data?.value)
+                        ? it.data.value[1]
+                        : it?.value
+                    const label =
+                        items.length === 1 && yFields.length === 1
+                            ? yLabelText
+                            : it?.seriesName || yLabelText
+                    lines.push(`${it?.marker || ''}${label}: ${yVal ?? '—'}`)
+                }
+                return lines.join('<br/>')
+            },
         },
         legend:
             seriesList.length > 1
                 ? {
                       type: 'scroll',
-                      top: config.title ? 32 : 8,
-                      textStyle: { color: '#ccc', fontSize: 11 },
+                      top: config.title ? (hasSubtitle ? 44 : 32) : 8,
+                      textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
         grid: {
@@ -249,7 +290,11 @@ export function buildLineOption(data, selection = {}, config = {}) {
             right: 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? 66
+                    ? hasSubtitle
+                        ? 76
+                        : 66
+                    : hasSubtitle
+                    ? 56
                     : 44
                 : seriesList.length > 1
                 ? 44
@@ -264,8 +309,8 @@ export function buildLineOption(data, selection = {}, config = {}) {
                       xAxisIndex: 0,
                       height: 16,
                       bottom: 6,
-                      borderColor: '#444',
-                      textStyle: { color: '#aaa' },
+                      borderColor: theme.axisLine,
+                      textStyle: { color: theme.mutedText },
                   },
               ]
             : [{ type: 'inside', xAxisIndex: 0 }],

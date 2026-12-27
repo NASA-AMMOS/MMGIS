@@ -14,6 +14,7 @@ import {
     getProp,
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
+import { getGraphThemeColors } from '../graph/GraphHelpers'
 import {
     GraphActionBar,
     GraphStatusActions,
@@ -395,8 +396,35 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let requestToken = 0
     let moveEndHandler = null
     let mapResizeObserver = null
+    let chartResizeObserver = null
+    let themeObserver = null
     let layerDataUpdatedHandler = null
     const treeCache = new Map()
+
+    function activateBrushCursor(enabled) {
+        if (!chart) return
+        try {
+            if (enabled) {
+                chart.dispatchAction({
+                    type: 'takeGlobalCursor',
+                    key: 'brush',
+                    brushOption: {
+                        brushType: 'rect',
+                        brushMode: 'single',
+                    },
+                })
+            } else {
+                chart.dispatchAction({
+                    type: 'takeGlobalCursor',
+                    key: 'brush',
+                    brushOption: false,
+                })
+                chart.dispatchAction({ type: 'brush', areas: [] })
+            }
+        } catch {
+            // Ignore if chart does not support brush actions
+        }
+    }
 
     function mount(viewerEl, host) {
         hostApi = host
@@ -421,9 +449,38 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 top: useHostChrome || isSplitPane ? '4px' : '42px',
                 left: '0',
                 right: '0',
-                bottom: '28px',
+                bottom: '0px',
             })
         container.append(chartEl)
+
+        if (typeof ResizeObserver !== 'undefined' && chartEl[0]) {
+            chartResizeObserver = new ResizeObserver(() => {
+                if (chart && container?.css('display') !== 'none') {
+                    chart.resize()
+                }
+            })
+            chartResizeObserver.observe(chartEl[0])
+        }
+
+        if (
+            typeof MutationObserver !== 'undefined' &&
+            typeof document !== 'undefined' &&
+            document.documentElement
+        ) {
+            themeObserver = new MutationObserver(() => {
+                if (
+                    currentItem &&
+                    currentData &&
+                    container?.css('display') !== 'none'
+                ) {
+                    renderOption()
+                }
+            })
+            themeObserver.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme-tone', 'data-theme'],
+            })
+        }
 
         compareBarEl = $('<div>')
             .attr('id', 'viewerGraphCompareBar' + idSuffix)
@@ -533,19 +590,33 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         if (typeof hostApi?.openGraphEditor !== 'function' || !currentItem) return
         const applyConfig = ({ config: nextCfg }) => {
             if (!currentItem || !nextCfg) return
-            currentItem.config = {
-                ...currentItem.config,
+            const prevCfg = currentItem.config || {}
+            const nextType =
+                nextCfg.chartType ||
+                nextCfg.type ||
+                prevCfg.chartType ||
+                'scatter'
+            const axisOrTypeChanged =
+                nextType !== (prevCfg.chartType || prevCfg.type) ||
+                nextCfg.xField !== prevCfg.xField ||
+                nextCfg.yField !== prevCfg.yField ||
+                nextCfg.valueField !== prevCfg.valueField
+            const merged = {
+                ...prevCfg,
                 ...nextCfg,
-                chartType:
-                    nextCfg.chartType ||
-                    nextCfg.type ||
-                    currentItem.config?.chartType ||
-                    'scatter',
-                source:
-                    nextCfg.source || currentItem.config?.source || 'geojson',
+                chartType: nextType,
+                source: nextCfg.source || prevCfg.source || 'geojson',
             }
+            if (axisOrTypeChanged) {
+                if (!nextCfg.xLabel) delete merged.xLabel
+                if (!nextCfg.yLabel) delete merged.yLabel
+                if (!nextCfg.xUnit) delete merged.xUnit
+                if (!nextCfg.yUnit) delete merged.yUnit
+            }
+            currentItem.config = merged
             if (currentItem.custom && nextCfg.title) {
                 currentItem.name = nextCfg.title
+                hostApi?.onGraphItemUpdated?.(currentItem)
             }
             hostApi?.saveGraphOverride?.(
                 getCurrentLayerName(),
@@ -557,11 +628,24 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             setupListeners(currentItem.config)
             loadAndRender()
         }
+        const resetPreset = () => {
+            if (!currentItem || currentItem.custom) return
+            const baseCfg = hostApi?.resetGraphOverride?.(
+                getCurrentLayerName(),
+                currentItem.graphId
+            )
+            if (!baseCfg) return
+            currentItem.config = { ...baseCfg }
+            brushedIds = new Set()
+            setupListeners(currentItem.config)
+            loadAndRender()
+        }
         hostApi.openGraphEditor(
             currentItem,
             applyConfig,
             applyConfig,
-            () => updateCompareBar()
+            () => updateCompareBar(),
+            resetPreset
         )
         updateCompareBar()
     }
@@ -829,8 +913,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
         if (selectedCount === 0 && !mapFocusActive) {
             if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
+            if (chartEl) chartEl.css('bottom', '0px')
             return
         }
+        if (chartEl) chartEl.css('bottom', '26px')
 
         const isExpandedRows = Boolean(config.arrayProperty || config.expandCoordProperties)
         const labelText =
@@ -1051,7 +1137,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                             Boolean(currentItem.custom)
                         )
                         brushedIds = new Set()
+                        if (!nextBrush) {
+                            activateBrushCursor(false)
+                            restoreMapHighlight(true)
+                        }
                         renderOption()
+                        if (nextBrush) {
+                            activateBrushCursor(true)
+                        }
                     },
                     overlayChips,
                     pinChips,
@@ -1088,13 +1181,29 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                         currentData?.kind === 'table' &&
                         currentData.rows?.length > 0,
                     onExportCsv: () => {
-                        const rows =
+                        const baseRows =
                             brushedIds.size > 0
                                 ? currentData.rows.filter((r) =>
                                       brushedIds.has(String(r.featureId))
                                   )
                                 : currentData.rows
-                        const csv = rowsToCsv(rows, currentItem?.config || {})
+                        let exportRows = baseRows
+                        if (comparisonGroups.length > 0 || overlayGroups.length > 0) {
+                            const currentLabel = getLayerDisplayName(getCurrentLayerName())
+                            exportRows = [
+                                ...baseRows.map((r) => ({
+                                    ...r,
+                                    values: { series: currentLabel, ...(r.values || {}) },
+                                })),
+                                ...[...overlayGroups, ...comparisonGroups].flatMap((g) =>
+                                    (g.rows || []).map((r) => ({
+                                        ...r,
+                                        values: { series: g.label, ...(r.values || {}) },
+                                    }))
+                                ),
+                            ]
+                        }
+                        const csv = rowsToCsv(exportRows, currentItem?.config || {})
                         const cleanName = String(
                             currentItem?.name || 'graph'
                         ).replace(/\s*\[Graph\]\s*$/i, '')
@@ -1110,25 +1219,22 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                     canExportPng: Boolean(chart) && hasRows,
                     onExportPng: () => {
                         try {
-                            const computedBg =
-                                typeof window !== 'undefined'
-                                    ? window
-                                          .getComputedStyle(
-                                              document.documentElement
-                                          )
-                                          .getPropertyValue('--color-a')
-                                          .trim()
-                                    : ''
+                            const theme = getGraphThemeColors()
                             const dataUrl = chart.getDataURL({
                                 type: 'png',
                                 pixelRatio: 2,
-                                backgroundColor: computedBg || '#1d1f20',
+                                backgroundColor: theme.canvasBg || '#1d1f20',
                             })
                             const a = document.createElement('a')
                             const cleanName = String(
                                 currentItem?.name || 'graph'
                             ).replace(/\s*\[Graph\]\s*$/i, '')
-                            const slug = cleanName
+                            const featSuffix =
+                                (currentItem?.config?.scope || 'feature') === 'feature' &&
+                                activeFeature?.properties?.name
+                                    ? `_${activeFeature.properties.name}`
+                                    : ''
+                            const slug = `${cleanName}${featSuffix}`
                                 .replace(/[^a-z0-9_-]+/gi, '_')
                                 .replace(/^_+|_+$/g, '')
                             a.href = dataUrl
@@ -1188,17 +1294,25 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         }
 
         setStatus(null)
-        const resolvedConfig = config.imageUrl
-            ? { ...config, imageUrl: resolveMissionUrl(config.imageUrl) }
-            : config
         const activeFeatName =
             (config.scope || 'feature') === 'feature' && activeFeature
                 ? (config.labelField &&
                       getProp(activeFeature.properties, config.labelField)) ||
                   activeFeature.properties?.name ||
                   activeFeature.properties?.title ||
+                  activeFeature.properties?.STN ||
+                  getFeatureId(activeFeature, config.idField) ||
                   null
                 : null
+        const resolvedConfig = {
+            ...config,
+            ...(config.imageUrl
+                ? { imageUrl: resolveMissionUrl(config.imageUrl) }
+                : {}),
+            ...(activeFeatName && !config.subtitle
+                ? { subtitle: String(activeFeatName) }
+                : {}),
+        }
         const option = registry.buildOption(
             chartType,
             currentData,
@@ -1215,6 +1329,19 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         )
         instance.setOption(option, { notMerge: true })
         instance.resize()
+        if (chartType === 'scatter' && config.enableBrush === true) {
+            activateBrushCursor(true)
+        }
+        if (brushedIds.size > 0) {
+            const layerName = getCurrentLayerName()
+            if (layerName) {
+                const { matched, all } = findLayersByIds(layerName, brushedIds)
+                if (matched.length > 0) {
+                    applyMapFocus(layerName, matched, all)
+                }
+            }
+            updateSelectionBar()
+        }
     }
 
     async function loadAndRender() {
@@ -1514,6 +1641,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
     function dispose() {
         hide()
+        if (chartResizeObserver) {
+            chartResizeObserver.disconnect()
+            chartResizeObserver = null
+        }
+        if (themeObserver) {
+            themeObserver.disconnect()
+            themeObserver = null
+        }
         if (statusRoot) {
             try {
                 statusRoot.unmount()

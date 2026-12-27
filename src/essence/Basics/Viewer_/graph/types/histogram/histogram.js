@@ -8,6 +8,7 @@ import {
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
     resolveComparisonGroups,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 export function buildHistogramOption(data, selection = {}, config = {}) {
@@ -15,6 +16,7 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
     const field = config.valueField || config.xField || config.yField
     const activeIds = getActiveFeatureIdSet(selection, config)
     const compGroups = resolveComparisonGroups(data, selection)
+    const theme = getGraphThemeColors()
     const usePercent = Boolean(config.percent)
 
     const allGroups = compGroups
@@ -106,7 +108,7 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
                     featureIds: b.featureIds,
                     itemStyle:
                         !isMulti && b.hasActive
-                            ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
+                            ? { color: HIGHLIGHT_COLOR, borderColor: theme.highlightBorder, borderWidth: 1.5 }
                             : undefined,
                 }
             }),
@@ -127,18 +129,28 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
         axes.yAxis.minInterval = 1
     }
 
+    const droppedNote =
+        !compGroups && rows.length > 0 && totalValid < rows.length
+            ? `${totalValid} of ${rows.length} plotted`
+            : ''
+    const effectiveSubtitle = [config.subtitle, droppedNote].filter(Boolean).join(' · ')
+    const effectiveConfig = effectiveSubtitle
+        ? { ...config, subtitle: effectiveSubtitle }
+        : config
+    const hasSubtitle = Boolean(effectiveSubtitle)
+    const baseOpt = baseThemeOption(effectiveConfig)
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
         tooltip: {
-            ...baseThemeOption(config).tooltip,
+            ...baseOpt.tooltip,
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
         },
         legend:
             seriesList.length > 1
                 ? {
-                      top: config.title ? 30 : 8,
-                      textStyle: { color: '#ccc', fontSize: 11 },
+                      top: config.title ? (hasSubtitle ? 44 : 30) : 8,
+                      textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
         grid: {
@@ -146,7 +158,11 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
             right: 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? 58
+                    ? hasSubtitle
+                        ? 70
+                        : 58
+                    : hasSubtitle
+                    ? 52
                     : 40
                 : seriesList.length > 1
                 ? 38

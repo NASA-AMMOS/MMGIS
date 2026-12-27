@@ -20,26 +20,126 @@ export const HIGHLIGHT_COLOR = '#ff4d4f'
 export const PATH_HIGHLIGHT_COLOR = '#08aeea'
 
 /**
- * Ensures hex colors (e.g. Viridis dark purple `#440154`) remain visible
- * on dark graph canvases by lifting very low-luminance colors.
+ * Returns theme-aware colors for ECharts options by reading MMGIS CSS tokens
+ * and `data-theme-tone` when running in the browser, with Dark defaults in Node tests.
+ */
+export function getGraphThemeColors() {
+    let isLight = false
+    let cssVar = () => ''
+    if (
+        typeof document !== 'undefined' &&
+        document.documentElement &&
+        typeof window !== 'undefined' &&
+        typeof window.getComputedStyle === 'function'
+    ) {
+        const root = document.documentElement
+        isLight = root.dataset?.themeTone === 'light'
+        const styles = window.getComputedStyle(root)
+        cssVar = (name) => (styles.getPropertyValue(name) || '').trim()
+    }
+    if (isLight) {
+        return {
+            isLight: true,
+            title: cssVar('--color-f') || '#0f172a',
+            subtitle: cssVar('--color-a5') || '#475569',
+            text: cssVar('--color-a6') || '#334155',
+            mutedText: cssVar('--color-a5') || '#475569',
+            axisLabel: cssVar('--color-a5') || '#475569',
+            axisLine: cssVar('--color-a3') || '#cbd5e1',
+            splitLine: cssVar('--color-a2') || '#e2e8f0',
+            tooltipBg: 'rgba(255, 255, 255, 0.96)',
+            tooltipBorder: cssVar('--color-a3') || '#cbd5e1',
+            tooltipText: cssVar('--color-f') || '#0f172a',
+            highlightBorder: '#0f172a',
+            canvasBg: cssVar('--color-a') || '#ffffff',
+        }
+    }
+    return {
+        isLight: false,
+        title: cssVar('--color-f') || '#e5e5e5',
+        subtitle: cssVar('--color-a5') || '#9ca3af',
+        text: cssVar('--color-a6') || '#ccc',
+        mutedText: cssVar('--color-a5') || '#aaa',
+        axisLabel: cssVar('--color-a5') || '#bbb',
+        axisLine: cssVar('--color-a3') || '#555',
+        splitLine: cssVar('--color-a1-5') || '#2c2c2c',
+        tooltipBg: 'rgba(20, 20, 20, 0.94)',
+        tooltipBorder: '#444',
+        tooltipText: '#eee',
+        highlightBorder: '#fff',
+        canvasBg: cssVar('--color-a') || '#141617',
+    }
+}
+
+function parseColorRgb(color) {
+    if (typeof color !== 'string') return null
+    const trimmed = color.trim()
+    const hex6 = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(trimmed)
+    if (hex6) {
+        const h = hex6[1]
+        return {
+            r: parseInt(h.slice(0, 2), 16),
+            g: parseInt(h.slice(2, 4), 16),
+            b: parseInt(h.slice(4, 6), 16),
+            a: hex6[2] ? parseInt(hex6[2], 16) / 255 : null,
+        }
+    }
+    const hex3 = /^#([0-9a-f]{3})$/i.exec(trimmed)
+    if (hex3) {
+        const h = hex3[1]
+        return {
+            r: parseInt(h[0] + h[0], 16),
+            g: parseInt(h[1] + h[1], 16),
+            b: parseInt(h[2] + h[2], 16),
+            a: null,
+        }
+    }
+    const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(
+        trimmed
+    )
+    if (rgb) {
+        return {
+            r: Math.max(0, Math.min(255, Math.round(Number(rgb[1])))),
+            g: Math.max(0, Math.min(255, Math.round(Number(rgb[2])))),
+            b: Math.max(0, Math.min(255, Math.round(Number(rgb[3])))),
+            a: rgb[4] != null ? Math.max(0, Math.min(1, Number(rgb[4]))) : null,
+        }
+    }
+    return null
+}
+
+/**
+ * Ensures colors (hex, rgb/rgba) remain visible against the active theme canvas
+ * by lifting very dark colors on Dark themes and darkening very pale colors on Light themes.
  */
 export function ensureVisibleColor(color) {
-    if (typeof color !== 'string') return color
-    const m = /^#([0-9a-f]{6})$/i.exec(color.trim())
-    if (!m) return color
-    const hex = m[1]
-    const r = parseInt(hex.slice(0, 2), 16)
-    const g = parseInt(hex.slice(2, 4), 16)
-    const b = parseInt(hex.slice(4, 6), 16)
+    const parsed = parseColorRgb(color)
+    if (!parsed) return color
+    const { r, g, b, a } = parsed
     const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
-    if (lum >= 0.16) return color
-    const mix = 0.42
-    const lr = Math.min(255, Math.round(r + (220 - r) * mix))
-    const lg = Math.min(255, Math.round(g + (220 - g) * mix))
-    const lb = Math.min(255, Math.round(b + (240 - b) * mix))
-    return `#${lr.toString(16).padStart(2, '0')}${lg
+    const isLight = getGraphThemeColors().isLight
+    let nr = r
+    let ng = g
+    let nb = b
+    if (!isLight) {
+        if (lum >= 0.18) return color
+        const mix = 0.45
+        nr = Math.min(255, Math.round(r + (225 - r) * mix))
+        ng = Math.min(255, Math.round(g + (225 - g) * mix))
+        nb = Math.min(255, Math.round(b + (245 - b) * mix))
+    } else {
+        if (lum <= 0.82) return color
+        const mix = 0.45
+        nr = Math.max(0, Math.round(r * (1 - mix)))
+        ng = Math.max(0, Math.round(g * (1 - mix)))
+        nb = Math.max(0, Math.round(b * (1 - mix)))
+    }
+    if (a != null && a < 1) {
+        return `rgba(${nr}, ${ng}, ${nb}, ${a})`
+    }
+    return `#${nr.toString(16).padStart(2, '0')}${ng
         .toString(16)
-        .padStart(2, '0')}${lb.toString(16).padStart(2, '0')}`
+        .padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`
 }
 
 export function isPlainObject(v) {
@@ -96,33 +196,42 @@ export function formatFieldLabel(field, labelOverride, config = {}) {
 }
 
 export function baseThemeOption(config = {}) {
+    const theme = getGraphThemeColors()
     return {
         backgroundColor: 'transparent',
         color: DEFAULT_PALETTE,
         animationDuration: 250,
-        title: config.title
-            ? {
-                  text: config.title,
-                  left: 12,
-                  top: 8,
-                  textStyle: {
-                      color: '#e5e5e5',
-                      fontSize: 13,
-                      fontWeight: 500,
-                  },
-              }
-            : undefined,
+        title:
+            config.title || config.subtitle
+                ? {
+                      text: config.title || '',
+                      subtext: config.subtitle || undefined,
+                      left: 12,
+                      top: 6,
+                      itemGap: 3,
+                      textStyle: {
+                          color: theme.title,
+                          fontSize: 13,
+                          fontWeight: 500,
+                      },
+                      subtextStyle: {
+                          color: theme.subtitle,
+                          fontSize: 11,
+                      },
+                  }
+                : undefined,
         tooltip: {
             trigger: 'item',
-            backgroundColor: 'rgba(20, 20, 20, 0.94)',
-            borderColor: '#444',
-            textStyle: { color: '#eee', fontSize: 12 },
+            backgroundColor: theme.tooltipBg,
+            borderColor: theme.tooltipBorder,
+            textStyle: { color: theme.tooltipText, fontSize: 12 },
         },
-        textStyle: { color: '#ccc', fontSize: 11 },
+        textStyle: { color: theme.text, fontSize: 11 },
     }
 }
 
 export function cartesianAxes(config = {}, xType = 'category', options = {}) {
+    const theme = getGraphThemeColors()
     const isHorizontal = Boolean(config.horizontal)
     const scaleX = Boolean(options.scaleValueAxes)
     const scaleY =
@@ -144,10 +253,10 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
         name: formatFieldLabel(xKey, config.xLabel || xKey, config),
         nameLocation: 'middle',
         nameGap: 28,
-        nameTextStyle: { color: '#aaa', fontSize: 11 },
-        axisLine: { lineStyle: { color: '#555' } },
-        axisLabel: { color: '#bbb', fontSize: 11 },
-        splitLine: { lineStyle: { color: '#2c2c2c' } },
+        nameTextStyle: { color: theme.mutedText, fontSize: 11 },
+        axisLine: { lineStyle: { color: theme.axisLine } },
+        axisLabel: { color: theme.axisLabel, fontSize: 11 },
+        splitLine: { lineStyle: { color: theme.splitLine } },
     }
     const secondaryAxis = {
         type: yType,
@@ -156,10 +265,10 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
         name: formatFieldLabel(yKey, yBaseLabel, config),
         nameLocation: 'middle',
         nameGap: 50,
-        nameTextStyle: { color: '#aaa', fontSize: 11 },
-        axisLine: { lineStyle: { color: '#555' } },
-        axisLabel: { color: '#bbb', fontSize: 11 },
-        splitLine: { lineStyle: { color: '#2c2c2c' } },
+        nameTextStyle: { color: theme.mutedText, fontSize: 11 },
+        axisLine: { lineStyle: { color: theme.axisLine } },
+        axisLabel: { color: theme.axisLabel, fontSize: 11 },
+        splitLine: { lineStyle: { color: theme.splitLine } },
     }
     return isHorizontal
         ? { xAxis: secondaryAxis, yAxis: primaryAxis }
@@ -243,6 +352,7 @@ export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
     const colorField = config.colorField || config.valueField || ''
     const titleText = formatFieldLabel(colorField, config.colorLabel || colorField, config)
 
+    const theme = getGraphThemeColors()
     return {
         type: 'continuous',
         dimension,
@@ -253,7 +363,7 @@ export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
         right: 6,
         top: 'middle',
         text: titleText ? [titleText, ''] : undefined,
-        textStyle: { color: '#bbb', fontSize: 10 },
+        textStyle: { color: theme.axisLabel, fontSize: 10 },
         inRange: { color: colors },
     }
 }

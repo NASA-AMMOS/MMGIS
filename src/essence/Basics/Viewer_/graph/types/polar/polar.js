@@ -6,6 +6,7 @@ import {
     toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 const COMPASS_16 = [
@@ -145,13 +146,14 @@ export function buildPolarOption(data, selection = {}, config = {}) {
         ]
     }
 
+    const theme = getGraphThemeColors()
     return {
         ...baseThemeOption(config),
         legend:
             series.length > 1
                 ? {
                       bottom: 6,
-                      textStyle: { color: '#ccc', fontSize: 10 },
+                      textStyle: { color: theme.text, fontSize: 10 },
                   }
                 : undefined,
         polar: {
@@ -162,13 +164,13 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             data: labels,
             startAngle,
             clockwise: true,
-            axisLine: { lineStyle: { color: '#555' } },
-            axisLabel: { color: '#bbb', fontSize: 10 },
+            axisLine: { lineStyle: { color: theme.axisLine } },
+            axisLabel: { color: theme.axisLabel, fontSize: 10 },
         },
         radiusAxis: {
-            axisLine: { lineStyle: { color: '#555' } },
-            axisLabel: { color: '#999', fontSize: 10 },
-            splitLine: { lineStyle: { color: '#2c2c2c' } },
+            axisLine: { lineStyle: { color: theme.axisLine } },
+            axisLabel: { color: theme.mutedText, fontSize: 10 },
+            splitLine: { lineStyle: { color: theme.splitLine } },
         },
         series,
     }

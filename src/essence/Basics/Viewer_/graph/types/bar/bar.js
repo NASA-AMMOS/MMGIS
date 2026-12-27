@@ -10,6 +10,7 @@ import {
     defaultResolveMatchIds,
     groupAndAggregateRows,
     ensureVisibleColor,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 /**
@@ -20,6 +21,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
     const xField = config.xField || config.groupBy || config.categoryField
     const yFields = resolveYFields(config)
     const activeIds = getActiveFeatureIdSet(selection, config)
+    const theme = getGraphThemeColors()
     const useAggregate = Boolean(config.groupBy || config.aggregate || (xField && yFields.length === 0))
 
     let categories
@@ -41,7 +43,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
                         value: b.value,
                         featureIds: b.featureIds,
                         itemStyle: hasActive
-                            ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
+                            ? { color: HIGHLIGHT_COLOR, borderColor: theme.highlightBorder, borderWidth: 1.5 }
                             : b.mapColor
                             ? { color: b.mapColor }
                             : undefined,
@@ -65,7 +67,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
                     value: numY != null ? numY : rawY ?? null,
                     featureId: row.featureId,
                     itemStyle: isActive
-                        ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
+                        ? { color: HIGHLIGHT_COLOR, borderColor: theme.highlightBorder, borderWidth: 1.5 }
                         : yFields.length === 1 && row.mapColor
                         ? { color: ensureVisibleColor(row.mapColor) }
                         : undefined,
@@ -87,18 +89,20 @@ export function buildBarOption(data, selection = {}, config = {}) {
         }
     }
 
+    const hasSubtitle = Boolean(config.subtitle)
+    const baseOpt = baseThemeOption(config)
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
         tooltip: {
-            ...baseThemeOption(config).tooltip,
+            ...baseOpt.tooltip,
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
         },
         legend:
             seriesList.length > 1
                 ? {
-                      top: config.title ? 30 : 8,
-                      textStyle: { color: '#ccc', fontSize: 11 },
+                      top: config.title ? (hasSubtitle ? 44 : 30) : 8,
+                      textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
         grid: {
@@ -106,7 +110,11 @@ export function buildBarOption(data, selection = {}, config = {}) {
             right: 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? 66
+                    ? hasSubtitle
+                        ? 76
+                        : 66
+                    : hasSubtitle
+                    ? 56
                     : 44
                 : seriesList.length > 1
                 ? 44

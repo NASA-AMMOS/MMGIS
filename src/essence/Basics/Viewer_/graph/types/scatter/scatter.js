@@ -12,6 +12,8 @@ import {
     resolveComparisonGroups,
     buildContinuousVisualMap,
     ensureVisibleColor,
+    getGraphThemeColors,
+    formatFieldLabel,
 } from '../../GraphHelpers.js'
 
 /**
@@ -66,12 +68,13 @@ export function buildScatterOption(data, selection = {}, config = {}) {
         return Number((6 + t * 20).toFixed(2))
     }
 
+    const theme = getGraphThemeColors()
     const groups = new Map()
     if (compGroups) {
         for (const g of compGroups) {
             groups.set(g.label, {
                 rows: g.rows,
-                color: g.id === '__current__' ? null : g.color,
+                color: g.color,
             })
         }
     } else {
@@ -122,6 +125,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
 
     const seriesList = []
     let firstSeries = true
+    let totalPlotted = 0
     for (const [groupName, groupEntry] of groups.entries()) {
         const points = []
         for (const row of groupEntry.rows) {
@@ -130,6 +134,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             const x = xType === 'value' ? toFiniteNumber(rawX) : rawX
             const y = yType === 'value' ? toFiniteNumber(rawY) : rawY
             if (x == null || y == null) continue
+            totalPlotted++
 
             const baseSize = computeSymbolSize(row)
             const isActive = activeIds.has(row.featureId)
@@ -139,6 +144,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                 : null
 
             const useFeatureMapColor =
+                !compGroups &&
                 !groupEntry.color &&
                 !useContinuousColor &&
                 !effectiveSeriesField &&
@@ -161,7 +167,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                     isActive || isHovered
                         ? {
                               color: isHovered && !isActive ? '#f6c85f' : HIGHLIGHT_COLOR,
-                              borderColor: '#fff',
+                              borderColor: theme.highlightBorder,
                               borderWidth: 2,
                               opacity: 1,
                           }
@@ -188,23 +194,62 @@ export function buildScatterOption(data, selection = {}, config = {}) {
         : undefined
 
     const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
+    const xLabelText = formatFieldLabel(xField, config.xLabel || xField, config)
+    const yLabelText = formatFieldLabel(yField, config.yLabel || yField, config)
+    const colorLabelText = colorField
+        ? formatFieldLabel(colorField, config.colorLabel || colorField, config)
+        : ''
+    const droppedNote =
+        !compGroups && rows.length > 0 && totalPlotted < rows.length
+            ? `${totalPlotted} of ${rows.length} plotted`
+            : ''
+    const effectiveSubtitle = [config.subtitle, droppedNote].filter(Boolean).join(' · ')
+    const effectiveConfig = effectiveSubtitle
+        ? { ...config, subtitle: effectiveSubtitle }
+        : config
+    const hasSubtitle = Boolean(effectiveSubtitle)
+    const baseOpt = baseThemeOption(effectiveConfig)
+
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
+        tooltip: {
+            ...baseOpt.tooltip,
+            trigger: 'item',
+            formatter: (params) => {
+                const d = params?.data
+                const val = Array.isArray(d?.value) ? d.value : []
+                const lines = []
+                if (d?.name != null && String(d.name).trim() !== '') {
+                    lines.push(`<strong>${String(d.name)}</strong>`)
+                }
+                if (params?.seriesName && seriesList.length > 1) {
+                    lines.push(`${params.marker || ''}${params.seriesName}`)
+                }
+                if (val[0] != null) lines.push(`${xLabelText}: ${val[0]}`)
+                if (val[1] != null) lines.push(`${yLabelText}: ${val[1]}`)
+                if (useContinuousColor && val[2] != null) {
+                    lines.push(`${colorLabelText}: ${val[2]}`)
+                }
+                return lines.join('<br/>')
+            },
+        },
         visualMap,
         brush:
             config.enableBrush === true
                 ? {
-                      toolbox: ['rect', 'polygon', 'clear'],
+                      toolbox: [],
                       xAxisIndex: 0,
                       yAxisIndex: 0,
+                      inBrush: { colorAlpha: 1 },
+                      outOfBrush: { colorAlpha: 0.16 },
                   }
                 : undefined,
         legend:
             seriesList.length > 1
                 ? {
                       type: 'scroll',
-                      top: config.title ? 32 : 8,
-                      textStyle: { color: '#ccc', fontSize: 11 },
+                      top: config.title ? (hasSubtitle ? 44 : 32) : 8,
+                      textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
         grid: {
@@ -212,7 +257,11 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             right: visualMap ? 64 : 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? 66
+                    ? hasSubtitle
+                        ? 76
+                        : 66
+                    : hasSubtitle
+                    ? 56
                     : 44
                 : seriesList.length > 1
                 ? 44

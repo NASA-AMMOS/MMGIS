@@ -12,6 +12,7 @@ import {
     resolveComparisonGroups,
     buildContinuousVisualMap,
     ensureVisibleColor,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 export function buildParallelOption(data, selection = {}, config = {}) {
@@ -25,13 +26,14 @@ export function buildParallelOption(data, selection = {}, config = {}) {
     const colorField = config.colorField || null
     const colorDimIndex = colorField ? dims.indexOf(colorField) : -1
 
+    const theme = getGraphThemeColors()
     const parallelAxis = dims.map((dim, idx) => ({
         dim: idx,
         name: formatFieldLabel(dim, dim, config),
         scale: config.scale !== false,
-        nameTextStyle: { color: '#ccc', fontSize: 11 },
-        axisLine: { lineStyle: { color: '#555' } },
-        axisLabel: { color: '#bbb', fontSize: 10 },
+        nameTextStyle: { color: theme.text, fontSize: 11 },
+        axisLine: { lineStyle: { color: theme.axisLine } },
+        axisLabel: { color: theme.axisLabel, fontSize: 10 },
     }))
 
     const mapRow = (row, colorOverride) => {
@@ -110,7 +112,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
             seriesList.length > 1
                 ? {
                       top: config.title ? 28 : 6,
-                      textStyle: { color: '#ccc', fontSize: 11 },
+                      textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
         parallel: {

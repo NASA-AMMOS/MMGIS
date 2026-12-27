@@ -131,7 +131,10 @@ export default function ViewerGraphsLanding({
                                                     `${chartType} Graph`}
                                             </span>
                                             <span className="viewerLandingRowSub">
-                                                {chartType} · {scope} scope
+                                                {chartType} ·{' '}
+                                                {scope === 'feature'
+                                                    ? 'per-feature'
+                                                    : `${scope} scope`}
                                             </span>
                                         </span>
                                     </span>
@@ -215,16 +218,17 @@ export default function ViewerGraphsLanding({
                             ? 'Custom'
                             : null
                         const featPart =
-                            !presetPart && entry.featureCount > 0
+                            entry.isOn && !presetPart && entry.featureCount > 0
                                 ? `${entry.featureCount} ${
                                       entry.featureCount === 1
                                           ? 'feature'
                                           : 'features'
                                   }`
                                 : null
+                        const offHint = !entry.isOn ? 'turns layer on' : null
                         const subtitle = isLoading
                             ? 'Turning layer on…'
-                            : [presetPart, featPart, customPart]
+                            : [presetPart, featPart, customPart, offHint]
                                   .filter(Boolean)
                                   .join(' · ') || 'Custom Graphs'
                         return (

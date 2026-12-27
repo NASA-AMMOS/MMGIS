@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import {
     Button,
     IconButton,
-    IconTextButton,
     Toggle,
     Menu,
     Tooltip,
@@ -34,10 +33,10 @@ export function GraphActionBar({
     canExportPng,
     onExportPng,
 }) {
-    const [csvSaved, setCsvSaved] = useState(false)
-    const [pngSaved, setPngSaved] = useState(false)
+    const [exportSaved, setExportSaved] = useState(null)
 
     const totalComparisons = overlayChips.length + pinChips.length
+    const canExportAny = Boolean(canExportCsv || canExportPng)
 
     return (
         <div className="viewerGraphActionBar">
@@ -73,15 +72,17 @@ export function GraphActionBar({
                         }
                         placement="bottom"
                     >
-                        <Toggle
-                            pressed={hasFeature && currentScope === 'feature'}
-                            disabled={!hasFeature}
-                            onPressedChange={() => {
-                                if (hasFeature) onChangeScope('feature')
-                            }}
-                        >
-                            Feature
-                        </Toggle>
+                        <span className="viewerToggleTipWrap">
+                            <Toggle
+                                pressed={hasFeature && currentScope === 'feature'}
+                                disabled={!hasFeature}
+                                onPressedChange={() => {
+                                    if (hasFeature) onChangeScope('feature')
+                                }}
+                            >
+                                Feature
+                            </Toggle>
+                        </span>
                     </Tooltip>
                 </Toggle.Group>
 
@@ -89,17 +90,20 @@ export function GraphActionBar({
                     <Menu
                         align="start"
                         trigger={
-                            <IconTextButton
+                            <Button
+                                variant="ghost"
                                 size="sm"
-                                active={totalComparisons > 0}
-                                icon={
-                                    <i className="mdi mdi-compare mdi-14px" />
-                                }
+                                className={`viewerActionPillBtn${
+                                    totalComparisons > 0 ? ' active' : ''
+                                }`}
                             >
-                                {totalComparisons > 0
-                                    ? `${totalComparisons}`
-                                    : 'Compare'}
-                            </IconTextButton>
+                                <i className="mdi mdi-compare mdi-14px" />
+                                <span>
+                                    {totalComparisons > 0
+                                        ? `Compare (${totalComparisons})`
+                                        : 'Compare'}
+                                </span>
+                            </Button>
                         }
                     >
                         {canPin && (
@@ -159,8 +163,8 @@ export function GraphActionBar({
                     <Tooltip
                         content={
                             brushActive
-                                ? 'Disable box-select brushing'
-                                : 'Enable box-select brushing to highlight features on map'
+                                ? 'Disable drag-to-select brushing'
+                                : 'Drag on chart to select points & highlight on map'
                         }
                         placement="bottom"
                     >
@@ -180,78 +184,77 @@ export function GraphActionBar({
                     <Tooltip
                         content={
                             isEditorOpen
-                                ? 'Collapse graph editor'
+                                ? 'Close graph editor'
                                 : 'Edit chart type and fields live'
                         }
                         placement="bottom"
                     >
-                        <IconTextButton
+                        <Button
+                            variant="ghost"
                             size="sm"
-                            active={isEditorOpen}
-                            icon={<i className="mdi mdi-tune mdi-14px" />}
+                            className={`viewerActionPillBtn${
+                                isEditorOpen ? ' active' : ''
+                            }`}
                             onClick={onOpenEdit}
                         >
-                            Edit
-                        </IconTextButton>
+                            <i className="mdi mdi-tune mdi-14px" />
+                            <span>Edit</span>
+                        </Button>
                     </Tooltip>
                 )}
-                {canExportCsv && (
-                    <Tooltip
-                        content={
-                            csvSaved
-                                ? 'CSV downloaded'
-                                : 'Export plotted data as CSV'
+                {canExportAny && (
+                    <Menu
+                        align="end"
+                        trigger={
+                            <Tooltip
+                                content={
+                                    exportSaved
+                                        ? `${exportSaved} downloaded`
+                                        : 'Export chart or data'
+                                }
+                                placement="bottom"
+                            >
+                                <IconButton
+                                    size="sm"
+                                    aria-label="Export graph"
+                                    className="viewerActionIconBtn"
+                                >
+                                    <i
+                                        className={`mdi ${
+                                            exportSaved
+                                                ? 'mdi-check'
+                                                : 'mdi-download-outline'
+                                        } mdi-16px`}
+                                    />
+                                </IconButton>
+                            </Tooltip>
                         }
-                        placement="bottom"
                     >
-                        <IconButton
-                            size="sm"
-                            aria-label="Export CSV"
-                            className="viewerActionIconBtn"
-                            onClick={() => {
-                                onExportCsv()
-                                setCsvSaved(true)
-                                setTimeout(() => setCsvSaved(false), 1200)
-                            }}
-                        >
-                            <i
-                                className={`mdi ${
-                                    csvSaved
-                                        ? 'mdi-check'
-                                        : 'mdi-file-delimited-outline'
-                                } mdi-16px`}
-                            />
-                        </IconButton>
-                    </Tooltip>
-                )}
-                {canExportPng && (
-                    <Tooltip
-                        content={
-                            pngSaved
-                                ? 'PNG downloaded'
-                                : 'Export chart as PNG image'
-                        }
-                        placement="bottom"
-                    >
-                        <IconButton
-                            size="sm"
-                            aria-label="Export PNG"
-                            className="viewerActionIconBtn"
-                            onClick={() => {
-                                onExportPng()
-                                setPngSaved(true)
-                                setTimeout(() => setPngSaved(false), 1200)
-                            }}
-                        >
-                            <i
-                                className={`mdi ${
-                                    pngSaved
-                                        ? 'mdi-check'
-                                        : 'mdi-image-outline'
-                                } mdi-16px`}
-                            />
-                        </IconButton>
-                    </Tooltip>
+                        {canExportCsv && (
+                            <Menu.Item
+                                onClick={() => {
+                                    onExportCsv()
+                                    setExportSaved('CSV')
+                                    setTimeout(() => setExportSaved(null), 1200)
+                                }}
+                            >
+                                <i className="mdi mdi-file-delimited-outline mdi-14px" />
+                                <span>Export Data (CSV)</span>
+                            </Menu.Item>
+                        )}
+                        {canExportPng && (
+                            <Menu.Item
+                                onClick={() => {
+                                    onExportPng()
+                                    setExportSaved('PNG')
+                                    setTimeout(() => setExportSaved(null), 1200)
+                                }}
+                            >
+                                <i className="mdi mdi-image-outline mdi-14px" />
+                                <span>Export Image (PNG)</span>
+                            </Menu.Item>
+                        )}
+                    </Menu>
                 )}
             </div>
         </div>
@@ -280,27 +283,40 @@ export function GraphEmptyState({
     canSwitchToLayer,
     onSwitchToLayer,
 }) {
+    const isViewportPrimary = Boolean(canZoomToLayer && !canSwitchToLayer)
     return (
         <div className="viewerGraphEmptyState">
-            <i className="mdi mdi-chart-line-variant mdi-24px viewerGraphEmptyIcon" />
+            <i className="mdi mdi-chart-scatter-plot mdi-24px viewerGraphEmptyIcon" />
             <div className="viewerGraphEmptyMsg">{message}</div>
             <div className="viewerGraphEmptyActions">
-                {canZoomToLayer && (
-                    <Button size="sm" variant="secondary" onClick={onZoomToLayer}>
-                        Zoom to Layer
-                    </Button>
-                )}
                 {canSwitchToLayer && (
                     <Button
                         size="sm"
-                        variant="secondary"
+                        variant="primary"
                         onClick={onSwitchToLayer}
                     >
-                        Show Layer
+                        Plot All Features
+                    </Button>
+                )}
+                {canZoomToLayer && (
+                    <Button
+                        size="sm"
+                        variant={isViewportPrimary ? 'primary' : 'secondary'}
+                        onClick={onZoomToLayer}
+                    >
+                        Zoom to Layer
                     </Button>
                 )}
                 {canEdit && (
-                    <Button size="sm" variant="primary" onClick={onEdit}>
+                    <Button
+                        size="sm"
+                        variant={
+                            !canSwitchToLayer && !canZoomToLayer
+                                ? 'primary'
+                                : 'secondary'
+                        }
+                        onClick={onEdit}
+                    >
                         Edit Graph
                     </Button>
                 )}

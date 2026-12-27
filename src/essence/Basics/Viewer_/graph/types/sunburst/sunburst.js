@@ -3,6 +3,7 @@ import { buildHierarchyFromRows } from '../../GraphDataAdapters.js'
 import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
+    getGraphThemeColors,
     getActiveFeatureIdSet,
     getHoveredFeatureIdSet,
     defaultResolveMatchIds,
@@ -36,6 +37,7 @@ function decorateSunburstNode(node, activeIds, hoveredIds) {
 }
 
 export function buildSunburstOption(data, selection = {}, config = {}) {
+    const theme = getGraphThemeColors()
     const activeIds = getActiveFeatureIdSet(selection, config)
     const hoveredIds = getHoveredFeatureIdSet(selection, config)
     let root = data?.root || null
@@ -63,13 +65,13 @@ export function buildSunburstOption(data, selection = {}, config = {}) {
                     focus: 'descendant',
                 },
                 label: {
-                    color: '#eee',
+                    color: theme.text,
                     fontSize: 10,
                     minAngle: 8,
                     overflow: 'truncate',
                 },
                 itemStyle: {
-                    borderColor: '#1a1a1a',
+                    borderColor: theme.canvasBg,
                     borderWidth: 1,
                 },
                 data: nodes,

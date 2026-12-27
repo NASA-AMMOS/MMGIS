@@ -5,6 +5,7 @@ import {
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
     groupAndAggregateRows,
+    getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
 export function buildPieOption(data, selection = {}, config = {}) {
@@ -38,17 +39,19 @@ export function buildPieOption(data, selection = {}, config = {}) {
         }
     })
 
+    const theme = getGraphThemeColors()
+    const baseOpt = baseThemeOption(config)
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
         tooltip: {
-            ...baseThemeOption(config).tooltip,
+            ...baseOpt.tooltip,
             trigger: 'item',
             formatter: '{b}: {c} ({d}%)',
         },
         legend: {
             type: 'scroll',
             bottom: 6,
-            textStyle: { color: '#ccc', fontSize: 11 },
+            textStyle: { color: theme.text, fontSize: 11 },
         },
         series: [
             {
@@ -59,7 +62,7 @@ export function buildPieOption(data, selection = {}, config = {}) {
                 avoidLabelOverlap: true,
                 selectedMode: 'single',
                 label: {
-                    color: '#ddd',
+                    color: theme.text,
                     fontSize: 11,
                     overflow: 'truncate',
                     width: 84,
