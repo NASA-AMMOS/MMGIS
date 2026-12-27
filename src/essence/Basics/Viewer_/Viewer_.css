@@ -1535,15 +1535,6 @@
     border-color: #0284c7 !important;
     background: rgba(2, 132, 199, 0.12) !important;
 }
-.viewerGraphActionBar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 6px;
-    width: 100%;
-    padding: 0;
-}
 .viewerGraphActionGroup {
     display: inline-flex;
     align-items: center;
@@ -2177,4 +2168,284 @@
     .viewerScopeShort {
         display: inline;
     }
+}
+
+/* =========================================================================
+   Option 1: Step 1 & Step 2 Graph Selectors (LayersTool Section Cards)
+   ========================================================================= */
+.viewerGraphsLanding.viewerLandingStep1,
+.viewerGraphsLanding.viewerLandingStep2 {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    background: var(--color-a, #1d1f20);
+}
+
+.viewerGraphHero.viewerGraphHeroNeutral {
+    background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--color-c, #08aeea) 14%, var(--color-a, #1d1f20)) 0%,
+        var(--color-a, #1d1f20) 100%
+    );
+    border-bottom: 1px solid var(--color-a1-5, #2c2f30);
+    padding: 8px 10px 9px;
+    gap: 7px;
+}
+
+.viewerGraphHeroStep1Top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.viewerGraphHeroStep1Title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-f, #e1e1e1);
+}
+
+.viewerGraphHeroStep1FilterRow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.viewerLtSearch {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 6px 0 8px;
+    border: 1px solid var(--color-a1, #3a3e40);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--color-a1-5, #2c2f30) 85%, transparent);
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+}
+.viewerLtSearch:focus-within {
+    border-color: var(--color-c, #08aeea);
+}
+.viewerLtSearchIcon {
+    color: var(--color-a4, #949a9e);
+    flex-shrink: 0;
+}
+.viewerLtSearch input {
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--color-f, #e1e1e1);
+    font: inherit;
+    font-size: 11.5px;
+    width: 100%;
+    min-width: 0;
+}
+.viewerLtSearch input::placeholder {
+    color: var(--color-a4, #949a9e);
+}
+.viewerLtSearchClear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-a4, #949a9e);
+    cursor: pointer;
+    padding: 0;
+    flex-shrink: 0;
+}
+.viewerLtSearchClear:hover {
+    background: var(--color-a1, #3a3e40);
+    color: var(--color-f, #e1e1e1);
+}
+
+.viewerLandingFilterPill button {
+    height: 22px !important;
+    padding: 0 8px !important;
+}
+
+.viewerLandingCards {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.viewerLtCountPill {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: var(--color-a1-5, #2c2f30);
+    color: var(--color-a5, #b4b8bb);
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.viewerLtStatusChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.25px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.viewerLtStatusChip.on {
+    background: color-mix(in srgb, var(--color-green, #00e676) 16%, transparent);
+    color: var(--color-green, #00e676);
+}
+:root[data-theme-tone='light'] .viewerLtStatusChip.on {
+    background: rgba(21, 128, 61, 0.14);
+    color: #15803d;
+}
+.viewerLtStatusChip.off {
+    background: var(--color-a1-5, #2c2f30);
+    color: var(--color-a4, #949a9e);
+}
+.viewerLtStatusChip.loading {
+    background: color-mix(in srgb, var(--color-c, #08aeea) 16%, transparent);
+    color: var(--color-c, #08aeea);
+}
+.viewerLtStatusDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.viewerGraphTypeBadge.lg {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    border-radius: 5px;
+}
+
+.viewerLtCardList {
+    display: flex;
+    flex-direction: column;
+}
+
+.viewerLtCardRow {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 44px !important;
+    padding: 8px 10px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    border-bottom: 1px solid
+        color-mix(in srgb, var(--color-a-5, #0f1010) 65%, transparent) !important;
+    background: transparent !important;
+    color: var(--color-f, #e1e1e1) !important;
+    text-align: left !important;
+    box-shadow: none !important;
+}
+.viewerLtCardRow:last-child {
+    border-bottom: 0 !important;
+}
+.viewerLtCardRow:hover:not(:disabled) {
+    background: color-mix(
+        in srgb,
+        var(--color-a1, #3a3e40) 55%,
+        transparent
+    ) !important;
+}
+
+.viewerLtCardRowLeft {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex: 1;
+}
+
+.viewerLtCardRowMeta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.viewerLtCardRowName {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-f, #e1e1e1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.viewerLtCardRowSub {
+    font-size: 11px;
+    color: var(--color-a4, #949a9e);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.viewerLtCardRowRight {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    color: var(--color-a4, #949a9e);
+}
+
+.viewerLtChartIconBox {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    background: color-mix(
+        in srgb,
+        var(--color-c, #08aeea) 14%,
+        var(--color-a, #1d1f20)
+    );
+    color: var(--color-c, #08aeea);
+    flex-shrink: 0;
+}
+.viewerLtChartIconBox svg {
+    width: 15px;
+    height: 15px;
+}
+.viewerLtChartIconBox.gold {
+    background: color-mix(
+        in srgb,
+        var(--color-h, #dbb658) 15%,
+        var(--color-a, #1d1f20)
+    );
+    color: var(--color-h, #dbb658);
+}
+
+.viewerLandingEmptyInline {
+    padding: 14px 12px;
+    font-size: 11.5px;
+    color: var(--color-a4, #949a9e);
+    text-align: center;
 }

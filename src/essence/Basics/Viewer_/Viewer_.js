@@ -695,6 +695,9 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
         if (!hasPrebuilt && !customGraphsEnabled) continue
 
         const features = isVector ? extractLayerFeatures(layerName) : []
+        const typeCfg = layerData.type
+            ? LayerTypeRegistry.getConfig(layerData.type)
+            : null
         results.push({
             layerName,
             name: layerName,
@@ -702,6 +705,9 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
             isOn,
             customGraphsEnabled,
             featureCount: features.length,
+            layerColor: typeCfg?.color || 'var(--color-vector, #245980)',
+            layerIcon: typeCfg?.icon || 'mdi-vector-polygon',
+            layerTypeLabel: typeCfg?.displayName || layerData.type || 'Vector',
             layerData,
             graphs,
         })
@@ -2088,6 +2094,9 @@ function updateDropdown(items, selectedIndex) {
                 layerIcon: typeCfg?.icon || 'mdi-vector-polygon',
                 layerTypeLabel:
                     typeCfg?.displayName || heroLayerData?.type || 'Vector',
+                isLayerOn: Boolean(
+                    heroLayerName && L_.layers?.on?.[heroLayerName]
+                ),
                 isActiveGraph,
                 isCustomGraph,
                 isModified: Boolean(

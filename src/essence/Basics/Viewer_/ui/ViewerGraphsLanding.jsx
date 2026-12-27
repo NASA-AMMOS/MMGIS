@@ -1,8 +1,8 @@
-import React, { useState } from 'react'
-import { Button, Chip } from '../../../../design-system/components'
+import React, { useMemo, useState } from 'react'
+import { Button, Toggle } from '../../../../design-system/components'
 import { CHART_ICONS } from '../graph/GraphBuilder'
 
-function MultiLayerGraphCard({ entry, onClick }) {
+function MultiLayerGraphRow({ entry, onClick }) {
     const chartType =
         entry.graph?.config?.chartType || entry.graph?.config?.type || 'scatter'
     const iconSvg = CHART_ICONS[chartType] || CHART_ICONS.scatter
@@ -12,29 +12,24 @@ function MultiLayerGraphCard({ entry, onClick }) {
         <Button
             variant="ghost"
             size="md"
-            className="viewerLandingRowBtn viewerLandingMultiCard"
+            className="viewerLandingRowBtn viewerLtCardRow"
             onClick={() => onClick(entry)}
         >
-            <span className="viewerLandingRowLeft">
+            <span className="viewerLtCardRowLeft">
                 <span
-                    className="viewerLandingChartIcon viewerLandingMultiIcon"
+                    className="viewerLtChartIconBox gold"
                     dangerouslySetInnerHTML={{ __html: iconSvg }}
                 />
-                <span className="viewerLandingRowMeta">
-                    <span className="viewerLandingRowTitle">
+                <span className="viewerLtCardRowMeta">
+                    <span className="viewerLtCardRowName">
                         {entry.graph?.name ||
                             entry.graph?.config?.title ||
                             `${chartType} Graph`}
                     </span>
-                    <span className="viewerLandingRowSub">
-                        {layerNames} · {chartType}
-                    </span>
+                    <span className="viewerLtCardRowSub">{layerNames}</span>
                 </span>
             </span>
-            <span className="viewerLandingRowRight">
-                <Chip size="sm" variant="warning">
-                    Multi-Layer
-                </Chip>
+            <span className="viewerLtCardRowRight">
                 <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
             </span>
         </Button>
@@ -42,11 +37,12 @@ function MultiLayerGraphCard({ entry, onClick }) {
 }
 
 /**
- * Two-step drill-down landing screen for the Viewer Graph workflow:
- *   Step 1 (selectedLayer == null): Pick Layer (ON layers + layers with prebuilt graphs)
- *                                   + clearly badged Multi-Layer Graph cards
- *   Step 2 (selectedLayer != null): Layer's prebuilt graphs (including any multi-layer graphs
- *                                   it participates in) + styled Ad-Hoc Graph card at the bottom
+ * Two-step drill-down landing screen for the Viewer Graph workflow
+ * styled with LayersTool Section Cards (.viewerLtSectionCard):
+ *   Step 1 (selectedLayer == null): Neutral hero with search + All|ON filter
+ *                                   + Graphable Layers card + Multi-Layer Graphs card
+ *   Step 2 (selectedLayer != null): Preset Graphs card + Multi-Layer card + Custom Graph card
+ *                                   (header is rendered by ViewerTopBar's tinted .viewerGraphHero)
  */
 export default function ViewerGraphsLanding({
     layers = [],
@@ -58,6 +54,8 @@ export default function ViewerGraphsLanding({
     onOpenAdhoc,
 }) {
     const [loadingLayerName, setLoadingLayerName] = useState(null)
+    const [searchQuery, setSearchQuery] = useState('')
+    const [visibilityFilter, setVisibilityFilter] = useState('all')
 
     const handleLayerClick = async (entry) => {
         if (!entry.isOn) {
@@ -69,7 +67,31 @@ export default function ViewerGraphsLanding({
             setLoadingLayerName(null)
         }
     }
-    // Step 2: Layer's available graphs + optional Custom Graph card at the bottom
+
+    const normalizedQuery = searchQuery.trim().toLowerCase()
+
+    const filteredLayers = useMemo(() => {
+        return layers.filter((entry) => {
+            if (visibilityFilter === 'on' && !entry.isOn) return false
+            if (!normalizedQuery) return true
+            const hay = `${entry.displayName || ''} ${entry.layerName || ''} ${
+                entry.layerTypeLabel || ''
+            }`.toLowerCase()
+            return hay.includes(normalizedQuery)
+        })
+    }, [layers, visibilityFilter, normalizedQuery])
+
+    const filteredMultiLayerGraphs = useMemo(() => {
+        if (!normalizedQuery) return multiLayerGraphs
+        return multiLayerGraphs.filter((mg) => {
+            const hay = `${mg.graph?.name || ''} ${
+                mg.graph?.config?.title || ''
+            } ${(mg.layerDisplayNames || []).join(' ')}`.toLowerCase()
+            return hay.includes(normalizedQuery)
+        })
+    }, [multiLayerGraphs, normalizedQuery])
+
+    // Step 2: Layer's available graphs + optional Custom Graph card
     if (selectedLayer) {
         const singleGraphs = (selectedLayer.graphs || []).filter(
             (g) => !(g.config?.overlayLayers?.length > 0)
@@ -77,222 +99,365 @@ export default function ViewerGraphsLanding({
         const layerMultiGraphs = multiLayerGraphs.filter((mg) =>
             mg.layerNames.includes(selectedLayer.layerName)
         )
-        const totalGraphs = singleGraphs.length + layerMultiGraphs.length
         const customEnabled = Boolean(selectedLayer.customGraphsEnabled)
 
         return (
-            <div className="viewerGraphsLanding">
-                <div className="viewerLandingHeader">
-                    <div className="viewerLandingTitle">
-                        {selectedLayer.displayName}
-                    </div>
-                    <div className="viewerLandingSubtitle">
-                        {totalGraphs > 0 && customEnabled
-                            ? 'Choose a preset graph or build a custom graph below.'
-                            : totalGraphs > 0
-                            ? 'Choose a preset graph below.'
-                            : 'Build a custom graph from this layer below.'}
-                    </div>
-                </div>
+            <div className="viewerGraphsLanding viewerLandingStep2">
+                <div className="viewerLandingCards">
+                    {singleGraphs.length > 0 && (
+                        <div className="viewerLtSectionCard">
+                            <div className="viewerLtSectionHead">
+                                <h4 className="viewerLtSectionTitle">
+                                    <i className="mdi mdi-chart-scatter-plot mdi-14px viewerLtSectionIcon" />
+                                    <span>Preset Graphs</span>
+                                </h4>
+                                <span className="viewerLtCountPill">
+                                    {singleGraphs.length}
+                                </span>
+                            </div>
+                            <div className="viewerLtCardList">
+                                {singleGraphs.map((g, idx) => {
+                                    const chartType =
+                                        g.config?.chartType ||
+                                        g.config?.type ||
+                                        'scatter'
+                                    const iconSvg =
+                                        CHART_ICONS[chartType] ||
+                                        CHART_ICONS.scatter
+                                    const scope = g.config?.scope || 'layer'
+                                    const realIdx = (
+                                        selectedLayer.graphs || []
+                                    ).indexOf(g)
+                                    return (
+                                        <Button
+                                            key={
+                                                g.graphId ||
+                                                `${selectedLayer.layerName}-${idx}`
+                                            }
+                                            variant="ghost"
+                                            size="md"
+                                            className="viewerLandingRowBtn viewerLtCardRow"
+                                            onClick={() =>
+                                                onSelectGraph(
+                                                    selectedLayer,
+                                                    realIdx >= 0 ? realIdx : idx
+                                                )
+                                            }
+                                        >
+                                            <span className="viewerLtCardRowLeft">
+                                                <span
+                                                    className="viewerLtChartIconBox"
+                                                    dangerouslySetInnerHTML={{
+                                                        __html: iconSvg,
+                                                    }}
+                                                />
+                                                <span className="viewerLtCardRowMeta">
+                                                    <span className="viewerLtCardRowName">
+                                                        {g.name ||
+                                                            g.config?.title ||
+                                                            `${chartType} Graph`}
+                                                    </span>
+                                                    <span className="viewerLtCardRowSub">
+                                                        {chartType} ·{' '}
+                                                        {scope === 'feature'
+                                                            ? 'per-feature'
+                                                            : `${scope} scope`}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                            <span className="viewerLtCardRowRight">
+                                                <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
+                                            </span>
+                                        </Button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    )}
 
-                {totalGraphs > 0 && (
-                    <div className="viewerLandingList">
-                        {singleGraphs.map((g, idx) => {
-                            const chartType =
-                                g.config?.chartType || g.config?.type || 'scatter'
-                            const iconSvg =
-                                CHART_ICONS[chartType] || CHART_ICONS.scatter
-                            const scope = g.config?.scope || 'layer'
-                            const realIdx = (selectedLayer.graphs || []).indexOf(g)
-                            return (
+                    {layerMultiGraphs.length > 0 && (
+                        <div className="viewerLtSectionCard">
+                            <div className="viewerLtSectionHead">
+                                <h4 className="viewerLtSectionTitle">
+                                    <i className="mdi mdi-chart-multiple mdi-14px viewerLtSectionIcon" />
+                                    <span>Multi-Layer</span>
+                                </h4>
+                                <span className="viewerLtCountPill">
+                                    {layerMultiGraphs.length}
+                                </span>
+                            </div>
+                            <div className="viewerLtCardList">
+                                {layerMultiGraphs.map((mg) => (
+                                    <MultiLayerGraphRow
+                                        key={mg.id}
+                                        entry={mg}
+                                        onClick={onSelectMultiLayerGraph}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {customEnabled && (
+                        <div className="viewerLtSectionCard">
+                            <div className="viewerLtSectionHead">
+                                <h4 className="viewerLtSectionTitle">
+                                    <i className="mdi mdi-plus-box-outline mdi-14px viewerLtSectionIcon" />
+                                    <span>Custom Graph</span>
+                                </h4>
+                            </div>
+                            <div className="viewerLtCardList">
                                 <Button
-                                    key={g.graphId || `${selectedLayer.layerName}-${idx}`}
                                     variant="ghost"
                                     size="md"
-                                    className="viewerLandingRowBtn"
+                                    className="viewerLandingRowBtn viewerLtCardRow"
                                     onClick={() =>
-                                        onSelectGraph(
-                                            selectedLayer,
-                                            realIdx >= 0 ? realIdx : idx
-                                        )
+                                        onOpenAdhoc(selectedLayer.layerName)
                                     }
                                 >
-                                    <span className="viewerLandingRowLeft">
-                                        <span
-                                            className="viewerLandingChartIcon"
-                                            dangerouslySetInnerHTML={{
-                                                __html: iconSvg,
-                                            }}
-                                        />
-                                        <span className="viewerLandingRowMeta">
-                                            <span className="viewerLandingRowTitle">
-                                                {g.name ||
-                                                    g.config?.title ||
-                                                    `${chartType} Graph`}
+                                    <span className="viewerLtCardRowLeft">
+                                        <span className="viewerLtChartIconBox">
+                                            <i className="mdi mdi-plus mdi-16px" />
+                                        </span>
+                                        <span className="viewerLtCardRowMeta">
+                                            <span className="viewerLtCardRowName">
+                                                Build Custom Graph
                                             </span>
-                                            <span className="viewerLandingRowSub">
-                                                {chartType} ·{' '}
-                                                {scope === 'feature'
-                                                    ? 'per-feature'
-                                                    : `${scope} scope`}
+                                            <span className="viewerLtCardRowSub">
+                                                Pick chart type and axes from{' '}
+                                                {selectedLayer.displayName}
                                             </span>
                                         </span>
                                     </span>
-                                    <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
+                                    <span className="viewerLtCardRowRight">
+                                        <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
+                                    </span>
                                 </Button>
-                            )
-                        })}
-
-                        {layerMultiGraphs.map((mg) => (
-                            <MultiLayerGraphCard
-                                key={mg.id}
-                                entry={mg}
-                                onClick={onSelectMultiLayerGraph}
-                            />
-                        ))}
-                    </div>
-                )}
-
-                {customEnabled && (
-                    <>
-                        {totalGraphs > 0 && (
-                            <div className="viewerLandingDivider" />
-                        )}
-
-                        <Button
-                            variant="ghost"
-                            size="md"
-                            className="viewerLandingRowBtn viewerLandingAdhocCard"
-                            onClick={() => onOpenAdhoc(selectedLayer.layerName)}
-                        >
-                            <span className="viewerLandingRowLeft">
-                                <span className="viewerLandingAdhocIcon">
-                                    <i className="mdi mdi-brush mdi-18px" />
-                                </span>
-                                <span className="viewerLandingRowMeta">
-                                    <span className="viewerLandingRowTitle">
-                                        Build Custom Graph
-                                    </span>
-                                    <span className="viewerLandingRowSub">
-                                        Pick chart type and axes from{' '}
-                                        {selectedLayer.displayName}
-                                    </span>
-                                </span>
-                            </span>
-                            <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
-                        </Button>
-                    </>
-                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
             </div>
         )
     }
 
-    // Step 1: Pick Layer (layers with preset graphs or Custom Graphs enabled)
+    // Step 1: Pick Layer (neutral hero + LayersTool Section Cards)
     return (
-        <div className="viewerGraphsLanding">
-            <div className="viewerLandingHeader">
-                <div className="viewerLandingTitle">Pick a Layer to Graph</div>
-                <div className="viewerLandingSubtitle">
-                    Showing layers with preset graphs or Custom Graphs enabled.
+        <div className="viewerGraphsLanding viewerLandingStep1">
+            <div className="viewerGraphHero viewerGraphHeroNeutral">
+                <div className="viewerGraphHeroStep1Top">
+                    <span className="viewerGraphHeroStep1Title">Graphs</span>
+                    <span className="viewerLtCountPill">
+                        {filteredLayers.length}{' '}
+                        {filteredLayers.length === 1 ? 'layer' : 'layers'}
+                    </span>
+                </div>
+                <div className="viewerGraphHeroStep1FilterRow">
+                    <label className="viewerLtSearch">
+                        <i
+                            className="mdi mdi-magnify mdi-14px viewerLtSearchIcon"
+                            aria-hidden="true"
+                        />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Filter layers…"
+                            aria-label="Filter graphable layers"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                className="viewerLtSearchClear"
+                                aria-label="Clear filter"
+                                onClick={() => setSearchQuery('')}
+                            >
+                                <i className="mdi mdi-close mdi-12px" />
+                            </button>
+                        )}
+                    </label>
+                    <Toggle.Group className="viewerGraphViewPill viewerLandingFilterPill">
+                        <Toggle
+                            pressed={visibilityFilter === 'all'}
+                            onPressedChange={() => setVisibilityFilter('all')}
+                        >
+                            All
+                        </Toggle>
+                        <Toggle
+                            pressed={visibilityFilter === 'on'}
+                            onPressedChange={() => setVisibilityFilter('on')}
+                        >
+                            ON
+                        </Toggle>
+                    </Toggle.Group>
                 </div>
             </div>
 
-            {layers.length > 0 ? (
-                <div className="viewerLandingList">
-                    {layers.map((entry) => {
-                        const ownCount = entry.graphs?.length || 0
-                        const multiCount = multiLayerGraphs.filter(
-                            (mg) =>
-                                mg.primaryLayerName !== entry.layerName &&
-                                mg.layerNames.includes(entry.layerName)
-                        ).length
-                        const graphCount = ownCount + multiCount
-                        const isLoading = loadingLayerName === entry.layerName
-                        const presetPart =
-                            graphCount > 0
-                                ? `${graphCount} ${
-                                      graphCount === 1 ? 'preset' : 'presets'
-                                  }`
-                                : null
-                        const customPart = entry.customGraphsEnabled
-                            ? 'Custom'
-                            : null
-                        const featPart =
-                            entry.isOn && !presetPart && entry.featureCount > 0
-                                ? `${entry.featureCount} ${
-                                      entry.featureCount === 1
-                                          ? 'feature'
-                                          : 'features'
-                                  }`
-                                : null
-                        const offHint = !entry.isOn ? 'turns layer on' : null
-                        const subtitle = isLoading
-                            ? 'Turning layer on…'
-                            : [presetPart, featPart, customPart, offHint]
-                                  .filter(Boolean)
-                                  .join(' · ') || 'Custom Graphs'
-                        return (
-                            <Button
-                                key={entry.layerName}
-                                variant="ghost"
-                                size="md"
-                                disabled={isLoading}
-                                className="viewerLandingRowBtn"
-                                onClick={() => handleLayerClick(entry)}
-                            >
-                                <span className="viewerLandingRowMeta">
-                                    <span className="viewerLandingRowTitle">
-                                        {entry.displayName}
-                                    </span>
-                                    <span className="viewerLandingRowSub">
-                                        {subtitle}
-                                    </span>
-                                </span>
-                                <span className="viewerLandingRowRight">
-                                    <Chip
-                                        size="sm"
-                                        variant={
-                                            isLoading
-                                                ? 'accent'
-                                                : entry.isOn
-                                                ? 'success'
-                                                : 'default'
-                                        }
-                                    >
-                                        {isLoading
-                                            ? 'Loading'
-                                            : entry.isOn
-                                            ? 'ON'
-                                            : 'OFF'}
-                                    </Chip>
-                                    <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
-                                </span>
-                            </Button>
-                        )
-                    })}
-                </div>
-            ) : (
-                <div className="viewerLandingEmpty">
-                    No layers with preset graphs or Custom Graphs enabled. Enable them in Configure → Layer → Graphs.
-                </div>
-            )}
+            <div className="viewerLandingCards">
+                {layers.length > 0 ? (
+                    <div className="viewerLtSectionCard">
+                        <div className="viewerLtSectionHead">
+                            <h4 className="viewerLtSectionTitle">
+                                <i className="mdi mdi-layers-outline mdi-14px viewerLtSectionIcon" />
+                                <span>Graphable Layers</span>
+                            </h4>
+                            <span className="viewerLtCountPill">
+                                {filteredLayers.length}
+                            </span>
+                        </div>
+                        {filteredLayers.length > 0 ? (
+                            <div className="viewerLtCardList">
+                                {filteredLayers.map((entry) => {
+                                    const ownCount = entry.graphs?.length || 0
+                                    const multiCount = multiLayerGraphs.filter(
+                                        (mg) =>
+                                            mg.primaryLayerName !==
+                                                entry.layerName &&
+                                            mg.layerNames.includes(
+                                                entry.layerName
+                                            )
+                                    ).length
+                                    const graphCount = ownCount + multiCount
+                                    const isLoading =
+                                        loadingLayerName === entry.layerName
+                                    const presetPart =
+                                        graphCount > 0
+                                            ? `${graphCount} ${
+                                                  graphCount === 1
+                                                      ? 'preset'
+                                                      : 'presets'
+                                              }`
+                                            : null
+                                    const customPart = entry.customGraphsEnabled
+                                        ? 'Custom'
+                                        : null
+                                    const featPart =
+                                        entry.isOn &&
+                                        !presetPart &&
+                                        entry.featureCount > 0
+                                            ? `${entry.featureCount} ${
+                                                  entry.featureCount === 1
+                                                      ? 'feature'
+                                                      : 'features'
+                                              }`
+                                            : null
+                                    const offHint = !entry.isOn
+                                        ? 'turns layer on'
+                                        : null
+                                    const subtitle = isLoading
+                                        ? 'Turning layer on…'
+                                        : [
+                                              presetPart,
+                                              featPart,
+                                              customPart,
+                                              offHint,
+                                          ]
+                                              .filter(Boolean)
+                                              .join(' · ') || 'Custom Graphs'
 
-            {multiLayerGraphs.length > 0 && (
-                <>
-                    <div className="viewerLandingSectionLabel">
-                        Multi-Layer Graphs
+                                    return (
+                                        <Button
+                                            key={entry.layerName}
+                                            variant="ghost"
+                                            size="md"
+                                            disabled={isLoading}
+                                            className="viewerLandingRowBtn viewerLtCardRow"
+                                            onClick={() =>
+                                                handleLayerClick(entry)
+                                            }
+                                        >
+                                            <span className="viewerLtCardRowLeft">
+                                                <span
+                                                    className="viewerGraphTypeBadge lg"
+                                                    style={{
+                                                        '--viewer-layer-color':
+                                                            entry.layerColor ||
+                                                            'var(--color-vector, #245980)',
+                                                    }}
+                                                    title={`${
+                                                        entry.layerTypeLabel ||
+                                                        'Vector'
+                                                    } Layer`}
+                                                    aria-hidden="true"
+                                                >
+                                                    <i
+                                                        className={`mdi ${
+                                                            entry.layerIcon ||
+                                                            'mdi-vector-polygon'
+                                                        } mdi-14px`}
+                                                    />
+                                                </span>
+                                                <span className="viewerLtCardRowMeta">
+                                                    <span className="viewerLtCardRowName">
+                                                        {entry.displayName}
+                                                    </span>
+                                                    <span className="viewerLtCardRowSub">
+                                                        {subtitle}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                            <span className="viewerLtCardRowRight">
+                                                <span
+                                                    className={`viewerLtStatusChip ${
+                                                        isLoading
+                                                            ? 'loading'
+                                                            : entry.isOn
+                                                            ? 'on'
+                                                            : 'off'
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className="viewerLtStatusDot"
+                                                        aria-hidden="true"
+                                                    />
+                                                    {isLoading
+                                                        ? 'Loading'
+                                                        : entry.isOn
+                                                        ? 'ON'
+                                                        : 'OFF'}
+                                                </span>
+                                                <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
+                                            </span>
+                                        </Button>
+                                    )
+                                })}
+                            </div>
+                        ) : (
+                            <div className="viewerLandingEmptyInline">
+                                No matching layers.
+                            </div>
+                        )}
                     </div>
-                    <div className="viewerLandingList">
-                        {multiLayerGraphs.map((mg) => (
-                            <MultiLayerGraphCard
-                                key={mg.id}
-                                entry={mg}
-                                onClick={onSelectMultiLayerGraph}
-                            />
-                        ))}
+                ) : (
+                    <div className="viewerLandingEmpty">
+                        No layers with preset graphs or Custom Graphs enabled.
+                        Enable them in Configure → Layer → Graphs.
                     </div>
-                </>
-            )}
+                )}
+
+                {filteredMultiLayerGraphs.length > 0 && (
+                    <div className="viewerLtSectionCard">
+                        <div className="viewerLtSectionHead">
+                            <h4 className="viewerLtSectionTitle">
+                                <i className="mdi mdi-chart-multiple mdi-14px viewerLtSectionIcon" />
+                                <span>Multi-Layer Graphs</span>
+                            </h4>
+                            <span className="viewerLtCountPill">
+                                {filteredMultiLayerGraphs.length}
+                            </span>
+                        </div>
+                        <div className="viewerLtCardList">
+                            {filteredMultiLayerGraphs.map((mg) => (
+                                <MultiLayerGraphRow
+                                    key={mg.id}
+                                    entry={mg}
+                                    onClick={onSelectMultiLayerGraph}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
         </div>
     )
 }

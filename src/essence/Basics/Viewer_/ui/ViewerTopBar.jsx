@@ -407,6 +407,22 @@ export default function ViewerTopBar({
                                     </Tooltip>
                                 )}
                             </nav>
+                            {!graphHeroMeta.isActiveGraph &&
+                                graphHeroMeta.layerName && (
+                                    <span
+                                        className={`viewerLtStatusChip ${
+                                            graphHeroMeta.isLayerOn
+                                                ? 'on'
+                                                : 'off'
+                                        }`}
+                                    >
+                                        <span
+                                            className="viewerLtStatusDot"
+                                            aria-hidden="true"
+                                        />
+                                        {graphHeroMeta.isLayerOn ? 'ON' : 'OFF'}
+                                    </span>
+                                )}
                         </div>
 
                         {graphHeroMeta.isActiveGraph && (

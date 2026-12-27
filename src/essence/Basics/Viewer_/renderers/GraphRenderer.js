@@ -273,7 +273,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     const timeSubscriptionId = `viewer_graph_renderer_${isSplitPane ? 'split' : 'primary'}_${++rendererInstanceSeq}`
     let container = null
     let chartEl = null
-    let compareBarEl = null
     let selectionBarEl = null
     let statusEl = null
     let statusRoot = null
@@ -383,19 +382,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 attributeFilter: ['data-theme-tone', 'data-theme'],
             })
         }
-
-        compareBarEl = $('<div>')
-            .attr('id', 'viewerGraphCompareBar' + idSuffix)
-            .css({
-                position: 'absolute',
-                top: '44px',
-                right: '10px',
-                'z-index': 4,
-                display: 'none',
-                gap: '4px',
-                'align-items': 'center',
-            })
-        container.append(compareBarEl)
 
         selectionBarEl = $('<div>')
             .attr('id', 'viewerGraphSelectionBar' + idSuffix)
@@ -894,7 +880,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             : null
 
         if (actionSlot) {
-            if (compareBarEl) compareBarEl.css('display', 'none').empty()
             const config = currentItem?.config || {}
             const hasFeature = Boolean(activeFeature)
             const activeScope = config.scope || 'layer'
@@ -1009,9 +994,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             hostApi?.setActionStripVisible?.(true, { isGraph: true })
             return
         }
-
-        if (!compareBarEl) return
-        compareBarEl.css('display', 'none').empty()
     }
 
     function renderOption() {
