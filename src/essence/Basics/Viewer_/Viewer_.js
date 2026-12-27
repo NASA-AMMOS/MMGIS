@@ -28,6 +28,7 @@ import ViewerGraphsLanding from './ui/ViewerGraphsLanding'
 import ViewerModeChooser from './ui/ViewerModeChooser'
 import GraphBuilderView from './ui/GraphBuilderView'
 import ImageFloatingControls from './ui/ImageFloatingControls'
+import useUIStore from '../UserInterface_/store/uiStore'
 
 import './Viewer_.css'
 
@@ -1493,6 +1494,7 @@ var Viewer_ = {
             if (this.imageIntro) this.imageIntro.css('display', 'block')
         }
         updateDropdown([], 0)
+        useUIStore.getState().setViewerFeatureSummary(0, 0)
     },
 
     // This sets the main image url that the shown image derives from.
@@ -1547,6 +1549,7 @@ var Viewer_ = {
     onFeatureDeselect: function () {
         this.feature = null
         this.layer = null
+        useUIStore.getState().setViewerFeatureSummary(0, 0)
         if (isBuilderOpen() && builderState) {
             builderState = {
                 ...builderState,
@@ -1575,6 +1578,52 @@ var Viewer_ = {
         }
     },
 
+    // Open the Viewer panel (if closed) and jump directly to a specific
+    // media item index for the given feature/layer (used by InfoTool).
+    openMediaItem: function (feature, layer, mediaIndex = 0) {
+        if (!feature || !layer) return
+        const pp = L_.UserInterface_?.getPanelPercents?.()
+        if (pp && pp.viewer === 0 && L_.hasViewer) {
+            L_.UserInterface_.openViewerPanel()
+        }
+        closeBuilderOverlay()
+        navRequestToken += 1
+        const layerName = layer?.options?.layerName || null
+        const layerData = layerName ? L_.layers?.data?.[layerName] : null
+        const enrichedFeature =
+            enrichFeatureForGraph(feature, layerName, layer) || feature
+        const images =
+            L_.propertiesToImages(
+                feature.properties,
+                layer?.options?.metadata
+                    ? layer.options.metadata.base_url || ''
+                    : ''
+            ) || []
+        const graphItems = applySessionOverridesToGraphItems(
+            layerGraphsToItems(layerData, layerName),
+            layerName,
+            layerData
+        )
+        const combined = [...images, ...graphItems]
+        useUIStore
+            .getState()
+            .setViewerFeatureSummary(images.length, graphItems.length)
+        if (images.length === 0) return
+        const safeIdx = Math.min(
+            Math.max(0, Number(mediaIndex) || 0),
+            images.length - 1
+        )
+        modeFallbackInfo = null
+        showModeChooser = false
+        showingGraphLandingWithItems = false
+        activeMode = classifyItemMode(images[safeIdx])
+        Viewer_.setItems(combined, {
+            feature: enrichedFeature,
+            layer,
+            initialIndex: safeIdx,
+        })
+    },
+
     // images is [ { 'url': '', 'name': '', 'isPanoramic': false }, ... ]
     // Combines feature imagery with any graphs configured on the layer.
     changeImages: function (feature, layer) {
@@ -1589,6 +1638,7 @@ var Viewer_ = {
         if (isBuilderOpen() && builderState) {
             Viewer_.feature = enrichedFeature
             Viewer_.layer = layer
+            const layerData = layerName ? L_.layers?.data?.[layerName] : null
             const newMediaItems =
                 L_.propertiesToImages(
                     feature.properties,
@@ -1596,6 +1646,13 @@ var Viewer_ = {
                         ? layer.options.metadata.base_url || ''
                         : ''
                 ) || []
+            const layerGraphCount = layerGraphsToItems(
+                layerData,
+                layerName
+            ).length
+            useUIStore
+                .getState()
+                .setViewerFeatureSummary(newMediaItems.length, layerGraphCount)
             const prevItems = Viewer_.items || []
             const activeItem =
                 Viewer_.lastImageId != null
@@ -1645,6 +1702,10 @@ var Viewer_ = {
             layerData
         )
         const combined = [...(images || []), ...graphItems]
+
+        useUIStore
+            .getState()
+            .setViewerFeatureSummary((images || []).length, graphItems.length)
 
         // Don't refresh if the same exact point is clicked,
         // that's just annoying. So skip over it.

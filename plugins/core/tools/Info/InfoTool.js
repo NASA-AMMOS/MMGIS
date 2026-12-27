@@ -2,6 +2,7 @@ import $ from 'jquery'
 import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
 import Map_ from '@basics/Map_/Map_'
+import Viewer_ from '@basics/Viewer_/Viewer_'
 import {
     runInteractions,
     kindToInteractions,
@@ -47,6 +48,16 @@ var markup = [
         "<div id='infoToolSelected'>",
             "<div id='infoToolSelectedDropdown'></div>",
         "</div>",
+        "<div id='infoToolSubTabs'>",
+            "<button type='button' class='infoToolSubTab active' data-tab='properties'>",
+                "<span>Properties</span>",
+                "<span class='infoToolSubTabCount' id='infoToolPropsCount'>0</span>",
+            "</button>",
+            "<button type='button' class='infoToolSubTab' data-tab='mediaLinks'>",
+                "<span>Media &amp; Links</span>",
+                "<span class='infoToolSubTabCount' id='infoToolMediaLinksCount'>0</span>",
+            "</button>",
+        "</div>",
         "<div id='infoToolFilter'>",
             "<input type='text' placeholder='Filter'>",
             "<i class='mdi mdi-filter-variant mdi-18px'></i>",
@@ -76,6 +87,7 @@ var markup = [
         "</div>",
         "<div id='infoToolContent'>",
             "<ul id='infoToolData'></ul>",
+            "<div id='infoToolMediaLinks'></div>",
             "<div id='infoToolNoneSelected'>No feature selected</div>",
         "</div>",
     "</div>"
@@ -93,6 +105,7 @@ var InfoTool = {
     activeGeoDatasetI: null,
     featureLayers: [],
     filterString: '',
+    activeTab: 'properties',
     hiddenShown: false,
     featureHidden: false,
     hiddenRootFields: ['_', 'style', 'images', 'coord_properties'],
@@ -214,9 +227,11 @@ var InfoTool = {
         if (this.info == null || this.info.length == 0) {
             $('#infoToolHeader > .right').css('display', 'none')
             $('#infoToolSelected').css('display', 'none')
+            $('#infoToolSubTabs').css('display', 'none')
             $('#infoToolSelectedDataset').css('display', 'none')
             $('#infoToolSelectedGeoDataset').css('display', 'none')
             $('#infoToolFilter').css('display', 'none')
+            $('#infoToolMediaLinks').css('display', 'none').empty()
             $('#infoToolNoneSelected').css('display', 'block')
             return
         }
@@ -363,13 +378,42 @@ var InfoTool = {
             $(this).find('i').toggleClass('mdi-book-open-variant')
             InfoTool.createInfo()
         })
+
+        $('#infoToolSubTabs .infoToolSubTab').on('click', function () {
+            const tab = $(this).attr('data-tab')
+            if (tab) InfoTool.setActiveTab(tab)
+        })
+    },
+    setActiveTab: function (tab) {
+        const nextTab = tab === 'mediaLinks' ? 'mediaLinks' : 'properties'
+        InfoTool.activeTab = nextTab
+        $('#infoToolSubTabs .infoToolSubTab').removeClass('active')
+        $(
+            `#infoToolSubTabs .infoToolSubTab[data-tab="${nextTab}"]`
+        ).addClass('active')
+
+        const isMedia = nextTab === 'mediaLinks'
+        $('#infoToolData').css('display', isMedia ? 'none' : 'block')
+        $('#infoToolFilter').css('display', isMedia ? 'none' : 'flex')
+        $('#infoToolMediaLinks').css('display', isMedia ? 'flex' : 'none')
+        $('#infoToolSelectedGeoDataset').css(
+            'display',
+            !isMedia && InfoTool.hasGeoDatasetMetadata ? 'flex' : 'none'
+        )
+        $('#infoToolSelectedDataset').css(
+            'display',
+            !isMedia && InfoTool.hasDataset ? 'flex' : 'none'
+        )
     },
     createInfo: function () {
         $('#infoToolData').empty()
+        $('#infoToolMediaLinks').empty()
         // Fill out Info
         const depthMultiplier = 10
 
         let lastWasAHeader = false
+        let leafPropCount = 0
+        const collectedLinks = []
 
         const geometryType = this.info[this.activeFeatureI].geometry.type
             ? this.info[this.activeFeatureI].geometry.type.toLowerCase()
@@ -597,6 +641,20 @@ var InfoTool = {
                         path.concat([keys[i]])
                     )
                 } else {
+                    leafPropCount += 1
+                    const val = node[keys[i]]
+                    const isUrl = F_.isValidUrl(val)
+                    if (isUrl) {
+                        const pathLabel =
+                            path.length > 0
+                                ? `${path.join(' › ')} › ${keys[i]}`
+                                : keys[i]
+                        collectedLinks.push({
+                            key: keys[i],
+                            pathLabel,
+                            url: String(val),
+                        })
+                    }
                     // prettier-ignore
                     $('#infoToolData').append(
                         [
@@ -605,9 +663,9 @@ var InfoTool = {
                                     `${keys[i]}:`,
                                 '</div>',
                                 '<div>',
-                                    F_.isValidUrl(node[keys[i]]) ?
-                                        `<a href="${node[keys[i]]}" target="_blank">${node[keys[i]]}</a><i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 2px;'></i>`
-                                        : node[keys[i]],
+                                    isUrl ?
+                                        `<a href="${val}" target="_blank" rel="noopener noreferrer">${val}</a><i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 2px;'></i>`
+                                        : val,
                                 '</div>',
                             '</li>'
                         ].join('\n'))
@@ -620,6 +678,123 @@ var InfoTool = {
         $('#infoToolData li').on('click', function () {
             $(this).toggleClass('expand')
         })
+
+        // Build Media & Links tab (Feature Media when Viewer is enabled + property links; no graphs)
+        const activeFeature = this.info[this.activeFeatureI]
+        const activeLayer =
+            this.featureLayers[this.activeFeatureI] || this.currentLayer
+        const baseUrl = activeLayer?.options?.metadata?.base_url || ''
+        const mediaItems =
+            L_.hasViewer && activeFeature?.properties
+                ? L_.propertiesToImages(activeFeature.properties, baseUrl) || []
+                : []
+
+        const escapeHtml = (str) =>
+            String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+
+        const classifyMedia = (item) => {
+            if (item?.isPanoramic) {
+                return { label: '360°', icon: 'mdi-sphere' }
+            }
+            if (item?.isModel) {
+                return { label: '3D Model', icon: 'mdi-cube-outline' }
+            }
+            const ext = item?.url
+                ? F_.getExtension(item.url).toLowerCase()
+                : ''
+            if (item?.isVideo || ext === 'mp4' || ext === 'webm') {
+                return { label: 'Video', icon: 'mdi-video-outline' }
+            }
+            if (item?.isGif || ext === 'gif') {
+                return { label: 'GIF', icon: 'mdi-file-gif-box' }
+            }
+            if (ext === 'pdf') {
+                return { label: 'PDF', icon: 'mdi-file-pdf-box' }
+            }
+            return { label: 'Image', icon: 'mdi-image-outline' }
+        }
+
+        const totalMediaLinks = mediaItems.length + collectedLinks.length
+        $('#infoToolPropsCount').text(leafPropCount)
+        $('#infoToolMediaLinksCount').text(totalMediaLinks)
+
+        if (totalMediaLinks > 0) {
+            $('#infoToolSubTabs').css('display', 'flex')
+            const sectionsHtml = []
+
+            if (mediaItems.length > 0) {
+                const mediaRows = mediaItems
+                    .map((item, idx) => {
+                        const meta = classifyMedia(item)
+                        const title =
+                            item.name ||
+                            (item.url
+                                ? item.url.split('/').pop()
+                                : `Media ${idx + 1}`)
+                        return [
+                            `<button type="button" class="infoToolFullRow infoToolMediaRow" data-media-idx="${idx}" title="Open in Viewer: ${escapeHtml(title)}">`,
+                            `  <span class="infoToolRowIcon infoToolRowIconMedia"><i class="mdi ${meta.icon}"></i></span>`,
+                            `  <span class="infoToolRowText">`,
+                            `    <span class="infoToolRowTitle">${escapeHtml(title)}</span>`,
+                            `    <span class="infoToolRowSub">${escapeHtml(meta.label)} · Open in Viewer</span>`,
+                            `  </span>`,
+                            `  <i class="mdi mdi-chevron-right infoToolRowTrail"></i>`,
+                            `</button>`,
+                        ].join('\n')
+                    })
+                    .join('\n')
+                sectionsHtml.push(
+                    [
+                        `<div class="infoToolMLSection">`,
+                        `  <div class="infoToolMLSectionHead"><span>Feature Media</span><span>${mediaItems.length}</span></div>`,
+                        `  <div class="infoToolMLList">${mediaRows}</div>`,
+                        `</div>`,
+                    ].join('\n')
+                )
+            }
+
+            if (collectedLinks.length > 0) {
+                const linkRows = collectedLinks
+                    .map((lk) => {
+                        return [
+                            `<a class="infoToolFullRow infoToolLinkRow" href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(lk.url)}">`,
+                            `  <span class="infoToolRowIcon infoToolRowIconLink"><i class="mdi mdi-link-variant"></i></span>`,
+                            `  <span class="infoToolRowText">`,
+                            `    <span class="infoToolRowTitle">${escapeHtml(lk.pathLabel)}</span>`,
+                            `    <span class="infoToolRowSub">${escapeHtml(lk.url)}</span>`,
+                            `  </span>`,
+                            `  <i class="mdi mdi-open-in-new infoToolRowTrail"></i>`,
+                            `</a>`,
+                        ].join('\n')
+                    })
+                    .join('\n')
+                sectionsHtml.push(
+                    [
+                        `<div class="infoToolMLSection">`,
+                        `  <div class="infoToolMLSectionHead"><span>Links</span><span>${collectedLinks.length}</span></div>`,
+                        `  <div class="infoToolMLList">${linkRows}</div>`,
+                        `</div>`,
+                    ].join('\n')
+                )
+            }
+
+            $('#infoToolMediaLinks').html(sectionsHtml.join('\n'))
+            $('#infoToolMediaLinks .infoToolMediaRow').on('click', function () {
+                const idx = parseInt($(this).attr('data-media-idx'), 10)
+                if (!isNaN(idx)) {
+                    Viewer_.openMediaItem(activeFeature, activeLayer, idx)
+                }
+            })
+
+            InfoTool.setActiveTab(InfoTool.activeTab)
+        } else {
+            $('#infoToolSubTabs').css('display', 'none')
+            InfoTool.setActiveTab('properties')
+        }
 
         $('#infoToolFilter > input').val(InfoTool.filterString)
         if (InfoTool.filterString.length > 0) {
@@ -678,8 +853,10 @@ var InfoTool = {
 
         // Clear the InfoTools data
         $('#infoToolData').empty()
+        $('#infoToolMediaLinks').css('display', 'none').empty()
         $('#infoToolHeader > .right').css('display', 'none')
         $('#infoToolSelected').css('display', 'none')
+        $('#infoToolSubTabs').css('display', 'none')
         $('#infoToolSelectedDataset').css('display', 'none')
         $('#infoToolSelectedGeoDataset').css('display', 'none')
         $('#infoToolFilter').css('display', 'none')
