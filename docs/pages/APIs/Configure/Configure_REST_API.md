@@ -151,8 +151,10 @@ Sets a mission's configuration object. Only complete configuration objects are a
 |  Parameter  |   Type   | Required | Default |                        Description                        |
 | :---------: | :------: | :------: | :-----: | :-------------------------------------------------------: |
 | **mission** | _string_ |   true   |   N/A   |                       Mission name                        |
-| **config**  | _object_ |  false   |   N/A   |                 Full configuration object                 |
-| **version** | _number_ |  false   |   N/A   | Set a configuration version number to rollback to instead |
+| **config**  | _object_ |  false\* |   N/A   |                 Full configuration object                 |
+| **version** | _number_ |  false\* |   N/A   | Set a configuration version number to rollback to instead |
+
+\*At least one of `config` or `version` is required. If `version` matches a saved version of the mission, that version's configuration is used and `config` is ignored. If `version` does not match a saved version, `config` is used instead. If neither supplies a configuration object, the request fails with HTTP 400.
 
 #### Example
 
