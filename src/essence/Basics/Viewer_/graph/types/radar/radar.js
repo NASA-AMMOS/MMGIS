@@ -50,16 +50,24 @@ export function buildRadarOption(data, selection = {}, config = {}) {
         }
     }
 
+    const fixedIndMin = toFiniteNumber(config.indicatorMin)
+    const fixedIndMax = toFiniteNumber(config.indicatorMax)
     const indicator = dims.map((dim) => {
         const mn = minByDim.get(dim)
         const mx = maxByDim.get(dim)
         if (!Number.isFinite(mn) || !Number.isFinite(mx)) {
-            return { name: formatFieldLabel(dim, dim, config), min: 0, max: 1 }
+            return {
+                name: formatFieldLabel(dim, dim, config),
+                min: fixedIndMin != null ? fixedIndMin : 0,
+                max: fixedIndMax != null ? fixedIndMax : 1,
+            }
         }
         const span = mx - mn
         const pad = span > 0 ? span * 0.1 : Math.abs(mx) * 0.1 || 1
-        const indMin = mn < 0 || mn > span ? Number((mn - pad).toFixed(4)) : 0
-        const indMax = Number((mx + pad).toFixed(4))
+        const autoMin = mn < 0 || mn > span ? Number((mn - pad).toFixed(4)) : 0
+        const autoMax = Number((mx + pad).toFixed(4))
+        const indMin = fixedIndMin != null ? fixedIndMin : autoMin
+        const indMax = fixedIndMax != null ? fixedIndMax : autoMax
         return {
             name: formatFieldLabel(dim, dim, config),
             min: indMin,
@@ -163,6 +171,7 @@ export function buildRadarOption(data, selection = {}, config = {}) {
                 : undefined,
         radar: {
             indicator,
+            shape: config.radarShape === 'circle' ? 'circle' : 'polygon',
             radius: '62%',
             axisName: { color: theme.text, fontSize: 11 },
             splitLine: { lineStyle: { color: theme.splitLine } },

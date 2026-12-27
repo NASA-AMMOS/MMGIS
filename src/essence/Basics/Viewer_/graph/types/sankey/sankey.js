@@ -43,11 +43,22 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
     }
 
     const theme = getGraphThemeColors()
-    const MAX_STAGE_NODES = 18
+    const parsedNodeCap = toFiniteNumber(config.maxNodesPerStage)
+    const MAX_STAGE_NODES =
+        parsedNodeCap != null && parsedNodeCap >= 2
+            ? Math.min(80, Math.round(parsedNodeCap))
+            : 18
+    const isVertical = config.orient === 'vertical'
+    const linkColorMode =
+        config.linkColor === 'source' || config.linkColor === 'target'
+            ? config.linkColor
+            : 'gradient'
+    let totalWeight = 0
     const stageCounts = stages.map(() => new Map())
     for (const row of rows) {
         const rawWeight = valueField ? toFiniteNumber(getProp(row.values, valueField)) : 1
         const weight = rawWeight != null && rawWeight > 0 ? rawWeight : 1
+        totalWeight += weight
         for (let i = 0; i < stages.length; i++) {
             const field = stages[i]
             const raw = getProp(row.values, field)
@@ -114,7 +125,13 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
                 formatter: () => n.displayName,
                 color: theme.text,
                 fontSize: 11,
-                position: isLastStage ? 'left' : 'right',
+                position: isVertical
+                    ? isLastStage
+                        ? 'top'
+                        : 'bottom'
+                    : isLastStage
+                    ? 'left'
+                    : 'right',
                 overflow: 'truncate',
                 width: 96,
             },
@@ -136,23 +153,37 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
             : { opacity: 0.35 },
     }))
 
+    const stripStagePrefix = (name) => String(name || '').replace(/^\d+:/, '')
+    const denom = totalWeight > 0 ? totalWeight : 1
     const baseOpt = baseThemeOption(config)
     return {
         ...baseOpt,
         tooltip: {
             ...baseOpt.tooltip,
             trigger: 'item',
+            formatter: (params) => {
+                const val = Number(params?.value || 0)
+                const pct = ((val / denom) * 100).toFixed(1)
+                if (params?.dataType === 'edge') {
+                    const src = stripStagePrefix(params.data?.source)
+                    const tgt = stripStagePrefix(params.data?.target)
+                    return `<strong>${src} → ${tgt}</strong><br/>${valueField || 'Count'}: ${val} (${pct}%)`
+                }
+                const label = stripStagePrefix(params?.name)
+                return `<strong>${label}</strong><br/>${valueField || 'Count'}: ${val} (${pct}%)`
+            },
         },
         series: [
             {
                 name: config.title || 'Flow',
                 type: 'sankey',
+                orient: isVertical ? 'vertical' : 'horizontal',
                 top: config.title ? (config.subtitle ? 52 : 40) : 16,
                 bottom: 16,
                 left: 14,
                 right: 16,
                 emphasis: { focus: 'adjacency' },
-                lineStyle: { color: 'gradient', curveness: 0.5 },
+                lineStyle: { color: linkColorMode, curveness: 0.5 },
                 data: nodes,
                 links,
             },

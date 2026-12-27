@@ -2805,3 +2805,162 @@
     background: var(--color-a1, #3a3e40) !important;
     color: var(--color-l, #ffffff) !important;
 }
+
+/* ── Advanced Graph Options inside More Options collapsible ── */
+.viewerAdvRoot {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.viewerAdvGroup {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-a1-5, #3a3e40);
+}
+
+.viewerAdvGroupHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.viewerAdvGroupTitle {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-a5, #9aa4ad);
+}
+
+.viewerAdvMiniBtn {
+    border: 1px solid var(--color-a2, #3a3e40);
+    background: var(--color-a1, #26292b);
+    color: var(--color-f, #e1e1e1);
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.viewerAdvMiniBtn:hover {
+    border-color: var(--color-c, #08aeea);
+    color: var(--color-c, #08aeea);
+}
+
+.viewerAdvCheckGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+}
+
+.viewerAdvCheckCenter {
+    display: flex;
+    align-items: flex-end;
+    padding-bottom: 3px;
+}
+
+.viewerAdvNumGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.viewerAdvNumGrid.viewerAdvThreeCol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.viewerAdvMiniField {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.viewerAdvMiniField > span {
+    font-size: 10px;
+    color: var(--color-a5, #9aa4ad);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.viewerAdvNumInput {
+    height: 24px !important;
+    min-height: 24px !important;
+    padding: 2px 6px !important;
+    font-size: 11px !important;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.viewerAdvList {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.viewerAdvListRow {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto auto auto;
+    gap: 3px;
+    align-items: center;
+}
+
+.viewerAdvStepNum {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--color-a5, #9aa4ad);
+    text-align: center;
+}
+
+.viewerAdvDimList {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.viewerAdvDimCard {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 5px 6px;
+    border-radius: 4px;
+    background: var(--color-a, #1d1f20);
+    border: 1px solid var(--color-a1-5, #3a3e40);
+}
+
+.viewerAdvDimHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.viewerAdvDimName {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-f, #e5e5e5);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.viewerAdvDimBtns {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.viewerAdvDimRow {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+    align-items: center;
+}

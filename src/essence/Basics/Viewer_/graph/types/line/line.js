@@ -12,6 +12,7 @@ import {
     inferXType,
     defaultResolveMatchIds,
     resolveComparisonGroups,
+    buildReferenceMarkLine,
     getGraphThemeColors,
     formatFieldLabel,
     ensureVisibleColor,
@@ -98,10 +99,26 @@ export function buildLineOption(data, selection = {}, config = {}) {
     const xType = inferXType(rows, config)
     const activeIds = getActiveFeatureIdSet(selection, config)
     const hoveredIds = getHoveredFeatureIdSet(selection, config)
-    const { markLine, markArea } = buildTimeMarkers(selection, xType)
+    const { markLine: timeMarkLine, markArea } = buildTimeMarkers(selection, xType)
+    const refMarkLine = buildReferenceMarkLine(config)
+    const markLine =
+        timeMarkLine && refMarkLine
+            ? {
+                  ...timeMarkLine,
+                  data: [...(timeMarkLine.data || []), ...(refMarkLine.data || [])],
+              }
+            : timeMarkLine || refMarkLine
     const theme = getGraphThemeColors()
     const compGroups = resolveComparisonGroups(data, selection)
     const seriesList = []
+    const isLogY = config.yType === 'log'
+    const connectNulls = Boolean(config.connectNulls)
+    const stepMode =
+        config.step === 'start' || config.step === 'middle' || config.step === 'end'
+            ? config.step
+            : undefined
+    const samplingMode = config.sampling === 'lttb' ? 'lttb' : undefined
+    const useDualY = Boolean(config.dualYAxis) && yFields.length >= 2 && !compGroups && !seriesField
 
     const distinctFeatureIds = new Set(
         rows.map((r) => r.featureId).filter((id) => id != null)
@@ -114,7 +131,14 @@ export function buildLineOption(data, selection = {}, config = {}) {
         const x = formatPointValue(rawX, xType)
         const rawY = getProp(row.values, yKey)
         const numY = toFiniteNumber(rawY)
-        const y = numY != null ? numY : rawY == null || rawY === '' ? null : rawY
+        const y =
+            numY != null
+                ? isLogY && numY <= 0
+                    ? null
+                    : numY
+                : rawY == null || rawY === ''
+                ? null
+                : rawY
         const isActive = !isSingleFeatureDataset && activeIds.has(row.featureId)
         const isHovered = hoveredIds.has(row.featureId)
         return {
@@ -142,6 +166,9 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 name: g.label,
                 type: 'line',
                 smooth: Boolean(config.smooth),
+                step: stepMode,
+                connectNulls,
+                sampling: samplingMode,
                 areaStyle: config.area ? { opacity: 0.14 } : undefined,
                 lineStyle: g.color ? { color: g.color } : undefined,
                 itemStyle: g.color ? { color: g.color } : undefined,
@@ -166,6 +193,9 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 name: groupName,
                 type: 'line',
                 smooth: Boolean(config.smooth),
+                step: stepMode,
+                connectNulls,
+                sampling: samplingMode,
                 areaStyle: config.area ? { opacity: 0.18 } : undefined,
                 showSymbol: ordered.length <= 80,
                 markLine: first ? markLine : undefined,
@@ -208,6 +238,9 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 name: g.label,
                 type: 'line',
                 smooth: Boolean(config.smooth),
+                step: stepMode,
+                connectNulls,
+                sampling: samplingMode,
                 areaStyle: config.area ? { opacity: 0.12 } : undefined,
                 lineStyle: seriesColor ? { color: seriesColor } : undefined,
                 itemStyle: seriesColor ? { color: seriesColor } : undefined,
@@ -226,7 +259,11 @@ export function buildLineOption(data, selection = {}, config = {}) {
             seriesList.push({
                 name: yKey,
                 type: 'line',
+                yAxisIndex: useDualY && idx > 0 ? 1 : 0,
                 smooth: Boolean(config.smooth),
+                step: stepMode,
+                connectNulls,
+                sampling: samplingMode,
                 areaStyle: config.area ? { opacity: 0.18 } : undefined,
                 lineStyle:
                     singleColor && idx === 0 ? { color: singleColor } : undefined,
@@ -243,6 +280,23 @@ export function buildLineOption(data, selection = {}, config = {}) {
     }
 
     const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
+    if (useDualY && !config.horizontal) {
+        const secondField = yFields[1]
+        axes.yAxis = [
+            {
+                ...axes.yAxis,
+                name: formatFieldLabel(yFields[0], config.yLabel || yFields[0], config),
+            },
+            {
+                ...axes.yAxis,
+                position: 'right',
+                min: undefined,
+                max: undefined,
+                name: formatFieldLabel(secondField, secondField, config),
+                splitLine: { show: false },
+            },
+        ]
+    }
     const showSliderZoom = rows.length > 20
     const xLabelText = formatFieldLabel(xField, config.xLabel || xField, config)
     const yLabelText = formatFieldLabel(
@@ -287,7 +341,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 : undefined,
         grid: {
             left: 68,
-            right: 20,
+            right: useDualY ? 64 : 20,
             top: config.title
                 ? seriesList.length > 1
                     ? hasSubtitle

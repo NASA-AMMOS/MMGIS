@@ -250,9 +250,15 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
             ? config.yFields.join(', ')
             : config.yField || config.valueField || '')
     const yType = config.yType || 'value'
+    const xMin = toFiniteNumber(config.xMin)
+    const xMax = toFiniteNumber(config.xMax)
+    const yMin = toFiniteNumber(config.yMin)
+    const yMax = toFiniteNumber(config.yMax)
     const primaryAxis = {
         type: xType,
         scale: scaleX && xType === 'value' ? true : undefined,
+        min: xMin != null ? xMin : undefined,
+        max: xMax != null ? xMax : undefined,
         inverse: Boolean(config.invertX),
         minInterval: xKey === '$vertexIndex' && xType === 'value' ? 1 : undefined,
         name: formatFieldLabel(xKey, config.xLabel || xKey, config),
@@ -266,6 +272,8 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
     const secondaryAxis = {
         type: yType,
         scale: scaleY && yType === 'value' ? true : undefined,
+        min: yMin != null ? yMin : undefined,
+        max: yMax != null ? yMax : undefined,
         inverse: Boolean(config.invertY),
         name: formatFieldLabel(yKey, yBaseLabel, config),
         nameLocation: 'middle',
@@ -328,9 +336,48 @@ export const DIVERGING_COLORS = [
     '#dc2626',
 ]
 
+export const COLOR_RAMPS = {
+    default: SEQUENTIAL_COLORS,
+    viridis: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
+    plasma: ['#0d0887', '#7e03a8', '#cc4778', '#f89540', '#f0f921'],
+    magma: ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
+    diverging: DIVERGING_COLORS,
+    coolWarm: ['#1d4ed8', '#60a5fa', '#f3f4f6', '#f97316', '#b91c1c'],
+}
+
+/**
+ * Builds a dashed threshold `markLine` from `config.referenceLine` or `config.referenceY`/`referenceX`.
+ */
+export function buildReferenceMarkLine(config = {}) {
+    const refData = []
+    const ref = config.referenceLine
+    if (ref && typeof ref === 'object') {
+        const yv = toFiniteNumber(ref.yAxis)
+        const xv = toFiniteNumber(ref.xAxis)
+        if (yv != null) refData.push({ yAxis: yv, name: ref.label || `Y = ${yv}` })
+        if (xv != null) refData.push({ xAxis: xv, name: ref.label || `X = ${xv}` })
+    }
+    const refY = toFiniteNumber(config.referenceY)
+    const refX = toFiniteNumber(config.referenceX)
+    if (refY != null && !refData.some((d) => d.yAxis === refY)) {
+        refData.push({ yAxis: refY, name: config.referenceLabel || `Y = ${refY}` })
+    }
+    if (refX != null && !refData.some((d) => d.xAxis === refX)) {
+        refData.push({ xAxis: refX, name: config.referenceLabel || `X = ${refX}` })
+    }
+    if (refData.length === 0) return undefined
+    return {
+        silent: true,
+        symbol: ['none', 'none'],
+        lineStyle: { color: '#f6c85f', width: 1.5, type: 'dashed' },
+        label: { formatter: '{b}', color: '#f6c85f', fontSize: 10 },
+        data: refData,
+    }
+}
+
 /**
  * Builds an ECharts continuous `visualMap` from numeric values, with optional
- * symmetric diverging centering (`config.centerAt`, e.g. `0`).
+ * symmetric diverging centering (`config.centerAt`, e.g. `0`) and explicit min/max limits.
  */
 export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
     let min = Infinity
@@ -346,16 +393,27 @@ export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
         max = 1
     }
 
+    const explicitMin = toFiniteNumber(config.colorMin)
+    const explicitMax = toFiniteNumber(config.colorMax)
     const centerAt = toFiniteNumber(config.centerAt)
-    let colors = Array.isArray(config.colorRange) ? config.colorRange : SEQUENTIAL_COLORS
+    const rampFromName =
+        typeof config.colorRamp === 'string' && COLOR_RAMPS[config.colorRamp]
+            ? COLOR_RAMPS[config.colorRamp]
+            : null
+    let colors = Array.isArray(config.colorRange)
+        ? config.colorRange
+        : rampFromName || SEQUENTIAL_COLORS
     if (centerAt != null) {
         const maxDist = Math.max(Math.abs(max - centerAt), Math.abs(min - centerAt), 0.001)
         min = Number((centerAt - maxDist).toFixed(4))
         max = Number((centerAt + maxDist).toFixed(4))
-        if (!Array.isArray(config.colorRange)) {
+        if (!Array.isArray(config.colorRange) && !rampFromName) {
             colors = DIVERGING_COLORS
         }
-    } else if (max <= min) {
+    }
+    if (explicitMin != null) min = explicitMin
+    if (explicitMax != null) max = explicitMax
+    if (max <= min) {
         max = min + 1
     }
 

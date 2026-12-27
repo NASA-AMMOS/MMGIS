@@ -548,12 +548,36 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 nextCfg.xField !== prevCfg.xField ||
                 nextCfg.yField !== prevCfg.yField ||
                 nextCfg.valueField !== prevCfg.valueField
-            const merged = {
-                ...prevCfg,
-                ...nextCfg,
-                chartType: nextType,
-                source: nextCfg.source || prevCfg.source || 'geojson',
+            const merged = {}
+            // Preserve non-editor preset bindings only if absent from nextCfg
+            for (const key of [
+                'source',
+                'dataset',
+                'geodataset',
+                'layer',
+                'layers',
+                'subtitle',
+                'units',
+                'timeField',
+                'temporalMode',
+                'colorMap',
+                'seriesOrder',
+                'tooltipFields',
+                'xFieldOptions',
+                'colorFieldOptions',
+            ]) {
+                if (prevCfg[key] !== undefined && nextCfg[key] === undefined) {
+                    merged[key] = prevCfg[key]
+                }
             }
+            for (const [k, v] of Object.entries(nextCfg)) {
+                if (v !== undefined) {
+                    merged[k] = v
+                }
+            }
+            merged.chartType = nextType
+            merged.type = nextType
+            merged.source = nextCfg.source || prevCfg.source || 'geojson'
             if (axisOrTypeChanged) {
                 if (!nextCfg.xLabel) delete merged.xLabel
                 if (!nextCfg.yLabel) delete merged.yLabel
@@ -1041,7 +1065,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             return
         }
 
-        const config = currentItem?.config || {}
         const shownCount = Array.isArray(currentData.rows) ? currentData.rows.length : 0
         const totalCount =
             typeof currentData.totalCount === 'number' && currentData.totalCount > 0

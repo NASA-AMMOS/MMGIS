@@ -505,14 +505,48 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     const time = f.temporal || []
     const numOrCoord = [...nonIdNum, ...(f.virtual || ['$lon', '$lat']), ...idNum]
 
+    const isSameType =
+        !base.chartType && !base.type
+            ? true
+            : (base.chartType || base.type) === type
+
+    const preservedBase = {}
+    if (isSameType && base && typeof base === 'object') {
+        for (const [k, v] of Object.entries(base)) {
+            if (v !== undefined) preservedBase[k] = v
+        }
+    } else if (base && typeof base === 'object') {
+        for (const k of [
+            'source',
+            'dataset',
+            'geodataset',
+            'layer',
+            'layers',
+            'arrayProperty',
+            'includeZero',
+            'scope',
+            'xField',
+            'yField',
+            'colorRange',
+            'centerAt',
+            'xType',
+            'yType',
+            'invertX',
+            'invertY',
+        ]) {
+            if (base[k] !== undefined) preservedBase[k] = base[k]
+        }
+    }
+
     const cfg = {
+        ...preservedBase,
         title: base.title || `${type.charAt(0).toUpperCase() + type.slice(1)} Graph`,
         type,
         chartType: type,
         source: base.source && base.source !== 'features' ? base.source : 'geojson',
         scope: base.scope || 'layer',
-        dimOthers: true,
-        panOnClick: false,
+        dimOthers: base.dimOthers !== undefined ? base.dimOthers : true,
+        panOnClick: base.panOnClick !== undefined ? base.panOnClick : false,
     }
     if (base.arrayProperty) {
         cfg.arrayProperty = base.arrayProperty
@@ -578,12 +612,21 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         cfg.aggregate = 'count'
         cfg.title = base.title || `${formatFieldLabel(cfg.categoryField)} Breakdown`
     } else if (type === 'radar' || type === 'parallel') {
-        cfg.fields =
+        const existingDims =
+            type === 'parallel' && Array.isArray(base.dimensions) && base.dimensions.length >= 2
+                ? base.dimensions
+                : null
+        const existingFields =
             Array.isArray(base.fields) && base.fields.length >= 2
                 ? base.fields
+                : Array.isArray(base.indicators) && base.indicators.length >= 2
+                ? base.indicators
+                : existingDims
+                ? existingDims.map((d) => (typeof d === 'string' ? d : d?.field)).filter(Boolean)
                 : num.slice(0, 6)
-        if (type === 'radar') cfg.indicators = cfg.fields
-        if (type === 'parallel') cfg.dimensions = cfg.fields
+        cfg.fields = existingFields
+        if (type === 'radar') cfg.indicators = base.indicators || cfg.fields
+        if (type === 'parallel') cfg.dimensions = existingDims || cfg.fields
         cfg.title =
             base.title ||
             `${type === 'radar' ? 'Radar' : 'Parallel'} (${cfg.fields.length} fields)`
@@ -601,46 +644,55 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
     } else if (type === 'heatmap') {
         cfg.xField = base.xField || cat[0] || numOrCoord[0] || '$lon'
         cfg.yField = base.yField || cat[1] || numOrCoord[1] || '$lat'
-        cfg.valueField = base.valueField || num[0] || ''
+        cfg.valueField = base.valueField !== undefined ? base.valueField : (isSameType ? undefined : (num[0] || ''))
+        if (!cfg.valueField) delete cfg.valueField
         cfg.title =
             base.title ||
             `${formatFieldLabel(cfg.xField)} × ${formatFieldLabel(cfg.yField)}`
     } else if (type === 'sunburst' || type === 'treemap') {
+        const existingHierarchy =
+            Array.isArray(base.hierarchyFields) && base.hierarchyFields.filter(Boolean).length >= 2
+                ? base.hierarchyFields.filter(Boolean)
+                : null
         const first =
             base.categoryField ||
-            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[0]) ||
+            (existingHierarchy && existingHierarchy[0]) ||
             cat[0] ||
             numOrCoord[0] ||
             ''
         const second =
             base.subCategoryField ||
-            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[1]) ||
+            (existingHierarchy && existingHierarchy[1]) ||
             cat.find((c) => c !== first) ||
             ''
         cfg.categoryField = first
         if (second) cfg.subCategoryField = second
         if (base.valueField) cfg.valueField = base.valueField
-        cfg.hierarchyFields = [first, second].filter(Boolean)
+        cfg.hierarchyFields = existingHierarchy || [first, second].filter(Boolean)
         cfg.title =
             base.title ||
             `${type.charAt(0).toUpperCase() + type.slice(1)} (${cfg.hierarchyFields.join(' → ')})`
     } else if (type === 'sankey') {
+        const existingStages =
+            Array.isArray(base.stageFields) && base.stageFields.filter(Boolean).length >= 2
+                ? base.stageFields.filter(Boolean)
+                : Array.isArray(base.hierarchyFields) && base.hierarchyFields.filter(Boolean).length >= 2
+                ? base.hierarchyFields.filter(Boolean)
+                : null
         const src =
             base.sourceField ||
-            (Array.isArray(base.stageFields) && base.stageFields[0]) ||
-            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[0]) ||
+            (existingStages && existingStages[0]) ||
             cat[0] ||
             ''
         const tgt =
             base.targetField ||
-            (Array.isArray(base.stageFields) && base.stageFields[1]) ||
-            (Array.isArray(base.hierarchyFields) && base.hierarchyFields[1]) ||
+            (existingStages && existingStages[1]) ||
             cat.find((c) => c !== src) ||
             ''
         cfg.sourceField = src
         cfg.targetField = tgt
         if (base.valueField) cfg.valueField = base.valueField
-        cfg.stageFields = [src, tgt].filter(Boolean)
+        cfg.stageFields = existingStages || [src, tgt].filter(Boolean)
         cfg.hierarchyFields = cfg.stageFields
         cfg.title =
             base.title || `Sankey (${cfg.stageFields.join(' → ')})`

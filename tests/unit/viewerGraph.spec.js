@@ -1098,4 +1098,205 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             false
         )
     })
+
+    test('buildDefaultConfigForType preserves saved options and object dimensions on same type', () => {
+        const fields = inspectLayerFields(SAMPLE_FEATURES)
+        const scatterBase = {
+            chartType: 'scatter',
+            xField: 'temp',
+            yField: 'pressure',
+            invertX: true,
+            sizeField: 'elev',
+            yType: 'log',
+            referenceY: 50,
+            enableBrush: true,
+        }
+        const rebuiltScatter = buildDefaultConfigForType('scatter', fields, scatterBase)
+        expect(rebuiltScatter.invertX).toBe(true)
+        expect(rebuiltScatter.sizeField).toBe('elev')
+        expect(rebuiltScatter.yType).toBe('log')
+        expect(rebuiltScatter.referenceY).toBe(50)
+        expect(rebuiltScatter.enableBrush).toBe(true)
+
+        const histBase = { chartType: 'histogram', valueField: 'temp', bins: 15, statLine: 'both' }
+        const rebuiltHist = buildDefaultConfigForType('histogram', fields, histBase)
+        expect(rebuiltHist.bins).toBe(15)
+        expect(rebuiltHist.statLine).toBe('both')
+
+        const parallelBase = {
+            chartType: 'parallel',
+            dimensions: [
+                { field: 'temp', inverse: true, min: 0, max: 30 },
+                { field: 'pressure', type: 'log' },
+            ],
+            lineOpacity: 0.4,
+        }
+        const rebuiltParallel = buildDefaultConfigForType('parallel', fields, parallelBase)
+        expect(rebuiltParallel.dimensions[0]).toMatchObject({ field: 'temp', inverse: true })
+        expect(rebuiltParallel.dimensions[1]).toMatchObject({ field: 'pressure', type: 'log' })
+        expect(rebuiltParallel.lineOpacity).toBe(0.4)
+    })
+
+    test('fixes Heatmap Count aggregation, Boxplot Split By + Tukey outliers, and Parallel labelField', () => {
+        const rows = [
+            { featureId: '1', values: { cat: 'A', grp: 'G1', x: 1, y: 10, lbl: 'Alpha' } },
+            { featureId: '2', values: { cat: 'A', grp: 'G1', x: 1, y: 12, lbl: 'Beta' } },
+            { featureId: '3', values: { cat: 'A', grp: 'G1', x: 1, y: 14, lbl: 'Gamma' } },
+            { featureId: '4', values: { cat: 'A', grp: 'G1', x: 1, y: 15, lbl: 'Delta' } },
+            { featureId: '5', values: { cat: 'A', grp: 'G1', x: 1, y: 100, lbl: 'Outlier' } },
+            { featureId: '6', values: { cat: 'A', grp: 'G2', x: 2, y: 20, lbl: 'Zeta' } },
+            { featureId: '7', values: { cat: 'B', grp: 'G2', x: 2, y: 25, lbl: 'Eta' } },
+        ]
+        const data = { kind: 'tabular', rows }
+
+        // Heatmap Count aggregates duplicate (cat, grp) pairs into a single cell with count=5
+        const hmOpt = defaultGraphRegistry.buildOption('heatmap', data, {}, {
+            xField: 'cat',
+            yField: 'grp',
+            showLabels: true,
+        })
+        const cellAG1 = hmOpt.series[0].data.find((d) => d.featureIds.length === 5)
+        expect(cellAG1).toBeTruthy()
+        expect(cellAG1.value[2]).toBe(5)
+        expect(hmOpt.series[0].label.show).toBe(true)
+
+        // Boxplot Split By creates 2 boxplot series + Tukey outlier scatter series
+        const bpOpt = defaultGraphRegistry.buildOption('boxplot', data, {}, {
+            groupBy: 'cat',
+            valueField: 'y',
+            seriesField: 'grp',
+            showOutliers: true,
+            showCounts: true,
+            horizontal: true,
+        })
+        const bpSeries = bpOpt.series.filter((s) => s.type === 'boxplot')
+        expect(bpSeries.length).toBe(2)
+        const outlierSeries = bpOpt.series.find((s) => s.name === 'Outliers')
+        expect(outlierSeries).toBeTruthy()
+        expect(outlierSeries.data.length).toBeGreaterThanOrEqual(1)
+        expect(bpOpt.yAxis.type).toBe('category')
+        expect(bpOpt.yAxis.axisLabel.formatter('A')).toContain('(n=')
+
+        // Parallel wires labelField, per-axis log, and lineOpacity
+        const parOpt = defaultGraphRegistry.buildOption('parallel', data, {}, {
+            dimensions: [
+                { field: 'x', type: 'log' },
+                { field: 'y', inverse: true },
+            ],
+            labelField: 'lbl',
+            lineOpacity: 0.45,
+            inactiveOpacity: 0.1,
+        })
+        expect(parOpt.parallelAxis[0].type).toBe('log')
+        expect(parOpt.parallelAxis[1].inverse).toBe(true)
+        expect(parOpt.series[0].inactiveOpacity).toBe(0.1)
+        expect(parOpt.series[0].data[0].name).toBe('Alpha')
+    })
+
+    test('supports recommended ECharts options across Line, Bar, Histogram, Pie, Radar, Polar, Sunburst, Treemap, and Sankey', () => {
+        const rows = [
+            { featureId: '1', values: { x: 1, y1: 10, y2: 100, c1: 'A', c2: 'X', c3: 'P', ang: 10, mag: 5 } },
+            { featureId: '2', values: { x: 2, y1: 20, y2: 200, c1: 'B', c2: 'Y', c3: 'Q', ang: 90, mag: 15 } },
+            { featureId: '3', values: { x: 3, y1: 30, y2: 300, c1: 'C', c2: 'X', c3: 'P', ang: 180, mag: 25 } },
+            { featureId: '4', values: { x: 4, y1: 40, y2: 400, c1: 'D', c2: 'Z', c3: 'R', ang: 270, mag: 10 } },
+        ]
+        const data = { kind: 'tabular', rows }
+
+        const lineOpt = defaultGraphRegistry.buildOption('line', data, {}, {
+            xField: 'x',
+            yField: 'y1',
+            yFields: ['y1', 'y2'],
+            dualYAxis: true,
+            connectNulls: true,
+            step: 'middle',
+            sampling: 'lttb',
+            referenceY: 25,
+        })
+        expect(Array.isArray(lineOpt.yAxis)).toBe(true)
+        expect(lineOpt.yAxis.length).toBe(2)
+        expect(lineOpt.series[1].yAxisIndex).toBe(1)
+        expect(lineOpt.series[0].connectNulls).toBe(true)
+        expect(lineOpt.series[0].step).toBe('middle')
+        expect(lineOpt.series[0].sampling).toBe('lttb')
+
+        const barOpt = defaultGraphRegistry.buildOption('bar', data, {}, {
+            groupBy: 'c1',
+            yField: 'y1',
+            sortBy: 'valueDesc',
+            topN: 2,
+            horizontal: true,
+            showLabels: true,
+            enableBrush: true,
+        })
+        expect(barOpt.yAxis.data).toEqual(['D', 'C'])
+        expect(barOpt.series[0].label.show).toBe(true)
+        expect(barOpt.brush).toBeTruthy()
+
+        const histOpt = defaultGraphRegistry.buildOption('histogram', data, {}, {
+            valueField: 'y1',
+            statLine: 'both',
+            enableBrush: true,
+        })
+        expect(histOpt.series[0].markLine.data.length).toBe(2)
+        expect(histOpt.brush).toBeTruthy()
+
+        const pieOpt = defaultGraphRegistry.buildOption('pie', data, {}, {
+            categoryField: 'c1',
+            valueField: 'y1',
+            maxSlices: 2,
+            showPercentLabels: true,
+            minAngle: 5,
+        })
+        expect(pieOpt.series[0].data.some((s) => s.name === 'Other')).toBe(true)
+        expect(pieOpt.series[0].label.formatter).toBe('{b}: {c} ({d}%)')
+        expect(pieOpt.series[0].minAngle).toBe(5)
+
+        const radarOpt = defaultGraphRegistry.buildOption('radar', data, {}, {
+            indicators: ['y1', 'y2'],
+            radarShape: 'circle',
+            indicatorMin: 0,
+            indicatorMax: 500,
+        })
+        expect(radarOpt.radar.shape).toBe('circle')
+        expect(radarOpt.radar.indicator[0].max).toBe(500)
+
+        const polarOpt = defaultGraphRegistry.buildOption('polar', data, {}, {
+            angleField: 'ang',
+            valueField: 'mag',
+            aggregate: 'percent',
+            touchingPetals: true,
+            radiusMax: 100,
+        })
+        expect(polarOpt.radiusAxis.max).toBe(100)
+        expect(polarOpt.series[0].barCategoryGap).toBe(0)
+
+        const tmOpt = defaultGraphRegistry.buildOption('treemap', data, {}, {
+            hierarchyFields: ['c1', 'c2', 'c3'],
+            valueField: 'y1',
+            colorField: 'y2',
+            upperLabel: true,
+            leafDepth: 2,
+        })
+        expect(tmOpt.series[0].visualDimension).toBe(1)
+        expect(tmOpt.series[0].upperLabel.show).toBe(true)
+        expect(tmOpt.series[0].leafDepth).toBe(2)
+        expect(tmOpt.visualMap).toBeTruthy()
+
+        const skOpt = defaultGraphRegistry.buildOption('sankey', data, {}, {
+            stageFields: ['c1', 'c2', 'c3'],
+            orient: 'vertical',
+            linkColor: 'source',
+            maxNodesPerStage: 10,
+        })
+        expect(skOpt.series[0].orient).toBe('vertical')
+        expect(skOpt.series[0].lineStyle.color).toBe('source')
+        expect(typeof skOpt.tooltip.formatter).toBe('function')
+        const edgeTip = skOpt.tooltip.formatter({
+            dataType: 'edge',
+            value: 1,
+            data: { source: '0:A', target: '1:X' },
+        })
+        expect(edgeTip).toContain('A → X')
+        expect(edgeTip).not.toContain('0:A')
+    })
 })

@@ -11,6 +11,7 @@ import {
     defaultResolveMatchIds,
     resolveComparisonGroups,
     buildContinuousVisualMap,
+    buildReferenceMarkLine,
     ensureVisibleColor,
     getGraphThemeColors,
     formatFieldLabel,
@@ -87,7 +88,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
         }
     }
 
-    let markLine
+    let markLine = buildReferenceMarkLine(config)
     if (config.referenceLine === 'diagonal' || config.referenceLine === 'y=x') {
         const finiteXs = allRows.map((r) => toFiniteNumber(getProp(r.values, xField))).filter((v) => v != null)
         const finiteYs = allRows.map((r) => toFiniteNumber(getProp(r.values, yField))).filter((v) => v != null)
@@ -95,30 +96,14 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             const lo = Math.max(Math.min(...finiteXs), Math.min(...finiteYs))
             const hi = Math.min(Math.max(...finiteXs), Math.max(...finiteYs))
             if (hi > lo) {
+                const diagData = [{ coord: [lo, lo] }, { coord: [hi, hi] }]
                 markLine = {
                     silent: true,
                     symbol: ['none', 'none'],
                     lineStyle: { color: '#f6c85f', width: 1.5, type: 'dashed' },
                     label: { formatter: `${yField} = ${xField}`, color: '#f6c85f', fontSize: 10 },
-                    data: [[{ coord: [lo, lo] }, { coord: [hi, hi] }]],
+                    data: [...(markLine?.data || []), diagData],
                 }
-            }
-        }
-    } else if (config.referenceLine && typeof config.referenceLine === 'object') {
-        const refData = []
-        if (config.referenceLine.yAxis != null) {
-            refData.push({ yAxis: config.referenceLine.yAxis, name: config.referenceLine.label || '' })
-        }
-        if (config.referenceLine.xAxis != null) {
-            refData.push({ xAxis: config.referenceLine.xAxis, name: config.referenceLine.label || '' })
-        }
-        if (refData.length > 0) {
-            markLine = {
-                silent: true,
-                symbol: ['none', 'none'],
-                lineStyle: { color: '#f6c85f', width: 1.5, type: 'dashed' },
-                label: { color: '#f6c85f', fontSize: 10 },
-                data: refData,
             }
         }
     }
@@ -131,9 +116,11 @@ export function buildScatterOption(data, selection = {}, config = {}) {
         for (const row of groupEntry.rows) {
             const rawX = getProp(row.values, xField)
             const rawY = getProp(row.values, yField)
-            const x = xType === 'value' ? toFiniteNumber(rawX) : rawX
-            const y = yType === 'value' ? toFiniteNumber(rawY) : rawY
+            const x = xType === 'value' || xType === 'log' ? toFiniteNumber(rawX) : rawX
+            const y = yType === 'value' || yType === 'log' ? toFiniteNumber(rawY) : rawY
             if (x == null || y == null) continue
+            if (xType === 'log' && x <= 0) continue
+            if (yType === 'log' && y <= 0) continue
             totalPlotted++
 
             const baseSize = computeSymbolSize(row)
@@ -234,6 +221,13 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             },
         },
         visualMap,
+        dataZoom:
+            config.enableDataZoom === true && config.enableBrush !== true
+                ? [
+                      { type: 'inside', xAxisIndex: 0 },
+                      { type: 'inside', yAxisIndex: 0 },
+                  ]
+                : undefined,
         brush:
             config.enableBrush === true
                 ? {

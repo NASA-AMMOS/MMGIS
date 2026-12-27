@@ -30,9 +30,10 @@ function normalizeDimensions(raw) {
                     return {
                         field,
                         label: entry.label || null,
+                        type: entry.type === 'log' ? 'log' : undefined,
                         inverse: Boolean(entry.inverse),
-                        min: entry.min != null ? Number(entry.min) : undefined,
-                        max: entry.max != null ? Number(entry.max) : undefined,
+                        min: entry.min != null && entry.min !== '' ? Number(entry.min) : undefined,
+                        max: entry.max != null && entry.max !== '' ? Number(entry.max) : undefined,
                     }
                 }
                 return null
@@ -53,13 +54,24 @@ export function buildParallelOption(data, selection = {}, config = {}) {
     const compGroups = resolveComparisonGroups(data, selection)
     const colorField = config.colorField || null
     const seriesField = config.seriesField || null
+    const labelField = config.labelField || null
     const colorDimIndex = colorField ? dims.indexOf(colorField) : -1
+
+    const lineOpacity = toFiniteNumber(config.lineOpacity)
+    const inactiveOpacity = toFiniteNumber(config.inactiveOpacity)
+    const baseOpacity =
+        lineOpacity != null && lineOpacity > 0 && lineOpacity <= 1 ? lineOpacity : 0.65
+    const dimOpacity =
+        inactiveOpacity != null && inactiveOpacity >= 0 && inactiveOpacity <= 1
+            ? inactiveOpacity
+            : 0.22
 
     const theme = getGraphThemeColors()
     const parallelAxis = dimSpecs.map((spec, idx) => ({
         dim: idx,
+        type: spec.type === 'log' ? 'log' : 'value',
         name: formatFieldLabel(spec.field, spec.label || spec.field, config),
-        scale: config.scale !== false,
+        scale: spec.type === 'log' ? undefined : config.scale !== false,
         inverse: spec.inverse || undefined,
         min: Number.isFinite(spec.min) ? spec.min : undefined,
         max: Number.isFinite(spec.max) ? spec.max : undefined,
@@ -82,16 +94,24 @@ export function buildParallelOption(data, selection = {}, config = {}) {
     const mapRow = (row, colorOverride) => {
         const isActive = activeIds.has(row.featureId)
         const isHovered = hoveredIds.has(row.featureId)
-        const vals = dims.map((dim) => {
-            const raw = getProp(row.values, dim)
+        const vals = dimSpecs.map((spec) => {
+            const raw = getProp(row.values, spec.field)
             if (raw == null || raw === '') return null
             const num = toFiniteNumber(raw)
-            return num != null ? num : raw
+            if (num != null) {
+                if (spec.type === 'log' && num <= 0) return null
+                return num
+            }
+            return raw
         })
         if (isNumericColor && colorDimIndex === -1) {
             vals.push(toFiniteNumber(getProp(row.values, colorField)))
         }
+        const rowLabel = labelField
+            ? getProp(row.values, labelField)
+            : null
         return {
+            name: rowLabel != null && String(rowLabel).trim() !== '' ? String(rowLabel) : undefined,
             value: vals,
             featureId: row.featureId,
             lineStyle:
@@ -105,19 +125,19 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                     ? {
                           color: colorOverride,
                           width: 1.3,
-                          opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
+                          opacity: activeIds.size > 0 && !compGroups ? dimOpacity : baseOpacity,
                       }
                     : isNumericColor
                     ? {
                           width: 1.3,
-                          opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
+                          opacity: activeIds.size > 0 && !compGroups ? dimOpacity : baseOpacity,
                       }
                     : {
                           color: row.mapColor
                               ? ensureVisibleColor(row.mapColor)
                               : '#08aeea',
                           width: 1.3,
-                          opacity: activeIds.size > 0 && !compGroups ? 0.22 : 0.65,
+                          opacity: activeIds.size > 0 && !compGroups ? dimOpacity : baseOpacity,
                       },
         }
     }
@@ -163,7 +183,8 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                 name: key,
                 type: 'parallel',
                 smooth: Boolean(config.smooth),
-                lineStyle: { color: col, width: 1.3, opacity: 0.65 },
+                inactiveOpacity: dimOpacity,
+                lineStyle: { color: col, width: 1.3, opacity: baseOpacity },
                 data: grouped.get(key).map((row) => mapRow(row, col)),
             }
         })
@@ -173,6 +194,8 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                 name: config.title || 'Parallel',
                 type: 'parallel',
                 smooth: Boolean(config.smooth),
+                inactiveOpacity: dimOpacity,
+                lineStyle: { width: 1.3, opacity: baseOpacity },
                 data: rows.map((row) => mapRow(row, null)),
             },
         ]
@@ -184,8 +207,22 @@ export function buildParallelOption(data, selection = {}, config = {}) {
         visualMap = buildContinuousVisualMap(colorVals, config, dimIdx)
     }
 
+    const baseOpt = baseThemeOption(config)
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
+        tooltip: {
+            ...baseOpt.tooltip,
+            trigger: 'item',
+            formatter: (params) => {
+                const vals = Array.isArray(params?.value) ? params.value : []
+                const header = params?.name || params?.seriesName || 'Feature'
+                const lines = dimSpecs.map((spec, idx) => {
+                    const v = vals[idx]
+                    return `${spec.label || spec.field}: <b>${v != null ? v : '—'}</b>`
+                })
+                return `<strong>${header}</strong><br/>${lines.join('<br/>')}`
+            },
+        },
         visualMap,
         legend:
             seriesList.length > 1

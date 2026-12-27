@@ -8,6 +8,7 @@ import {
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
     resolveComparisonGroups,
+    buildReferenceMarkLine,
     getGraphThemeColors,
 } from '../../GraphHelpers.js'
 
@@ -83,8 +84,49 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
         }
     }
 
+    const isLogY = config.yType === 'log'
+    const statMarkData = []
+    if (config.statLine && parsedGroups.length > 0 && width > 0 && labels.length > 0) {
+        const vals = parsedGroups[parsedGroups.length - 1].items.map((it) => it.val)
+        if (vals.length > 0) {
+            const toBinIdx = (v) =>
+                Math.max(0, Math.min(binCount - 1, Math.floor((v - binStart) / width)))
+            if (config.statLine === 'mean' || config.statLine === 'both') {
+                const meanVal = vals.reduce((a, b) => a + b, 0) / vals.length
+                statMarkData.push({
+                    xAxis: toBinIdx(meanVal),
+                    name: `Mean ${Number(meanVal.toFixed(2))}`,
+                })
+            }
+            if (config.statLine === 'median' || config.statLine === 'both') {
+                const sorted = [...vals].sort((a, b) => a - b)
+                const mid = Math.floor(sorted.length / 2)
+                const medVal =
+                    sorted.length % 2 === 0
+                        ? (sorted[mid - 1] + sorted[mid]) / 2
+                        : sorted[mid]
+                statMarkData.push({
+                    xAxis: toBinIdx(medVal),
+                    name: `Median ${Number(medVal.toFixed(2))}`,
+                })
+            }
+        }
+    }
+    const refMark = buildReferenceMarkLine(config)
+    const combinedMarkData = [...statMarkData, ...(refMark?.data || [])]
+    const markLine =
+        combinedMarkData.length > 0
+            ? {
+                  silent: true,
+                  symbol: ['none', 'none'],
+                  lineStyle: { color: '#f6c85f', width: 1.5, type: 'dashed' },
+                  label: { formatter: '{b}', color: '#f6c85f', fontSize: 10 },
+                  data: combinedMarkData,
+              }
+            : undefined
+
     const isMulti = parsedGroups.length > 1
-    const seriesList = parsedGroups.map((g) => {
+    const seriesList = parsedGroups.map((g, gIdx) => {
         const bins = labels.map(() => ({ featureIds: [], hasActive: false }))
         for (const item of g.items) {
             let idx = width > 0 ? Math.floor((item.val - binStart) / width) : 0
@@ -98,10 +140,12 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
             name: g.label,
             type: 'bar',
             barCategoryGap: isMulti ? '14%' : '6%',
+            markLine: gIdx === 0 ? markLine : undefined,
             itemStyle: g.color ? { color: g.color, opacity: 0.78 } : undefined,
             data: bins.map((b) => {
                 const count = b.featureIds.length
-                const val = usePercent ? Number(((count / denom) * 100).toFixed(2)) : count
+                const rawVal = usePercent ? Number(((count / denom) * 100).toFixed(2)) : count
+                const val = isLogY && rawVal <= 0 ? null : rawVal
                 return {
                     value: val,
                     rawCount: count,
@@ -125,7 +169,7 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
     )
     axes.xAxis.data = labels
     axes.xAxis.axisLabel = { ...axes.xAxis.axisLabel, rotate: labels.length > 8 ? 30 : 0 }
-    if (!usePercent) {
+    if (!usePercent && !isLogY) {
         axes.yAxis.minInterval = 1
     }
 
@@ -146,6 +190,16 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
         },
+        brush:
+            config.enableBrush === true
+                ? {
+                      toolbox: [],
+                      xAxisIndex: 0,
+                      yAxisIndex: 0,
+                      inBrush: { colorAlpha: 1 },
+                      outOfBrush: { colorAlpha: 0.2 },
+                  }
+                : undefined,
         legend:
             seriesList.length > 1
                 ? {

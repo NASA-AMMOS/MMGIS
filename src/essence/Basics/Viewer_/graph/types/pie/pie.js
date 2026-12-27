@@ -2,6 +2,7 @@ import meta from './pie.json'
 import {
     HIGHLIGHT_COLOR,
     baseThemeOption,
+    toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
     groupAndAggregateRows,
@@ -19,7 +20,36 @@ export function buildPieOption(data, selection = {}, config = {}) {
         : 'count'
     const activeIds = getActiveFeatureIdSet(selection, config)
 
-    const grouped = groupAndAggregateRows(rows, catField, valField, aggMode)
+    let grouped = groupAndAggregateRows(rows, catField, valField, aggMode)
+    const maxSlices = toFiniteNumber(config.maxSlices)
+    const otherPct = toFiniteNumber(config.otherThreshold)
+    if ((maxSlices != null && maxSlices > 0) || (otherPct != null && otherPct > 0)) {
+        const sorted = [...grouped].sort((a, b) => b.value - a.value)
+        const total = sorted.reduce((acc, b) => acc + (b.value > 0 ? b.value : 0), 0) || 1
+        const kept = []
+        const folded = []
+        sorted.forEach((b, idx) => {
+            const pct = (b.value / total) * 100
+            const exceedsCount = maxSlices != null && maxSlices > 0 && idx >= Math.round(maxSlices)
+            const belowPct = otherPct != null && otherPct > 0 && pct < otherPct
+            if (exceedsCount || belowPct) {
+                folded.push(b)
+            } else {
+                kept.push(b)
+            }
+        })
+        if (folded.length > 1) {
+            kept.push({
+                name: 'Other',
+                value: Number(folded.reduce((acc, b) => acc + b.value, 0).toFixed(4)),
+                count: folded.reduce((acc, b) => acc + b.count, 0),
+                featureIds: folded.flatMap((b) => b.featureIds),
+                mapColor: null,
+            })
+            grouped = kept
+        }
+    }
+
     const slices = grouped.map((b) => {
         const hasActive = b.featureIds.some((id) => activeIds.has(id))
         return {
@@ -39,6 +69,8 @@ export function buildPieOption(data, selection = {}, config = {}) {
         }
     })
 
+    const minAngle = toFiniteNumber(config.minAngle)
+    const minShowLabelAngle = toFiniteNumber(config.minShowLabelAngle)
     const theme = getGraphThemeColors()
     const baseOpt = baseThemeOption(config)
     return {
@@ -61,11 +93,17 @@ export function buildPieOption(data, selection = {}, config = {}) {
                 center: ['50%', '46%'],
                 avoidLabelOverlap: true,
                 selectedMode: 'single',
+                minAngle: minAngle != null && minAngle >= 0 ? minAngle : undefined,
+                minShowLabelAngle:
+                    minShowLabelAngle != null && minShowLabelAngle >= 0
+                        ? minShowLabelAngle
+                        : undefined,
                 label: {
                     color: theme.text,
                     fontSize: 11,
                     overflow: 'truncate',
-                    width: 84,
+                    width: config.showPercentLabels ? 120 : 84,
+                    formatter: config.showPercentLabels ? '{b}: {c} ({d}%)' : undefined,
                 },
                 labelLine: { length: 10, length2: 8 },
                 data: slices,

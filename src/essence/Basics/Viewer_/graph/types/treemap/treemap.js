@@ -6,6 +6,7 @@ import {
     toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
+    buildContinuousVisualMap,
 } from '../../GraphHelpers.js'
 import { resolveTreeMatchIds } from '../tree/tree.js'
 
@@ -29,10 +30,86 @@ function decorateTreeNodes(node, activeIds) {
     return out
 }
 
+function buildMultiLevelTreemapNodes(rows, fields, valField, colorField, activeIds) {
+    const rootMap = new Map()
+    const colorSamples = []
+
+    const ensureBucket = (map, name) => {
+        if (!map.has(name)) {
+            map.set(name, {
+                name,
+                value: 0,
+                colorSum: 0,
+                colorCount: 0,
+                featureIds: [],
+                hasActive: false,
+                children: new Map(),
+            })
+        }
+        return map.get(name)
+    }
+
+    for (const row of rows) {
+        const raw = valField ? toFiniteNumber(getProp(row.values, valField)) : 1
+        const weight = raw != null && raw > 0 ? raw : 1
+        const cVal = colorField ? toFiniteNumber(getProp(row.values, colorField)) : null
+        if (cVal != null) colorSamples.push(cVal)
+        const isAct = activeIds.has(row.featureId)
+
+        let curMap = rootMap
+        for (let i = 0; i < fields.length; i++) {
+            const rawName = getProp(row.values, fields[i])
+            const name =
+                rawName != null && String(rawName).trim() !== ''
+                    ? String(rawName).trim()
+                    : 'Other'
+            const bucket = ensureBucket(curMap, name)
+            bucket.value += weight
+            if (cVal != null) {
+                bucket.colorSum += cVal
+                bucket.colorCount += 1
+            }
+            bucket.featureIds.push(row.featureId)
+            if (isAct) bucket.hasActive = true
+            curMap = bucket.children
+        }
+    }
+
+    const useColorMetric = Boolean(colorField) && colorSamples.length > 0
+    const toNodes = (map) =>
+        Array.from(map.values()).map((b) => {
+            const sizeVal = Number(b.value.toFixed(4))
+            const meanColor =
+                useColorMetric && b.colorCount > 0
+                    ? Number((b.colorSum / b.colorCount).toFixed(4))
+                    : null
+            const node = {
+                name: b.name,
+                value: useColorMetric ? [sizeVal, meanColor ?? 0] : sizeVal,
+                featureIds: b.featureIds,
+                itemStyle: b.hasActive
+                    ? { borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
+                    : undefined,
+            }
+            if (b.children.size > 0) {
+                node.children = toNodes(b.children)
+            }
+            return node
+        })
+
+    return {
+        nodes: toNodes(rootMap),
+        useColorMetric,
+        colorSamples,
+    }
+}
+
 export function buildTreemapOption(data, selection = {}, config = {}) {
     const activeIds = getActiveFeatureIdSet(selection, config)
     const isTreeSource = data?.kind === 'tree' && Boolean(data.root)
     let nodes = []
+    let useColorMetric = false
+    let visualMap
 
     if (isTreeSource) {
         const rawNodes = Array.isArray(data.root.children)
@@ -44,86 +121,60 @@ export function buildTreemapOption(data, selection = {}, config = {}) {
         const hierarchy = Array.isArray(config.hierarchyFields)
             ? config.hierarchyFields.filter(Boolean)
             : []
-        const catField =
-            config.categoryField || hierarchy[0] || config.xField
-        const subField =
-            config.subCategoryField ||
-            hierarchy[1] ||
-            config.seriesField ||
-            null
+        const fields =
+            hierarchy.length >= 2
+                ? hierarchy
+                : [
+                      config.categoryField || hierarchy[0] || config.xField,
+                      config.subCategoryField || hierarchy[1] || config.seriesField || null,
+                  ].filter(Boolean)
         const valField = config.valueField || config.yField || null
+        const colorField = config.colorField || null
 
-        const groups = new Map()
-        for (const row of rows) {
-            const cat = String(getProp(row.values, catField) ?? 'Other')
-            const raw = valField ? toFiniteNumber(getProp(row.values, valField)) : 1
-            const weight = raw != null && raw > 0 ? raw : 1
-            if (!groups.has(cat)) {
-                groups.set(cat, {
-                    name: cat,
-                    value: 0,
-                    featureIds: [],
-                    hasActive: false,
-                    children: new Map(),
-                })
-            }
-            const g = groups.get(cat)
-            g.value += weight
-            g.featureIds.push(row.featureId)
-            if (activeIds.has(row.featureId)) g.hasActive = true
-
-            if (subField) {
-                const sub = String(getProp(row.values, subField) ?? 'Other')
-                if (!g.children.has(sub)) {
-                    g.children.set(sub, {
-                        name: sub,
-                        value: 0,
-                        featureIds: [],
-                        hasActive: false,
-                    })
-                }
-                const s = g.children.get(sub)
-                s.value += weight
-                s.featureIds.push(row.featureId)
-                if (activeIds.has(row.featureId)) s.hasActive = true
+        if (fields.length > 0) {
+            const built = buildMultiLevelTreemapNodes(
+                rows,
+                fields,
+                valField,
+                colorField,
+                activeIds
+            )
+            nodes = built.nodes
+            useColorMetric = built.useColorMetric
+            if (useColorMetric) {
+                visualMap = buildContinuousVisualMap(built.colorSamples, config, 1)
             }
         }
-
-        nodes = Array.from(groups.values()).map((g) => {
-            const node = {
-                name: g.name,
-                value: Number(g.value.toFixed(4)),
-                featureIds: g.featureIds,
-                itemStyle: g.hasActive
-                    ? { borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
-                    : undefined,
-            }
-            if (g.children.size > 0) {
-                node.children = Array.from(g.children.values()).map((s) => ({
-                    name: s.name,
-                    value: Number(s.value.toFixed(4)),
-                    featureIds: s.featureIds,
-                    itemStyle: s.hasActive
-                        ? { borderColor: HIGHLIGHT_COLOR, borderWidth: 2 }
-                        : undefined,
-                }))
-            }
-            return node
-        })
     }
+
+    const leafDepth = toFiniteNumber(config.leafDepth)
+    const hasDrill = isTreeSource || (leafDepth != null && leafDepth >= 1)
 
     return {
         ...baseThemeOption(config),
+        visualMap,
         series: [
             {
                 name: config.title || 'Treemap',
                 type: 'treemap',
                 top: config.title ? 38 : 12,
-                bottom: isTreeSource ? 28 : 12,
+                bottom: hasDrill ? 28 : 12,
                 left: 12,
-                right: 12,
+                right: visualMap ? 72 : 12,
                 roam: false,
-                breadcrumb: { show: isTreeSource },
+                leafDepth: leafDepth != null && leafDepth >= 1 ? Math.round(leafDepth) : undefined,
+                visualDimension: useColorMetric ? 1 : undefined,
+                colorMappingBy: useColorMetric ? 'value' : undefined,
+                breadcrumb: { show: hasDrill },
+                upperLabel: config.upperLabel
+                    ? {
+                          show: true,
+                          height: 20,
+                          color: '#ffffff',
+                          fontSize: 10,
+                          backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                      }
+                    : undefined,
                 label: { color: '#fff', fontSize: 11 },
                 data: nodes,
             },

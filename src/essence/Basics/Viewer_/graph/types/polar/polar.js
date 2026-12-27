@@ -53,6 +53,22 @@ export function buildPolarOption(data, selection = {}, config = {}) {
 
     // Center sector 0 ('N' / '0°') due north at 12 o'clock
     const startAngle = 90 + sectorSize / 2
+    const aggMode = config.aggregate || 'sum'
+    const barGap = config.touchingPetals ? 0 : undefined
+    const radiusMax = toFiniteNumber(config.radiusMax)
+
+    const finalizeCell = (cell, grandTotal) => {
+        if (aggMode === 'mean') {
+            return cell.count > 0 ? cell.value / cell.count : 0
+        }
+        if (aggMode === 'max') {
+            return Number.isFinite(cell.max) ? cell.max : 0
+        }
+        if (aggMode === 'percent') {
+            return grandTotal > 0 ? (cell.value / grandTotal) * 100 : 0
+        }
+        return cell.value
+    }
 
     let series
     if (stackField) {
@@ -61,7 +77,13 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             if (!bandMap.has(bandName)) {
                 bandMap.set(
                     bandName,
-                    labels.map(() => ({ value: 0, featureIds: [], hasActive: false }))
+                    labels.map(() => ({
+                        value: 0,
+                        count: 0,
+                        max: -Infinity,
+                        featureIds: [],
+                        hasActive: false,
+                    }))
                 )
             }
             return bandMap.get(bandName)
@@ -76,6 +98,7 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             }
         }
 
+        let grandTotal = 0
         for (const row of rows) {
             const rawAngle = toFiniteNumber(getProp(row.values, angleField))
             if (rawAngle == null) continue
@@ -93,6 +116,9 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             const weight = rawVal != null ? rawVal : 1
             const cell = ensureBand(bandName)[idx]
             cell.value += weight
+            cell.count += 1
+            if (weight > cell.max) cell.max = weight
+            grandTotal += weight
             cell.featureIds.push(row.featureId)
             if (activeIds.has(row.featureId)) cell.hasActive = true
         }
@@ -101,9 +127,10 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             name: bandName,
             type: 'bar',
             stack: 'polar-stack',
+            barCategoryGap: barGap,
             coordinateSystem: 'polar',
             data: cells.map((b) => ({
-                value: Number(b.value.toFixed(4)),
+                value: Number(finalizeCell(b, grandTotal).toFixed(4)),
                 featureIds: b.featureIds,
                 itemStyle: b.hasActive
                     ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
@@ -114,10 +141,13 @@ export function buildPolarOption(data, selection = {}, config = {}) {
         const buckets = labels.map((label) => ({
             label,
             value: 0,
+            count: 0,
+            max: -Infinity,
             featureIds: [],
             hasActive: false,
         }))
 
+        let grandTotal = 0
         for (const row of rows) {
             const rawAngle = toFiniteNumber(getProp(row.values, angleField))
             if (rawAngle == null) continue
@@ -126,17 +156,21 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             const rawVal = valField ? toFiniteNumber(getProp(row.values, valField)) : 1
             const weight = rawVal != null ? rawVal : 1
             buckets[idx].value += weight
+            buckets[idx].count += 1
+            if (weight > buckets[idx].max) buckets[idx].max = weight
+            grandTotal += weight
             buckets[idx].featureIds.push(row.featureId)
             if (activeIds.has(row.featureId)) buckets[idx].hasActive = true
         }
 
         series = [
             {
-                name: valField || 'Count',
+                name: valField ? `${valField} (${aggMode})` : aggMode === 'percent' ? '%' : 'Count',
                 type: 'bar',
+                barCategoryGap: barGap,
                 coordinateSystem: 'polar',
                 data: buckets.map((b) => ({
-                    value: Number(b.value.toFixed(4)),
+                    value: Number(finalizeCell(b, grandTotal).toFixed(4)),
                     featureIds: b.featureIds,
                     itemStyle: b.hasActive
                         ? { color: HIGHLIGHT_COLOR, borderColor: '#fff', borderWidth: 1.5 }
@@ -168,6 +202,7 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             axisLabel: { color: theme.axisLabel, fontSize: 10 },
         },
         radiusAxis: {
+            max: radiusMax != null && radiusMax > 0 ? radiusMax : undefined,
             axisLine: { lineStyle: { color: theme.axisLine } },
             axisLabel: { color: theme.mutedText, fontSize: 10 },
             splitLine: { lineStyle: { color: theme.splitLine } },
