@@ -34,8 +34,13 @@ export function sameFeature(a, b) {
  * layer can deselect its feature, unlike the user clearing the selection.
  *
  * @param {object} L_
+ * @param {string[]} layerNames - the layers that reloaded
  * @returns {object|null} as L_.activeFeature
  */
-export function getReloadedActiveFeature(L_) {
-    return L_.activeFeature || L_._deselectedByReload || null
+export function takeReloadedActiveFeature(L_, layerNames) {
+    const active = L_.activeFeature || L_._deselectedByReload
+    if (!active || !layerNames.includes(active.layerName)) return null
+    // Only for this reload, even if the feature turns out to be gone
+    L_._deselectedByReload = null
+    return active
 }

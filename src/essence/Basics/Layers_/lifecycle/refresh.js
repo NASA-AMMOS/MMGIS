@@ -1,4 +1,4 @@
-import { getReloadedActiveFeature } from '../features/identity'
+import { takeReloadedActiveFeature } from '../features/identity'
 
 /**
  * Re-acquire a layer's data — the supported way for a plugin to see a change it
@@ -90,7 +90,7 @@ export async function requeryLayers(L_, layerNames) {
         })
     )
 
-    const active = getReloadedActiveFeature(L_)
-    if (active && names.includes(active.layerName))
+    const active = takeReloadedActiveFeature(L_, names)
+    if (active)
         L_.selectFeature(active.layerName, active.feature)
 }

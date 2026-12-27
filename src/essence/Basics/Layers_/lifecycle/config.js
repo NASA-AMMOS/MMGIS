@@ -1,7 +1,7 @@
 import F_ from '../../Formulae_/Formulae_'
 import LayerInterface from '../interface/LayerInterface'
 import LayerTypeRegistry from '../registry/LayerTypeRegistry'
-import { getReloadedActiveFeature } from '../features/identity'
+import { takeReloadedActiveFeature } from '../features/identity'
 
 import $ from 'jquery'
 
@@ -150,8 +150,10 @@ export async function parseConfig(L_, configData, urlOnLayers) {
                                 true
                             )
                             // Reselect activeFeature
-                            const active = getReloadedActiveFeature(L_)
-                            if (active?.layerName === d[i].name)
+                            const active = takeReloadedActiveFeature(L_, [
+                                d[i].name,
+                            ])
+                            if (active)
                                 L_.selectFeature(active.layerName, active.feature)
                         }
                     },

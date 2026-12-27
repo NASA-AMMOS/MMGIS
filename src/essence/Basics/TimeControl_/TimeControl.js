@@ -5,7 +5,7 @@ import $ from 'jquery'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
 import Map_ from '../Map_/Map_'
-import { getReloadedActiveFeature } from '../Layers_/features/identity'
+import { takeReloadedActiveFeature } from '../Layers_/features/identity'
 import LayerInterface from '../Layers_/interface/LayerInterface'
 import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
 import MapRenderer from '../Map_/MapRenderer'
@@ -388,7 +388,7 @@ var TimeControl = {
         await Promise.allSettled(reloadPromises)
 
         let savedActiveFeature = null
-        const active = getReloadedActiveFeature(L_)
+        const active = takeReloadedActiveFeature(L_, reloadedLayers)
 
         // Save active feature if it belongs to a time-enabled layer
         if (active) {
