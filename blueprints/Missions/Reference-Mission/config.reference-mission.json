@@ -482,41 +482,7 @@
                           }
                         }
                       ]
-                    },
-                    "datasetLinks": [
-                      {
-                        "dataset": "reference_mission_borehole_logs",
-                        "column": "name",
-                        "prop": "name",
-                        "type": "data",
-                        "displayProp": "Borehole Assay Logs"
-                      }
-                    ],
-                    "graphs": [
-                      {
-                        "title": "Borehole Depth Profile (Array)",
-                        "chartType": "line",
-                        "source": "geojson",
-                        "scope": "feature",
-                        "arrayProperty": "depth_profile",
-                        "xField": "sample_m",
-                        "yField": "temp_c",
-                        "xLabel": "Sample Depth (m)",
-                        "yLabel": "Temperature (°C)"
-                      },
-                      {
-                        "title": "Assay Logs (Postgres Dataset)",
-                        "chartType": "line",
-                        "source": "geojson",
-                        "scope": "feature",
-                        "arrayProperty": "_dataset.results",
-                        "xField": "sample_depth_m",
-                        "yField": "porosity_pct",
-                        "xLabel": "Sample Depth (m)",
-                        "yLabel": "Porosity (%)"
-                      }
-                    ],
-                    "customGraphsEnabled": true
+                    }
                   }
                 }
               ],
@@ -1656,8 +1622,7 @@
                     "connectAllPoints": false
                   }
                 },
-                "hideMainFeature": false,
-                "customGraphsEnabled": true
+                "hideMainFeature": false
               },
               "description": "Search stress fixture: 1200 points with unique `name` values (geo_0000..geo_1199). Global Search autocomplete must reach every value, including those beyond the old 1000-row sample."
             }
@@ -2896,21 +2861,7 @@
                         "connectAllPoints": false
                       }
                     },
-                    "hideMainFeature": true,
-                    "graphs": [
-                      {
-                        "title": "Traverse Elevation Profile (coord_properties)",
-                        "chartType": "line",
-                        "source": "geojson",
-                        "scope": "feature",
-                        "arrayProperty": "$coord_properties",
-                        "xField": "index",
-                        "yField": "elevation",
-                        "xLabel": "Vertex Index",
-                        "yLabel": "Elevation (m)"
-                      }
-                    ],
-                    "customGraphsEnabled": true
+                    "hideMainFeature": true
                   },
                   "description": ""
                 }
@@ -3180,6 +3131,474 @@
           "demparser": "",
           "controlled": false,
           "uuid": "e393485c-eb42-483f-b9b7-75f3dabceb52"
+        },
+        {
+          "name": "Graphable",
+          "uuid": "7f42a6b0-4d1a-4b9f-9e12-8a3c6d5e1000",
+          "type": "header",
+          "expanded": false,
+          "description": "Graph-enabled vector layers using CC0 1.0 CAS Invertebrate Zoology occurrences across GeoJSON, PostGIS Geodataset, PostgreSQL Dataset, and Coordinate Attachment sources.",
+          "sublayers": [
+            {
+              "name": "CAS Invertebrate Zoology (GeoJSON)",
+              "uuid": "7f42a6b0-4d1a-4b9f-9e12-8a3c6d5e1001",
+              "type": "vector",
+              "kind": "info",
+              "visibility": false,
+              "sourceType": "url",
+              "url": "Layers/Vectors/cas-invertebrate-zoology.geojson",
+              "layer3dType": "clamped",
+              "initialOpacity": 1,
+              "controlled": false,
+              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). Backed by a static GeoJSON file.",
+              "style": {
+                "className": "cas-invertebrate-geojson",
+                "color": "#ffffff",
+                "opacity": 1,
+                "fillColor": "#0ea5e9",
+                "fillOpacity": 0.85,
+                "weight": 1,
+                "radius": 5,
+                "colorProp": "depth_zone",
+                "fillColorProp": "depth_zone"
+              },
+              "variables": {
+                "graphs": [
+                  {
+                    "graphId": "cas-geojson-taxonomic-sunburst",
+                    "name": "Taxonomic Hierarchy Sunburst",
+                    "title": "CAS Invertebrate Taxonomic Hierarchy",
+                    "subtitle": "Click a taxon wedge to drill down & focus map · CC0 1.0 Public Domain",
+                    "chartType": "sunburst",
+                    "source": "geojson",
+                    "scope": "layer",
+                    "idField": "id",
+                    "hierarchyFields": [
+                      "kingdom",
+                      "phylum",
+                      "class",
+                      "order",
+                      "family"
+                    ],
+                    "colorField": "depth_m",
+                    "colorLabel": "Depth (m)",
+                    "colorRange": [
+                      "#38bdf8",
+                      "#0ea5e9",
+                      "#2563eb",
+                      "#4f46e5",
+                      "#312e81"
+                    ],
+                    "nodeClick": "rootToNode",
+                    "emphasisFocus": "ancestor",
+                    "panOnClick": true,
+                    "dimOthers": true
+                  },
+                  {
+                    "graphId": "cas-geojson-depth-profile-scatter",
+                    "name": "Vertical Depth Profile Scatter",
+                    "title": "CAS Vertical Depth Profile (Inverted Y-Axis)",
+                    "subtitle": "Depth vs oceanographic gradient · Click or hover to link with map",
+                    "chartType": "scatter",
+                    "source": "geojson",
+                    "scope": "layer",
+                    "idField": "id",
+                    "xField": "shoredistance_km",
+                    "xLabel": "Shore Distance (km)",
+                    "yField": "depth_m",
+                    "yLabel": "Depth (m)",
+                    "invertY": true,
+                    "seriesField": "phylum",
+                    "labelField": "scientificName",
+                    "xFieldOptions": [
+                      {
+                        "field": "shoredistance_km",
+                        "label": "Shore Distance (km)"
+                      },
+                      {
+                        "field": "bathymetry_m",
+                        "label": "Bathymetry (m)"
+                      },
+                      {
+                        "field": "sst_c",
+                        "label": "SST (°C)"
+                      }
+                    ],
+                    "panOnClick": true,
+                    "dimOthers": true
+                  },
+                  {
+                    "graphId": "cas-geojson-niche-parallel",
+                    "name": "Oceanographic Niche Parallel Coordinates",
+                    "title": "CAS Oceanographic Niche Parallel Coordinates",
+                    "subtitle": "Drag along any axis to brush & filter occurrences on the 2D map",
+                    "chartType": "parallel",
+                    "source": "geojson",
+                    "scope": "layer",
+                    "idField": "id",
+                    "dimensions": [
+                      {
+                        "field": "depth_m",
+                        "label": "Depth (m)",
+                        "inverse": true,
+                        "min": 0,
+                        "max": 4500
+                      },
+                      {
+                        "field": "bathymetry_m",
+                        "label": "Bathymetry (m)"
+                      },
+                      {
+                        "field": "shoredistance_km",
+                        "label": "Shore Dist (km)"
+                      },
+                      {
+                        "field": "sst_c",
+                        "label": "SST (°C)"
+                      },
+                      {
+                        "field": "sss_psu",
+                        "label": "Salinity (PSU)"
+                      },
+                      {
+                        "field": "year",
+                        "label": "Year"
+                      }
+                    ],
+                    "colorField": "depth_zone",
+                    "labelField": "scientificName",
+                    "colorFieldOptions": [
+                      {
+                        "field": "depth_zone",
+                        "label": "Depth Zone"
+                      },
+                      {
+                        "field": "phylum",
+                        "label": "Phylum"
+                      }
+                    ],
+                    "seriesOrder": [
+                      "Epipelagic Shallow (0-50m)",
+                      "Epipelagic Deep (50-200m)",
+                      "Mesopelagic (200-1000m)",
+                      "Bathypelagic (>1000m)"
+                    ],
+                    "colorMap": {
+                      "Epipelagic Shallow (0-50m)": "#38bdf8",
+                      "Epipelagic Deep (50-200m)": "#2af598",
+                      "Mesopelagic (200-1000m)": "#a78bfa",
+                      "Bathypelagic (>1000m)": "#f6c85f"
+                    },
+                    "panOnClick": true,
+                    "dimOthers": true
+                  }
+                ],
+                "customGraphsEnabled": true
+              }
+            },
+            {
+              "name": "CAS Invertebrate Zoology (Geodataset)",
+              "uuid": "7f42a6b0-4d1a-4b9f-9e12-8a3c6d5e1002",
+              "type": "vector",
+              "kind": "info",
+              "visibility": false,
+              "sourceType": "geodatasets",
+              "url": "reference_mission_cas_invertebrate_zoology",
+              "layer3dType": "clamped",
+              "initialOpacity": 1,
+              "controlled": false,
+              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). Backed by a PostGIS Geodataset (reference_mission_cas_invertebrate_zoology).",
+              "style": {
+                "className": "cas-invertebrate-geodataset",
+                "color": "#ffffff",
+                "opacity": 1,
+                "fillColor": "#2af598",
+                "fillOpacity": 0.85,
+                "weight": 1,
+                "radius": 5,
+                "colorProp": "depth_zone",
+                "fillColorProp": "depth_zone"
+              },
+              "variables": {
+                "dynamicExtent": false,
+                "noDuplicates": false,
+                "getFeaturePropertiesOnClick": false,
+                "graphs": [
+                  {
+                    "graphId": "cas-geodataset-taxonomic-sunburst",
+                    "name": "Taxonomic Hierarchy Sunburst",
+                    "title": "CAS Invertebrate Taxonomic Hierarchy",
+                    "subtitle": "Click a taxon wedge to drill down & focus map · CC0 1.0 Public Domain",
+                    "chartType": "sunburst",
+                    "source": "geodataset",
+                    "geodataset": "reference_mission_cas_invertebrate_zoology",
+                    "scope": "layer",
+                    "idField": "id",
+                    "hierarchyFields": [
+                      "kingdom",
+                      "phylum",
+                      "class",
+                      "order",
+                      "family"
+                    ],
+                    "colorField": "depth_m",
+                    "colorLabel": "Depth (m)",
+                    "colorRange": [
+                      "#38bdf8",
+                      "#0ea5e9",
+                      "#2563eb",
+                      "#4f46e5",
+                      "#312e81"
+                    ],
+                    "nodeClick": "rootToNode",
+                    "emphasisFocus": "ancestor",
+                    "panOnClick": true,
+                    "dimOthers": true
+                  },
+                  {
+                    "graphId": "cas-geodataset-depth-profile-scatter",
+                    "name": "Vertical Depth Profile Scatter",
+                    "title": "CAS Vertical Depth Profile (Inverted Y-Axis)",
+                    "subtitle": "Depth vs oceanographic gradient · Click or hover to link with map",
+                    "chartType": "scatter",
+                    "source": "geodataset",
+                    "geodataset": "reference_mission_cas_invertebrate_zoology",
+                    "scope": "layer",
+                    "idField": "id",
+                    "xField": "shoredistance_km",
+                    "xLabel": "Shore Distance (km)",
+                    "yField": "depth_m",
+                    "yLabel": "Depth (m)",
+                    "invertY": true,
+                    "seriesField": "phylum",
+                    "labelField": "scientificName",
+                    "xFieldOptions": [
+                      {
+                        "field": "shoredistance_km",
+                        "label": "Shore Distance (km)"
+                      },
+                      {
+                        "field": "bathymetry_m",
+                        "label": "Bathymetry (m)"
+                      },
+                      {
+                        "field": "sst_c",
+                        "label": "SST (°C)"
+                      }
+                    ],
+                    "panOnClick": true,
+                    "dimOthers": true
+                  },
+                  {
+                    "graphId": "cas-geodataset-niche-parallel",
+                    "name": "Oceanographic Niche Parallel Coordinates",
+                    "title": "CAS Oceanographic Niche Parallel Coordinates",
+                    "subtitle": "Drag along any axis to brush & filter occurrences on the 2D map",
+                    "chartType": "parallel",
+                    "source": "geodataset",
+                    "geodataset": "reference_mission_cas_invertebrate_zoology",
+                    "scope": "layer",
+                    "idField": "id",
+                    "dimensions": [
+                      {
+                        "field": "depth_m",
+                        "label": "Depth (m)",
+                        "inverse": true,
+                        "min": 0,
+                        "max": 4500
+                      },
+                      {
+                        "field": "bathymetry_m",
+                        "label": "Bathymetry (m)"
+                      },
+                      {
+                        "field": "shoredistance_km",
+                        "label": "Shore Dist (km)"
+                      },
+                      {
+                        "field": "sst_c",
+                        "label": "SST (°C)"
+                      },
+                      {
+                        "field": "sss_psu",
+                        "label": "Salinity (PSU)"
+                      },
+                      {
+                        "field": "year",
+                        "label": "Year"
+                      }
+                    ],
+                    "colorField": "depth_zone",
+                    "labelField": "scientificName",
+                    "colorFieldOptions": [
+                      {
+                        "field": "depth_zone",
+                        "label": "Depth Zone"
+                      },
+                      {
+                        "field": "phylum",
+                        "label": "Phylum"
+                      }
+                    ],
+                    "seriesOrder": [
+                      "Epipelagic Shallow (0-50m)",
+                      "Epipelagic Deep (50-200m)",
+                      "Mesopelagic (200-1000m)",
+                      "Bathypelagic (>1000m)"
+                    ],
+                    "colorMap": {
+                      "Epipelagic Shallow (0-50m)": "#38bdf8",
+                      "Epipelagic Deep (50-200m)": "#2af598",
+                      "Mesopelagic (200-1000m)": "#a78bfa",
+                      "Bathypelagic (>1000m)": "#f6c85f"
+                    },
+                    "panOnClick": true,
+                    "dimOthers": true
+                  }
+                ],
+                "customGraphsEnabled": true
+              }
+            },
+            {
+              "name": "CAS Invertebrate Zoology (Dataset)",
+              "uuid": "7f42a6b0-4d1a-4b9f-9e12-8a3c6d5e1003",
+              "type": "vector",
+              "kind": "info",
+              "visibility": false,
+              "sourceType": "url",
+              "url": "Layers/Vectors/cas-invertebrate-phyla.geojson",
+              "layer3dType": "clamped",
+              "initialOpacity": 1,
+              "controlled": false,
+              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). 9 Phylum station centroids linked to the MMGIS PostgreSQL Dataset (reference_mission_cas_invertebrate_zoology). Click any phylum station to plot its PostgreSQL dataset rows.",
+              "style": {
+                "className": "cas-invertebrate-dataset",
+                "color": "#ffffff",
+                "opacity": 1,
+                "fillColor": "#a78bfa",
+                "fillOpacity": 0.9,
+                "weight": 2,
+                "radius": 8
+              },
+              "variables": {
+                "datasetLinks": [
+                  {
+                    "dataset": "reference_mission_cas_invertebrate_zoology",
+                    "column": "phylum",
+                    "prop": "phylum",
+                    "type": "data",
+                    "displayProp": "CAS Occurrences (Postgres Dataset)"
+                  }
+                ],
+                "graphs": [
+                  {
+                    "graphId": "cas-dataset-layer-scatter",
+                    "name": "Depth vs SST (Postgres Dataset)",
+                    "title": "CAS Depth vs Sea Surface Temperature (Postgres Dataset)",
+                    "subtitle": "Queried from MMGIS PostgreSQL Dataset reference_mission_cas_invertebrate_zoology",
+                    "chartType": "scatter",
+                    "source": "dataset",
+                    "dataset": "reference_mission_cas_invertebrate_zoology",
+                    "scope": "layer",
+                    "idField": "id",
+                    "xField": "sst_c",
+                    "xLabel": "SST (°C)",
+                    "yField": "depth_m",
+                    "yLabel": "Depth (m)",
+                    "invertY": true,
+                    "seriesField": "phylum",
+                    "labelField": "scientificName",
+                    "xFieldOptions": [
+                      {
+                        "field": "sst_c",
+                        "label": "SST (°C)"
+                      },
+                      {
+                        "field": "shoredistance_km",
+                        "label": "Shore Distance (km)"
+                      },
+                      {
+                        "field": "bathymetry_m",
+                        "label": "Bathymetry (m)"
+                      }
+                    ]
+                  },
+                  {
+                    "graphId": "cas-dataset-feature-phylum",
+                    "name": "Phylum Depth Profile (Linked Dataset)",
+                    "title": "Selected Phylum Depth Profile (Postgres Dataset)",
+                    "subtitle": "Click a phylum centroid on the map to plot its linked PostgreSQL rows",
+                    "chartType": "scatter",
+                    "source": "geojson",
+                    "scope": "feature",
+                    "arrayProperty": "_dataset.results",
+                    "xField": "shoredistance_km",
+                    "xLabel": "Shore Distance (km)",
+                    "yField": "depth_m",
+                    "yLabel": "Depth (m)",
+                    "invertY": true,
+                    "labelField": "scientificName"
+                  }
+                ],
+                "customGraphsEnabled": true
+              }
+            },
+            {
+              "name": "CAS Invertebrate Zoology (Attachment - Coordinates)",
+              "uuid": "7f42a6b0-4d1a-4b9f-9e12-8a3c6d5e1004",
+              "type": "vector",
+              "kind": "info",
+              "visibility": false,
+              "sourceType": "url",
+              "url": "Layers/Vectors/cas-invertebrate-coordinates.geojson",
+              "layer3dType": "clamped",
+              "initialOpacity": 1,
+              "controlled": false,
+              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). 4 depth-zone LineString transects storing per-vertex depth, bathymetry, shore distance, SST, salinity, and year in MMGIS coord_properties with coordinate marker attachments.",
+              "style": {
+                "className": "cas-invertebrate-coordinates",
+                "color": "#38bdf8",
+                "opacity": 0.9,
+                "fillColor": "#38bdf8",
+                "fillOpacity": 0.8,
+                "weight": 2,
+                "radius": 6
+              },
+              "variables": {
+                "coordinateAttachments": {
+                  "marker": {
+                    "enabled": true,
+                    "initialVisibility": true,
+                    "color": "#000000",
+                    "opacity": 1,
+                    "fillColor": "#f6c85f",
+                    "fillOpacity": 1,
+                    "weight": 1.5,
+                    "radius": 5
+                  }
+                },
+                "hideMainFeature": false,
+                "graphs": [
+                  {
+                    "graphId": "cas-coord-transect-depth",
+                    "name": "Depth-Zone Transect Profile (coord_properties)",
+                    "title": "CAS Depth-Zone Transect Profile ($coord_properties)",
+                    "subtitle": "Select a transect on the map to plot per-vertex depth vs shore distance",
+                    "chartType": "line",
+                    "source": "geojson",
+                    "scope": "feature",
+                    "arrayProperty": "$coord_properties",
+                    "xField": "shoredistance_km",
+                    "xLabel": "Shore Distance (km)",
+                    "yField": "depth_m",
+                    "yLabel": "Depth (m)",
+                    "invertY": true
+                  }
+                ],
+                "customGraphsEnabled": true
+              }
+            }
+          ]
         }
       ],
       "description": "",

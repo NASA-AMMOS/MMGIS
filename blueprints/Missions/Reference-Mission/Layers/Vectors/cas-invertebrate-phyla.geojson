@@ -1,0 +1,203 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -122.71362,
+          37.31185
+        ]
+      },
+      "properties": {
+        "id": "phylum-arthropoda",
+        "name": "Arthropoda",
+        "phylum": "Arthropoda",
+        "occurrence_count": 73,
+        "min_depth_m": 0.3,
+        "max_depth_m": 3052,
+        "mean_depth_m": 1148,
+        "mean_sst_c": 12.7,
+        "mean_sss_psu": 32.73,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -122.47146,
+          37.16563
+        ]
+      },
+      "properties": {
+        "id": "phylum-mollusca",
+        "name": "Mollusca",
+        "phylum": "Mollusca",
+        "occurrence_count": 79,
+        "min_depth_m": 0.1,
+        "max_depth_m": 2950,
+        "mean_depth_m": 755.4,
+        "mean_sst_c": 12.73,
+        "mean_sss_psu": 32.68,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -122.11917,
+          37.16011
+        ]
+      },
+      "properties": {
+        "id": "phylum-annelida",
+        "name": "Annelida",
+        "phylum": "Annelida",
+        "occurrence_count": 54,
+        "min_depth_m": 0.5,
+        "max_depth_m": 2670,
+        "mean_depth_m": 127.1,
+        "mean_sst_c": 12.71,
+        "mean_sss_psu": 32.52,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -122.2905,
+          36.86425
+        ]
+      },
+      "properties": {
+        "id": "phylum-echinodermata",
+        "name": "Echinodermata",
+        "phylum": "Echinodermata",
+        "occurrence_count": 42,
+        "min_depth_m": 6.1,
+        "max_depth_m": 2950,
+        "mean_depth_m": 492.7,
+        "mean_sst_c": 12.83,
+        "mean_sss_psu": 32.84,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -122.59355,
+          37.19227
+        ]
+      },
+      "properties": {
+        "id": "phylum-porifera",
+        "name": "Porifera",
+        "phylum": "Porifera",
+        "occurrence_count": 5,
+        "min_depth_m": 0.5,
+        "max_depth_m": 805.2,
+        "mean_depth_m": 591.7,
+        "mean_sst_c": 12.81,
+        "mean_sss_psu": 32.63,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -122.27668,
+          37.50807
+        ]
+      },
+      "properties": {
+        "id": "phylum-chordata",
+        "name": "Chordata",
+        "phylum": "Chordata",
+        "occurrence_count": 7,
+        "min_depth_m": 0.5,
+        "max_depth_m": 192,
+        "mean_depth_m": 51.3,
+        "mean_sst_c": 12.62,
+        "mean_sss_psu": 32.23,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -122.60861,
+          37.2369
+        ]
+      },
+      "properties": {
+        "id": "phylum-cnidaria",
+        "name": "Cnidaria",
+        "phylum": "Cnidaria",
+        "occurrence_count": 18,
+        "min_depth_m": 0.5,
+        "max_depth_m": 2900,
+        "mean_depth_m": 767.7,
+        "mean_sst_c": 12.65,
+        "mean_sss_psu": 32.72,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -121.87029,
+          36.60745
+        ]
+      },
+      "properties": {
+        "id": "phylum-brachiopoda",
+        "name": "Brachiopoda",
+        "phylum": "Brachiopoda",
+        "occurrence_count": 1,
+        "min_depth_m": 68.6,
+        "max_depth_m": 68.6,
+        "mean_depth_m": 68.6,
+        "mean_sst_c": 12.9,
+        "mean_sss_psu": 32.93,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -123.48347,
+          37.58335
+        ]
+      },
+      "properties": {
+        "id": "phylum-nemertea",
+        "name": "Nemertea",
+        "phylum": "Nemertea",
+        "occurrence_count": 1,
+        "min_depth_m": 2850,
+        "max_depth_m": 2850,
+        "mean_depth_m": 2850,
+        "mean_sst_c": 12.65,
+        "mean_sss_psu": 32.97,
+        "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)"
+      }
+    }
+  ]
+}
