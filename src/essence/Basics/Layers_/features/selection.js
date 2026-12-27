@@ -232,7 +232,14 @@ export function selectFeature(L_, layerName, feature, relation, field) {
         if (featureWithout_.properties?.style != null)
             delete featureWithout_.properties.style
 
-        const hasOwn = layerKeys.some((l) => layers[l].feature === own)
+        // A feature of the layer itself or with an id needs no matching by
+        // content, which would find the first of any identical features.
+        const isOwn = layerKeys.some((l) => layers[l].feature === own)
+        const isMatch = (layerFeature) =>
+            isOwn
+                ? layerFeature === own
+                : sameFeature(layerFeature?.properties, f.properties)
+        const hasMatch = layerKeys.some((l) => isMatch(layers[l].feature))
         for (let i = 0; i < layerKeys.length; i++) {
             const l = layerKeys[i]
             const layerFeature = layers[l].feature
@@ -243,13 +250,7 @@ export function selectFeature(L_, layerName, feature, relation, field) {
             // The search API stores the id in properties._.idx while the GET
             // endpoint stores it in properties.feature_id - two different
             // numberings, so a match across them would name another feature.
-            // A feature of the layer itself needs no matching, which would find
-            // the first of any identical features.
-            if (
-                hasOwn
-                    ? layerFeature === own
-                    : sameFeature(layerFeature.properties, f.properties)
-            ) {
+            if (isMatch(layerFeature)) {
                 if (layers[layerKeys[i + (relation || 0)]] != null) {
                     if (
                         L_.Globe_ &&
@@ -277,7 +278,7 @@ export function selectFeature(L_, layerName, feature, relation, field) {
                 return
             }
 
-            if (hasOwn) continue
+            if (hasMatch) continue
 
             const lfeatureWithout_ = JSON.parse(
                 JSON.stringify(layerFeature)
