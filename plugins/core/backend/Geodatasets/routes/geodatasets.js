@@ -1827,6 +1827,7 @@ async function queryStep({
   starttime,
   endtime,
   uniqueBy,
+  idColumns,
   conditions,
   shownConditions,
   replacements,
@@ -1840,6 +1841,11 @@ async function queryStep({
       `COALESCE(start_time, end_time, :start) >= :start AND COALESCE(end_time, start_time, :end) <= :end`
     );
 
+  // GET /get may add these ids to a feature's properties
+  const idColumn =
+    typeof orderBy === "string" && Object.hasOwn(idColumns, orderBy)
+      ? idColumns[orderBy]
+      : null;
   const path = typeof orderBy === "string" ? orderBy.split(".") : null;
   const all = (list) => `COALESCE(${list.filter(Boolean).join(" AND ") || "TRUE"}, FALSE)`;
   const rank = uniqueBy
@@ -1855,7 +1861,8 @@ async function queryStep({
       SELECT id, value, loadable, matches, ${rank} AS rank FROM (
         SELECT id, ${uniqueBy ? `${uniqueBy}, ` : ""} ${
           path
-            ? "COALESCE(NULLIF((properties -> :orderBy)::jsonb, 'null'), (properties #> ARRAY[:path])::jsonb)"
+            ? "COALESCE(NULLIF((properties -> :orderBy)::jsonb, 'null'), (properties #> ARRAY[:path])::jsonb" +
+              (idColumn ? `, to_jsonb(${idColumn}))` : ")")
             : "NULL"
         } AS value,
           ${all(where)} AS loadable, ${all(shownConditions)} AS matches
@@ -2197,6 +2204,15 @@ defineRoute(router, {
                       ? "group_id"
                       : "geom"
                     : null,
+                idColumns: {
+                  feature_id:
+                    result.dataValues.feature_id_field != null
+                      ? "feature_id"
+                      : "id",
+                  ...(result.dataValues.group_id_field != null && {
+                    group_id: "group_id",
+                  }),
+                },
                 conditions,
                 shownConditions,
                 replacements: {
