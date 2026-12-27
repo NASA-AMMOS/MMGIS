@@ -448,21 +448,17 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
         selectionBarEl = $('<div>')
             .attr('id', 'viewerGraphSelectionBar' + idSuffix)
+            .attr('class', 'viewerGraphFloatingSelectionBar')
             .css({
                 position: 'absolute',
-                bottom: '0',
-                left: '0',
-                right: '0',
-                height: '26px',
-                padding: '0 10px',
-                background: 'var(--color-a, #1d1f20)',
-                'border-top': '1px solid var(--color-a1-5, #2a2d2f)',
+                bottom: '20px',
+                left: '50%',
+                transform: 'translateX(-50%)',
                 display: 'none',
                 'align-items': 'center',
-                'justify-content': 'space-between',
-                'font-size': '11px',
-                color: 'var(--color-a5, #b4b8bb)',
-                'z-index': 4,
+                'justify-content': 'center',
+                'z-index': 45,
+                'pointer-events': 'auto',
             })
         container.append(selectionBarEl)
 
@@ -1058,56 +1054,40 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             if (chartEl) chartEl.css('bottom', '0px')
             return
         }
-        if (chartEl) chartEl.css('bottom', '26px')
+        if (chartEl) chartEl.css('bottom', '0px')
 
-        const isExpandedRows = Boolean(config.arrayProperty || config.expandCoordProperties)
-        const labelText =
-            selectedCount > 0
-                ? `${selectedCount} / ${totalCount} selected`
-                : isExpandedRows
-                ? `${shownCount} row${shownCount === 1 ? '' : 's'}`
-                : shownCount !== totalCount
-                ? `Showing ${shownCount} / ${totalCount}`
-                : `${shownCount} feature${shownCount === 1 ? '' : 's'}`
-
-        const actions = $('<div>').css({ display: 'flex', gap: '4px', 'align-items': 'center' })
-
-        if (selectedCount > 0 || mapFocusActive) {
-            if (!selectionActionsDiv) {
-                selectionActionsDiv = document.createElement('div')
-                selectionActionsRoot = createRoot(selectionActionsDiv)
-            }
-            const onZoom =
-                selectedCount > 0
-                    ? () => {
-                          const layerName = getCurrentLayerName()
-                          if (!layerName) return
-                          const { matched } = findLayersByIds(layerName, brushedIds)
-                          fitMapToLayers(hostApi?.getMap(), matched)
-                      }
-                    : () => restoreMapHighlight(true)
-            const onClear =
-                selectedCount > 0
-                    ? () => clearAllBrushesAndSelection()
-                    : () => {
-                          restoreMapHighlight(true)
-                          updateSelectionBar()
-                      }
-            selectionActionsRoot.render(
-                React.createElement(GraphStatusActions, { onZoom, onClear })
-            )
-            actions.append(selectionActionsDiv)
+        if (!selectionActionsDiv) {
+            selectionActionsDiv = document.createElement('div')
+            selectionActionsRoot = createRoot(selectionActionsDiv)
         }
+        const onZoom =
+            selectedCount > 0
+                ? () => {
+                      const layerName = getCurrentLayerName()
+                      if (!layerName) return
+                      const { matched } = findLayersByIds(layerName, brushedIds)
+                      fitMapToLayers(hostApi?.getMap(), matched)
+                  }
+                : () => restoreMapHighlight(true)
+        const onClear =
+            selectedCount > 0
+                ? () => clearAllBrushesAndSelection()
+                : () => {
+                      restoreMapHighlight(true)
+                      updateSelectionBar()
+                  }
+        selectionActionsRoot.render(
+            React.createElement(GraphStatusActions, {
+                selectedCount,
+                totalCount,
+                onZoom,
+                onClear,
+            })
+        )
 
         if (!selectionBarEl) return
         selectionBarEl.css('display', 'flex').empty()
-        selectionBarEl.append(
-            $('<span>').text(labelText).css({
-                color: selectedCount > 0 ? '#f6c85f' : '#aaa',
-                'font-weight': selectedCount > 0 ? '600' : '400',
-            })
-        )
-        selectionBarEl.append(actions)
+        selectionBarEl.append(selectionActionsDiv)
     }
 
     function updateActionBar() {

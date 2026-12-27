@@ -24,15 +24,6 @@ import {
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
 
-const PRIMARY_CHART_IDS = [
-    'scatter',
-    'line',
-    'bar',
-    'histogram',
-    'heatmap',
-    'sankey',
-]
-
 function formatFieldLabel(name) {
     if (name === '$lon') return 'Longitude'
     if (name === '$lat') return 'Latitude'
@@ -488,14 +479,9 @@ export default function GraphBuilderView({
     )
 
     const primaryCharts = useMemo(() => {
-        const ids = [...PRIMARY_CHART_IDS]
-        if (isEditMode && !isCustomGraph && chartType && !ids.includes(chartType)) {
-            ids.push(chartType)
-        }
-        return ids
-            .map((id) => compatList.find((c) => c.id === id))
-            .filter(Boolean)
-    }, [compatList, isEditMode, isCustomGraph, chartType])
+        const list = Array.isArray(compatList) ? [...compatList] : []
+        return list.filter(Boolean)
+    }, [compatList])
 
     const pushLive = (nextCfg, nextScope, nextLayer = selectedLayerName) => {
         if (isEditMode && typeof onLiveChange === 'function') {

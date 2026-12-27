@@ -15,9 +15,10 @@ function ViewerPanel() {
     const timeUIDockH = timeUIActive ? (timeUIExpanded ? 177 : 40) : 0
     const barBorderH = toolsH > 0 || timeUIDockH > 0 ? 2 : 0
     const barBottom = 12
+    const timeUIExtraClearance = timeUIActive ? 5 : 0
     const isBottomBarVisible = timeUIActive || toolsH > 0
     const bottomInset = isBottomBarVisible
-        ? toolsH + timeUIDockH + barBorderH + barBottom
+        ? toolsH + timeUIDockH + barBorderH + barBottom + timeUIExtraClearance
         : 0
     const viewerHeight = Math.max(0, mainHeight - bottomInset)
 

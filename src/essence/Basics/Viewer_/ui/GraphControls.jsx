@@ -287,15 +287,42 @@ export function GraphActionBar({
     )
 }
 
-export function GraphStatusActions({ onZoom, onClear }) {
+export function GraphStatusActions({
+    selectedCount = 0,
+    totalCount = 0,
+    onZoom,
+    onClear,
+}) {
+    const zoomLabel =
+        selectedCount > 0
+            ? `Zoom map to ${selectedCount}${totalCount > 0 ? ` / ${totalCount}` : ''} selected`
+            : 'Zoom map to selection'
     return (
-        <div className="viewerStatusActions">
-            <Button size="sm" variant="primary" onClick={onZoom}>
-                Zoom Map
-            </Button>
-            <Button size="sm" variant="secondary" onClick={onClear}>
-                Clear
-            </Button>
+        <div
+            className="viewerStatusActions viewerFloatingSelectionPill"
+            role="toolbar"
+            aria-label="Selection actions"
+        >
+            <Tooltip content={zoomLabel} placement="top">
+                <IconButton
+                    size="sm"
+                    aria-label={zoomLabel}
+                    className="viewerFloatingSelectionBtn viewerFloatingSelectionZoom"
+                    onClick={onZoom}
+                >
+                    <i className="mdi mdi-magnify mdi-16px" />
+                </IconButton>
+            </Tooltip>
+            <Tooltip content="Clear selection" placement="top">
+                <IconButton
+                    size="sm"
+                    aria-label="Clear selection"
+                    className="viewerFloatingSelectionBtn viewerFloatingSelectionClear"
+                    onClick={onClear}
+                >
+                    <i className="mdi mdi-close mdi-16px" />
+                </IconButton>
+            </Tooltip>
         </div>
     )
 }

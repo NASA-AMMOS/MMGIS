@@ -2192,6 +2192,12 @@ function updateDropdown(items, selectedIndex) {
                 ),
                 isActiveGraph,
                 isCustomGraph,
+                customGraphsEnabled: Boolean(
+                    heroLayerData && isLayerCustomGraphsEnabled(heroLayerData)
+                ),
+                onOpenCustomGraph: heroLayerName
+                    ? () => openCustomGraphForLayer(heroLayerName)
+                    : null,
                 activeTitle:
                     activeItem?.name ||
                     (isCustomGraph ? 'Custom Graph' : null),

@@ -187,8 +187,21 @@ export default function ViewerTopBar({
 
     const itemOptions = modeItems.map(({ item, idx }, pos) => ({
         value: String(idx),
-        label: item?.name || `Item ${pos + 1}`,
+        label: item?.custom
+            ? 'Custom Graph'
+            : item?.name || `Item ${pos + 1}`,
     }))
+
+    const hasCustomItemInMode = modeItems.some(({ item }) => Boolean(item?.custom))
+    const graphDropdownOptions =
+        activeMode === 'graph' &&
+        graphHeroMeta?.customGraphsEnabled &&
+        !hasCustomItemInMode
+            ? [
+                  ...itemOptions,
+                  { value: '__custom_graph__', label: 'Custom Graph' },
+              ]
+            : itemOptions
 
     const activePosInMode = modeItems.findIndex(({ idx }) => idx === activeIndex)
 
@@ -466,14 +479,17 @@ export default function ViewerTopBar({
                                         onOpenEdit={graphHeroActions.onOpenEdit}
                                     />
                                 )}
-                                {modeItems.length > 1 ? (
+                                {graphDropdownOptions.length > 0 ? (
                                     <Select
                                         value={String(activeIndex)}
                                         onValueChange={(val) => {
-                                            if (val != null)
+                                            if (val === '__custom_graph__') {
+                                                graphHeroMeta.onOpenCustomGraph?.()
+                                            } else if (val != null) {
                                                 onSelectItem(Number(val))
+                                            }
                                         }}
-                                        options={itemOptions}
+                                        options={graphDropdownOptions}
                                         aria-label="Select graph preset"
                                         className="viewerGraphPresetSelect"
                                     />
