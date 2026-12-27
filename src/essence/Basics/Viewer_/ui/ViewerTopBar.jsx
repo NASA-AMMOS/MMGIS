@@ -10,6 +10,7 @@ import {
     GraphHeroDataSourceSwitcher,
     GraphHeroDownloadButton,
     GraphHeroEditButton,
+    GraphHeroRefreshButton,
 } from './GraphControls'
 
 /**
@@ -407,6 +408,12 @@ export default function ViewerTopBar({
                                 <GraphHeroDataSourceSwitcher
                                     currentScope={graphHeroActions.currentScope}
                                     hasFeature={graphHeroActions.hasFeature}
+                                    canUseFeatureScope={
+                                        graphHeroActions.canUseFeatureScope
+                                    }
+                                    featureScopeDisabledReason={
+                                        graphHeroActions.featureScopeDisabledReason
+                                    }
                                     onChangeScope={
                                         graphHeroActions.onChangeScope
                                     }
@@ -481,6 +488,11 @@ export default function ViewerTopBar({
                                         onExportPng={
                                             graphHeroActions.onExportPng
                                         }
+                                    />
+                                )}
+                                {graphHeroActions?.onRefresh && (
+                                    <GraphHeroRefreshButton
+                                        onRefresh={graphHeroActions.onRefresh}
                                     />
                                 )}
                             </div>

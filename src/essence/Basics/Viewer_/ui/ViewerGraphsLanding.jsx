@@ -1,38 +1,79 @@
 import React, { useMemo, useState } from 'react'
-import { Button, Toggle } from '../../../../design-system/components'
+import {
+    Button,
+    IconButton,
+    Toggle,
+    Tooltip,
+} from '../../../../design-system/components'
 import { CHART_ICONS } from '../graph/GraphBuilder'
 
-function MultiLayerGraphRow({ entry, onClick }) {
+function SoloLayerButton({ onClick, label }) {
+    if (!onClick) return null
+    return (
+        <Tooltip
+            content={
+                label ||
+                'Open graph & solo layer (turn off all other vector layers)'
+            }
+            placement="left"
+        >
+            <IconButton
+                size="sm"
+                aria-label={
+                    label ||
+                    'Open graph and turn off all other vector layers'
+                }
+                className="viewerLandingSoloBtn"
+                onClick={(e) => {
+                    e.stopPropagation()
+                    onClick()
+                }}
+            >
+                <i className="mdi mdi-target mdi-14px" />
+            </IconButton>
+        </Tooltip>
+    )
+}
+
+function MultiLayerGraphRow({ entry, onClick, onSoloClick }) {
     const chartType =
         entry.graph?.config?.chartType || entry.graph?.config?.type || 'scatter'
     const iconSvg = CHART_ICONS[chartType] || CHART_ICONS.scatter
     const layerNames = (entry.layerDisplayNames || []).join(' + ')
 
     return (
-        <Button
-            variant="ghost"
-            size="md"
-            className="viewerLandingRowBtn viewerLtCardRow"
-            onClick={() => onClick(entry)}
-        >
-            <span className="viewerLtCardRowLeft">
-                <span
-                    className="viewerLtChartIconBox gold"
-                    dangerouslySetInnerHTML={{ __html: iconSvg }}
-                />
-                <span className="viewerLtCardRowMeta">
-                    <span className="viewerLtCardRowName">
-                        {entry.graph?.name ||
-                            entry.graph?.config?.title ||
-                            `${chartType} Graph`}
+        <div className="viewerLtCardRowWrap">
+            <Button
+                variant="ghost"
+                size="md"
+                className="viewerLandingRowBtn viewerLtCardRow"
+                onClick={() => onClick(entry)}
+            >
+                <span className="viewerLtCardRowLeft">
+                    <span
+                        className="viewerLtChartIconBox gold"
+                        dangerouslySetInnerHTML={{ __html: iconSvg }}
+                    />
+                    <span className="viewerLtCardRowMeta">
+                        <span className="viewerLtCardRowName">
+                            {entry.graph?.name ||
+                                entry.graph?.config?.title ||
+                                `${chartType} Graph`}
+                        </span>
+                        <span className="viewerLtCardRowSub">{layerNames}</span>
                     </span>
-                    <span className="viewerLtCardRowSub">{layerNames}</span>
                 </span>
-            </span>
-            <span className="viewerLtCardRowRight">
-                <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
-            </span>
-        </Button>
+                <span className="viewerLtCardRowRight">
+                    <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
+                </span>
+            </Button>
+            {onSoloClick && (
+                <SoloLayerButton
+                    onClick={() => onSoloClick(entry)}
+                    label="Open multi-layer graph & turn off all other vector layers"
+                />
+            )}
+        </div>
     )
 }
 
@@ -50,8 +91,11 @@ export default function ViewerGraphsLanding({
     selectedLayer = null,
     onSelectLayer,
     onSelectGraph,
+    onSelectGraphSolo,
     onSelectMultiLayerGraph,
+    onSelectMultiLayerGraphSolo,
     onOpenAdhoc,
+    onOpenAdhocSolo,
 }) {
     const [loadingLayerName, setLoadingLayerName] = useState(null)
     const [searchQuery, setSearchQuery] = useState('')
@@ -129,46 +173,65 @@ export default function ViewerGraphsLanding({
                                         selectedLayer.graphs || []
                                     ).indexOf(g)
                                     return (
-                                        <Button
+                                        <div
                                             key={
                                                 g.graphId ||
                                                 `${selectedLayer.layerName}-${idx}`
                                             }
-                                            variant="ghost"
-                                            size="md"
-                                            className="viewerLandingRowBtn viewerLtCardRow"
-                                            onClick={() =>
-                                                onSelectGraph(
-                                                    selectedLayer,
-                                                    realIdx >= 0 ? realIdx : idx
-                                                )
-                                            }
+                                            className="viewerLtCardRowWrap"
                                         >
-                                            <span className="viewerLtCardRowLeft">
-                                                <span
-                                                    className="viewerLtChartIconBox"
-                                                    dangerouslySetInnerHTML={{
-                                                        __html: iconSvg,
-                                                    }}
-                                                />
-                                                <span className="viewerLtCardRowMeta">
-                                                    <span className="viewerLtCardRowName">
-                                                        {g.name ||
-                                                            g.config?.title ||
-                                                            `${chartType} Graph`}
-                                                    </span>
-                                                    <span className="viewerLtCardRowSub">
-                                                        {chartType} ·{' '}
-                                                        {scope === 'feature'
-                                                            ? 'per-feature'
-                                                            : `${scope} scope`}
+                                            <Button
+                                                variant="ghost"
+                                                size="md"
+                                                className="viewerLandingRowBtn viewerLtCardRow"
+                                                onClick={() =>
+                                                    onSelectGraph(
+                                                        selectedLayer,
+                                                        realIdx >= 0
+                                                            ? realIdx
+                                                            : idx
+                                                    )
+                                                }
+                                            >
+                                                <span className="viewerLtCardRowLeft">
+                                                    <span
+                                                        className="viewerLtChartIconBox"
+                                                        dangerouslySetInnerHTML={{
+                                                            __html: iconSvg,
+                                                        }}
+                                                    />
+                                                    <span className="viewerLtCardRowMeta">
+                                                        <span className="viewerLtCardRowName">
+                                                            {g.name ||
+                                                                g.config
+                                                                    ?.title ||
+                                                                `${chartType} Graph`}
+                                                        </span>
+                                                        <span className="viewerLtCardRowSub">
+                                                            {chartType} ·{' '}
+                                                            {scope === 'feature'
+                                                                ? 'per-feature'
+                                                                : `${scope} scope`}
+                                                        </span>
                                                     </span>
                                                 </span>
-                                            </span>
-                                            <span className="viewerLtCardRowRight">
-                                                <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
-                                            </span>
-                                        </Button>
+                                                <span className="viewerLtCardRowRight">
+                                                    <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
+                                                </span>
+                                            </Button>
+                                            {onSelectGraphSolo && (
+                                                <SoloLayerButton
+                                                    onClick={() =>
+                                                        onSelectGraphSolo(
+                                                            selectedLayer,
+                                                            realIdx >= 0
+                                                                ? realIdx
+                                                                : idx
+                                                        )
+                                                    }
+                                                />
+                                            )}
+                                        </div>
                                     )
                                 })}
                             </div>
@@ -192,6 +255,9 @@ export default function ViewerGraphsLanding({
                                         key={mg.id}
                                         entry={mg}
                                         onClick={onSelectMultiLayerGraph}
+                                        onSoloClick={
+                                            onSelectMultiLayerGraphSolo
+                                        }
                                     />
                                 ))}
                             </div>
@@ -207,32 +273,45 @@ export default function ViewerGraphsLanding({
                                 </h4>
                             </div>
                             <div className="viewerLtCardList">
-                                <Button
-                                    variant="ghost"
-                                    size="md"
-                                    className="viewerLandingRowBtn viewerLtCardRow"
-                                    onClick={() =>
-                                        onOpenAdhoc(selectedLayer.layerName)
-                                    }
-                                >
-                                    <span className="viewerLtCardRowLeft">
-                                        <span className="viewerLtChartIconBox">
-                                            <i className="mdi mdi-plus mdi-16px" />
-                                        </span>
-                                        <span className="viewerLtCardRowMeta">
-                                            <span className="viewerLtCardRowName">
-                                                Build Custom Graph
+                                <div className="viewerLtCardRowWrap">
+                                    <Button
+                                        variant="ghost"
+                                        size="md"
+                                        className="viewerLandingRowBtn viewerLtCardRow"
+                                        onClick={() =>
+                                            onOpenAdhoc(selectedLayer.layerName)
+                                        }
+                                    >
+                                        <span className="viewerLtCardRowLeft">
+                                            <span className="viewerLtChartIconBox">
+                                                <i className="mdi mdi-plus mdi-16px" />
                                             </span>
-                                            <span className="viewerLtCardRowSub">
-                                                Pick chart type and axes from{' '}
-                                                {selectedLayer.displayName}
+                                            <span className="viewerLtCardRowMeta">
+                                                <span className="viewerLtCardRowName">
+                                                    Build Custom Graph
+                                                </span>
+                                                <span className="viewerLtCardRowSub">
+                                                    Pick chart type and axes
+                                                    from{' '}
+                                                    {selectedLayer.displayName}
+                                                </span>
                                             </span>
                                         </span>
-                                    </span>
-                                    <span className="viewerLtCardRowRight">
-                                        <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
-                                    </span>
-                                </Button>
+                                        <span className="viewerLtCardRowRight">
+                                            <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
+                                        </span>
+                                    </Button>
+                                    {onOpenAdhocSolo && (
+                                        <SoloLayerButton
+                                            onClick={() =>
+                                                onOpenAdhocSolo(
+                                                    selectedLayer.layerName
+                                                )
+                                            }
+                                            label="Build custom graph & turn off all other vector layers"
+                                        />
+                                    )}
+                                </div>
                             </div>
                         </div>
                     )}
@@ -452,6 +531,7 @@ export default function ViewerGraphsLanding({
                                     key={mg.id}
                                     entry={mg}
                                     onClick={onSelectMultiLayerGraph}
+                                    onSoloClick={onSelectMultiLayerGraphSolo}
                                 />
                             ))}
                         </div>

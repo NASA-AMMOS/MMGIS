@@ -63,6 +63,7 @@ function getChartFieldSpec(chartType) {
                     noneLabel: 'Match Map Style',
                 },
                 more: [
+                    { key: 'seriesField', label: 'Split By', pool: 'cat', optional: true },
                     { key: 'sizeField', label: 'Size By', pool: 'numCoord', optional: true },
                     { key: 'labelField', label: 'Label', pool: 'all', optional: true },
                 ],
@@ -97,7 +98,12 @@ function getChartFieldSpec(chartType) {
             return {
                 x: { key: 'groupBy', label: 'Group By', pool: 'cat', optional: true },
                 y: { key: 'valueField', label: 'Value Field', pool: 'numCoord' },
-                color: null,
+                color: {
+                    key: 'seriesField',
+                    label: 'Split By',
+                    pool: 'cat',
+                    noneLabel: 'None',
+                },
                 more: [],
             }
         case 'pie':
@@ -114,8 +120,23 @@ function getChartFieldSpec(chartType) {
                 color: null,
                 more: [],
             }
-        case 'radar':
         case 'parallel':
+            return {
+                x: null,
+                y: null,
+                isMultiAxis: true,
+                color: {
+                    key: 'colorField',
+                    label: 'Color By',
+                    pool: 'all',
+                    noneLabel: 'Single Color',
+                },
+                more: [
+                    { key: 'seriesField', label: 'Split By', pool: 'cat', optional: true },
+                    { key: 'labelField', label: 'Series Label', pool: 'cat', optional: true },
+                ],
+            }
+        case 'radar':
             return {
                 x: null,
                 y: null,
@@ -672,7 +693,17 @@ export default function GraphBuilderView({
             ...config,
             [xKey]: config[yKey],
             [yKey]: config[xKey],
+            xLabel: config.yLabel,
+            yLabel: config.xLabel,
+            xUnit: config.yUnit,
+            yUnit: config.xUnit,
+            invertX: Boolean(config.invertY),
+            invertY: Boolean(config.invertX),
         }
+        if (!nextCfg.xLabel) delete nextCfg.xLabel
+        if (!nextCfg.yLabel) delete nextCfg.yLabel
+        if (!nextCfg.xUnit) delete nextCfg.xUnit
+        if (!nextCfg.yUnit) delete nextCfg.yUnit
         if (!initialConfig?.title) {
             nextCfg.title = `${formatFieldLabel(nextCfg[xKey])} vs ${formatFieldLabel(
                 nextCfg[yKey]
@@ -965,20 +996,6 @@ export default function GraphBuilderView({
                             <i className="mdi mdi-tune-variant mdi-14px viewerLtSectionIcon" />
                             <span>Axes &amp; Encoding</span>
                         </h4>
-                        <div className="viewerLtSectionActions">
-                            {fieldSpec.x && fieldSpec.y && canSwapXY && (
-                                <Tooltip content="Swap X and Y axes">
-                                    <IconButton
-                                        size="sm"
-                                        aria-label="Swap X and Y axes"
-                                        className="viewerLtHeadIconBtn"
-                                        onClick={handleSwapXY}
-                                    >
-                                        <i className="mdi mdi-swap-horizontal mdi-15px" />
-                                    </IconButton>
-                                </Tooltip>
-                            )}
-                        </div>
                     </div>
                     <div className="viewerLtSectionBody">
                         {/* Expandable Row Source (arrays, coord_properties, linked Postgres datasets) */}
@@ -1204,6 +1221,42 @@ export default function GraphBuilderView({
                                     ]}
                                     aria-label="Aggregate"
                                 />
+                            </div>
+                        )}
+
+                        {/* Axis Direction & Scale checkboxes */}
+                        {['scatter', 'line', 'bar', 'boxplot', 'heatmap'].includes(
+                            chartType
+                        ) && (
+                            <div className="viewerLtInvertRow">
+                                <Checkbox
+                                    showCheck
+                                    checked={Boolean(config.invertX)}
+                                    onCheckedChange={(checked) => {
+                                        const nextCfg = {
+                                            ...config,
+                                            invertX: Boolean(checked),
+                                        }
+                                        setConfig(nextCfg)
+                                        pushLive(nextCfg, scope)
+                                    }}
+                                >
+                                    Invert X
+                                </Checkbox>
+                                <Checkbox
+                                    showCheck
+                                    checked={Boolean(config.invertY)}
+                                    onCheckedChange={(checked) => {
+                                        const nextCfg = {
+                                            ...config,
+                                            invertY: Boolean(checked),
+                                        }
+                                        setConfig(nextCfg)
+                                        pushLive(nextCfg, scope)
+                                    }}
+                                >
+                                    Invert Y
+                                </Checkbox>
                             </div>
                         )}
 

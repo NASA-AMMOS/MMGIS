@@ -18,9 +18,56 @@ import {
     GraphActionBar,
     GraphStatusActions,
     GraphEmptyState,
+    GraphQuickSwitchBar,
 } from '../ui/GraphControls'
 
 let rendererInstanceSeq = 0
+const layerSelectionStore = new Map() // layerName -> Set<string> (persists brushed subset across presets)
+
+function hasPerFeatureSeriesData(feature, config = {}) {
+    if (!feature) return false
+    if (config.arrayProperty || config.expandCoordProperties || config.dataUrl) {
+        return true
+    }
+    if (
+        Array.isArray(feature.properties?.coord_properties) &&
+        feature.properties.coord_properties.length > 0
+    ) {
+        return true
+    }
+    if (
+        Array.isArray(feature._coord_properties) &&
+        feature._coord_properties.length > 0
+    ) {
+        return true
+    }
+    const props = feature.properties
+    if (props && typeof props === 'object') {
+        for (const v of Object.values(props)) {
+            if (Array.isArray(v) && v.length > 1) return true
+        }
+    }
+    return false
+}
+
+function getFeatureScopeAvailability(config = {}, feature = null) {
+    if (!feature) {
+        return {
+            canUse: false,
+            reason: 'Click a feature on the map to enable Selected Feature scope',
+        }
+    }
+    if ((config.scope || 'layer') === 'feature') {
+        return { canUse: true, reason: null }
+    }
+    if (hasPerFeatureSeriesData(feature, config)) {
+        return { canUse: true, reason: null }
+    }
+    return {
+        canUse: false,
+        reason: 'Layer distribution chart — click a map feature to highlight it against the full layer',
+    }
+}
 
 function getLeafletLayerGroup(layerName) {
     if (!layerName || !L_.layers?.layer) return null
@@ -273,6 +320,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     const timeSubscriptionId = `viewer_graph_renderer_${isSplitPane ? 'split' : 'primary'}_${++rendererInstanceSeq}`
     let container = null
     let chartEl = null
+    let quickSwitchEl = null
+    let quickSwitchRoot = null
     let selectionBarEl = null
     let statusEl = null
     let statusRoot = null
@@ -282,6 +331,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let selectionActionsRoot = null
     let selectionActionsDiv = null
     let layerUpdateDebounceTimer = null
+    let dataZoomDebounceTimer = null
+    let syncingTimeFromZoom = false
     let chart = null
     let hostApi = null
 
@@ -342,6 +393,18 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 background: 'var(--color-n, var(--color-a))',
             })
         viewerEl.append(container)
+
+        quickSwitchEl = $('<div>')
+            .attr('id', 'viewerGraphQuickSwitch' + idSuffix)
+            .css({
+                position: 'absolute',
+                top: useHostChrome || isSplitPane ? '4px' : '42px',
+                left: '0',
+                right: '0',
+                display: 'none',
+                'z-index': '3',
+            })
+        container.append(quickSwitchEl)
 
         chartEl = $('<div>')
             .attr('id', 'viewerGraphCanvas' + idSuffix)
@@ -474,7 +537,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         }
     }
 
-    function openInlineEditor() {
+    function openInlineEditor(opts = {}) {
         if (typeof hostApi?.openGraphEditor !== 'function' || !currentItem) return
         const applyConfig = ({ config: nextCfg }) => {
             if (!currentItem || !nextCfg) return
@@ -516,6 +579,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             setupListeners(currentItem.config)
             loadAndRender()
         }
+        if (opts.forceReopen && hostApi?.isGraphEditorOpen?.()) {
+            // Toggle closed then immediately reopen so the editor syncs to the restored preset config
+            hostApi.openGraphEditor(currentItem, applyConfig, applyConfig, () => {})
+        }
         hostApi.openGraphEditor(
             currentItem,
             applyConfig,
@@ -523,6 +590,76 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             () => updateActionBar()
         )
         updateActionBar()
+    }
+
+    function updateQuickSwitchBar() {
+        if (!quickSwitchEl) return
+        const config = currentItem?.config || {}
+        const xOpts = Array.isArray(config.xFieldOptions)
+            ? config.xFieldOptions
+            : []
+        const colorOpts = Array.isArray(config.colorFieldOptions)
+            ? config.colorFieldOptions
+            : []
+        const hasAny = xOpts.length > 1 || colorOpts.length > 1
+        const baseTop =
+            !isSplitPane && typeof hostApi?.getActionSlot === 'function'
+                ? 4
+                : 42
+        if (!hasAny) {
+            quickSwitchEl.css('display', 'none')
+            if (chartEl) chartEl.css('top', `${baseTop}px`)
+            return
+        }
+        if (!quickSwitchRoot) {
+            quickSwitchRoot = createRoot(quickSwitchEl[0])
+        }
+        quickSwitchEl.css({ display: 'block', top: `${baseTop}px` })
+        if (chartEl) chartEl.css('top', `${baseTop + 34}px`)
+        quickSwitchRoot.render(
+            React.createElement(GraphQuickSwitchBar, {
+                xFieldOptions: xOpts,
+                activeXField: config.xField || config.timeField || null,
+                onChangeXField: (field, opt) => {
+                    if (!currentItem?.config || !field) return
+                    const nextCfg = {
+                        ...currentItem.config,
+                        xField: field,
+                    }
+                    if (opt?.label) nextCfg.xLabel = opt.label
+                    else delete nextCfg.xLabel
+                    if (opt?.unit) nextCfg.xUnit = opt.unit
+                    else delete nextCfg.xUnit
+                    currentItem.config = nextCfg
+                    hostApi?.saveGraphOverride?.(
+                        getCurrentLayerName(),
+                        currentItem.graphId,
+                        currentItem.config,
+                        Boolean(currentItem.custom)
+                    )
+                    renderOption()
+                },
+                colorFieldOptions: colorOpts,
+                activeColorField: config.colorField || null,
+                onChangeColorField: (field, opt) => {
+                    if (!currentItem?.config || !field) return
+                    const nextCfg = {
+                        ...currentItem.config,
+                        colorField: field,
+                    }
+                    if (opt?.label) nextCfg.colorLabel = opt.label
+                    else delete nextCfg.colorLabel
+                    currentItem.config = nextCfg
+                    hostApi?.saveGraphOverride?.(
+                        getCurrentLayerName(),
+                        currentItem.graphId,
+                        currentItem.config,
+                        Boolean(currentItem.custom)
+                    )
+                    renderOption()
+                },
+            })
+        )
     }
 
     function getCurrentLayerName() {
@@ -654,12 +791,47 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const layerName = getCurrentLayerName()
         if (layerName) {
             if (brushedIds.size > 0) {
+                layerSelectionStore.set(layerName, new Set(brushedIds))
                 const { matched, all } = findLayersByIds(layerName, brushedIds)
                 applyMapFocus(layerName, matched, all)
             } else {
+                layerSelectionStore.delete(layerName)
                 restoreMapHighlight(true)
             }
         }
+        updateSelectionBar()
+    }
+
+    function clearAllBrushesAndSelection() {
+        const layerName = getCurrentLayerName()
+        brushedIds = new Set()
+        if (layerName) {
+            layerSelectionStore.delete(layerName)
+        }
+        if (chart) {
+            try {
+                chart.dispatchAction({ type: 'brush', areas: [] })
+            } catch {
+                // Ignore if chart has no Cartesian brush component
+            }
+            try {
+                const opt = chart.getOption()
+                const pAxes = opt?.parallelAxis
+                if (Array.isArray(pAxes) && pAxes.length > 0) {
+                    pAxes.forEach((ax, idx) => {
+                        chart.dispatchAction({
+                            type: 'axisAreaSelect',
+                            parallelAxisId: ax?.id ?? idx,
+                            intervals: [],
+                        })
+                    })
+                }
+            } catch {
+                // Ignore if chart has no parallelAxis component
+            }
+        }
+        restoreMapHighlight(true)
+        renderOption()
         updateSelectionBar()
     }
 
@@ -705,26 +877,121 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             if (!chart || !currentData?.rows?.length) return
             try {
                 const model = chart.getModel()
-                const seriesModel = model?.getSeriesByIndex?.(0)
-                if (!seriesModel || typeof seriesModel.getRawIndicesByActiveState !== 'function') {
-                    return
-                }
-                const activeIndices = seriesModel.getRawIndicesByActiveState('active') || []
                 const opt = chart.getOption()
-                const seriesData = opt?.series?.[0]?.data || []
-                if (activeIndices.length === seriesData.length) {
+                const seriesList = Array.isArray(opt?.series) ? opt.series : []
+                let totalItems = 0
+                let totalActive = 0
+                const ids = new Set()
+                for (let sIdx = 0; sIdx < seriesList.length; sIdx++) {
+                    const seriesModel = model?.getSeriesByIndex?.(sIdx)
+                    if (
+                        !seriesModel ||
+                        typeof seriesModel.getRawIndicesByActiveState !== 'function'
+                    ) {
+                        continue
+                    }
+                    const seriesData = seriesList[sIdx]?.data || []
+                    const activeIndices =
+                        seriesModel.getRawIndicesByActiveState('active') || []
+                    totalItems += seriesData.length
+                    totalActive += activeIndices.length
+                    for (const idx of activeIndices) {
+                        const datum = seriesData[idx]
+                        if (datum?.featureId != null) {
+                            ids.add(String(datum.featureId))
+                        }
+                        if (Array.isArray(datum?.featureIds)) {
+                            for (const fid of datum.featureIds) {
+                                if (fid != null) ids.add(String(fid))
+                            }
+                        }
+                    }
+                }
+                if (totalItems === 0 || totalActive === totalItems) {
                     handleBrushSelection(new Set())
                     return
-                }
-                const ids = new Set()
-                for (const idx of activeIndices) {
-                    const datum = seriesData[idx]
-                    if (datum?.featureId != null) ids.add(String(datum.featureId))
                 }
                 handleBrushSelection(ids)
             } catch {
                 // Ignore if ECharts internal model API differs
             }
+        })
+        chart.on('datazoom', (params) => {
+            if (
+                !chart ||
+                !TimeControl?.enabled ||
+                typeof TimeControl.setTime !== 'function'
+            ) {
+                return
+            }
+            const config = currentItem?.config || {}
+            const opt = chart.getOption()
+            const xAxis0 = Array.isArray(opt?.xAxis) ? opt.xAxis[0] : opt?.xAxis
+            const isTimeAxis =
+                xAxis0?.type === 'time' ||
+                Boolean(config.timeField) ||
+                config.temporalMode === 'over-time'
+            if (!isTimeAxis) return
+
+            const dz = Array.isArray(params?.batch)
+                ? params.batch[0]
+                : params
+            const dzOpt = Array.isArray(opt?.dataZoom) ? opt.dataZoom[0] : null
+            let startMs = Number(dz?.startValue ?? dzOpt?.startValue)
+            let endMs = Number(dz?.endValue ?? dzOpt?.endValue)
+
+            if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+                const startPct = Number(dz?.start ?? dzOpt?.start)
+                const endPct = Number(dz?.end ?? dzOpt?.end)
+                const tField = config.timeField || config.xField
+                if (
+                    Number.isFinite(startPct) &&
+                    Number.isFinite(endPct) &&
+                    tField &&
+                    Array.isArray(currentData?.rows)
+                ) {
+                    let minT = Infinity
+                    let maxT = -Infinity
+                    for (const row of currentData.rows) {
+                        const raw = getProp(row.values, tField)
+                        const ts =
+                            typeof raw === 'number'
+                                ? raw
+                                : raw != null
+                                ? Date.parse(String(raw))
+                                : NaN
+                        if (Number.isFinite(ts)) {
+                            if (ts < minT) minT = ts
+                            if (ts > maxT) maxT = ts
+                        }
+                    }
+                    if (Number.isFinite(minT) && Number.isFinite(maxT) && maxT > minT) {
+                        startMs = minT + ((maxT - minT) * startPct) / 100
+                        endMs = minT + ((maxT - minT) * endPct) / 100
+                    }
+                }
+            }
+            if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+                return
+            }
+            if (dataZoomDebounceTimer) clearTimeout(dataZoomDebounceTimer)
+            dataZoomDebounceTimer = setTimeout(() => {
+                dataZoomDebounceTimer = null
+                syncingTimeFromZoom = true
+                try {
+                    TimeControl.setTime(
+                        new Date(startMs).toISOString(),
+                        new Date(endMs).toISOString(),
+                        false
+                    )
+                } catch {
+                    // Ignore TimeControl sync errors
+                } finally {
+                    setTimeout(() => {
+                        syncingTimeFromZoom = false
+                    }, 50)
+                }
+            }, 150)
         })
 
         return chart
@@ -821,18 +1088,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                     : () => restoreMapHighlight(true)
             const onClear =
                 selectedCount > 0
-                    ? () => {
-                          brushedIds = new Set()
-                          if (chart) {
-                              try {
-                                  chart.dispatchAction({ type: 'brush', areas: [] })
-                              } catch {
-                                  // Ignore if chart has no brush component
-                              }
-                          }
-                          restoreMapHighlight(true)
-                          updateSelectionBar()
-                      }
+                    ? () => clearAllBrushesAndSelection()
                     : () => {
                           restoreMapHighlight(true)
                           updateSelectionBar()
@@ -870,10 +1126,16 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             const config = currentItem?.config || {}
             const hasFeature = Boolean(activeFeature)
             const activeScope = config.scope || 'layer'
+            const featureAvail = getFeatureScopeAvailability(
+                config,
+                activeFeature
+            )
             hostApi.setActionStripVisible?.(false)
             hostApi.setGraphHeroActions({
                 currentScope: activeScope,
                 hasFeature,
+                canUseFeatureScope: featureAvail.canUse,
+                featureScopeDisabledReason: featureAvail.reason,
                 onChangeScope: (sc) => {
                     if (!currentItem?.config || currentItem.config.scope === sc) {
                         return
@@ -893,6 +1155,28 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 canEdit: typeof hostApi?.openGraphEditor === 'function',
                 isEditorOpen: Boolean(hostApi?.isGraphEditorOpen?.()),
                 onOpenEdit: () => openInlineEditor(),
+                onRefresh: () => {
+                    if (!currentItem) return
+                    const layerName = getCurrentLayerName()
+                    const defaultCfg = hostApi?.resetGraphToDefault?.(
+                        layerName,
+                        currentItem.graphId
+                    )
+                    if (defaultCfg) {
+                        currentItem.config = defaultCfg
+                        currentItem._resetSeq = (currentItem._resetSeq || 0) + 1
+                        if (defaultCfg.title && !currentItem.custom) {
+                            currentItem.name = defaultCfg.title
+                        }
+                        hostApi?.onGraphItemUpdated?.(currentItem)
+                    }
+                    clearAllBrushesAndSelection()
+                    if (hostApi?.isGraphEditorOpen?.()) {
+                        openInlineEditor({ forceReopen: true })
+                    }
+                    setupListeners(currentItem.config || {})
+                    loadAndRender()
+                },
                 canExportCsv:
                     currentData?.kind === 'table' &&
                     currentData.rows?.length > 0,
@@ -1068,6 +1352,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const chartType = config.chartType || config.type || 'line'
 
         updateActionBar()
+        updateQuickSwitchBar()
         updateSelectionBar()
 
         if (
@@ -1119,6 +1404,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             {
                 activeFeature,
                 hoveredFeature,
+                selectedFeatureIds:
+                    brushedIds.size > 0 ? Array.from(brushedIds) : undefined,
                 timeState: getCurrentTimeState(),
                 currentLabel:
                     (activeFeatName && String(activeFeatName)) ||
@@ -1194,6 +1481,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             clearTimeout(layerUpdateDebounceTimer)
             layerUpdateDebounceTimer = null
         }
+        if (dataZoomDebounceTimer) {
+            clearTimeout(dataZoomDebounceTimer)
+            dataZoomDebounceTimer = null
+        }
         if (TimeControl?.unsubscribe) {
             TimeControl.unsubscribe(timeSubscriptionId)
         }
@@ -1223,6 +1514,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         const temporalMode = config.temporalMode || 'none'
         if ((temporalMode !== 'none' || config.layerTimeEnabled) && TimeControl?.subscribe) {
             TimeControl.subscribe(timeSubscriptionId, () => {
+                if (syncingTimeFromZoom) return
                 loadAndRender()
             })
         }
@@ -1277,11 +1569,15 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         hostApi?.setBaseToolbarVisible(false)
         hostApi?.setIntroVisible(false)
 
-        if (currentItem?.graphId !== item?.graphId) {
-            brushedIds = new Set()
-        }
+        const prevLayerName = getCurrentLayerName()
         currentItem = item
         currentCtx = ctx
+        const nextLayerName = getCurrentLayerName()
+        if (nextLayerName && layerSelectionStore.has(nextLayerName)) {
+            brushedIds = new Set(layerSelectionStore.get(nextLayerName))
+        } else if (prevLayerName !== nextLayerName) {
+            brushedIds = new Set()
+        }
         activeFeature = ctx.feature || null
         hoveredFeature = null
 
@@ -1367,6 +1663,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             }
             selectionActionsRoot = null
             selectionActionsDiv = null
+        }
+        if (quickSwitchRoot) {
+            try {
+                quickSwitchRoot.unmount()
+            } catch {
+                // Ignore unmount errors
+            }
+            quickSwitchRoot = null
         }
     }
 

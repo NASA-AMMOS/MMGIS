@@ -280,6 +280,7 @@ function createHostApi() {
                 initialConfig: item?.config || null,
                 isEditMode: true,
                 isCustomGraph: Boolean(item?.custom),
+                resetVersion: item?._resetSeq || 0,
                 onApply,
                 onLiveChange,
                 onClose,
@@ -311,6 +312,20 @@ function createHostApi() {
                     config: cfgCopy,
                 })
             }
+        },
+        resetGraphToDefault: (layerName, graphId) => {
+            if (!layerName || !graphId) return null
+            sessionGraphOverrides.delete(
+                getGraphOverrideKey(layerName, graphId)
+            )
+            const layerData = L_.layers?.data?.[layerName]
+            if (!layerData) return null
+            const rawConfigs = layerGraphsToItems(layerData, layerName)
+            const match = rawConfigs.find((g) => g.graphId === graphId)
+            if (match?.config) {
+                return JSON.parse(JSON.stringify(match.config))
+            }
+            return null
         },
         zoomToLayer: (layerName) => {
             if (!layerName) return
@@ -941,6 +956,32 @@ async function openCustomGraphForLayer(layerName, opts = {}) {
     })
 }
 
+async function soloVectorLayers(keepLayerNames = []) {
+    if (typeof L_.toggleLayer !== 'function' || !L_.layers?.data) return
+    const keep = new Set((keepLayerNames || []).filter(Boolean))
+    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
+        if (!layerData || keep.has(layerName)) continue
+        if (!L_.layers.on?.[layerName]) continue
+        const uuid =
+            typeof L_.asLayerUUID === 'function'
+                ? L_.asLayerUUID(layerName)
+                : null
+        const leafletLayer =
+            L_.layers?.layer?.[layerName] ||
+            (uuid ? L_.layers?.layer?.[uuid] : null)
+        const isFeatureLayer =
+            typeof leafletLayer?.eachLayer === 'function' ||
+            typeof leafletLayer?.getLayers === 'function' ||
+            isLayerGraphable(layerData)
+        if (!isFeatureLayer) continue
+        try {
+            await L_.toggleLayer(layerData)
+        } catch (_e) {
+            // ignore individual layer toggle failures
+        }
+    }
+}
+
 function navigateToLayerGraphs(layerName) {
     navSelectedLayerName = layerName || null
     showModeChooser = false
@@ -1063,6 +1104,7 @@ function openBuilderOverlay(opts = {}) {
         featureLayerName: activeFeatLayerName,
         isEditMode,
         isCustomGraph: Boolean(opts.isCustomGraph),
+        resetVersion: opts.resetVersion || 0,
         onCancel: closeBuilderOverlay,
         onClose: opts.onClose,
         onEnsureLayerLoaded: async (layerName) => {
@@ -1183,8 +1225,20 @@ function renderGraphsLanding() {
                 updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
             },
             onSelectGraph: (entry, idx) => activateGraphLayer(entry, idx),
+            onSelectGraphSolo: async (entry, idx) => {
+                await soloVectorLayers([entry.layerName])
+                await activateGraphLayer(entry, idx)
+            },
             onSelectMultiLayerGraph: (mg) => activateMultiLayerGraph(mg),
+            onSelectMultiLayerGraphSolo: async (mg) => {
+                await soloVectorLayers(mg.layerNames || [])
+                await activateMultiLayerGraph(mg)
+            },
             onOpenAdhoc: (layerName) => openCustomGraphForLayer(layerName),
+            onOpenAdhocSolo: async (layerName) => {
+                await soloVectorLayers([layerName])
+                await openCustomGraphForLayer(layerName)
+            },
         })
     )
 }

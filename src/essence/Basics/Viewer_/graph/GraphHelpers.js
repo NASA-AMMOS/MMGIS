@@ -172,7 +172,9 @@ export function getFieldUnit(field, config = {}) {
     }
     if (field === config.xField && config.xUnit) return String(config.xUnit)
     if (field === config.yField && config.yUnit) return String(config.yUnit)
-    if (field === config.valueField && config.valueUnit) return String(config.valueUnit)
+    if (field === config.valueField && (config.valueUnit || config.yUnit)) {
+        return String(config.valueUnit || config.yUnit)
+    }
     return null
 }
 
@@ -208,15 +210,17 @@ export function baseThemeOption(config = {}) {
                       subtext: config.subtitle || undefined,
                       left: 12,
                       top: 6,
-                      itemGap: 3,
+                      itemGap: 6,
                       textStyle: {
                           color: theme.title,
                           fontSize: 13,
                           fontWeight: 500,
+                          lineHeight: 18,
                       },
                       subtextStyle: {
                           color: theme.subtitle,
                           fontSize: 11,
+                          lineHeight: 15,
                       },
                   }
                 : undefined,
@@ -239,16 +243,17 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
     const xKey = config.xField || config.timeField || ''
     const yKey = Array.isArray(config.yFields)
         ? config.yFields[0] || ''
-        : config.yField || ''
+        : config.yField || config.valueField || ''
     const yBaseLabel =
         config.yLabel ||
         (Array.isArray(config.yFields)
             ? config.yFields.join(', ')
-            : config.yField || '')
+            : config.yField || config.valueField || '')
     const yType = config.yType || 'value'
     const primaryAxis = {
         type: xType,
         scale: scaleX && xType === 'value' ? true : undefined,
+        inverse: Boolean(config.invertX),
         minInterval: xKey === '$vertexIndex' && xType === 'value' ? 1 : undefined,
         name: formatFieldLabel(xKey, config.xLabel || xKey, config),
         nameLocation: 'middle',
@@ -288,6 +293,11 @@ export function getActiveFeatureIdSet(selection = {}, config = {}) {
     for (const f of list) {
         const id = getFeatureId(f, idField)
         if (id != null) ids.add(id)
+    }
+    if (Array.isArray(selection.selectedFeatureIds)) {
+        for (const sid of selection.selectedFeatureIds) {
+            if (sid != null) ids.add(String(sid))
+        }
     }
     return ids
 }
@@ -352,12 +362,25 @@ export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
     const colorField = config.colorField || config.valueField || ''
     const titleText = formatFieldLabel(colorField, config.colorLabel || colorField, config)
 
+    const span = Math.abs(max - min)
+    const precision =
+        typeof config.visualMapPrecision === 'number'
+            ? config.visualMapPrecision
+            : span < 0.1
+            ? 3
+            : span < 2
+            ? 2
+            : span < 20
+            ? 1
+            : 0
+
     const theme = getGraphThemeColors()
     return {
         type: 'continuous',
         dimension,
         min,
         max,
+        precision,
         calculable: true,
         orient: config.visualMapOrient || 'vertical',
         right: 6,

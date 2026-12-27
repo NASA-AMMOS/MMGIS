@@ -21,28 +21,22 @@ export function GraphHeroDownloadButton({
         <Menu
             align="end"
             trigger={
-                <Tooltip
-                    content={
+                <IconButton
+                    size="sm"
+                    aria-label="Download graph"
+                    title={
                         exportSaved
                             ? `${exportSaved} downloaded`
                             : 'Download chart or data'
                     }
-                    placement="bottom"
+                    className="viewerGraphExportBtn"
                 >
-                    <IconButton
-                        size="sm"
-                        aria-label="Download graph"
-                        className="viewerGraphExportBtn"
-                    >
-                        <i
-                            className={`mdi ${
-                                exportSaved
-                                    ? 'mdi-check'
-                                    : 'mdi-download-outline'
-                            } mdi-16px`}
-                        />
-                    </IconButton>
-                </Tooltip>
+                    <i
+                        className={`mdi ${
+                            exportSaved ? 'mdi-check' : 'mdi-download-outline'
+                        } mdi-16px`}
+                    />
+                </IconButton>
             }
         >
             {canExportCsv && (
@@ -73,11 +67,34 @@ export function GraphHeroDownloadButton({
     )
 }
 
+export function GraphHeroRefreshButton({ onRefresh }) {
+    if (!onRefresh) return null
+    return (
+        <Tooltip content="Reset graph to default & reload" placement="bottom">
+            <IconButton
+                size="sm"
+                aria-label="Reset graph to default"
+                className="viewerGraphRefreshBtn"
+                onClick={onRefresh}
+            >
+                <i className="mdi mdi-refresh mdi-16px" />
+            </IconButton>
+        </Tooltip>
+    )
+}
+
 export function GraphHeroDataSourceSwitcher({
     currentScope,
     hasFeature,
+    canUseFeatureScope = true,
+    featureScopeDisabledReason = null,
     onChangeScope,
 }) {
+    const featureEnabled = Boolean(hasFeature && canUseFeatureScope)
+    const featureTooltip = featureEnabled
+        ? 'Selected Feature — plot only the currently selected feature'
+        : featureScopeDisabledReason ||
+          'Click a feature on the map to enable Selected Feature scope'
     return (
         <div className="viewerGraphHeroTopRight">
             <Toggle.Group
@@ -118,21 +135,16 @@ export function GraphHeroDataSourceSwitcher({
                         />
                     </Toggle>
                 </Tooltip>
-                <Tooltip
-                    content={
-                        hasFeature
-                            ? 'Selected Feature — plot only the currently selected feature'
-                            : 'Click a feature on the map to enable Selected Feature scope'
-                    }
-                    placement="bottom"
-                >
+                <Tooltip content={featureTooltip} placement="bottom">
                     <span className="viewerToggleTipWrap">
                         <Toggle
-                            pressed={hasFeature && currentScope === 'feature'}
-                            disabled={!hasFeature}
+                            pressed={
+                                featureEnabled && currentScope === 'feature'
+                            }
+                            disabled={!featureEnabled}
                             aria-label="Selected Feature"
                             onPressedChange={() => {
-                                if (hasFeature) onChangeScope('feature')
+                                if (featureEnabled) onChangeScope('feature')
                             }}
                         >
                             <span className="viewerScopeFull">
@@ -147,6 +159,78 @@ export function GraphHeroDataSourceSwitcher({
                     </span>
                 </Tooltip>
             </Toggle.Group>
+        </div>
+    )
+}
+
+export function GraphQuickSwitchBar({
+    xFieldOptions = [],
+    activeXField = null,
+    onChangeXField,
+    colorFieldOptions = [],
+    activeColorField = null,
+    onChangeColorField,
+}) {
+    const hasX = Array.isArray(xFieldOptions) && xFieldOptions.length > 1
+    const hasColor =
+        Array.isArray(colorFieldOptions) && colorFieldOptions.length > 1
+    if (!hasX && !hasColor) return null
+
+    const norm = (opt) =>
+        typeof opt === 'string'
+            ? { field: opt, label: opt }
+            : { field: opt.field || opt.value, label: opt.label || opt.field }
+
+    return (
+        <div className="viewerGraphQuickSwitchBar">
+            {hasX && (
+                <div className="viewerGraphQuickSwitchGroup">
+                    <span className="viewerGraphQuickSwitchLabel">X-Axis</span>
+                    <Toggle.Group
+                        className="viewerGraphViewPill"
+                        aria-label="Quick switch X axis"
+                    >
+                        {xFieldOptions.map((raw) => {
+                            const o = norm(raw)
+                            return (
+                                <Toggle
+                                    key={o.field}
+                                    pressed={activeXField === o.field}
+                                    onPressedChange={() =>
+                                        onChangeXField?.(o.field, o)
+                                    }
+                                >
+                                    {o.label}
+                                </Toggle>
+                            )
+                        })}
+                    </Toggle.Group>
+                </div>
+            )}
+            {hasColor && (
+                <div className="viewerGraphQuickSwitchGroup">
+                    <span className="viewerGraphQuickSwitchLabel">Color</span>
+                    <Toggle.Group
+                        className="viewerGraphViewPill"
+                        aria-label="Quick switch color field"
+                    >
+                        {colorFieldOptions.map((raw) => {
+                            const o = norm(raw)
+                            return (
+                                <Toggle
+                                    key={o.field}
+                                    pressed={activeColorField === o.field}
+                                    onPressedChange={() =>
+                                        onChangeColorField?.(o.field, o)
+                                    }
+                                >
+                                    {o.label}
+                                </Toggle>
+                            )
+                        })}
+                    </Toggle.Group>
+                </div>
+            )}
         </div>
     )
 }
