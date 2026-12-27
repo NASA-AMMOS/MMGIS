@@ -1885,6 +1885,87 @@
     flex-shrink: 0;
 }
 
+.viewerGraphInfoBtn {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    flex-shrink: 0;
+    border-radius: 6px !important;
+    border: 1px solid var(--color-a1, #3a3e40) !important;
+    background: color-mix(in srgb, var(--color-a, #1d1f20) 84%, transparent) !important;
+    color: var(--color-a5, #b4b8bb) !important;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.viewerGraphInfoBtn:hover {
+    border-color: var(--color-a2, #575d60) !important;
+    background: var(--color-a1, #3a3e40) !important;
+    color: var(--color-f, #e1e1e1) !important;
+}
+
+.viewerGraphScopeBar {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    height: 28px;
+    border-radius: 6px;
+    border: 1px solid var(--color-a2, #575d60);
+    background: color-mix(in srgb, var(--color-a, #1d1f20) 90%, transparent);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.viewerGraphScopeBarGroup {
+    display: inline-flex !important;
+    align-items: stretch;
+    gap: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    height: 100%;
+}
+
+.viewerGraphScopeBarGroup > button,
+.viewerGraphScopeBarGroup > .viewerToggleTipWrap > button {
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 26px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    background: transparent !important;
+    color: var(--color-a5, #b4b8bb) !important;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.viewerGraphScopeBarGroup > button + button,
+.viewerGraphScopeBarGroup > button + .viewerToggleTipWrap,
+.viewerGraphScopeBarGroup > .viewerToggleTipWrap + button {
+    border-left: 1px solid var(--color-a1, #3a3e40);
+}
+
+.viewerGraphScopeBarGroup button:hover:not(:disabled) {
+    background: var(--color-a1, #3a3e40) !important;
+    color: var(--color-f, #e1e1e1) !important;
+}
+
+.viewerGraphScopeBarGroup button[aria-checked='true'],
+.viewerGraphScopeBarGroup button[aria-pressed='true'],
+.viewerGraphScopeBarGroup button[data-pressed] {
+    background: var(--color-c2, #0792c5) !important;
+    color: var(--color-c2-text, #ffffff) !important;
+}
+
+.viewerGraphScopeBarGroup button:disabled {
+    opacity: 0.35 !important;
+    cursor: not-allowed !important;
+}
+
 .viewerGraphDropdownRow {
     display: flex;
     align-items: center;
@@ -2215,35 +2296,10 @@
     opacity: 1;
 }
 
-@container viewer (max-width: 540px) {
-    .viewerScopeFull {
-        display: none;
-    }
-    .viewerScopeShort {
-        display: inline;
-    }
-    .viewerGraphViewPill button {
-        padding: 0 7px !important;
-        font-size: 10.5px !important;
-    }
-}
-
 @container viewer (max-width: 400px) {
     .viewerGraphCrumbLayerPrefix,
-    .viewerGraphSourceLabel,
-    .viewerScopeFull,
-    .viewerScopeShort {
+    .viewerGraphSourceLabel {
         display: none;
-    }
-    .viewerScopeIcon {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .viewerGraphViewPill button {
-        width: 26px !important;
-        min-width: 26px !important;
-        padding: 0 !important;
     }
     .viewerGraphActionBar {
         padding: 5px 6px;

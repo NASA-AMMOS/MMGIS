@@ -96,9 +96,9 @@ export function GraphHeroDataSourceSwitcher({
         : featureScopeDisabledReason ||
           'Click a feature on the map to enable Selected Feature scope'
     return (
-        <div className="viewerGraphHeroTopRight">
+        <div className="viewerGraphScopeBar" role="group" aria-label="Data Source">
             <Toggle.Group
-                className="viewerGraphViewPill"
+                className="viewerGraphScopeBarGroup"
                 aria-label="Data Source"
             >
                 <Tooltip
@@ -110,10 +110,8 @@ export function GraphHeroDataSourceSwitcher({
                         aria-label="Entire layer"
                         onPressedChange={() => onChangeScope('layer')}
                     >
-                        <span className="viewerScopeFull">Entire layer</span>
-                        <span className="viewerScopeShort">Layer</span>
                         <i
-                            className="mdi mdi-layers-outline mdi-14px viewerScopeIcon"
+                            className="mdi mdi-layers-outline mdi-16px"
                             aria-hidden="true"
                         />
                     </Toggle>
@@ -127,10 +125,8 @@ export function GraphHeroDataSourceSwitcher({
                         aria-label="Map Viewport"
                         onPressedChange={() => onChangeScope('viewport')}
                     >
-                        <span className="viewerScopeFull">Map Viewport</span>
-                        <span className="viewerScopeShort">Viewport</span>
                         <i
-                            className="mdi mdi-crop-free mdi-14px viewerScopeIcon"
+                            className="mdi mdi-crop-free mdi-16px"
                             aria-hidden="true"
                         />
                     </Toggle>
@@ -147,12 +143,8 @@ export function GraphHeroDataSourceSwitcher({
                                 if (featureEnabled) onChangeScope('feature')
                             }}
                         >
-                            <span className="viewerScopeFull">
-                                Selected Feature
-                            </span>
-                            <span className="viewerScopeShort">Feature</span>
                             <i
-                                className="mdi mdi-map-marker-outline mdi-14px viewerScopeIcon"
+                                className="mdi mdi-map-marker-outline mdi-16px"
                                 aria-hidden="true"
                             />
                         </Toggle>

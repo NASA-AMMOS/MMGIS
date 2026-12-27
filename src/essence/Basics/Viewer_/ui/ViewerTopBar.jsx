@@ -12,6 +12,7 @@ import {
     GraphHeroEditButton,
     GraphHeroRefreshButton,
 } from './GraphControls'
+import LayerInfoModal from '../../UserInterface_/LayerSettings/LayerInfoModal/LayerInfoModal'
 
 /**
  * Always-visible VSCode-style Viewer Top Chrome:
@@ -404,37 +405,45 @@ export default function ViewerTopBar({
                                     </span>
                                 )}
                             </nav>
-                            {graphHeroMeta.isActiveGraph && graphHeroActions && (
-                                <GraphHeroDataSourceSwitcher
-                                    currentScope={graphHeroActions.currentScope}
-                                    hasFeature={graphHeroActions.hasFeature}
-                                    canUseFeatureScope={
-                                        graphHeroActions.canUseFeatureScope
-                                    }
-                                    featureScopeDisabledReason={
-                                        graphHeroActions.featureScopeDisabledReason
-                                    }
-                                    onChangeScope={
-                                        graphHeroActions.onChangeScope
-                                    }
-                                />
-                            )}
-                            {!graphHeroMeta.isActiveGraph &&
-                                graphHeroMeta.layerName && (
-                                    <span
-                                        className={`viewerLtStatusChip ${
-                                            graphHeroMeta.isLayerOn
-                                                ? 'on'
-                                                : 'off'
-                                        }`}
-                                    >
+                            <div className="viewerGraphHeroTopRight">
+                                {!graphHeroMeta.isActiveGraph &&
+                                    graphHeroMeta.layerName && (
                                         <span
-                                            className="viewerLtStatusDot"
-                                            aria-hidden="true"
-                                        />
-                                        {graphHeroMeta.isLayerOn ? 'ON' : 'OFF'}
-                                    </span>
+                                            className={`viewerLtStatusChip ${
+                                                graphHeroMeta.isLayerOn
+                                                    ? 'on'
+                                                    : 'off'
+                                            }`}
+                                        >
+                                            <span
+                                                className="viewerLtStatusDot"
+                                                aria-hidden="true"
+                                            />
+                                            {graphHeroMeta.isLayerOn
+                                                ? 'ON'
+                                                : 'OFF'}
+                                        </span>
+                                    )}
+                                {graphHeroMeta.layerName && (
+                                    <Tooltip
+                                        content="Layer information"
+                                        placement="bottom"
+                                    >
+                                        <IconButton
+                                            size="sm"
+                                            aria-label="Layer information"
+                                            className="viewerGraphInfoBtn"
+                                            onClick={() =>
+                                                LayerInfoModal.open(
+                                                    graphHeroMeta.layerName
+                                                )
+                                            }
+                                        >
+                                            <i className="mdi mdi-information-outline mdi-16px" />
+                                        </IconButton>
+                                    </Tooltip>
                                 )}
+                            </div>
                         </div>
 
                         {graphHeroMeta.isActiveGraph && (
@@ -473,6 +482,23 @@ export default function ViewerTopBar({
                                             : graphHeroMeta.activeTitle ||
                                               'Graph'}
                                     </div>
+                                )}
+                                {graphHeroActions && (
+                                    <GraphHeroDataSourceSwitcher
+                                        currentScope={
+                                            graphHeroActions.currentScope
+                                        }
+                                        hasFeature={graphHeroActions.hasFeature}
+                                        canUseFeatureScope={
+                                            graphHeroActions.canUseFeatureScope
+                                        }
+                                        featureScopeDisabledReason={
+                                            graphHeroActions.featureScopeDisabledReason
+                                        }
+                                        onChangeScope={
+                                            graphHeroActions.onChangeScope
+                                        }
+                                    />
                                 )}
                                 {graphHeroActions && (
                                     <GraphHeroDownloadButton
