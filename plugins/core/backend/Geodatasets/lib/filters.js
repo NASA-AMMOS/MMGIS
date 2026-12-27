@@ -139,12 +139,14 @@ function buildFilters(filters, spatialFilter) {
           });
           value = `(${values.join(",")})`;
         } else if (op === "LIKE") {
+          // Match wildcard characters literally, as the browser's filter does
+          const text = String(f.value).replace(/[\\%_]/g, "\\$&");
           if (f.op == "contains")
-            replacements[`filter_value_${i}`] = `%${f.value}%`;
+            replacements[`filter_value_${i}`] = `%${text}%`;
           else if (f.op == "beginswith")
-            replacements[`filter_value_${i}`] = `${f.value}%`;
+            replacements[`filter_value_${i}`] = `${text}%`;
           else if (f.op == "endswith")
-            replacements[`filter_value_${i}`] = `%${f.value}`;
+            replacements[`filter_value_${i}`] = `%${text}`;
 
           value = `:filter_value_${i}`;
         } else {

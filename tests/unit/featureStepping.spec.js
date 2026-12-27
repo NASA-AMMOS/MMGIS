@@ -110,6 +110,11 @@ test.describe('Feature stepping', () => {
         })
         expect(buildFilters(null, null).conditions).toEqual([])
 
+        expect(
+            buildFilters(parseFilters('a+contains+string+50%_\\'), null)
+                .replacements.filter_value_0
+        ).toBe('%50\\%\\_\\\\%')
+
         const groups = buildFilters(
             parseFilters('OR,a+=+string+1,b+=+string+2,OR,a+=+string+3,NOT_OR,b+=+string+4'),
             null
