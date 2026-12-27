@@ -47,8 +47,6 @@ export const CHART_ICONS = {
         '<svg viewBox="0 0 36 22"><rect x="6" y="4" width="7" height="6" fill="currentColor" fill-opacity=".25"/><rect x="14" y="4" width="7" height="6" fill="currentColor" fill-opacity=".95"/><rect x="22" y="4" width="7" height="6" fill="currentColor" fill-opacity=".6"/><rect x="6" y="11" width="7" height="6" fill="currentColor" fill-opacity=".75"/><rect x="14" y="11" width="7" height="6" fill="currentColor" fill-opacity=".45"/><rect x="22" y="11" width="7" height="6" fill="currentColor" fill-opacity=".2"/></svg>',
     sunburst:
         '<svg viewBox="0 0 36 22"><circle cx="18" cy="11" r="8" fill="none" stroke="currentColor" stroke-opacity=".85" stroke-width="2.5" stroke-dasharray="14 6"/><circle cx="18" cy="11" r="4.5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2.5" stroke-dasharray="10 5"/></svg>',
-    treemap:
-        '<svg viewBox="0 0 36 22"><rect x="5" y="4" width="14" height="14" fill="currentColor" fill-opacity=".85"/><rect x="20" y="4" width="11" height="8" fill="currentColor" fill-opacity=".55"/><rect x="20" y="13" width="11" height="5" fill="currentColor" fill-opacity=".35"/></svg>',
     sankey:
         '<svg viewBox="0 0 36 22"><rect x="5" y="4" width="3" height="14" fill="currentColor"/><rect x="28" y="4" width="3" height="7" fill="currentColor" fill-opacity=".85"/><rect x="28" y="13" width="3" height="5" fill="currentColor" fill-opacity=".65"/><path d="M8 7 C18 7, 18 7, 28 7" fill="none" stroke="currentColor" stroke-width="3" stroke-opacity=".45"/><path d="M8 14 C18 14, 18 15, 28 15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-opacity=".35"/></svg>',
 }
@@ -305,18 +303,17 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
 
 export const BUILDER_CHART_TYPES = [
     { id: 'scatter', label: 'Scatter', fields: ['xField', 'yField', 'colorField'] },
-    { id: 'histogram', label: 'Histogram', fields: ['valueField'] },
     { id: 'line', label: 'Line', fields: ['xField', 'yField', 'seriesField'] },
     { id: 'bar', label: 'Bar', fields: ['xField', 'yField', 'groupBy'] },
+    { id: 'histogram', label: 'Histogram', fields: ['valueField'] },
+    { id: 'heatmap', label: 'Heatmap', fields: ['xField', 'yField', 'valueField'] },
     { id: 'boxplot', label: 'Box Plot', fields: ['categoryField', 'valueField'] },
     { id: 'pie', label: 'Pie', fields: ['categoryField', 'valueField'] },
     { id: 'radar', label: 'Radar', fields: ['fields'] },
-    { id: 'parallel', label: 'Parallel', fields: ['fields'] },
-    { id: 'polar', label: 'Polar', fields: ['xField', 'yField'] },
-    { id: 'heatmap', label: 'Heatmap', fields: ['xField', 'yField', 'valueField'] },
     { id: 'sunburst', label: 'Sunburst', fields: ['hierarchyFields'] },
-    { id: 'treemap', label: 'Treemap', fields: ['hierarchyFields'] },
+    { id: 'parallel', label: 'Parallel', fields: ['fields'] },
     { id: 'sankey', label: 'Sankey', fields: ['hierarchyFields'] },
+    { id: 'polar', label: 'Polar', fields: ['xField', 'yField'] },
 ]
 
 /**
@@ -463,7 +460,6 @@ export function evaluateChartCompatibility(ctx) {
                 }
                 break
             case 'sunburst':
-            case 'treemap':
             case 'sankey':
                 if (isSingle) {
                     status = 'disabled'
@@ -649,7 +645,7 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         cfg.title =
             base.title ||
             `${formatFieldLabel(cfg.xField)} × ${formatFieldLabel(cfg.yField)}`
-    } else if (type === 'sunburst' || type === 'treemap') {
+    } else if (type === 'sunburst') {
         const existingHierarchy =
             Array.isArray(base.hierarchyFields) && base.hierarchyFields.filter(Boolean).length >= 2
                 ? base.hierarchyFields.filter(Boolean)
@@ -1071,7 +1067,7 @@ export function renderGraphBuilder(container, opts) {
                         `Axes: ${(currentConfig.fields || []).map(formatFieldLabel).join(', ') || 'none'}`
                     )
             )
-        } else if (t === 'sunburst' || t === 'treemap' || t === 'sankey') {
+        } else if (t === 'sunburst' || t === 'sankey') {
             fieldsBox.append(
                 $('<div>')
                     .attr('class', 'viewerBuilderHint')

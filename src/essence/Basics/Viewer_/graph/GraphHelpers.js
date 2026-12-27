@@ -203,27 +203,19 @@ export function baseThemeOption(config = {}) {
         backgroundColor: 'transparent',
         color: DEFAULT_PALETTE,
         animationDuration: 250,
-        title:
-            config.title || config.subtitle
-                ? {
-                      text: config.title || '',
-                      subtext: config.subtitle || undefined,
-                      left: 12,
-                      top: 6,
-                      itemGap: 6,
-                      textStyle: {
-                          color: theme.title,
-                          fontSize: 13,
-                          fontWeight: 500,
-                          lineHeight: 18,
-                      },
-                      subtextStyle: {
-                          color: theme.subtitle,
-                          fontSize: 11,
-                          lineHeight: 15,
-                      },
-                  }
-                : undefined,
+        title: config.title
+            ? {
+                  text: config.title,
+                  left: 12,
+                  top: 6,
+                  textStyle: {
+                      color: theme.title,
+                      fontSize: 13,
+                      fontWeight: 500,
+                      lineHeight: 18,
+                  },
+              }
+            : undefined,
         tooltip: {
             trigger: 'item',
             backgroundColor: theme.tooltipBg,

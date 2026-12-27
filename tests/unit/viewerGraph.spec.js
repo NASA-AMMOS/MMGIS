@@ -423,7 +423,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
                 'boxplot',
                 'heatmap',
                 'pie',
-                'treemap',
                 'polar',
                 'radar',
                 'parallel',
@@ -521,13 +520,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         })
         expect(pie.series[0].type).toBe('pie')
         expect(pie.series[0].data).toHaveLength(2)
-
-        const treemap = defaultGraphRegistry.buildOption('treemap', data, sel, {
-            categoryField: 'cat',
-            seriesField: 'sub',
-        })
-        expect(treemap.series[0].type).toBe('treemap')
-        expect(treemap.series[0].data).toHaveLength(2)
 
         const polar = defaultGraphRegistry.buildOption('polar', data, sel, {
             angleField: 'angle',
@@ -756,7 +748,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(sankey.series[0].type).toBe('sankey')
         expect(sankey.series[0].links).toHaveLength(3)
 
-        // treemap resolveMatchIds on tree data resolves descendant IDs
+        // sunburst resolveMatchIds on tree data resolves descendant IDs
         const treeData = {
             kind: 'tree',
             root: {
@@ -766,7 +758,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             },
         }
         const matched = defaultGraphRegistry.resolveMatchIds(
-            'treemap',
+            'sunburst',
             { data: { id: 'cladeA', name: 'Clade A' } },
             treeData,
             {}
@@ -1269,18 +1261,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         })
         expect(polarOpt.radiusAxis.max).toBe(100)
         expect(polarOpt.series[0].barCategoryGap).toBe(0)
-
-        const tmOpt = defaultGraphRegistry.buildOption('treemap', data, {}, {
-            hierarchyFields: ['c1', 'c2', 'c3'],
-            valueField: 'y1',
-            colorField: 'y2',
-            upperLabel: true,
-            leafDepth: 2,
-        })
-        expect(tmOpt.series[0].visualDimension).toBe(1)
-        expect(tmOpt.series[0].upperLabel.show).toBe(true)
-        expect(tmOpt.series[0].leafDepth).toBe(2)
-        expect(tmOpt.visualMap).toBeTruthy()
 
         const skOpt = defaultGraphRegistry.buildOption('sankey', data, {}, {
             stageFields: ['c1', 'c2', 'c3'],

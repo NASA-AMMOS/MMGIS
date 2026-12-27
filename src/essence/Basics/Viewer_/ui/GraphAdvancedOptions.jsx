@@ -164,13 +164,12 @@ export default function GraphAdvancedOptions({
     const supportsBrush = ['scatter', 'bar', 'histogram'].includes(chartType)
     const supportsColorRamp =
         chartType === 'heatmap' ||
-        (['scatter', 'parallel', 'sunburst', 'treemap'].includes(chartType) &&
+        (['scatter', 'parallel', 'sunburst'].includes(chartType) &&
             Boolean(config.colorField))
 
     const catOptions = buildFieldOptions('cat', false)
     const allOptOptional = buildFieldOptions('all', true, '(None)')
     const catOptOptional = buildFieldOptions('cat', true, '(None)')
-    const numOptOptional = buildFieldOptions('numCoord', true, '(None)')
 
     const activeHierarchy = (() => {
         if (Array.isArray(config.hierarchyFields) && config.hierarchyFields.length >= 2) {
@@ -1444,97 +1443,6 @@ export default function GraphAdvancedOptions({
                                     }
                                 />
                             </label>
-                        </div>
-                    </div>
-                </>
-            )}
-
-            {/* TREEMAP-specific */}
-            {chartType === 'treemap' && (
-                <>
-                    <OrderedFieldList
-                        label="Hierarchy Levels (2–5)"
-                        title="Define 2 to 5 nested grouping levels for the treemap"
-                        fields={activeHierarchy}
-                        allOptions={catOptions}
-                        onChange={(next) =>
-                            patch({
-                                hierarchyFields: next,
-                                categoryField: next[0],
-                                subCategoryField: next[1],
-                            })
-                        }
-                    />
-                    <div className="viewerAdvGroup">
-                        <span className="viewerAdvGroupTitle">
-                            Treemap Options
-                        </span>
-                        <div
-                            className="viewerLtFieldRow"
-                            title="Encode a second numeric metric as tile color (mean value per tile) while tile area stays Size By"
-                        >
-                            <span className="viewerLtFieldLabel">
-                                Color Metric
-                            </span>
-                            <Select
-                                value={config.colorField || '__none__'}
-                                onValueChange={(v) =>
-                                    patch({
-                                        colorField:
-                                            v === '__none__' ? undefined : v,
-                                    })
-                                }
-                                options={numOptOptional}
-                                aria-label="Treemap Color Metric"
-                            />
-                        </div>
-                        <div className="viewerBuilderTwoCol">
-                            <div
-                                className="viewerBuilderFieldCol"
-                                title="Show only this many hierarchy levels at once and click tiles to drill down with breadcrumbs"
-                            >
-                                <span className="viewerBuilderLabel">
-                                    Leaf Depth
-                                </span>
-                                <Select
-                                    value={
-                                        config.leafDepth
-                                            ? String(config.leafDepth)
-                                            : '__all__'
-                                    }
-                                    onValueChange={(v) =>
-                                        patch({
-                                            leafDepth:
-                                                v === '__all__'
-                                                    ? undefined
-                                                    : Number(v),
-                                        })
-                                    }
-                                    options={[
-                                        { value: '__all__', label: 'All' },
-                                        { value: '1', label: '1 (Drill-down)' },
-                                        { value: '2', label: '2 levels' },
-                                        { value: '3', label: '3 levels' },
-                                    ]}
-                                    aria-label="Treemap Leaf Depth"
-                                />
-                            </div>
-                            <div
-                                className="viewerAdvCheckCenter"
-                                title="Show a header banner on each parent group while its child tiles are visible"
-                            >
-                                <Checkbox
-                                    showCheck
-                                    checked={Boolean(config.upperLabel)}
-                                    onCheckedChange={(c) =>
-                                        patch({
-                                            upperLabel: c ? true : undefined,
-                                        })
-                                    }
-                                >
-                                    Parent Labels
-                                </Checkbox>
-                            </div>
                         </div>
                     </div>
                 </>

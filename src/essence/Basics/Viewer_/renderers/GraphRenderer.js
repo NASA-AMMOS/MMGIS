@@ -342,6 +342,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let activeFeature = null
     let hoveredFeature = null
     let brushedIds = new Set()
+    let clearingSelection = false
+    let clearSuppressTimer = null
     let hoverHighlightActive = false
     let mapFocusActive = false
     const dimmedSublayers = new Map()
@@ -458,6 +460,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 'justify-content': 'center',
                 'z-index': 45,
                 'pointer-events': 'auto',
+            })
+            .on('mousedown pointerdown click', (e) => {
+                e.stopPropagation()
             })
         container.append(selectionBarEl)
 
@@ -823,6 +828,13 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     }
 
     function clearAllBrushesAndSelection() {
+        clearingSelection = true
+        if (clearSuppressTimer) clearTimeout(clearSuppressTimer)
+        clearSuppressTimer = setTimeout(() => {
+            clearingSelection = false
+            clearSuppressTimer = null
+        }, 250)
+
         const layerName = getCurrentLayerName()
         brushedIds = new Set()
         if (layerName) {
@@ -872,6 +884,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             handleChartPointer(params, true)
         })
         chart.on('brushSelected', (params) => {
+            if (clearingSelection) return
             const batch = params?.batch?.[0]
             if (!batch || !Array.isArray(batch.selected)) return
             const opt = chart.getOption()
@@ -894,10 +907,25 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             handleBrushSelection(ids)
         })
         chart.on('axisareaselected', () => {
-            if (!chart || !currentData?.rows?.length) return
+            if (clearingSelection || !chart || !currentData?.rows?.length) return
             try {
                 const model = chart.getModel()
                 const opt = chart.getOption()
+                let hasAnyActiveInterval = false
+                if (typeof model?.eachComponent === 'function') {
+                    model.eachComponent('parallelAxis', (axisModel) => {
+                        if (
+                            Array.isArray(axisModel?.activeIntervals) &&
+                            axisModel.activeIntervals.length > 0
+                        ) {
+                            hasAnyActiveInterval = true
+                        }
+                    })
+                    if (!hasAnyActiveInterval) {
+                        handleBrushSelection(new Set())
+                        return
+                    }
+                }
                 const seriesList = Array.isArray(opt?.series) ? opt.series : []
                 let totalItems = 0
                 let totalActive = 0
@@ -1396,9 +1424,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             ...config,
             ...(config.imageUrl
                 ? { imageUrl: resolveMissionUrl(config.imageUrl) }
-                : {}),
-            ...(activeFeatName && !config.subtitle
-                ? { subtitle: String(activeFeatName) }
                 : {}),
         }
         const option = registry.buildOption(

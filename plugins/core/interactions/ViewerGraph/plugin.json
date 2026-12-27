@@ -35,7 +35,7 @@
                     {
                         "field": "variables.interactions.viewerGraph.chartType",
                         "name": "Chart Type",
-                        "description": "ECharts chart type: line, scatter, bar, tree, sunburst, sankey, histogram, boxplot, heatmap, pie, treemap, polar, radar, parallel, or image-overlay.",
+                        "description": "ECharts chart type: line, scatter, bar, tree, sunburst, sankey, histogram, boxplot, heatmap, pie, polar, radar, parallel, or image-overlay.",
                         "type": "dropdown",
                         "options": [
                             "line",
@@ -48,7 +48,6 @@
                             "boxplot",
                             "heatmap",
                             "pie",
-                            "treemap",
                             "polar",
                             "radar",
                             "parallel",
@@ -168,7 +167,7 @@
                     {
                         "field": "variables.interactions.viewerGraph.valueField",
                         "name": "Value Field",
-                        "description": "Numeric property for histogram, boxplot, heatmap color, pie/treemap weighting, or polar radius.",
+                        "description": "Numeric property for histogram, boxplot, heatmap color, pie weighting, or polar radius.",
                         "type": "text",
                         "width": 4
                     },
@@ -193,7 +192,7 @@
                     {
                         "field": "variables.interactions.viewerGraph.hierarchyFields",
                         "name": "Hierarchy / Stage Fields",
-                        "description": "Comma-separated ordered fields to build a hierarchy (tree, sunburst, treemap) or flow stages (sankey) directly from GeoJSON rows.",
+                        "description": "Comma-separated ordered fields to build a hierarchy (tree, sunburst) or flow stages (sankey) directly from GeoJSON rows.",
                         "type": "text",
                         "width": 4
                     },

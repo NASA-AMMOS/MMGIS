@@ -141,23 +141,6 @@ function getChartFieldSpec(chartType) {
                 },
                 more: [],
             }
-        case 'treemap':
-            return {
-                x: { key: 'categoryField', label: 'Category', pool: 'cat' },
-                y: {
-                    key: 'subCategoryField',
-                    label: 'Sub-Category (opt.)',
-                    pool: 'cat',
-                    optional: true,
-                },
-                color: {
-                    key: 'valueField',
-                    label: 'Size By',
-                    pool: 'numCoord',
-                    noneLabel: 'Count',
-                },
-                more: [],
-            }
         case 'sunburst':
             return {
                 x: { key: 'categoryField', label: 'Inner Ring', pool: 'cat' },
@@ -480,8 +463,26 @@ export default function GraphBuilderView({
     )
 
     const primaryCharts = useMemo(() => {
+        const order = [
+            'scatter',
+            'line',
+            'bar',
+            'histogram',
+            'heatmap',
+            'boxplot',
+            'pie',
+            'radar',
+            'sunburst',
+            'parallel',
+            'sankey',
+            'polar',
+        ]
+        const rankOf = (id) => {
+            const idx = order.indexOf(id)
+            return idx === -1 ? order.length : idx
+        }
         const list = Array.isArray(compatList) ? [...compatList] : []
-        return list.filter(Boolean)
+        return list.filter(Boolean).sort((a, b) => rankOf(a.id) - rankOf(b.id))
     }, [compatList])
 
     const pushLive = (nextCfg, nextScope, nextLayer = selectedLayerName) => {
@@ -592,17 +593,10 @@ export default function GraphBuilderView({
             if (key === 'angleField') nextCfg.xField = cleanVal
             if (key === 'valueField') nextCfg.yField = cleanVal
         }
-        if (chartType === 'treemap' || chartType === 'sunburst') {
-            const cat =
-                key === 'categoryField' ? cleanVal : nextCfg.categoryField
-            const sub =
-                key === 'subCategoryField' ? cleanVal : nextCfg.subCategoryField
-            nextCfg.hierarchyFields = [cat, sub].filter(Boolean)
-        }
-        if (chartType === 'sunburst' || chartType === 'treemap') {
+        if (chartType === 'sunburst') {
             const prevH = Array.isArray(nextCfg.hierarchyFields)
                 ? [...nextCfg.hierarchyFields]
-                : []
+                : [nextCfg.categoryField, nextCfg.subCategoryField].filter(Boolean)
             if (key === 'categoryField') {
                 prevH[0] = cleanVal
             } else if (key === 'subCategoryField') {
@@ -625,7 +619,7 @@ export default function GraphBuilderView({
             nextCfg.categoryField = cleanVal
             nextCfg.xField = cleanVal
         }
-        if (key === 'categoryField' && chartType !== 'treemap' && chartType !== 'sunburst') {
+        if (key === 'categoryField' && chartType !== 'sunburst') {
             nextCfg.groupBy = cleanVal
             nextCfg.xField = cleanVal
         }
@@ -1004,36 +998,32 @@ export default function GraphBuilderView({
                                 const isSelected = ct.id === chartType
                                 const isDisabled = ct.status === 'disabled'
                                 return (
-                                    <Tooltip
+                                    <Button
                                         key={ct.id}
-                                        content={ct.reason || ct.label}
+                                        variant={
+                                            isSelected ? 'primary' : 'ghost'
+                                        }
+                                        size="sm"
+                                        disabled={isDisabled}
+                                        className={`viewerBuilderChartTile${
+                                            isSelected ? ' active' : ''
+                                        }`}
+                                        onClick={() =>
+                                            handleSelectChart(ct.id)
+                                        }
                                     >
-                                        <Button
-                                            variant={
-                                                isSelected ? 'primary' : 'ghost'
-                                            }
-                                            size="sm"
-                                            disabled={isDisabled}
-                                            className={`viewerBuilderChartTile${
-                                                isSelected ? ' active' : ''
-                                            }`}
-                                            onClick={() =>
-                                                handleSelectChart(ct.id)
-                                            }
-                                        >
-                                            <span
-                                                className="viewerBuilderChartIcon"
-                                                dangerouslySetInnerHTML={{
-                                                    __html:
-                                                        CHART_ICONS[ct.id] ||
-                                                        CHART_ICONS.scatter,
-                                                }}
-                                            />
-                                            <span className="viewerBuilderChartLabel">
-                                                {ct.label}
-                                            </span>
-                                        </Button>
-                                    </Tooltip>
+                                        <span
+                                            className="viewerBuilderChartIcon"
+                                            dangerouslySetInnerHTML={{
+                                                __html:
+                                                    CHART_ICONS[ct.id] ||
+                                                    CHART_ICONS.scatter,
+                                            }}
+                                        />
+                                        <span className="viewerBuilderChartLabel">
+                                            {ct.label}
+                                        </span>
+                                    </Button>
                                 )
                             })}
                         </div>
