@@ -390,9 +390,12 @@ const Description = {
                 ).toISOString()
         })
 
-        const hasNewTime =
-            start !== TimeControl.getStartTime() ||
-            end !== TimeControl.getEndTime()
+        // The layer's time range ends at the time cursor
+        const hasNewTime = times.some(
+            (t) =>
+                new Date(t) < new Date(layerData.time.start) ||
+                new Date(t) > new Date(layerData.time.end)
+        )
 
         const isDynamicExtent = layerData.variables?.dynamicExtent === true
         const reloaded = isDynamicExtent
