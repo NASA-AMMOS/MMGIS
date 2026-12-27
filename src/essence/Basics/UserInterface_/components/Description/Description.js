@@ -248,10 +248,21 @@ const Description = {
             ? (await Description._getFilter(layerName)).matches
             : () => true
 
+        // Features without a usable time are never shown
+        const { startProp, endProp } = layerData.time || {}
+        const isDate = (value) => value && !isNaN(new Date(value))
+        const isLoadable = ({ properties }) => {
+            const start = startProp && F_.getIn(properties, startProp)
+            return (
+                isDate(F_.getIn(properties, endProp)) && (!start || isDate(start))
+            )
+        }
+
         const isAllowed = (feature) =>
             (geometryType == null || feature.geometry?.type === geometryType) &&
             (!nav.restrictToExtent || booleanIntersects(bounds, feature)) &&
-            matchesFilter(feature)
+            matchesFilter(feature) &&
+            (!all || isLoadable(feature))
         const stepIn = (features, currentIdx) =>
             currentIdx === -1
                 ? null
