@@ -7,14 +7,10 @@ import {
     Tooltip,
 } from '../../../../design-system/components'
 
-export function GraphActionBar({
+export function GraphHeroTopRightControls({
     currentScope,
     hasFeature,
     onChangeScope,
-    canEdit,
-    isEditorOpen = false,
-    isModified = false,
-    onOpenEdit,
     canExportCsv,
     onExportCsv,
     canExportPng,
@@ -24,152 +20,172 @@ export function GraphActionBar({
     const canExportAny = Boolean(canExportCsv || canExportPng)
 
     return (
-        <div className="viewerGraphActionBar">
-            <div className="viewerGraphSourceGroup">
-                <span className="viewerGraphSourceLabel">Data Source:</span>
-                <Toggle.Group
-                    className="viewerGraphViewPill"
-                    aria-label="Data Source"
-                >
-                    <Tooltip
-                        content="Plot all features in this layer"
-                        placement="bottom"
-                    >
-                        <Toggle
-                            pressed={currentScope === 'layer'}
-                            onPressedChange={() => onChangeScope('layer')}
+        <div className="viewerGraphHeroTopRight">
+            {canExportAny && (
+                <Menu
+                    align="end"
+                    trigger={
+                        <Tooltip
+                            content={
+                                exportSaved
+                                    ? `${exportSaved} downloaded`
+                                    : 'Download chart or data'
+                            }
+                            placement="bottom"
                         >
-                            <span className="viewerScopeFull">Entire layer</span>
-                            <span className="viewerScopeShort">Layer</span>
-                        </Toggle>
-                    </Tooltip>
-                    <Tooltip
-                        content="Plot only features inside the current map view"
-                        placement="bottom"
-                    >
-                        <Toggle
-                            pressed={currentScope === 'viewport'}
-                            onPressedChange={() => onChangeScope('viewport')}
-                        >
-                            <span className="viewerScopeFull">Map Viewport</span>
-                            <span className="viewerScopeShort">Viewport</span>
-                        </Toggle>
-                    </Tooltip>
-                    <Tooltip
-                        content={
-                            hasFeature
-                                ? 'Plot only the currently selected feature'
-                                : 'Click a feature on the map to enable Selected Feature scope'
-                        }
-                        placement="bottom"
-                    >
-                        <span className="viewerToggleTipWrap">
-                            <Toggle
-                                pressed={
-                                    hasFeature && currentScope === 'feature'
-                                }
-                                disabled={!hasFeature}
-                                onPressedChange={() => {
-                                    if (hasFeature) onChangeScope('feature')
-                                }}
+                            <IconButton
+                                size="sm"
+                                aria-label="Download graph"
+                                className="viewerGraphExportBtn"
                             >
-                                <span className="viewerScopeFull">
-                                    Selected Feature
-                                </span>
-                                <span className="viewerScopeShort">
-                                    Feature
-                                </span>
-                            </Toggle>
-                        </span>
-                    </Tooltip>
-                </Toggle.Group>
-            </div>
-
-            <div className="viewerGraphActionsRight">
-                {canExportAny && (
-                    <Menu
-                        align="end"
-                        trigger={
-                            <Tooltip
-                                content={
-                                    exportSaved
-                                        ? `${exportSaved} downloaded`
-                                        : 'Export chart or data'
-                                }
-                                placement="bottom"
-                            >
-                                <IconButton
-                                    size="sm"
-                                    aria-label="Export graph"
-                                    className="viewerGraphExportBtn"
-                                >
-                                    <i
-                                        className={`mdi ${
-                                            exportSaved
-                                                ? 'mdi-check'
-                                                : 'mdi-download-outline'
-                                        } mdi-16px`}
-                                    />
-                                </IconButton>
-                            </Tooltip>
-                        }
-                    >
-                        {canExportCsv && (
-                            <Menu.Item
-                                onClick={() => {
-                                    onExportCsv()
-                                    setExportSaved('CSV')
-                                    setTimeout(() => setExportSaved(null), 1200)
-                                }}
-                            >
-                                <i className="mdi mdi-file-delimited-outline mdi-14px" />
-                                <span>Export Data (CSV)</span>
-                            </Menu.Item>
-                        )}
-                        {canExportPng && (
-                            <Menu.Item
-                                onClick={() => {
-                                    onExportPng()
-                                    setExportSaved('PNG')
-                                    setTimeout(() => setExportSaved(null), 1200)
-                                }}
-                            >
-                                <i className="mdi mdi-image-outline mdi-14px" />
-                                <span>Export Image (PNG)</span>
-                            </Menu.Item>
-                        )}
-                    </Menu>
-                )}
-
-                {canEdit && (
-                    <Tooltip
-                        content={
-                            isEditorOpen
-                                ? 'Close graph editor'
-                                : 'Edit chart type and fields live'
-                        }
-                        placement="bottom"
-                    >
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className={`viewerGraphEditBtn${
-                                isEditorOpen ? ' active' : ''
-                            }`}
-                            onClick={onOpenEdit}
-                        >
-                            <i className="mdi mdi-tune mdi-15px" />
-                            <span>Edit</span>
-                            {isModified && (
-                                <span
-                                    className="viewerGraphChangedDot"
-                                    aria-hidden="true"
+                                <i
+                                    className={`mdi ${
+                                        exportSaved
+                                            ? 'mdi-check'
+                                            : 'mdi-download-outline'
+                                    } mdi-16px`}
                                 />
-                            )}
-                        </Button>
-                    </Tooltip>
-                )}
-            </div>
+                            </IconButton>
+                        </Tooltip>
+                    }
+                >
+                    {canExportCsv && (
+                        <Menu.Item
+                            onClick={() => {
+                                onExportCsv()
+                                setExportSaved('CSV')
+                                setTimeout(() => setExportSaved(null), 1200)
+                            }}
+                        >
+                            <i className="mdi mdi-file-delimited-outline mdi-14px" />
+                            <span>Export Data (CSV)</span>
+                        </Menu.Item>
+                    )}
+                    {canExportPng && (
+                        <Menu.Item
+                            onClick={() => {
+                                onExportPng()
+                                setExportSaved('PNG')
+                                setTimeout(() => setExportSaved(null), 1200)
+                            }}
+                        >
+                            <i className="mdi mdi-image-outline mdi-14px" />
+                            <span>Export Image (PNG)</span>
+                        </Menu.Item>
+                    )}
+                </Menu>
+            )}
+
+            <Toggle.Group
+                className="viewerGraphViewPill"
+                aria-label="Data Source"
+            >
+                <Tooltip
+                    content="Plot all features in this layer"
+                    placement="bottom"
+                >
+                    <Toggle
+                        pressed={currentScope === 'layer'}
+                        onPressedChange={() => onChangeScope('layer')}
+                    >
+                        <span className="viewerScopeFull">Entire layer</span>
+                        <span className="viewerScopeShort">Layer</span>
+                    </Toggle>
+                </Tooltip>
+                <Tooltip
+                    content="Plot only features inside the current map view"
+                    placement="bottom"
+                >
+                    <Toggle
+                        pressed={currentScope === 'viewport'}
+                        onPressedChange={() => onChangeScope('viewport')}
+                    >
+                        <span className="viewerScopeFull">Map Viewport</span>
+                        <span className="viewerScopeShort">Viewport</span>
+                    </Toggle>
+                </Tooltip>
+                <Tooltip
+                    content={
+                        hasFeature
+                            ? 'Plot only the currently selected feature'
+                            : 'Click a feature on the map to enable Selected Feature scope'
+                    }
+                    placement="bottom"
+                >
+                    <span className="viewerToggleTipWrap">
+                        <Toggle
+                            pressed={hasFeature && currentScope === 'feature'}
+                            disabled={!hasFeature}
+                            onPressedChange={() => {
+                                if (hasFeature) onChangeScope('feature')
+                            }}
+                        >
+                            <span className="viewerScopeFull">
+                                Selected Feature
+                            </span>
+                            <span className="viewerScopeShort">Feature</span>
+                        </Toggle>
+                    </span>
+                </Tooltip>
+            </Toggle.Group>
+        </div>
+    )
+}
+
+export function GraphHeroEditButton({ isEditorOpen = false, onOpenEdit }) {
+    return (
+        <Tooltip
+            content={
+                isEditorOpen
+                    ? 'Close graph editor'
+                    : 'Edit chart type and fields'
+            }
+            placement="bottom"
+        >
+            <IconButton
+                size="sm"
+                aria-label={
+                    isEditorOpen ? 'Close graph editor' : 'Edit graph'
+                }
+                aria-pressed={isEditorOpen}
+                className={`viewerGraphTuneBtn${isEditorOpen ? ' active' : ''}`}
+                onClick={onOpenEdit}
+            >
+                <i className="mdi mdi-tune mdi-16px" />
+            </IconButton>
+        </Tooltip>
+    )
+}
+
+export function GraphActionBar({
+    currentScope,
+    hasFeature,
+    onChangeScope,
+    canEdit,
+    isEditorOpen = false,
+    onOpenEdit,
+    canExportCsv,
+    onExportCsv,
+    canExportPng,
+    onExportPng,
+}) {
+    return (
+        <div className="viewerGraphActionBar">
+            {canEdit && (
+                <GraphHeroEditButton
+                    isEditorOpen={isEditorOpen}
+                    onOpenEdit={onOpenEdit}
+                />
+            )}
+            <GraphHeroTopRightControls
+                currentScope={currentScope}
+                hasFeature={hasFeature}
+                onChangeScope={onChangeScope}
+                canExportCsv={canExportCsv}
+                onExportCsv={onExportCsv}
+                canExportPng={canExportPng}
+                onExportPng={onExportPng}
+            />
         </div>
     )
 }

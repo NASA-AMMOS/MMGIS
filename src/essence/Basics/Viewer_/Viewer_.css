@@ -965,8 +965,9 @@
     flex-direction: column;
     gap: 12px;
     padding: 16px 14px;
-    max-width: 520px;
-    margin: 0 auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
     box-sizing: border-box;
 }
 .viewerLandingHeader {
@@ -1716,13 +1717,14 @@
         height: 100%;
     }
     #viewerCanvasArea.builderDocked #viewerBuilderOverlay.docked {
-        order: 1;
+        order: -1;
         flex: 0 0 276px;
         width: 276px;
         max-height: 100%;
         height: 100%;
         border-bottom: none;
-        border-left: 1px solid var(--color-a2, #3a3e40);
+        border-left: none;
+        border-right: 1px solid var(--color-a2, #3a3e40);
     }
     #viewerCanvasArea.builderDocked .viewerBuilderPrimaryStrip {
         grid-template-columns: repeat(3, 1fr);
@@ -1786,7 +1788,8 @@
 .viewerGraphCrumbRow {
     display: flex;
     align-items: center;
-    gap: 5px;
+    flex-wrap: wrap;
+    gap: 5px 6px;
     min-width: 0;
 }
 
@@ -1874,23 +1877,49 @@
     text-underline-offset: 2px;
 }
 
-.viewerGraphChangedDot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--color-c, #08aeea);
+.viewerGraphHeroTopRight {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
     flex-shrink: 0;
 }
 
 .viewerGraphDropdownRow {
-    padding-left: 29px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
 }
-.viewerGraphDropdownRow > * {
-    width: 100%;
+.viewerGraphDropdownRow > .viewerGraphPresetSelect,
+.viewerGraphDropdownRow > .viewerGraphStaticTitle {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+}
+
+.viewerGraphTuneBtn {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    flex-shrink: 0;
+    border-radius: 6px !important;
+    border: 1px solid var(--color-a1, #3a3e40) !important;
+    background: color-mix(in srgb, var(--color-a, #1d1f20) 84%, transparent) !important;
+    color: var(--color-a5, #b4b8bb) !important;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.viewerGraphTuneBtn:hover {
+    border-color: var(--color-a2, #575d60) !important;
+    background: var(--color-a1, #3a3e40) !important;
+    color: var(--color-f, #e1e1e1) !important;
+}
+.viewerGraphTuneBtn.active {
+    background: var(--color-c2, #0792c5) !important;
+    border-color: var(--color-c2, #0792c5) !important;
+    color: var(--color-c2-text, #ffffff) !important;
 }
 
 .viewerGraphStaticTitle {
@@ -1971,12 +2000,16 @@
     font-size: 11px !important;
     font-weight: 500 !important;
     white-space: nowrap;
+    cursor: pointer;
     background: transparent !important;
     color: var(--color-a5, #b4b8bb) !important;
+    transition: background 0.12s ease, color 0.12s ease;
 }
 .viewerGraphViewPill button:hover:not(:disabled) {
     color: var(--color-f, #e1e1e1) !important;
+    background: color-mix(in srgb, var(--color-a1, #3a3e40) 65%, transparent) !important;
 }
+.viewerGraphViewPill button[aria-checked='true'],
 .viewerGraphViewPill button[aria-pressed='true'],
 .viewerGraphViewPill button[data-pressed] {
     background: var(--color-c2, #0792c5) !important;
@@ -2035,9 +2068,6 @@
     border-color: var(--color-c2, #0792c5) !important;
     color: var(--color-c2-text, #ffffff) !important;
     font-weight: 600 !important;
-}
-.viewerGraphEditBtn.active .viewerGraphChangedDot {
-    background: #ffffff;
 }
 
 /* Collapsible Editor: LayersTool .layerSettingsSection cards */
@@ -2128,23 +2158,69 @@
     padding-top: 2px;
 }
 
-/* Chart Type pills aligned with LayersTool */
+/* Chart Type buttons: polished monochrome mini-cards aligned with LayersTool */
 .viewerLtSectionCard .viewerBuilderChartTile {
-    height: 28px !important;
-    border-radius: 4px !important;
-    border: 1px solid var(--color-a1, #3a3e40) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    height: 48px !important;
+    padding: 5px 4px !important;
+    border-radius: 6px !important;
+    border: 1px solid var(--color-a1-5, #2c2f30) !important;
     background: var(--color-a, #1d1f20) !important;
     color: var(--color-a5, #b4b8bb) !important;
+    font-size: 10.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.1 !important;
+    letter-spacing: 0.15px;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.viewerLtSectionCard .viewerBuilderChartTile .viewerBuilderChartIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 17px;
+    color: currentColor;
+    opacity: 0.88;
+}
+.viewerLtSectionCard .viewerBuilderChartTile .viewerBuilderChartIcon svg {
+    width: 28px;
+    height: 17px;
+    display: block;
 }
 .viewerLtSectionCard .viewerBuilderChartTile:hover:not(:disabled) {
     border-color: var(--color-a2, #575d60) !important;
+    background: var(--color-a1, #2a2d2e) !important;
     color: var(--color-f, #e1e1e1) !important;
+}
+.viewerLtSectionCard .viewerBuilderChartTile:hover:not(:disabled) .viewerBuilderChartIcon {
+    opacity: 1;
 }
 .viewerLtSectionCard .viewerBuilderChartTile.active {
     background: var(--color-c2, #0792c5) !important;
     border-color: var(--color-c2, #0792c5) !important;
     color: var(--color-c2-text, #ffffff) !important;
     font-weight: 600 !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.viewerLtSectionCard .viewerBuilderChartTile.active .viewerBuilderChartIcon {
+    opacity: 1;
+}
+
+@container viewer (max-width: 480px) {
+    .viewerScopeFull {
+        display: none;
+    }
+    .viewerScopeShort {
+        display: inline;
+    }
+    .viewerGraphViewPill button {
+        padding: 0 7px !important;
+        font-size: 10.5px !important;
+    }
 }
 
 @container viewer (max-width: 340px) {
@@ -2152,21 +2228,12 @@
     .viewerGraphSourceLabel {
         display: none;
     }
-    .viewerGraphDropdownRow {
-        padding-left: 0;
-    }
     .viewerGraphActionBar {
         padding: 5px 6px;
     }
     .viewerGraphViewPill button {
         padding: 0 6px !important;
         font-size: 10.5px !important;
-    }
-    .viewerScopeFull {
-        display: none;
-    }
-    .viewerScopeShort {
-        display: inline;
     }
 }
 
@@ -2177,6 +2244,9 @@
 .viewerGraphsLanding.viewerLandingStep2 {
     display: flex;
     flex-direction: column;
+    width: 100%;
+    max-width: none;
+    margin: 0;
     height: 100%;
     padding: 0;
     gap: 0;

@@ -211,8 +211,6 @@ export default function GraphBuilderView({
     featureLayerName = null,
     isEditMode = false,
     isCustomGraph = false,
-    isModified = false,
-    onReset,
     onEnsureLayerLoaded,
     onLiveChange,
     onCancel,
@@ -916,31 +914,7 @@ export default function GraphBuilderView({
                         <h4 className="viewerLtSectionTitle">
                             <i className="mdi mdi-chart-scatter-plot mdi-14px viewerLtSectionIcon" />
                             <span>Chart Type</span>
-                            {!isCustomGraph && isModified && (
-                                <Tooltip content="Modified from preset">
-                                    <span
-                                        className="viewerGraphChangedDot"
-                                        aria-label="Modified from preset"
-                                    />
-                                </Tooltip>
-                            )}
                         </h4>
-                        <div className="viewerLtSectionActions">
-                            {!isCustomGraph &&
-                                isModified &&
-                                typeof onReset === 'function' && (
-                                    <Tooltip content="Reset to preset defaults">
-                                        <IconButton
-                                            size="sm"
-                                            aria-label="Reset to preset defaults"
-                                            className="viewerLtHeadIconBtn"
-                                            onClick={onReset}
-                                        >
-                                            <i className="mdi mdi-restore mdi-15px" />
-                                        </IconButton>
-                                    </Tooltip>
-                                )}
-                        </div>
                     </div>
                     <div className="viewerLtSectionBody">
                         <div className="viewerBuilderPrimaryStrip">

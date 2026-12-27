@@ -122,6 +122,7 @@ function applySessionOverridesToGraphItems(graphItems, layerName, layerData) {
 let host = null
 let resizeObserver = null
 let topBarRoot = null
+let graphHeroActions = null
 let imageHudRoot = null
 let imageHudVisible = false
 let imageHudResetToken = 0
@@ -231,21 +232,16 @@ function createHostApi() {
             renderImageHud()
         },
         getActionSlot: () => Viewer_.rendererActions,
-        setActionStripVisible: (visible, opts = {}) => {
+        setActionStripVisible: (visible) => {
             if (!Viewer_.actionStrip) return
             Viewer_.actionStrip
-                .toggleClass('viewerGraphHeroDock', Boolean(visible && opts.isGraph))
+                .removeClass('viewerGraphHeroDock')
                 .css('display', visible ? 'flex' : 'none')
         },
-        isGraphModified: (layerName, graphId, isCustom) =>
-            Boolean(
-                !isCustom &&
-                    layerName &&
-                    graphId &&
-                    sessionGraphOverrides.has(
-                        getGraphOverrideKey(layerName, graphId)
-                    )
-            ),
+        setGraphHeroActions: (actions) => {
+            graphHeroActions = actions || null
+            updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
+        },
         setStatusBar: () => {},
         setIntroVisible: (visible) => {
             if (!Viewer_.imageIntro) return
@@ -272,65 +268,27 @@ function createHostApi() {
                 Viewer_.changeImages(feature, layer)
             }
         },
-        openGraphEditor: (item, onApply, onLiveChange, onClose, onReset) => {
+        openGraphEditor: (item, onApply, onLiveChange, onClose) => {
             if (isBuilderOpen()) {
                 closeBuilderOverlay()
                 return
             }
             const itemLayer =
                 item?.layerName || Viewer_.layer?.options?.layerName || null
-            const overrideKey =
-                itemLayer && item?.graphId
-                    ? getGraphOverrideKey(itemLayer, item.graphId)
-                    : null
             openBuilderOverlay({
                 initialLayerName: itemLayer,
                 initialConfig: item?.config || null,
                 isEditMode: true,
                 isCustomGraph: Boolean(item?.custom),
-                isModified: Boolean(
-                    overrideKey &&
-                        !item?.custom &&
-                        sessionGraphOverrides.has(overrideKey)
-                ),
-                overrideKey,
                 onApply,
                 onLiveChange,
                 onClose,
-                onReset,
             })
         },
         isGraphEditorOpen: () => isBuilderOpen(),
         onGraphItemUpdated: (updatedItem) => {
             if (!updatedItem) return
-            if (builderState && builderState.overrideKey && !updatedItem.custom) {
-                builderState = {
-                    ...builderState,
-                    isModified: sessionGraphOverrides.has(
-                        builderState.overrideKey
-                    ),
-                }
-                renderActiveBuilder()
-            }
             updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
-        },
-        resetGraphOverride: (layerName, graphId) => {
-            if (!layerName || !graphId) return null
-            const key = getGraphOverrideKey(layerName, graphId)
-            sessionGraphOverrides.delete(key)
-            const layerData = L_.layers?.data?.[layerName]
-            const freshItems = layerGraphsToItems(layerData, layerName)
-            const orig = freshItems.find((it) => it.graphId === graphId)
-            if (builderState) {
-                builderState = {
-                    ...builderState,
-                    initialConfig: orig?.config ? { ...orig.config } : null,
-                    isModified: false,
-                    resetVersion: (builderState.resetVersion || 0) + 1,
-                }
-                renderActiveBuilder()
-            }
-            return orig?.config ? { ...orig.config } : null
         },
         saveGraphOverride: (layerName, graphId, config, isCustom) => {
             if (!layerName || !graphId || !config) return
@@ -1105,9 +1063,6 @@ function openBuilderOverlay(opts = {}) {
         featureLayerName: activeFeatLayerName,
         isEditMode,
         isCustomGraph: Boolean(opts.isCustomGraph),
-        isModified: Boolean(opts.isModified),
-        overrideKey: opts.overrideKey || null,
-        onReset: typeof opts.onReset === 'function' ? opts.onReset : null,
         onCancel: closeBuilderOverlay,
         onClose: opts.onClose,
         onEnsureLayerLoaded: async (layerName) => {
@@ -2081,10 +2036,6 @@ function updateDropdown(items, selectedIndex) {
                 : null
             const isActiveGraph = Boolean(activeItem?.type === 'graph')
             const isCustomGraph = Boolean(activeItem?.custom)
-            const overrideKey =
-                heroLayerName && activeItem?.graphId
-                    ? getGraphOverrideKey(heroLayerName, activeItem.graphId)
-                    : null
             graphHeroMeta = {
                 layerName: heroLayerName,
                 layerDisplayName:
@@ -2099,11 +2050,6 @@ function updateDropdown(items, selectedIndex) {
                 ),
                 isActiveGraph,
                 isCustomGraph,
-                isModified: Boolean(
-                    !isCustomGraph &&
-                        overrideKey &&
-                        sessionGraphOverrides.has(overrideKey)
-                ),
                 activeTitle:
                     activeItem?.name ||
                     (isCustomGraph ? 'Custom Graph' : null),
@@ -2135,6 +2081,8 @@ function updateDropdown(items, selectedIndex) {
             modeItems,
             activeIndex: selectedIndex,
             graphHeroMeta,
+            graphHeroActions:
+                graphHeroMeta?.isActiveGraph ? graphHeroActions : null,
             onSelectItem: (idx) => {
                 if (idx !== Viewer_.lastImageId) {
                     Viewer_.changeImage(idx)

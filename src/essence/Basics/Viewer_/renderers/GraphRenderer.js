@@ -516,24 +516,11 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             setupListeners(currentItem.config)
             loadAndRender()
         }
-        const resetPreset = () => {
-            if (!currentItem || currentItem.custom) return
-            const baseCfg = hostApi?.resetGraphOverride?.(
-                getCurrentLayerName(),
-                currentItem.graphId
-            )
-            if (!baseCfg) return
-            currentItem.config = { ...baseCfg }
-            brushedIds = new Set()
-            setupListeners(currentItem.config)
-            loadAndRender()
-        }
         hostApi.openGraphEditor(
             currentItem,
             applyConfig,
             applyConfig,
-            () => updateActionBar(),
-            resetPreset
+            () => updateActionBar()
         )
         updateActionBar()
     }
@@ -879,6 +866,90 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             ? hostApi.getActionSlot()
             : null
 
+        if (typeof hostApi?.setGraphHeroActions === 'function' && !isSplitPane) {
+            const config = currentItem?.config || {}
+            const hasFeature = Boolean(activeFeature)
+            const activeScope = config.scope || 'layer'
+            hostApi.setActionStripVisible?.(false)
+            hostApi.setGraphHeroActions({
+                currentScope: activeScope,
+                hasFeature,
+                onChangeScope: (sc) => {
+                    if (!currentItem?.config || currentItem.config.scope === sc) {
+                        return
+                    }
+                    currentItem.config = { ...currentItem.config, scope: sc }
+                    hostApi?.saveGraphOverride?.(
+                        getCurrentLayerName(),
+                        currentItem.graphId,
+                        currentItem.config,
+                        Boolean(currentItem.custom)
+                    )
+                    brushedIds = new Set()
+                    updateActionBar()
+                    setupListeners(currentItem.config)
+                    loadAndRender()
+                },
+                canEdit: typeof hostApi?.openGraphEditor === 'function',
+                isEditorOpen: Boolean(hostApi?.isGraphEditorOpen?.()),
+                onOpenEdit: () => openInlineEditor(),
+                canExportCsv:
+                    currentData?.kind === 'table' &&
+                    currentData.rows?.length > 0,
+                onExportCsv: () => {
+                    const exportRows =
+                        brushedIds.size > 0
+                            ? currentData.rows.filter((r) =>
+                                  brushedIds.has(String(r.featureId))
+                              )
+                            : currentData.rows
+                    const csv = rowsToCsv(exportRows, currentItem?.config || {})
+                    const cleanName = String(
+                        currentItem?.name || 'graph'
+                    ).replace(/\s*\[Graph\]\s*$/i, '')
+                    const slug = cleanName
+                        .replace(/[^a-z0-9_-]+/gi, '_')
+                        .replace(/^_+|_+$/g, '')
+                    triggerDownload(
+                        `${slug || 'graph'}.csv`,
+                        csv,
+                        'text/csv;charset=utf-8'
+                    )
+                },
+                canExportPng: Boolean(chart) && hasRows,
+                onExportPng: () => {
+                    try {
+                        const theme = getGraphThemeColors()
+                        const dataUrl = chart.getDataURL({
+                            type: 'png',
+                            pixelRatio: 2,
+                            backgroundColor: theme.canvasBg || '#1d1f20',
+                        })
+                        const a = document.createElement('a')
+                        const cleanName = String(
+                            currentItem?.name || 'graph'
+                        ).replace(/\s*\[Graph\]\s*$/i, '')
+                        const featSuffix =
+                            (currentItem?.config?.scope || 'feature') === 'feature' &&
+                            activeFeature?.properties?.name
+                                ? `_${activeFeature.properties.name}`
+                                : ''
+                        const slug = `${cleanName}${featSuffix}`
+                            .replace(/[^a-z0-9_-]+/gi, '_')
+                            .replace(/^_+|_+$/g, '')
+                        a.href = dataUrl
+                        a.download = `${slug || 'graph'}.png`
+                        document.body.appendChild(a)
+                        a.click()
+                        document.body.removeChild(a)
+                    } catch {
+                        // Ignore export errors in headless environments
+                    }
+                },
+            })
+            return
+        }
+
         if (actionSlot) {
             const config = currentItem?.config || {}
             const hasFeature = Boolean(activeFeature)
@@ -905,14 +976,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 actionRoot = createRoot(actionMountDiv)
             }
 
-            const isModified = Boolean(
-                hostApi?.isGraphModified?.(
-                    getCurrentLayerName(),
-                    currentItem?.graphId,
-                    Boolean(currentItem?.custom)
-                )
-            )
-
             actionRoot.render(
                 React.createElement(GraphActionBar, {
                     currentScope: activeScope,
@@ -929,12 +992,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                             Boolean(currentItem.custom)
                         )
                         brushedIds = new Set()
+                        updateActionBar()
                         setupListeners(currentItem.config)
                         loadAndRender()
                     },
                     canEdit: typeof hostApi?.openGraphEditor === 'function',
                     isEditorOpen: Boolean(hostApi?.isGraphEditorOpen?.()),
-                    isModified,
                     onOpenEdit: () => openInlineEditor(),
                     canExportCsv:
                         currentData?.kind === 'table' &&
@@ -1310,6 +1373,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     function hide() {
         requestToken += 1
         hostApi?.setLoading('Loading', false)
+        hostApi?.setGraphHeroActions?.(null)
         brushedIds = new Set()
         hoveredFeature = null
         restoreMapHighlight(true)

@@ -6,6 +6,10 @@ import {
     Select,
     Tooltip,
 } from '../../../../design-system/components'
+import {
+    GraphHeroEditButton,
+    GraphHeroTopRightControls,
+} from './GraphControls'
 
 /**
  * Always-visible VSCode-style Viewer Top Chrome:
@@ -25,6 +29,7 @@ export default function ViewerTopBar({
     modeItems = [],
     activeIndex = 0,
     graphHeroMeta = null,
+    graphHeroActions = null,
     onSelectItem,
 }) {
     const tabsRef = useRef(null)
@@ -329,9 +334,7 @@ export default function ViewerTopBar({
             {/* Band 2 (Graph Mode): LayersTool-inspired tinted Layer Hero */}
             {showGraphHero && (
                 <div
-                    className={`viewerGraphHero${
-                        graphHeroMeta.isActiveGraph ? ' hasActionDock' : ''
-                    }`}
+                    className="viewerGraphHero"
                     style={{
                         '--viewer-layer-color':
                             graphHeroMeta.layerColor ||
@@ -398,15 +401,20 @@ export default function ViewerTopBar({
                                         {graphHeroMeta.layerDisplayName}
                                     </span>
                                 )}
-                                {graphHeroMeta.isModified && (
-                                    <Tooltip content="Modified from preset">
-                                        <span
-                                            className="viewerGraphChangedDot"
-                                            aria-label="Modified from preset"
-                                        />
-                                    </Tooltip>
-                                )}
                             </nav>
+                            {graphHeroMeta.isActiveGraph && graphHeroActions && (
+                                <GraphHeroTopRightControls
+                                    currentScope={graphHeroActions.currentScope}
+                                    hasFeature={graphHeroActions.hasFeature}
+                                    onChangeScope={
+                                        graphHeroActions.onChangeScope
+                                    }
+                                    canExportCsv={graphHeroActions.canExportCsv}
+                                    onExportCsv={graphHeroActions.onExportCsv}
+                                    canExportPng={graphHeroActions.canExportPng}
+                                    onExportPng={graphHeroActions.onExportPng}
+                                />
+                            )}
                             {!graphHeroMeta.isActiveGraph &&
                                 graphHeroMeta.layerName && (
                                     <span
@@ -427,6 +435,14 @@ export default function ViewerTopBar({
 
                         {graphHeroMeta.isActiveGraph && (
                             <div className="viewerGraphDropdownRow">
+                                {graphHeroActions?.canEdit && (
+                                    <GraphHeroEditButton
+                                        isEditorOpen={
+                                            graphHeroActions.isEditorOpen
+                                        }
+                                        onOpenEdit={graphHeroActions.onOpenEdit}
+                                    />
+                                )}
                                 {modeItems.length > 1 ? (
                                     <Select
                                         value={String(activeIndex)}
