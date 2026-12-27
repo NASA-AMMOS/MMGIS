@@ -451,9 +451,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             .attr('class', 'viewerGraphFloatingSelectionBar')
             .css({
                 position: 'absolute',
-                bottom: '20px',
-                left: '50%',
-                transform: 'translateX(-50%)',
+                top: '10px',
+                right: '12px',
                 display: 'none',
                 'align-items': 'center',
                 'justify-content': 'center',
@@ -578,6 +577,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             merged.chartType = nextType
             merged.type = nextType
             merged.source = nextCfg.source || prevCfg.source || 'geojson'
+            merged.scope = prevCfg.scope || nextCfg.scope || 'layer'
             if (axisOrTypeChanged) {
                 if (!nextCfg.xLabel) delete merged.xLabel
                 if (!nextCfg.yLabel) delete merged.yLabel

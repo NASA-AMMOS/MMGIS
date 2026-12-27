@@ -1051,7 +1051,10 @@ export default function GraphBuilderView({
                     <div className="viewerLtSectionBody">
                         {/* Expandable Row Source (arrays, coord_properties, linked Postgres datasets) */}
                         {fields.rowSources && fields.rowSources.length > 0 && (
-                            <div className="viewerLtFieldRow">
+                            <div
+                                className="viewerLtFieldRow"
+                                title="Choose whether each plotted row is a whole feature or an expanded nested array, coordinate list, or linked dataset row"
+                            >
                                 <span className="viewerLtFieldLabel">
                                     Data Rows
                                 </span>
@@ -1085,7 +1088,10 @@ export default function GraphBuilderView({
                                 }
                             >
                                 {fieldSpec.x && (
-                                    <div className="viewerBuilderFieldCol">
+                                    <div
+                                        className="viewerBuilderFieldCol"
+                                        title={`Choose the feature property mapped to ${fieldSpec.x.label}`}
+                                    >
                                         <span className="viewerBuilderLabel">
                                             {fieldSpec.x.label}
                                         </span>
@@ -1118,7 +1124,10 @@ export default function GraphBuilderView({
                                 )}
 
                                 {fieldSpec.y && (
-                                    <div className="viewerBuilderFieldCol">
+                                    <div
+                                        className="viewerBuilderFieldCol"
+                                        title={`Choose the feature property mapped to ${fieldSpec.y.label}`}
+                                    >
                                         <span className="viewerBuilderLabel">
                                             {fieldSpec.y.label}
                                         </span>
@@ -1141,7 +1150,10 @@ export default function GraphBuilderView({
                         {/* Multi-axis selector for Radar & Parallel */}
                         {fieldSpec.isMultiAxis &&
                             (fields.numeric || []).length > 0 && (
-                                <div className="viewerBuilderFieldCol">
+                                <div
+                                    className="viewerBuilderFieldCol"
+                                    title="Select at least 2 numeric fields to plot as axes on this multi-dimensional chart"
+                                >
                                     <span className="viewerBuilderLabel">
                                         Axes ({activeMultiAxes.length} selected,
                                         min 2)
@@ -1179,7 +1191,14 @@ export default function GraphBuilderView({
 
                         {/* Color By row */}
                         {fieldSpec.color && (
-                            <div className="viewerLtFieldRow">
+                            <div
+                                className="viewerLtFieldRow"
+                                title={`Choose the feature property used for ${
+                                    fieldSpec.color.label === 'Color'
+                                        ? 'coloring points or series'
+                                        : fieldSpec.color.label
+                                }`}
+                            >
                                 <span className="viewerLtFieldLabel">
                                     {fieldSpec.color.label === 'Color'
                                         ? 'Color By'
@@ -1251,7 +1270,10 @@ export default function GraphBuilderView({
 
                         {/* Bar Aggregation Selector */}
                         {chartType === 'bar' && config.yField && (
-                            <div className="viewerLtFieldRow">
+                            <div
+                                className="viewerLtFieldRow"
+                                title="How multiple feature values in the same category are combined (average, sum, min, max, or count)"
+                            >
                                 <span className="viewerLtFieldLabel">
                                     Aggregate
                                 </span>
@@ -1280,40 +1302,47 @@ export default function GraphBuilderView({
                             chartType
                         ) && (
                             <div className="viewerLtInvertRow">
-                                <Checkbox
-                                    showCheck
-                                    checked={Boolean(config.invertX)}
-                                    onCheckedChange={(checked) => {
-                                        const nextCfg = {
-                                            ...config,
-                                            invertX: Boolean(checked),
-                                        }
-                                        setConfig(nextCfg)
-                                        pushLive(nextCfg, scope)
-                                    }}
-                                >
-                                    Invert X
-                                </Checkbox>
-                                <Checkbox
-                                    showCheck
-                                    checked={Boolean(config.invertY)}
-                                    onCheckedChange={(checked) => {
-                                        const nextCfg = {
-                                            ...config,
-                                            invertY: Boolean(checked),
-                                        }
-                                        setConfig(nextCfg)
-                                        pushLive(nextCfg, scope)
-                                    }}
-                                >
-                                    Invert Y
-                                </Checkbox>
+                                <span title="Reverse the X axis direction so values increase right-to-left">
+                                    <Checkbox
+                                        showCheck
+                                        checked={Boolean(config.invertX)}
+                                        onCheckedChange={(checked) => {
+                                            const nextCfg = {
+                                                ...config,
+                                                invertX: Boolean(checked),
+                                            }
+                                            setConfig(nextCfg)
+                                            pushLive(nextCfg, scope)
+                                        }}
+                                    >
+                                        Invert X
+                                    </Checkbox>
+                                </span>
+                                <span title="Reverse the Y axis direction so values increase top-to-bottom (useful for depth profiles)">
+                                    <Checkbox
+                                        showCheck
+                                        checked={Boolean(config.invertY)}
+                                        onCheckedChange={(checked) => {
+                                            const nextCfg = {
+                                                ...config,
+                                                invertY: Boolean(checked),
+                                            }
+                                            setConfig(nextCfg)
+                                            pushLive(nextCfg, scope)
+                                        }}
+                                    >
+                                        Invert Y
+                                    </Checkbox>
+                                </span>
                             </div>
                         )}
 
                         {/* Direct Include 0 on Y axis checkbox */}
                         {['scatter', 'line', 'boxplot'].includes(chartType) && (
-                            <div className="viewerLtCheckRow">
+                            <div
+                                className="viewerLtCheckRow"
+                                title="Force the Y axis baseline to include 0 instead of auto-fitting to the data range"
+                            >
                                 <Checkbox
                                     showCheck
                                     checked={Boolean(config.includeZero)}
@@ -1346,125 +1375,141 @@ export default function GraphBuilderView({
                                 </Chip>
                             </div>
                         )}
-
-                        {/* Collapsible More Options (extra fields + cross-cutting & per-type ECharts options) */}
-                        <Collapsible
-                            open={moreOpen}
-                            onOpenChange={setMoreOpen}
-                            className="viewerBuilderCollapsible"
-                        >
-                            <Collapsible.Trigger className="viewerBuilderCollapsibleTrigger">
-                                <span>More Options</span>
-                                <i
-                                    className={`mdi mdi-chevron-${
-                                        moreOpen ? 'up' : 'down'
-                                    } mdi-14px`}
-                                />
-                            </Collapsible.Trigger>
-                            <Collapsible.Content className="viewerBuilderCollapsibleContent">
-                                {fieldSpec.more?.length > 0 && (
-                                    <div className="viewerBuilderTwoCol">
-                                        {fieldSpec.more.map((f) => (
-                                            <div
-                                                key={f.key}
-                                                className="viewerBuilderFieldCol"
-                                            >
-                                                <span className="viewerBuilderLabel">
-                                                    {f.label}
-                                                </span>
-                                                <Select
-                                                    value={
-                                                        config[f.key] ||
-                                                        '__none__'
-                                                    }
-                                                    onValueChange={(v) =>
-                                                        handleFieldChange(
-                                                            f.key,
-                                                            v
-                                                        )
-                                                    }
-                                                    options={buildFieldOptions(
-                                                        f.pool,
-                                                        true,
-                                                        '(Auto)'
-                                                    )}
-                                                    aria-label={f.label}
-                                                />
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                                {chartType === 'histogram' && (
-                                    <div className="viewerLtFieldRow">
-                                        <span className="viewerLtFieldLabel">
-                                            Bins
-                                        </span>
-                                        <Select
-                                            value={
-                                                config.bins
-                                                    ? String(config.bins)
-                                                    : '__auto__'
-                                            }
-                                            onValueChange={(v) => {
-                                                const nextCfg = {
-                                                    ...config,
-                                                }
-                                                if (v === '__auto__') {
-                                                    delete nextCfg.bins
-                                                } else {
-                                                    nextCfg.bins = Number(v)
-                                                }
-                                                setConfig(nextCfg)
-                                                pushLive(nextCfg, scope)
-                                            }}
-                                            options={[
-                                                {
-                                                    value: '__auto__',
-                                                    label: 'Auto',
-                                                },
-                                                {
-                                                    value: '5',
-                                                    label: '5 bins',
-                                                },
-                                                {
-                                                    value: '8',
-                                                    label: '8 bins',
-                                                },
-                                                {
-                                                    value: '10',
-                                                    label: '10 bins',
-                                                },
-                                                {
-                                                    value: '15',
-                                                    label: '15 bins',
-                                                },
-                                                {
-                                                    value: '20',
-                                                    label: '20 bins',
-                                                },
-                                                {
-                                                    value: '30',
-                                                    label: '30 bins',
-                                                },
-                                            ]}
-                                            aria-label="Histogram Bins"
-                                        />
-                                    </div>
-                                )}
-                                <GraphAdvancedOptions
-                                    chartType={chartType}
-                                    config={config}
-                                    fields={fields}
-                                    buildFieldOptions={buildFieldOptions}
-                                    formatFieldLabel={formatFieldLabel}
-                                    onUpdateConfig={(nextCfg) => {
-                                        setConfig(nextCfg)
-                                        pushLive(nextCfg, scope)
-                                    }}
-                                />
-                            </Collapsible.Content>
-                        </Collapsible>
                     </div>
+                </div>
+
+                {/* Standalone default-collapsed More Options section */}
+                <div className="viewerLtSectionCard">
+                    <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
+                        <Collapsible.Trigger
+                            className="viewerLtSectionHead viewerLtSectionHeadBtn"
+                            title="Expand additional scale, range, color, layout, and chart-specific options"
+                        >
+                            <h4 className="viewerLtSectionTitle">
+                                <i className="mdi mdi-sliders-horizontal mdi-14px viewerLtSectionIcon" />
+                                <span>More Options</span>
+                            </h4>
+                            <i
+                                className={`mdi mdi-chevron-${
+                                    moreOpen ? 'up' : 'down'
+                                } mdi-16px`}
+                            />
+                        </Collapsible.Trigger>
+                        <Collapsible.Content className="viewerLtSectionBody">
+                            {fieldSpec.more?.length > 0 && (
+                                <div className="viewerBuilderTwoCol">
+                                    {fieldSpec.more.map((f) => (
+                                        <div
+                                            key={f.key}
+                                            className="viewerBuilderFieldCol"
+                                            title={
+                                                f.key === 'seriesField'
+                                                    ? 'Group features into separate colored series and legend entries by this field'
+                                                    : f.key === 'sizeField'
+                                                    ? 'Scale point marker size proportionally to this numeric field'
+                                                    : f.key === 'labelField'
+                                                    ? 'Display this field as the feature label on the chart or tooltip'
+                                                    : `Choose field for ${f.label}`
+                                            }
+                                        >
+                                            <span className="viewerBuilderLabel">
+                                                {f.label}
+                                            </span>
+                                            <Select
+                                                value={
+                                                    config[f.key] ||
+                                                    '__none__'
+                                                }
+                                                onValueChange={(v) =>
+                                                    handleFieldChange(
+                                                        f.key,
+                                                        v
+                                                    )
+                                                }
+                                                options={buildFieldOptions(
+                                                    f.pool,
+                                                    true,
+                                                    '(Auto)'
+                                                )}
+                                                aria-label={f.label}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {chartType === 'histogram' && (
+                                <div
+                                    className="viewerLtFieldRow"
+                                    title="Number of equal-width buckets to divide values into (Auto picks a count based on sample size)"
+                                >
+                                    <span className="viewerLtFieldLabel">
+                                        Bins
+                                    </span>
+                                    <Select
+                                        value={
+                                            config.bins
+                                                ? String(config.bins)
+                                                : '__auto__'
+                                        }
+                                        onValueChange={(v) => {
+                                            const nextCfg = {
+                                                ...config,
+                                            }
+                                            if (v === '__auto__') {
+                                                delete nextCfg.bins
+                                            } else {
+                                                nextCfg.bins = Number(v)
+                                            }
+                                            setConfig(nextCfg)
+                                            pushLive(nextCfg, scope)
+                                        }}
+                                        options={[
+                                            {
+                                                value: '__auto__',
+                                                label: 'Auto',
+                                            },
+                                            {
+                                                value: '5',
+                                                label: '5 bins',
+                                            },
+                                            {
+                                                value: '8',
+                                                label: '8 bins',
+                                            },
+                                            {
+                                                value: '10',
+                                                label: '10 bins',
+                                            },
+                                            {
+                                                value: '15',
+                                                label: '15 bins',
+                                            },
+                                            {
+                                                value: '20',
+                                                label: '20 bins',
+                                            },
+                                            {
+                                                value: '30',
+                                                label: '30 bins',
+                                            },
+                                        ]}
+                                        aria-label="Histogram Bins"
+                                    />
+                                </div>
+                            )}
+                            <GraphAdvancedOptions
+                                chartType={chartType}
+                                config={config}
+                                fields={fields}
+                                buildFieldOptions={buildFieldOptions}
+                                formatFieldLabel={formatFieldLabel}
+                                onUpdateConfig={(nextCfg) => {
+                                    setConfig(nextCfg)
+                                    pushLive(nextCfg, scope)
+                                }}
+                            />
+                        </Collapsible.Content>
+                    </Collapsible>
                 </div>
             </div>
         </div>

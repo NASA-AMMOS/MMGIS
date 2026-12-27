@@ -1907,7 +1907,7 @@
     align-items: center;
     flex-shrink: 0;
     height: 28px;
-    border-radius: 6px;
+    border-radius: 4px;
     border: 1px solid var(--color-a2, #575d60);
     background: color-mix(in srgb, var(--color-a, #1d1f20) 90%, transparent);
     overflow: hidden;
@@ -1921,10 +1921,12 @@
     padding: 0 !important;
     margin: 0 !important;
     border: 0 !important;
+    border-radius: 0 !important;
     background: transparent !important;
     height: 100%;
 }
 
+.viewerGraphScopeBar button,
 .viewerGraphScopeBarGroup > button,
 .viewerGraphScopeBarGroup > .viewerToggleTipWrap > button {
     width: 28px !important;
@@ -2179,6 +2181,25 @@
     min-height: 32px;
     padding: 4px 8px 4px 10px;
     border-bottom: 1px solid var(--color-a-5, #0f1010);
+}
+
+.viewerLtSectionHeadBtn {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--color-a-5, #0f1010);
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    color: var(--color-a5, #b4b8bb);
+    transition: background 0.12s ease;
+}
+
+.viewerLtSectionHeadBtn:hover {
+    background: var(--color-a1, rgba(255, 255, 255, 0.04));
+}
+
+.viewerLtSectionHeadBtn[aria-expanded='false'] {
+    border-bottom-color: transparent;
 }
 
 .viewerLtSectionTitle {
@@ -2768,42 +2789,45 @@
     user-select: none;
 }
 
-/* Floating centered graph brush/selection pill */
+/* Floating top-right graph brush/selection pill */
 .viewerFloatingSelectionPill {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px;
+    gap: 5px;
+    padding: 4px 5px;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--color-a, #1d1f20) 94%, transparent);
-    border: 1px solid var(--color-a1-5, #3a3e40);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(6px);
+    background: color-mix(in srgb, var(--color-a, #16191b) 96%, transparent);
+    border: 1.5px solid var(--color-c, #08aeea);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(8, 174, 234, 0.25);
+    backdrop-filter: blur(8px);
 }
 
 .viewerFloatingSelectionBtn {
-    width: 28px !important;
-    height: 28px !important;
-    min-width: 28px !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
     border-radius: 999px !important;
     border: none !important;
-    background: transparent !important;
-    color: var(--color-f, #e1e1e1) !important;
+    background: var(--color-a1, #2f3335) !important;
+    color: var(--color-l, #ffffff) !important;
     padding: 0 !important;
+    transition: transform 0.12s ease, background 0.12s ease, filter 0.12s ease;
 }
 
 .viewerFloatingSelectionZoom {
-    background: var(--color-c2, #0792c5) !important;
-    color: var(--color-c2-text, #ffffff) !important;
+    background: var(--color-c, #08aeea) !important;
+    color: #0b161c !important;
 }
 
 .viewerFloatingSelectionZoom:hover {
-    filter: brightness(1.12);
+    filter: brightness(1.14);
+    transform: scale(1.05);
 }
 
 .viewerFloatingSelectionClear:hover {
-    background: var(--color-a1, #3a3e40) !important;
-    color: var(--color-l, #ffffff) !important;
+    background: var(--color-p4, #c43541) !important;
+    color: #ffffff !important;
+    transform: scale(1.05);
 }
 
 /* ── Advanced Graph Options inside More Options collapsible ── */
