@@ -75,6 +75,7 @@ const TYPE_ICONS = {
     image: 'image',
     velocity: 'weather-windy',
     video: 'video',
+    zarr: 'grid-large',
 }
 const QUASI_LAYERS = new Set(['model', 'query', '3dtiles'])
 const OWN_SUBTREE_BLOCKED_MESSAGE = "You can't drag a group into itself"

@@ -50,6 +50,7 @@ const BUILTIN_LAYER_TYPE_VISUALS = {
   vectortile: { color: "#0792c5", defaultIcon: "GridView" },
   velocity: { color: "#24807c", defaultIcon: "Air" },
   video: { color: "#7b2323", defaultIcon: "VideoFile" },
+  zarr: { color: "#4e9a06", defaultIcon: "Layers" },
 };
 
 // Resolve the MUI icon component for a manifest `defaultIcon` name.

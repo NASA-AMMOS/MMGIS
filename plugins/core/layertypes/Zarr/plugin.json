@@ -1,0 +1,239 @@
+{
+  "uuid": "43ee4db6-d261-4cd9-bd07-70ad37173490",
+  "id": "core-layertype-zarr",
+  "name": "Zarr",
+  "type": "layertype",
+  "typeId": "zarr",
+  "category": "raster",
+  "version": "core",
+  "tier": "core",
+  "overridable": false,
+  "color": "#4e9a06",
+  "defaultIcon": "Layers",
+  "description": "A variable of a Zarr or Icechunk store, read directly by the browser and colormapped on the 2D map.",
+  "dependencies": {
+    "npm": {
+      "zarrita": "0.7.3",
+      "icechunk-js": "0.6.0"
+    }
+  },
+  "capabilities": {
+    "renderers": {
+      "map": {
+        "engines": [
+          "leaflet"
+        ]
+      },
+      "globe": false
+    },
+    "map": {
+      "stacking": "raster"
+    },
+    "time": {
+      "enabled": true,
+      "histogram": true
+    }
+  },
+  "supportedData": [
+    {
+      "label": "Zarr store",
+      "category": "raster",
+      "standards": [
+        "Zarr"
+      ],
+      "formats": [
+        "zarr"
+      ],
+      "extensions": [
+        ".zarr"
+      ],
+      "urlSchemes": [
+        "{url} (relative to mission dir or absolute)"
+      ],
+      "description": "A Zarr v2 or v3 array on a regular grid with 1D x/y (lon/lat) coordinates, or a multiscale pyramid of them. CF scale_factor, add_offset, _FillValue and valid ranges are applied.",
+      "procurement": "Any Zarr store the browser can reach over HTTP(S). One on another host needs CORS enabled."
+    },
+    {
+      "label": "Icechunk repository",
+      "category": "raster",
+      "standards": [
+        "Icechunk"
+      ],
+      "formats": [
+        "icechunk"
+      ],
+      "extensions": [
+        ".icechunk"
+      ],
+      "urlSchemes": [
+        "{url} (ending in .icechunk)"
+      ],
+      "description": "An Icechunk repository read with icechunk-js, laid out as for a Zarr store.",
+      "procurement": "A publicly readable Icechunk repository served over HTTP(S) with CORS enabled."
+    }
+  ],
+  "config": {
+    "tabs": [
+      {
+        "name": "Core",
+        "rows": [
+          {
+            "forceHeight": "64px",
+            "components": [
+              {
+                "field": "type",
+                "name": "Layer Type",
+                "description": "",
+                "type": "dropdown",
+                "optionsFrom": "layerTypes",
+                "width": 2
+              },
+              {
+                "field": "name",
+                "name": "Layer Name",
+                "description": "",
+                "type": "textnotrim",
+                "width": 8,
+                "required": true
+              },
+              {
+                "field": "visibility",
+                "name": "Initially On",
+                "description": "",
+                "type": "checkbox",
+                "width": 2,
+                "defaultChecked": false
+              }
+            ]
+          },
+          {
+            "name": "Zarr",
+            "components": [
+              {
+                "field": "url",
+                "name": "Store URL",
+                "description": "URL of a Zarr store (or a multiscale pyramid's root group), or of an Icechunk repository ending in .icechunk. If the path is relative, it will be relative to the mission's directory. A store on another host must allow this site through CORS.",
+                "type": "text",
+                "width": 10,
+                "required": true
+              },
+              {
+                "field": "initialOpacity",
+                "name": "Initial Opacity",
+                "description": "0 (transparent) to 1 (opaque)",
+                "type": "number",
+                "min": 0,
+                "max": 1,
+                "step": 0.1,
+                "width": 2,
+                "default": 1
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "variables.zarr.variable",
+                "name": "Variable",
+                "description": "The array/variable name within the store to render.",
+                "type": "text",
+                "width": 4,
+                "required": true
+              },
+              {
+                "field": "variables.zarr.selectors",
+                "name": "Selectors (JSON)",
+                "description": "Index selectors for non-spatial dimensions, as JSON, e.g. {\"time\": 0}. Leave blank for a 2D-only array.",
+                "type": "text",
+                "width": 8
+              }
+            ]
+          },
+          {
+            "components": [
+              {
+                "field": "variables.zarr.climMin",
+                "name": "Minimum Value",
+                "description": "Data value (after scale_factor and add_offset) drawn with the first color of the colormap.",
+                "type": "number",
+                "width": 2,
+                "default": 0
+              },
+              {
+                "field": "variables.zarr.climMax",
+                "name": "Maximum Value",
+                "description": "Data value (after scale_factor and add_offset) drawn with the last color of the colormap.",
+                "type": "number",
+                "width": 2,
+                "default": 1
+              },
+              {
+                "field": "variables.zarr.colormap",
+                "name": "Colormap",
+                "description": "Colors to draw the values with.",
+                "type": "colordropdown",
+                "width": 3,
+                "default": "viridis",
+                "options": "{{COLORMAP_NAMES}}"
+              },
+              {
+                "field": "variables.zarr.logScale",
+                "name": "Log Scale",
+                "description": "Spread the colormap over the logarithm of the values. For positive data only.",
+                "type": "checkbox",
+                "width": 2,
+                "defaultChecked": false
+              },
+              {
+                "field": "variables.zarr.geographic",
+                "name": "Geographic",
+                "description": "Uncheck if the store's grid is in projected units, such as EPSG:3413 meters, rather than degrees. The mission's map must then use that same projection.",
+                "type": "checkbox",
+                "width": 2,
+                "defaultChecked": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Time",
+        "rows": [
+          {
+            "name": "Time",
+            "components": [
+              {
+                "field": "time.enabled",
+                "name": "Time Enabled",
+                "description": "Have the time bar choose which time of the store is drawn. Needs a slices index.",
+                "type": "switch",
+                "width": 4,
+                "defaultChecked": false
+              },
+              {
+                "field": "variables.zarr.timeSelectorKey",
+                "name": "Time Dimension",
+                "description": "Name of the store's time dimension. The time bar sets its index; other selectors keep their configured value.",
+                "type": "text",
+                "width": 4,
+                "default": "time"
+              },
+              {
+                "field": "variables.zarr.slicesUrl",
+                "name": "Slices Index URL",
+                "description": "A JSON file of [{\"i\": 0, \"time\": \"2026-01-01T00:00:00Z\"}, ...] giving the date of each index of the time dimension. If the path is relative, it will be relative to the store. Defaults to slices.json.",
+                "type": "text",
+                "width": 4
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "modules": {
+    "map": "./map",
+    "config": "./config",
+    "time": "./time"
+  }
+}

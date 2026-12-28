@@ -16,6 +16,7 @@ const CHECKED_LAYER_TYPES = [
   "model",
   "image",
   "video",
+  "zarr",
 ];
 
 // Which set of per-type checks a layer is held to. `null` means the type is
@@ -179,6 +180,15 @@ export const validateLayer = (layer, layerTypeConfiguration) => {
       }
       break;
       
+    case "zarr":
+      if (!layer.url || layer.url === "" || layer.url === "undefined") {
+        errors.push({ field: "url", message: "Store URL is required" });
+      }
+      if (!layer.variables?.zarr?.variable) {
+        errors.push({ field: "variables.zarr.variable", message: "Variable is required" });
+      }
+      break;
+
     case "video":
       if (!layer.url || layer.url === "" || layer.url === "undefined") {
         errors.push({ field: "url", message: "URL is required" });
