@@ -334,7 +334,7 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid var(--color-a2, #3a3e40);
+    border-bottom: 1px solid #000;
     background: var(--color-a, #1d1f20);
     padding: 0;
 }
@@ -880,7 +880,7 @@
         height: 100%;
         border-bottom: none;
         border-left: none;
-        border-right: 1px solid var(--color-a2, #3a3e40);
+        border-right: 1px solid #000;
     }
     #viewerCanvasArea.builderDocked .viewerBuilderPrimaryStrip {
         grid-template-columns: repeat(3, 1fr);
@@ -1716,29 +1716,6 @@
     align-items: center;
     gap: 14px;
     padding: 2px 0;
-}
-
-/* Declarative Quick-Switcher Pills bar above chart canvas */
-.viewerGraphQuickSwitchBar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 4px 12px;
-    background: var(--color-a, #1d1f20);
-    border-bottom: 1px solid var(--color-a1-5, #3a3d3f);
-}
-.viewerGraphQuickSwitchGroup {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-.viewerGraphQuickSwitchLabel {
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-a4, #949a9e);
 }
 
 /* Unified Feature Media Hero & Action Bar (matches Layer Graphs Hero) */

@@ -1380,8 +1380,7 @@
                 "itemNoun": "Graph",
                 "itemLabelField": "title",
                 "itemMetaFields": [
-                  "chartType",
-                  "scope"
+                  "chartType"
                 ],
                 "idField": "id",
                 "idPrefix": "graph",
@@ -1457,71 +1456,19 @@
                         "label": "Parallel"
                       },
                       {
-                        "value": "tree",
-                        "label": "Tree"
-                      },
-                      {
                         "value": "sunburst",
                         "label": "Sunburst"
                       },
                       {
                         "value": "sankey",
                         "label": "Sankey"
-                      },
-                      {
-                        "value": "imageOverlay",
-                        "label": "Image Overlay"
-                      }
-                    ],
-                    "width": 4
-                  },
-                  {
-                    "field": "scope",
-                    "name": "Scope",
-                    "description": "Which features supply data: all features in the layer, only those inside the current map viewport, or the currently selected feature.",
-                    "type": "dropdown",
-                    "default": "layer",
-                    "options": [
-                      {
-                        "value": "layer",
-                        "label": "Layer (All Features)"
-                      },
-                      {
-                        "value": "viewport",
-                        "label": "Viewport (Visible)"
-                      },
-                      {
-                        "value": "feature",
-                        "label": "Feature (Selected)"
-                      }
-                    ],
-                    "width": 4
-                  },
-                  {
-                    "field": "source",
-                    "name": "Data Source",
-                    "description": "Where graph rows come from: layer GeoJSON properties, an MMGIS Postgres dataset, or a geodataset.",
-                    "type": "dropdown",
-                    "default": "geojson",
-                    "options": [
-                      {
-                        "value": "geojson",
-                        "label": "Layer GeoJSON"
-                      },
-                      {
-                        "value": "dataset",
-                        "label": "Postgres Dataset"
-                      },
-                      {
-                        "value": "geodataset",
-                        "label": "Geodataset"
                       }
                     ],
                     "width": 4
                   },
                   {
                     "name": "Data Source Settings",
-                    "description": "Array expansion or linked dataset/geodataset lookup.",
+                    "description": "Optional array expansion or linked dataset/geodataset lookup (source is inferred automatically).",
                     "type": "subheading",
                     "width": 12
                   },
@@ -1532,10 +1479,6 @@
                     "type": "searchdropdown",
                     "optionsFrom": "layerProperties",
                     "width": 6,
-                    "showIf": {
-                      "field": "source",
-                      "equals": "geojson"
-                    },
                     "freeSolo": true,
                     "options": [
                       "$coord_properties",
@@ -1548,22 +1491,14 @@
                     "name": "Dataset Name",
                     "description": "Name of the MMGIS Postgres dataset to query (from Manage Datasets).",
                     "type": "text",
-                    "width": 4,
-                    "showIf": {
-                      "field": "source",
-                      "equals": "dataset"
-                    }
+                    "width": 4
                   },
                   {
                     "field": "joinKey",
                     "name": "Dataset Join Column",
                     "description": "Column in the Postgres dataset to filter against.",
                     "type": "text",
-                    "width": 4,
-                    "showIf": {
-                      "field": "source",
-                      "equals": "dataset"
-                    }
+                    "width": 4
                   },
                   {
                     "field": "featureJoinKey",
@@ -1572,10 +1507,6 @@
                     "type": "searchdropdown",
                     "optionsFrom": "layerProperties",
                     "width": 4,
-                    "showIf": {
-                      "field": "source",
-                      "equals": "dataset"
-                    },
                     "freeSolo": true,
                     "options": [],
                     "noOptionsText": "No properties found - type one"
@@ -1585,11 +1516,7 @@
                     "name": "Geodataset Name",
                     "description": "Name of the MMGIS geodataset to query.",
                     "type": "text",
-                    "width": 6,
-                    "showIf": {
-                      "field": "source",
-                      "equals": "geodataset"
-                    }
+                    "width": 6
                   },
                   {
                     "field": "idField",
@@ -1618,17 +1545,6 @@
                     "width": 4
                   },
                   {
-                    "field": "endTimeField",
-                    "name": "End Time Field",
-                    "description": "Optional end-time property for interval/snapshot temporal filtering.",
-                    "type": "searchdropdown",
-                    "optionsFrom": "layerProperties",
-                    "width": 4,
-                    "freeSolo": true,
-                    "options": [],
-                    "noOptionsText": "No properties found - type one"
-                  },
-                  {
                     "field": "enableBrush",
                     "name": "Enable Drag-Select Brush",
                     "description": "Enable interactive chart drag-selection brushing synced with the map.",
@@ -1655,8 +1571,7 @@
                         "line",
                         "scatter",
                         "bar",
-                        "heatmap",
-                        "imageOverlay"
+                        "heatmap"
                       ]
                     },
                     "freeSolo": true,
@@ -1677,8 +1592,7 @@
                         "scatter",
                         "bar",
                         "boxplot",
-                        "heatmap",
-                        "imageOverlay"
+                        "heatmap"
                       ]
                     },
                     "freeSolo": true,
@@ -1735,7 +1649,8 @@
                       "field": "chartType",
                       "in": [
                         "scatter",
-                        "imageOverlay"
+                        "parallel",
+                        "sunburst"
                       ]
                     },
                     "freeSolo": true,
@@ -1751,10 +1666,7 @@
                     "width": 4,
                     "showIf": {
                       "field": "chartType",
-                      "in": [
-                        "scatter",
-                        "imageOverlay"
-                      ]
+                      "equals": "scatter"
                     },
                     "freeSolo": true,
                     "options": [],
@@ -1772,8 +1684,7 @@
                       "in": [
                         "scatter",
                         "line",
-                        "tree",
-                        "imageOverlay"
+                        "parallel"
                       ]
                     },
                     "freeSolo": true,
@@ -1865,10 +1776,7 @@
                     "width": 8,
                     "showIf": {
                       "field": "chartType",
-                      "in": [
-                        "tree",
-                        "sunburst"
-                      ]
+                      "equals": "sunburst"
                     }
                   },
                   {
@@ -1913,17 +1821,6 @@
                     "noOptionsText": "No properties found - type one"
                   },
                   {
-                    "field": "imageUrl",
-                    "name": "Background Image URL",
-                    "description": "Image URL rendered behind the overlay scatter points.",
-                    "type": "text",
-                    "width": 8,
-                    "showIf": {
-                      "field": "chartType",
-                      "equals": "imageOverlay"
-                    }
-                  },
-                  {
                     "name": "Axes & Display",
                     "description": "Axis titles, scaling, time binding, and styling options.",
                     "type": "subheading",
@@ -1942,17 +1839,6 @@
                     "description": "Optional override for the Y axis title.",
                     "type": "text",
                     "width": 4
-                  },
-                  {
-                    "field": "timeField",
-                    "name": "Time Field",
-                    "description": "Optional timestamp property enabling TimeControl playback sync and vertical time cursor.",
-                    "type": "searchdropdown",
-                    "optionsFrom": "layerProperties",
-                    "width": 4,
-                    "freeSolo": true,
-                    "options": [],
-                    "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "includeZero",

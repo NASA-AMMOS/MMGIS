@@ -17,7 +17,6 @@ import { getGraphThemeColors } from '../graph/GraphHelpers'
 import {
     GraphStatusActions,
     GraphEmptyState,
-    GraphQuickSwitchBar,
 } from '../ui/GraphControls'
 
 let rendererInstanceSeq = 0
@@ -332,8 +331,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     const timeSubscriptionId = `viewer_graph_renderer_${++rendererInstanceSeq}`
     let container = null
     let chartEl = null
-    let quickSwitchEl = null
-    let quickSwitchRoot = null
     let selectionBarEl = null
     let statusEl = null
     let statusRoot = null
@@ -410,18 +407,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 background: 'var(--color-n, var(--color-a))',
             })
         viewerEl.append(container)
-
-        quickSwitchEl = $('<div>')
-            .attr('id', 'viewerGraphQuickSwitch')
-            .css({
-                position: 'absolute',
-                top: '4px',
-                left: '0',
-                right: '0',
-                display: 'none',
-                'z-index': '3',
-            })
-        container.append(quickSwitchEl)
 
         chartEl = $('<div>')
             .attr('id', 'viewerGraphCanvas')
@@ -641,73 +626,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             editorExtra
         )
         updateActionBar()
-    }
-
-    function updateQuickSwitchBar() {
-        if (!quickSwitchEl) return
-        const config = currentItem?.config || {}
-        const xOpts = Array.isArray(config.xFieldOptions)
-            ? config.xFieldOptions
-            : []
-        const colorOpts = Array.isArray(config.colorFieldOptions)
-            ? config.colorFieldOptions
-            : []
-        const hasAny = xOpts.length > 1 || colorOpts.length > 1
-        const baseTop = 4
-        if (!hasAny) {
-            quickSwitchEl.css('display', 'none')
-            if (chartEl) chartEl.css('top', `${baseTop}px`)
-            return
-        }
-        if (!quickSwitchRoot) {
-            quickSwitchRoot = createRoot(quickSwitchEl[0])
-        }
-        quickSwitchEl.css({ display: 'block', top: `${baseTop}px` })
-        if (chartEl) chartEl.css('top', `${baseTop + 34}px`)
-        quickSwitchRoot.render(
-            React.createElement(GraphQuickSwitchBar, {
-                xFieldOptions: xOpts,
-                activeXField: config.xField || config.timeField || null,
-                onChangeXField: (field, opt) => {
-                    if (!currentItem?.config || !field) return
-                    const nextCfg = {
-                        ...currentItem.config,
-                        xField: field,
-                    }
-                    if (opt?.label) nextCfg.xLabel = opt.label
-                    else delete nextCfg.xLabel
-                    if (opt?.unit) nextCfg.xUnit = opt.unit
-                    else delete nextCfg.xUnit
-                    currentItem.config = nextCfg
-                    hostApi?.saveGraphOverride?.(
-                        getCurrentLayerName(),
-                        currentItem.graphId,
-                        currentItem.config,
-                        Boolean(currentItem.custom)
-                    )
-                    renderOption()
-                },
-                colorFieldOptions: colorOpts,
-                activeColorField: config.colorField || null,
-                onChangeColorField: (field, opt) => {
-                    if (!currentItem?.config || !field) return
-                    const nextCfg = {
-                        ...currentItem.config,
-                        colorField: field,
-                    }
-                    if (opt?.label) nextCfg.colorLabel = opt.label
-                    else delete nextCfg.colorLabel
-                    currentItem.config = nextCfg
-                    hostApi?.saveGraphOverride?.(
-                        getCurrentLayerName(),
-                        currentItem.graphId,
-                        currentItem.config,
-                        Boolean(currentItem.custom)
-                    )
-                    renderOption()
-                },
-            })
-        )
     }
 
     function getCurrentLayerName() {
@@ -1399,7 +1317,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const chartType = config.chartType || config.type || 'line'
 
         updateActionBar()
-        updateQuickSwitchBar()
         updateSelectionBar()
 
         if (
@@ -1785,14 +1702,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             }
             selectionActionsRoot = null
             selectionActionsDiv = null
-        }
-        if (quickSwitchRoot) {
-            try {
-                quickSwitchRoot.unmount()
-            } catch {
-                // Ignore unmount errors
-            }
-            quickSwitchRoot = null
         }
     }
 

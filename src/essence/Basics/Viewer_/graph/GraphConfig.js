@@ -25,9 +25,15 @@ export function normalizeGraphSpec(spec, index, layerName, layerTime = null) {
         `${layerName || 'layer'}::${chartType}::${index}`
 
     const source =
-        spec.source || (chartType === 'tree' ? 'tree' : 'geojson')
-    const scope =
-        spec.scope || (chartType === 'tree' ? 'layer' : 'feature')
+        spec.source ||
+        (spec.dataset
+            ? 'dataset'
+            : spec.geodataset
+            ? 'geodataset'
+            : chartType === 'tree'
+            ? 'tree'
+            : 'geojson')
+    const scope = spec.scope || 'layer'
 
     const isTimeEnabledLayer = Boolean(layerTime && layerTime.enabled === true)
     const timeField =

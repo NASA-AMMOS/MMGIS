@@ -624,8 +624,16 @@ export function buildGeodatasetUrl(config = {}, ctx = {}) {
  * `{ kind: 'tree', root, rows }` payload.
  */
 export async function acquireGraphData(config = {}, ctx = {}) {
-    const source = config.source || (config.chartType === 'tree' ? 'tree' : 'geojson')
-    const scope = config.scope || (source === 'tree' ? 'layer' : 'feature')
+    const source =
+        config.source ||
+        (config.dataset
+            ? 'dataset'
+            : config.geodataset
+            ? 'geodataset'
+            : config.chartType === 'tree'
+            ? 'tree'
+            : 'geojson')
+    const scope = config.scope || 'layer'
     const fetchFn = ctx.fetchFn || (typeof fetch === 'function' ? fetch : null)
     const rootPath = ctx.rootPath || ''
 
