@@ -275,6 +275,10 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
         axisLabel: { color: theme.axisLabel, fontSize: 11 },
         splitLine: { lineStyle: { color: theme.splitLine } },
     }
+    if (isHorizontal) {
+        primaryAxis.inverse = Boolean(config.invertY)
+        secondaryAxis.inverse = Boolean(config.invertX)
+    }
     return isHorizontal
         ? { xAxis: secondaryAxis, yAxis: primaryAxis }
         : { xAxis: primaryAxis, yAxis: secondaryAxis }
@@ -341,21 +345,48 @@ export const COLOR_RAMPS = {
  * Builds a dashed threshold `markLine` from `config.referenceLine` or `config.referenceY`/`referenceX`.
  */
 export function buildReferenceMarkLine(config = {}) {
+    const isHorizontal = Boolean(config.horizontal)
     const refData = []
     const ref = config.referenceLine
     if (ref && typeof ref === 'object') {
         const yv = toFiniteNumber(ref.yAxis)
         const xv = toFiniteNumber(ref.xAxis)
-        if (yv != null) refData.push({ yAxis: yv, name: ref.label || `Y = ${yv}` })
-        if (xv != null) refData.push({ xAxis: xv, name: ref.label || `X = ${xv}` })
+        if (yv != null) {
+            refData.push(
+                isHorizontal
+                    ? { xAxis: yv, name: ref.label || `Val = ${yv}` }
+                    : { yAxis: yv, name: ref.label || `Y = ${yv}` }
+            )
+        }
+        if (xv != null) {
+            refData.push(
+                isHorizontal
+                    ? { yAxis: xv, name: ref.label || `Cat = ${xv}` }
+                    : { xAxis: xv, name: ref.label || `X = ${xv}` }
+            )
+        }
     }
     const refY = toFiniteNumber(config.referenceY)
     const refX = toFiniteNumber(config.referenceX)
-    if (refY != null && !refData.some((d) => d.yAxis === refY)) {
-        refData.push({ yAxis: refY, name: config.referenceLabel || `Y = ${refY}` })
+    if (refY != null) {
+        const axisKey = isHorizontal ? 'xAxis' : 'yAxis'
+        if (!refData.some((d) => d[axisKey] === refY)) {
+            refData.push({
+                [axisKey]: refY,
+                name:
+                    config.referenceLabel ||
+                    (isHorizontal ? `Val = ${refY}` : `Y = ${refY}`),
+            })
+        }
     }
-    if (refX != null && !refData.some((d) => d.xAxis === refX)) {
-        refData.push({ xAxis: refX, name: config.referenceLabel || `X = ${refX}` })
+    if (refX != null) {
+        const axisKey = isHorizontal ? 'yAxis' : 'xAxis'
+        if (!refData.some((d) => d[axisKey] === refX)) {
+            refData.push({
+                [axisKey]: refX,
+                name: config.referenceLabel || `X = ${refX}`,
+            })
+        }
     }
     if (refData.length === 0) return undefined
     return {

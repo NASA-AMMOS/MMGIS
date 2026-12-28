@@ -1279,4 +1279,39 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(edgeTip).toContain('A → X')
         expect(edgeTip).not.toContain('0:A')
     })
+
+    test('horizontal bar/boxplot maps Ref Y to xAxis, invertX/Y to visual axes, and pie supports sort', () => {
+        const data = {
+            kind: 'table',
+            rows: [
+                { featureId: '1', values: { g: 'Low', v: 10 } },
+                { featureId: '2', values: { g: 'High', v: 50 } },
+                { featureId: '3', values: { g: 'Mid', v: 25 } },
+            ],
+        }
+        const barOpt = defaultGraphRegistry.buildOption('bar', data, {}, {
+            groupBy: 'g',
+            yField: 'v',
+            aggregate: 'sum',
+            horizontal: true,
+            referenceY: 20,
+            invertX: true,
+            invertY: false,
+        })
+        expect(barOpt.xAxis.inverse).toBe(true)
+        expect(barOpt.yAxis.inverse).toBe(false)
+        expect(barOpt.series[0].markLine.data[0].xAxis).toBe(20)
+        expect(barOpt.series[0].markLine.data[0].yAxis).toBeUndefined()
+
+        const pieDesc = defaultGraphRegistry.buildOption('pie', data, {}, {
+            categoryField: 'g',
+            valueField: 'v',
+            sort: 'desc',
+        })
+        expect(pieDesc.series[0].data.map((d) => d.name)).toEqual([
+            'High',
+            'Mid',
+            'Low',
+        ])
+    })
 })

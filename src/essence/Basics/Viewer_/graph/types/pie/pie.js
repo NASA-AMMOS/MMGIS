@@ -21,6 +21,13 @@ export function buildPieOption(data, selection = {}, config = {}) {
     const activeIds = getActiveFeatureIdSet(selection, config)
 
     let grouped = groupAndAggregateRows(rows, catField, valField, aggMode)
+    if (config.sort === 'desc') {
+        grouped = [...grouped].sort((a, b) => b.value - a.value)
+    } else if (config.sort === 'asc') {
+        grouped = [...grouped].sort((a, b) => a.value - b.value)
+    } else if (config.sort === 'name') {
+        grouped = [...grouped].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    }
     const maxSlices = toFiniteNumber(config.maxSlices)
     const otherPct = toFiniteNumber(config.otherThreshold)
     if ((maxSlices != null && maxSlices > 0) || (otherPct != null && otherPct > 0)) {

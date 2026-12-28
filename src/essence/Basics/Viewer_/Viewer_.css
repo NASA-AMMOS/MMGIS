@@ -2838,12 +2838,51 @@
     margin-top: 8px;
 }
 
+.viewerAdvRoot:first-child {
+    margin-top: 0;
+}
+
 .viewerAdvGroup {
     display: flex;
     flex-direction: column;
     gap: 6px;
     padding-top: 8px;
     border-top: 1px solid var(--color-a1-5, #3a3e40);
+}
+
+.viewerAdvRoot:first-child > .viewerAdvGroup:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.viewerAdvCountBadge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 16px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-c, #08aeea) 22%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-c, #08aeea) 55%, transparent);
+    color: var(--color-c, #08aeea);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.viewerAdvModeRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.viewerAdvNote {
+    font-size: 10.5px;
+    color: var(--color-a5, #9aa4ad);
+    line-height: 1.35;
 }
 
 .viewerAdvGroupHead {
