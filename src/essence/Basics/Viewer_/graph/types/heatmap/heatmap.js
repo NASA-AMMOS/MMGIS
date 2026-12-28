@@ -197,17 +197,28 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
     })
 
     const axes = cartesianAxes(config, 'category')
+    const gridSplitColor = theme.isLight
+        ? 'rgba(15, 23, 42, 0.10)'
+        : 'rgba(255, 255, 255, 0.08)'
     axes.xAxis.data = sortedX
+    axes.xAxis.splitLine = { show: true, lineStyle: { color: gridSplitColor } }
     axes.yAxis.type = 'category'
     axes.yAxis.data = sortedY
+    axes.yAxis.splitLine = { show: true, lineStyle: { color: gridSplitColor } }
 
     return {
         ...baseThemeOption(config),
         grid: {
-            left: 68,
+            show: true,
+            backgroundColor: theme.isLight
+                ? 'rgba(148, 163, 184, 0.16)'
+                : 'rgba(148, 163, 184, 0.11)',
+            borderColor: theme.axisLine,
+            borderWidth: 1,
+            left: 72,
             right: 78,
             top: config.title ? 40 : 20,
-            bottom: 44,
+            bottom: 48,
         },
         ...axes,
         visualMap: buildContinuousVisualMap(finiteVals, config, 2),
@@ -216,6 +227,12 @@ export function buildHeatmapOption(data, selection = {}, config = {}) {
                 name: valueField ? `${valueField} (${aggMode})` : 'Count',
                 type: 'heatmap',
                 data: remappedCells,
+                itemStyle: {
+                    borderColor: theme.isLight
+                        ? 'rgba(255, 255, 255, 0.65)'
+                        : 'rgba(15, 23, 42, 0.45)',
+                    borderWidth: 1,
+                },
                 label: config.showLabels
                     ? { show: true, fontSize: 10, color: theme.title }
                     : undefined,

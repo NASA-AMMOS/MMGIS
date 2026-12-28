@@ -800,8 +800,8 @@ export default function GraphAdvancedOptions({
                                                 : val,
                                         stack:
                                             val === '__none__'
-                                                ? false
-                                                : Boolean(config.stack),
+                                                ? undefined
+                                                : config.stack,
                                     })
                                 }
                                 options={fieldOpts('cat', true, '(None)')}
@@ -843,10 +843,10 @@ export default function GraphAdvancedOptions({
                             </Checkbox>
                         </span>
                         {config.seriesField && (
-                            <span title="Stack Split By series vertically within each category bar">
+                            <span title="Stack Split By series vertically within each category bar (uncheck for side-by-side bars)">
                                 <Checkbox
                                     showCheck
-                                    checked={Boolean(config.stack)}
+                                    checked={config.stack !== false}
                                     onCheckedChange={(c) =>
                                         onPatch({ stack: Boolean(c) })
                                     }

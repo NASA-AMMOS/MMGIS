@@ -37,7 +37,7 @@ function getChartFieldSpec(chartType) {
                 y: { key: 'yField', label: 'Y Axis', pool: 'numCoord' },
                 color: {
                     key: 'colorField',
-                    label: 'Color',
+                    label: 'Color By',
                     pool: 'all',
                     noneLabel: 'Match Map Style',
                 },
@@ -53,7 +53,7 @@ function getChartFieldSpec(chartType) {
                 y: { key: 'yField', label: 'Y Axis', pool: 'numCoord' },
                 color: {
                     key: 'seriesField',
-                    label: 'Series / Color',
+                    label: 'Color By',
                     pool: 'cat',
                     noneLabel: 'Single Series',
                 },
@@ -63,14 +63,24 @@ function getChartFieldSpec(chartType) {
             return {
                 x: { key: 'valueField', label: 'Value Field', pool: 'numCoord' },
                 y: null,
-                color: null,
+                color: {
+                    key: 'seriesField',
+                    label: 'Color By',
+                    pool: 'cat',
+                    noneLabel: 'Single Series',
+                },
                 more: [],
             }
         case 'bar':
             return {
                 x: { key: 'groupBy', label: 'Category', pool: 'all' },
                 y: { key: 'yField', label: 'Value (opt.)', pool: 'numCoord', optional: true },
-                color: null,
+                color: {
+                    key: 'seriesField',
+                    label: 'Color By',
+                    pool: 'cat',
+                    noneLabel: 'Match Map Style',
+                },
                 more: [],
             }
         case 'boxplot':
@@ -79,7 +89,7 @@ function getChartFieldSpec(chartType) {
                 y: { key: 'valueField', label: 'Value Field', pool: 'numCoord' },
                 color: {
                     key: 'seriesField',
-                    label: 'Split By',
+                    label: 'Color By',
                     pool: 'cat',
                     noneLabel: 'None',
                 },
@@ -111,12 +121,19 @@ function getChartFieldSpec(chartType) {
                     optional: true,
                 },
                 color: {
-                    key: 'valueField',
-                    label: 'Size By',
+                    key: 'colorField',
+                    label: 'Color By',
                     pool: 'numCoord',
-                    noneLabel: 'Count',
+                    noneLabel: 'Category Palette',
                 },
-                more: [],
+                more: [
+                    {
+                        key: 'valueField',
+                        label: 'Size By',
+                        pool: 'numCoord',
+                        optional: true,
+                    },
+                ],
             }
         case 'sankey':
             return {
@@ -136,7 +153,7 @@ function getChartFieldSpec(chartType) {
                 y: { key: 'yField', label: 'Y Axis', pool: 'all' },
                 color: {
                     key: 'valueField',
-                    label: 'Intensity',
+                    label: 'Color By (Intensity)',
                     pool: 'numCoord',
                     noneLabel: 'Count',
                 },
@@ -1100,7 +1117,9 @@ export default function GraphBuilderView({
                                         min 2)
                                     </span>
                                     <div className="viewerBuilderAxisChecks">
-                                        {(fields.numeric || []).map((fname) => {
+                                        {[...(fields.numeric || [])]
+                                            .sort((a, b) => a.localeCompare(b))
+                                            .map((fname) => {
                                             const isChecked =
                                                 activeMultiAxes.includes(fname)
                                             const minAxes = 2

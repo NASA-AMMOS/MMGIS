@@ -75,9 +75,9 @@ export function buildParallelOption(data, selection = {}, config = {}) {
         inverse: spec.inverse || undefined,
         min: Number.isFinite(spec.min) ? spec.min : undefined,
         max: Number.isFinite(spec.max) ? spec.max : undefined,
-        nameTextStyle: { color: theme.text, fontSize: 11 },
+        nameTextStyle: { color: theme.text, fontSize: 13 },
         axisLine: { lineStyle: { color: theme.axisLine } },
-        axisLabel: { color: theme.axisLabel, fontSize: 10 },
+        axisLabel: { color: theme.axisLabel, fontSize: 12 },
     }))
 
     // Determine whether colorField / seriesField is numeric (continuous visualMap) or categorical (grouped series)

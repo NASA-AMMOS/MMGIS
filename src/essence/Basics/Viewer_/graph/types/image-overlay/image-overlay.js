@@ -122,7 +122,7 @@ export function buildImageOverlayOption(data, selection = {}, config = {}) {
             max: xMax,
             show: config.showAxes === true,
             axisLine: { lineStyle: { color: theme.axisLine } },
-            axisLabel: { color: theme.axisLabel, fontSize: 10 },
+            axisLabel: { color: theme.axisLabel, fontSize: 12 },
             splitLine: { show: false },
         },
         yAxis: {
@@ -131,7 +131,7 @@ export function buildImageOverlayOption(data, selection = {}, config = {}) {
             max: yMax,
             show: config.showAxes === true,
             axisLine: { lineStyle: { color: theme.axisLine } },
-            axisLabel: { color: theme.axisLabel, fontSize: 10 },
+            axisLabel: { color: theme.axisLabel, fontSize: 12 },
             splitLine: { show: false },
         },
         series,

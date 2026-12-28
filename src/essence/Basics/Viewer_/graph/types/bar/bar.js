@@ -61,7 +61,8 @@ export function buildBarOption(data, selection = {}, config = {}) {
 
         if (seriesField) {
             const catSet = new Set(categories)
-            const splitMap = new Map()
+            const splitCounts = new Map()
+            const matchedRows = []
             for (const row of rows) {
                 const rawCat = groupField ? getProp(row.values, groupField) : null
                 const catKey =
@@ -74,9 +75,29 @@ export function buildBarOption(data, selection = {}, config = {}) {
                     rawSplit != null && String(rawSplit).trim() !== ''
                         ? String(rawSplit)
                         : 'Other'
-                if (!splitMap.has(splitKey)) splitMap.set(splitKey, [])
-                splitMap.get(splitKey).push(row)
+                splitCounts.set(splitKey, (splitCounts.get(splitKey) || 0) + 1)
+                matchedRows.push({ row, splitKey })
             }
+            const MAX_SPLITS = 12
+            let allowedSplits = null
+            if (splitCounts.size > MAX_SPLITS) {
+                allowedSplits = new Set(
+                    Array.from(splitCounts.entries())
+                        .sort((a, b) => b[1] - a[1])
+                        .slice(0, MAX_SPLITS - 1)
+                        .map(([k]) => k)
+                )
+            }
+            const splitMap = new Map()
+            for (const { row, splitKey } of matchedRows) {
+                const key =
+                    allowedSplits && !allowedSplits.has(splitKey)
+                        ? 'Other'
+                        : splitKey
+                if (!splitMap.has(key)) splitMap.set(key, [])
+                splitMap.get(key).push(row)
+            }
+            const isStacked = config.stack !== false
             let first = true
             seriesList = Array.from(splitMap.entries()).map(([splitName, splitRows]) => {
                 const subAgg = groupAndAggregateRows(splitRows, groupField, valField, aggMode)
@@ -84,12 +105,13 @@ export function buildBarOption(data, selection = {}, config = {}) {
                 const s = {
                     name: splitName,
                     type: 'bar',
-                    stack: config.stack ? 'total' : undefined,
+                    stack: isStacked ? 'total' : undefined,
+                    barMaxWidth: 42,
                     label: labelOpt,
                     markLine: first ? refMarkLine : undefined,
                     data: categories.map((cat) => {
                         const b = byCat.get(cat)
-                        if (!b) return { value: 0, featureIds: [] }
+                        if (!b) return { value: isStacked ? 0 : null, featureIds: [] }
                         const hasActive = b.featureIds.some((id) => activeIds.has(id))
                         return {
                             value: b.value,

@@ -210,9 +210,9 @@ export function baseThemeOption(config = {}) {
                   top: 6,
                   textStyle: {
                       color: theme.title,
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: 500,
-                      lineHeight: 18,
+                      lineHeight: 19,
                   },
               }
             : undefined,
@@ -222,7 +222,7 @@ export function baseThemeOption(config = {}) {
             borderColor: theme.tooltipBorder,
             textStyle: { color: theme.tooltipText, fontSize: 12 },
         },
-        textStyle: { color: theme.text, fontSize: 11 },
+        textStyle: { color: theme.text, fontSize: 12 },
     }
 }
 
@@ -255,10 +255,10 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
         minInterval: xKey === '$vertexIndex' && xType === 'value' ? 1 : undefined,
         name: formatFieldLabel(xKey, config.xLabel || xKey, config),
         nameLocation: 'middle',
-        nameGap: 28,
-        nameTextStyle: { color: theme.mutedText, fontSize: 11 },
+        nameGap: 32,
+        nameTextStyle: { color: theme.mutedText, fontSize: 13 },
         axisLine: { lineStyle: { color: theme.axisLine } },
-        axisLabel: { color: theme.axisLabel, fontSize: 11 },
+        axisLabel: { color: theme.axisLabel, fontSize: 12.5 },
         splitLine: { lineStyle: { color: theme.splitLine } },
     }
     const secondaryAxis = {
@@ -269,10 +269,10 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
         inverse: Boolean(config.invertY),
         name: formatFieldLabel(yKey, yBaseLabel, config),
         nameLocation: 'middle',
-        nameGap: 50,
-        nameTextStyle: { color: theme.mutedText, fontSize: 11 },
+        nameGap: 54,
+        nameTextStyle: { color: theme.mutedText, fontSize: 13 },
         axisLine: { lineStyle: { color: theme.axisLine } },
-        axisLabel: { color: theme.axisLabel, fontSize: 11 },
+        axisLabel: { color: theme.axisLabel, fontSize: 12.5 },
         splitLine: { lineStyle: { color: theme.splitLine } },
     }
     if (isHorizontal) {

@@ -20,6 +20,46 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
     const theme = getGraphThemeColors()
     const usePercent = Boolean(config.percent)
 
+    const seriesField = config.seriesField || null
+    let splitGroups = null
+    if (!compGroups && !config.showCatalogOverlay && seriesField) {
+        const counts = new Map()
+        const tagged = []
+        for (const row of rows) {
+            const rawS = getProp(row.values, seriesField)
+            const key =
+                rawS != null && String(rawS).trim() !== ''
+                    ? String(rawS)
+                    : 'Other'
+            counts.set(key, (counts.get(key) || 0) + 1)
+            tagged.push({ row, key })
+        }
+        const MAX_SERIES = 10
+        let allowed = null
+        if (counts.size > MAX_SERIES) {
+            allowed = new Set(
+                Array.from(counts.entries())
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, MAX_SERIES - 1)
+                    .map(([k]) => k)
+            )
+        }
+        const byKey = new Map()
+        for (const { row, key } of tagged) {
+            const k = allowed && !allowed.has(key) ? 'Other' : key
+            if (!byKey.has(k)) byKey.set(k, [])
+            byKey.get(k).push(row)
+        }
+        if (byKey.size > 0) {
+            splitGroups = Array.from(byKey.entries()).map(([label, grpRows]) => ({
+                id: label,
+                label,
+                rows: grpRows,
+                stacked: true,
+            }))
+        }
+    }
+
     const allGroups = compGroups
         ? compGroups
         : config.showCatalogOverlay && Array.isArray(data?.allRows) && data.allRows.length > rows.length
@@ -27,6 +67,8 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
               { id: '__catalog__', label: `Full Catalog (${data.allRows.length})`, color: 'rgba(148, 163, 184, 0.45)', rows: data.allRows },
               { id: '__current__', label: `Selection (${rows.length})`, color: '#08aeea', rows },
           ]
+        : splitGroups
+        ? splitGroups
         : [{ id: '__single__', label: field || 'Count', rows }]
 
     let min = Infinity
@@ -135,11 +177,12 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
             bins[idx].featureIds.push(item.featureId)
             if (activeIds.has(item.featureId)) bins[idx].hasActive = true
         }
-        const denom = g.items.length || 1
+        const denom = g.stacked ? totalValid || 1 : g.items.length || 1
         return {
             name: g.label,
             type: 'bar',
-            barCategoryGap: isMulti ? '14%' : '6%',
+            stack: g.stacked ? 'histTotal' : undefined,
+            barCategoryGap: isMulti && !g.stacked ? '14%' : '6%',
             markLine: gIdx === 0 ? markLine : undefined,
             itemStyle: g.color ? { color: g.color, opacity: 0.78 } : undefined,
             data: bins.map((b) => {
