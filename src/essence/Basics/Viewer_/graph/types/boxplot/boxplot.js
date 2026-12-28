@@ -292,7 +292,8 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
             ...catAxis.axisLabel,
             formatter: (val) => {
                 const n = categoryCounts.get(val)
-                return n != null ? `${val}\n(n=${n})` : val
+                if (n == null) return val
+                return isHorizontal ? `${val} (n=${n})` : `${val}\n(n=${n})`
             },
         }
     }
@@ -308,7 +309,7 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
               }
             : undefined,
         grid: {
-            left: isHorizontal ? 96 : 68,
+            left: isHorizontal ? (showCounts ? 128 : 96) : 68,
             right: 20,
             top: config.title ? (hasLegend ? 66 : 44) : hasLegend ? 42 : 24,
             bottom: showCounts && !isHorizontal ? 62 : 52,

@@ -1443,7 +1443,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         )
         instance.setOption(option, { notMerge: true })
         instance.resize()
-        if (chartType === 'scatter' && config.enableBrush === true) {
+        if (
+            (chartType === 'scatter' ||
+                chartType === 'bar' ||
+                chartType === 'histogram') &&
+            config.enableBrush === true
+        ) {
             activateBrushCursor(true)
         }
         if (brushedIds.size > 0) {

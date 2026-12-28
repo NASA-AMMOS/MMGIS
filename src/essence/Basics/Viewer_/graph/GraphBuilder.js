@@ -630,10 +630,13 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         cfg.angleField =
             base.angleField || base.xField || numOrCoord[0] || '$lon'
         cfg.xField = cfg.angleField
-        const mag = base.valueField || base.yField || numOrCoord[1] || ''
+        const mag = isSameType ? base.valueField || base.yField || '' : ''
         if (mag) {
             cfg.valueField = mag
             cfg.yField = mag
+        } else {
+            delete cfg.valueField
+            delete cfg.yField
         }
         cfg.title =
             base.title || `${formatFieldLabel(cfg.angleField)} Polar`

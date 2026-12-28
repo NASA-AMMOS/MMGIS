@@ -303,6 +303,21 @@ function createHostApi() {
                 getGraphOverrideKey(layerName, graphId),
                 cfgCopy
             )
+            if (
+                isBuilderOpen() &&
+                builderState &&
+                cfgCopy.scope &&
+                builderState.initialConfig?.scope !== cfgCopy.scope
+            ) {
+                builderState = {
+                    ...builderState,
+                    initialConfig: {
+                        ...(builderState.initialConfig || {}),
+                        scope: cfgCopy.scope,
+                    },
+                }
+                renderActiveBuilder()
+            }
             if (isCustom) {
                 const existing = sessionCustomGraphs.get(layerName) || {
                     type: 'graph',

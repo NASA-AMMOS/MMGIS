@@ -251,6 +251,15 @@ export default function GraphBuilderView({
     })
 
     useEffect(() => {
+        const next = initialConfig?.scope
+        if (!next) return
+        wantedFeatureScopeRef.current = next === 'feature'
+        const resolved =
+            next === 'feature' && !hasLayerFeature ? 'layer' : next
+        setScope((prev) => (prev === resolved ? prev : resolved))
+    }, [initialConfig?.scope, hasLayerFeature])
+
+    useEffect(() => {
         if (scope === 'feature' && !hasLayerFeature) {
             setScope('layer')
         } else if (
@@ -645,6 +654,10 @@ export default function GraphBuilderView({
         if (!initialConfig?.title) {
             if (chartType === 'histogram' && xVal) {
                 nextCfg.title = `${formatFieldLabel(xVal)} Distribution`
+            } else if (chartType === 'bar' && xVal) {
+                nextCfg.title = yVal
+                    ? `${formatFieldLabel(yVal)} by ${formatFieldLabel(xVal)}`
+                    : `Count by ${formatFieldLabel(xVal)}`
             } else if (xVal && yVal) {
                 nextCfg.title = `${formatFieldLabel(xVal)} vs ${formatFieldLabel(yVal)}`
             }
@@ -1445,7 +1458,7 @@ export default function GraphBuilderView({
                                     title="Expand additional scale, range, color, layout, and chart-specific options"
                                 >
                                     <h4 className="viewerLtSectionTitle">
-                                        <i className="mdi mdi-sliders-horizontal mdi-14px viewerLtSectionIcon" />
+                                        <i className="mdi mdi-tune mdi-14px viewerLtSectionIcon" />
                                         <span>More Options</span>
                                         {activeMoreCount > 0 && (
                                             <span

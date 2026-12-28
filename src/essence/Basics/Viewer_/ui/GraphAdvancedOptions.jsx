@@ -1792,6 +1792,9 @@ export default function GraphAdvancedOptions({
                                 aria-label="Sunburst Color By"
                             />
                         </div>
+                    </div>
+                    {supportsSunburstColorRamp && renderColorRampGroup()}
+                    <div className="viewerAdvGroup">
                         <div className="viewerBuilderTwoCol">
                             <div
                                 className="viewerBuilderFieldCol"
@@ -1843,7 +1846,6 @@ export default function GraphAdvancedOptions({
                             </label>
                         </div>
                     </div>
-                    {supportsSunburstColorRamp && renderColorRampGroup()}
                 </>
             )}
 
