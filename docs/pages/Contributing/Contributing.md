@@ -1,12 +1,10 @@
 ---
-layout: page
 title: Contributing
-permalink: /contributing/
-has_children: true
-nav_order: 6
+slug: contributing
+sidebar:
+  order: 6
+description: "Thanks for taking the time to consider contributing!"
 ---
-
-# Contributing to MMGIS
 
 Thanks for taking the time to consider contributing! We very much appreciate your time and effort. This document outlines the many ways you can contribute to our project, and provides detailed guidance on best practices. We look forward to your help!
 
@@ -48,10 +46,10 @@ npm run plugins -- install MMGIS-Plugins
 | **interactions** | `plugins/<container>/interactions/` | Feature interaction handlers (Select, InfoOpen, etc.) |
 | **layertypes** | `plugins/<container>/layertypes/` | Layer renderers and their config/filter/time behavior (Vector, Tile, etc.) |
 | **layerattachments** | `plugins/<container>/layerattachments/` | Extras built from a host layer's data (Labels, PathGradient, etc.) |
-| **auth** | `plugins/core/auth/` | MMGIS sign-in providers selected by `AUTH_PROVIDERS` (Local, Proxy). Core only. See [Writing an Auth Provider](AuthProviders/AuthProviders.md) |
-| **connections** | `plugins/<container>/connections/` | Outside services that tools use with each person's own account there (e.g. Earthdata; none in core yet). Not a way to sign in to MMGIS. See [Connections](Connections/Connections.md) |
+| **auth** | `plugins/core/auth/` | MMGIS sign-in providers selected by `AUTH_PROVIDERS` (Local, Proxy, LDAP, OIDC). Core only. See [Writing an Auth Provider](/MMGIS/contributing/auth-providers) |
+| **connections** | `plugins/<container>/connections/` | Outside services that tools use with each person's own account there (e.g. Earthdata; none in core yet). Not a way to sign in to MMGIS. See [Connections](/MMGIS/contributing/connections) |
 
-Each plugin directory contains a `plugin.json` manifest describing the plugin's metadata, paths, and optional dependencies. See [`plugins/README.md`](/plugins/README.md) for the full manifest reference, and the per-family `README.md` in `plugins/core/layertypes/` and `plugins/core/layerattachments/` for those contracts.
+Each plugin directory contains a `plugin.json` manifest describing the plugin's metadata, paths, and optional dependencies. See [`plugins/README.md`](https://github.com/NASA-AMMOS/MMGIS/blob/development/plugins/README.md) for the full manifest reference, and the per-family `README.md` in `plugins/core/layertypes/` and `plugins/core/layerattachments/` for those contracts.
 
 ### Plugin CLI
 
@@ -102,7 +100,7 @@ Plugins may declare npm and Python dependencies in their `plugin.json`:
 }
 ```
 
-At build time, `scripts/resolve-plugin-deps.js` aggregates these into `plugin-package.json`, `plugin-python-requirements.txt`, and `plugin-conda-deps.txt` at the repo root. Plugin npm deps are installed automatically via a `postinstall` hook. Python deps must be installed manually — see the [Installation page](../Setup/Installation/Installation.md#setup) for details.
+At build time, `scripts/resolve-plugin-deps.js` aggregates these into `plugin-package.json`, `plugin-python-requirements.txt`, and `plugin-conda-deps.txt` at the repo root. Plugin npm deps are installed automatically via a `postinstall` hook. Python deps must be installed manually — see the [Installation page](/MMGIS/setup/installation#setup) for details.
 
 ### Plugin CI
 
@@ -116,7 +114,7 @@ A plugin whose tests need an outside service or settings (e.g. a directory serve
 
 `scripts/plugin-ci.js` runs `<script> <variant>` once per variant (once with no argument if there are no `variants`). The script starts what the tests need and appends their ENVs, one `KEY=VALUE` per line, to the file named by `$MMGIS_CI_ENV`; then the plugin's `tests/` (except `@unit` tests, which run with every plugin's) run with those ENVs. CI's `plugin-ci` job runs every declared plugin and variant, so adding one needs no workflow change. Locally: `npm run test:plugins:ci -- plugins/core/auth/Ldap ldaps`. See `plugins/core/auth/Ldap/tests/ci.sh` and `plugins/core/auth/Proxy/tests/ci.sh`.
 
-For the complete plugin development guide, CLI reference, and `plugin.json` format, see [`plugins/README.md`](/plugins/README.md).
+For the complete plugin development guide, CLI reference, and `plugin.json` format, see [`plugins/README.md`](https://github.com/NASA-AMMOS/MMGIS/blob/development/plugins/README.md).
 
 ### Quickstart to Contributing
 
@@ -139,15 +137,15 @@ Before you begin contributing to our project, it'll be a good idea to ensure you
 
 ### License
 
-Our project has our licensing terms, including rules governing redistribution, documented in our [LICENSE](LICENSE) file. Please take a look at that file and ensure you understand the terms. This will impact how we, or others, use your contributions.
+Our project has our licensing terms, including rules governing redistribution, documented in our [LICENSE](https://github.com/NASA-AMMOS/MMGIS/blob/development/LICENSE) file. Please take a look at that file and ensure you understand the terms. This will impact how we, or others, use your contributions.
 
 ### Code of Conduct
 
-Our Code of Conduct helps facilitate a positive interaction environment for everyone involved with the team, and provides guidance on what to do if you experience problematic behavior. Read more in our [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and make sure you agree to its terms.
+Our Code of Conduct helps facilitate a positive interaction environment for everyone involved with the team, and provides guidance on what to do if you experience problematic behavior. Read more in our [CODE_OF_CONDUCT.md](https://github.com/NASA-AMMOS/MMGIS/blob/development/CODE_OF_CONDUCT.md), and make sure you agree to its terms.
 
 ### Developer Environment
 
-For patch contributions, see our Developer Documentation (TBD) for more details on how to set up your local environment, to best contribute to our project.
+For patch contributions, see our [Development Guide](/MMGIS/contributing/development) for more details on how to set up your local environment, to best contribute to our project.
 
 At a minimum however to submit patches (if using Git), you'll want to ensure you have:
 
@@ -189,7 +187,7 @@ _Note: Some customers prefer the latest features of the `development` branch at 
 
 ### Make your Modifications
 
-Within your local development environment, this is the stage at which you'll propose your changes, and commit those changes back to version control. See the [README.md](README.md) or development guide for more specifics on what you'll need as prerequisites to setup your local development environment.
+Within your local development environment, this is the stage at which you'll propose your changes, and commit those changes back to version control. See the [README.md](https://github.com/NASA-AMMOS/MMGIS/blob/development/README.md) or [Development Guide](/MMGIS/contributing/development) for more specifics on what you'll need as prerequisites to setup your local development environment.
 
 #### Commit Messages
 
@@ -207,7 +205,7 @@ Commit should always be atomic. Keep solutions isolated whenever possible. Fille
 
 Pull requests are the core way our project will receive your patch contributions. Navigate to your branch on your own fork within the version control system, and submit a pull request or submit the patch text to our project.
 
-Please make sure to provide a meaningful text description to your pull requests, whenever submitted. Our pull-request template will be auto-generated for you when you create your pull-request. See the template [here](.github/PULL_REQUEST_TEMPLATE.md).
+Please make sure to provide a meaningful text description to your pull requests, whenever submitted. Our pull-request template will be auto-generated for you when you create your pull-request. See the template [here](https://github.com/NASA-AMMOS/MMGIS/blob/development/.github/PULL_REQUEST_TEMPLATE.md).
 
 **Working on your first Pull Request?** See guide: [How to Contribute to an Open Source Project on GitHub](https://kcd.im/pull-request)
 
@@ -320,9 +318,9 @@ Some guidelines for documentation best practices (summarized from Google's [exce
 The overall structure of our project documentation is as follows:
 
 - Source-controlled documentation
-  - [README.md](README.md) - top-level information about how to run, build, and contribute to the project
-  - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) - best practices and guidance on how to work well with other people in the project, and suggestions on dealing with interpersonal issues
-  - [CONTRIBUTING.md](CONTRIBUTING.md) - guidance on contributing to the project
+  - [README.md](https://github.com/NASA-AMMOS/MMGIS/blob/development/README.md) - top-level information about how to run, build, and contribute to the project
+  - [CODE_OF_CONDUCT.md](https://github.com/NASA-AMMOS/MMGIS/blob/development/CODE_OF_CONDUCT.md) - best practices and guidance on how to work well with other people in the project, and suggestions on dealing with interpersonal issues
+  - [Contributing](/MMGIS/contributing/) - guidance on contributing to the project
 - Discussion Boards
   - [Discussion Board](https://github.com/NASA-AMMOS/MMGIS/discussions) - discussions related to MMGIS
 
@@ -336,7 +334,7 @@ For directions on contributing to our source-controlled documentation:
 
 Our MMGIS configuration documentation for developers and site administrators is located at https://nasa-ammos.github.io/MMGIS/
 
-This documentation site is hosted by GitHub through the `/docs` folder in the `development` branch. The site is a static site built with Jeykll.
+This documentation site is built with [Astro Starlight](https://starlight.astro.build/) from Markdown files in `/docs/pages/` and deployed to GitHub Pages via `.github/workflows/docs.yml` on pushes to `development`. To preview locally, run `cd docs && npm install && npm run dev`. The same `docs/pages/` files are dynamically indexed by the MMGIS MCP server (`list_docs`, `search_docs`, `read_doc`, and `mmgis://docs/...` resources).
 
 #### Writing Style
 
@@ -380,7 +378,7 @@ Here are just a few ways you can help answer questions for our project:
 
 When answering questions, keep the following in mind:
 
-- Be polite and friendly. See our [Code of Conduct](CODE_OF_CONDUCT.md) recommendations as you interact with others in the team.
+- Be polite and friendly. See our [Code of Conduct](https://github.com/NASA-AMMOS/MMGIS/blob/development/CODE_OF_CONDUCT.md) recommendations as you interact with others in the team.
 - Repeat the specific question you are answering, followed by your suggestion.
 - If suggesting code, repeat the line of code that needs to be altered, followed by your alteration
 - Include any post-steps or checks to verify your answer can be reproduced

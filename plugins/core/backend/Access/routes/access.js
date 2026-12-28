@@ -9,6 +9,7 @@ const policy = require("../../../../../API/permissions/policy");
 const missions = require("../../../../../API/permissions/missions");
 const bindings = require("../../../../../API/permissions/bindings");
 const { authorize, ensurePrincipal } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
 const { invalidate, userPrincipal, externalPrincipal } = require("../../../../../API/permissions/principal");
 const { AuthGroup, AuthGroupMember, AuthIdentity, AuthMeta } = require("../../../../../API/permissions/models");
 const Sequelize = require("sequelize");
@@ -102,36 +103,64 @@ router.get("/me", authorize.public("returns the caller's own permissions"), asyn
   }
 });
 
-router.get("/roles", authorize("site.view"), (req, res) => {
-  res.send({
-    status: "success",
-    body: {
-      capabilities: policy.CAPABILITIES,
-      readCapabilities: policy.READ_CAPABILITIES,
-      roles: policy.ROLES,
-      audiences: policy.AUDIENCES,
+defineRoute(router, {
+  method: "get",
+  path: "/roles",
+  capability: "site.view",
+  surfaces: {
+    mcp: {
+      name: "list_access_roles",
+      description:
+        "List MMGIS roles and their capability sets (e.g. superadmin, data_admin, mission_admin, layer_editor, viewer).",
+      mutating: false,
+      inputSchema: {},
     },
-  });
-});
-
-router.get("/groups", manage, async (req, res) => {
-  try {
-    const groups = await AuthGroup.findAll({ order: [["name", "ASC"]], raw: true });
-    const members = await AuthGroupMember.findAll({ raw: true });
-    const users = await User.findAll({ attributes: ["id", "username"], raw: true });
-    const names = Object.fromEntries(users.map((u) => [u.id, u.username]));
+  },
+  handler(req, res) {
     res.send({
       status: "success",
-      body: groups.map((g) => ({
-        ...g,
-        members: members
-          .filter((m) => m.group_id === g.id)
-          .map((m) => ({ id: m.user_id, username: names[m.user_id] })),
-      })),
+      body: {
+        capabilities: policy.CAPABILITIES,
+        readCapabilities: policy.READ_CAPABILITIES,
+        roles: policy.ROLES,
+        audiences: policy.AUDIENCES,
+      },
     });
-  } catch (err) {
-    fail(res, err, "Failed to get groups.");
-  }
+  },
+});
+
+defineRoute(router, {
+  method: "get",
+  path: "/groups",
+  capability: "groups.manage",
+  surfaces: {
+    mcp: {
+      name: "list_access_groups",
+      description:
+        "List MMGIS access groups and their members (requires groups.manage).",
+      mutating: false,
+      inputSchema: {},
+    },
+  },
+  async handler(req, res) {
+    try {
+      const groups = await AuthGroup.findAll({ order: [["name", "ASC"]], raw: true });
+      const members = await AuthGroupMember.findAll({ raw: true });
+      const users = await User.findAll({ attributes: ["id", "username"], raw: true });
+      const names = Object.fromEntries(users.map((u) => [u.id, u.username]));
+      res.send({
+        status: "success",
+        body: groups.map((g) => ({
+          ...g,
+          members: members
+            .filter((m) => m.group_id === g.id)
+            .map((m) => ({ id: m.user_id, username: names[m.user_id] })),
+        })),
+      });
+    } catch (err) {
+      fail(res, err, "Failed to get groups.");
+    }
+  },
 });
 
 router.post("/groups/create", manage, async (req, res) => {
@@ -260,15 +289,135 @@ async function changeMember(req, res, add) {
 router.post("/groups/members/add", manage, (req, res) => changeMember(req, res, true));
 router.post("/groups/members/remove", manage, (req, res) => changeMember(req, res, false));
 
-router.get("/bindings", manage, async (req, res) => {
-  try {
-    const where = {};
-    if (req.query.subject_type) where.subject_type = String(req.query.subject_type);
-    if (req.query.subject_id != null) where.subject_id = String(req.query.subject_id);
-    res.send({ status: "success", body: await bindings.listBindings(where) });
-  } catch (err) {
-    fail(res, err, "Failed to get role bindings.");
-  }
+defineRoute(router, {
+  method: "get",
+  path: "/bindings",
+  capability: "groups.manage",
+  surfaces: {
+    mcp: {
+      name: "list_access_bindings",
+      description:
+        "List MMGIS role bindings (who has which role globally or on a specific mission; requires groups.manage). Optionally filter by mission, subjectType ('user' | 'group'), or subjectId.",
+      mutating: false,
+      missionArg: (args) => (args && args.mission ? args.mission : null),
+      inputSchema: (z) => ({
+        mission: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Optional mission name filter (matches scope 'mission:<name>' or 'global')"),
+        subjectType: z
+          .enum(["user", "group"])
+          .optional()
+          .describe("Optional filter by subject_type"),
+        subjectId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Optional filter by subject_id"),
+      }),
+      toRequest: (args) => ({
+        query: {
+          ...(args.subjectType ? { subject_type: args.subjectType } : {}),
+          ...(args.subjectId ? { subject_id: args.subjectId } : {}),
+        },
+      }),
+      async formatResult(res, args, { req, cfg, router: targetRouter, hasInjectedRouter, baseUrl, invokeRouter, mcpPolicy }) {
+        if (res.status >= 400 || !Array.isArray(res.body?.body)) return res;
+        let rows = res.body.body;
+        if (cfg && cfg.allowedMissions !== null) {
+          rows = rows.filter((b) => {
+            if (!b) return false;
+            if (b.scope_type === "global" || b.scope === "global") return true;
+            const bMission =
+              b.mission ||
+              b.scope_value ||
+              (typeof b.scope === "string" && b.scope.startsWith("mission:")
+                ? b.scope.slice("mission:".length)
+                : null);
+            return bMission ? mcpPolicy.isMissionAllowedByCeiling(bMission, cfg) : false;
+          });
+        }
+        if (args.mission) {
+          const targetScope = `mission:${args.mission}`;
+          rows = rows.filter((b) => {
+            if (!b) return false;
+            if (b.scope_type === "global" || b.scope === "global") return true;
+            if (b.mission === args.mission) return true;
+            if (b.scope_type === "mission" && b.scope_value === args.mission) return true;
+            return b.scope === targetScope;
+          });
+        }
+        const groupNames = new Map();
+        if (rows.some((b) => b && b.subject_type === "group")) {
+          try {
+            const gRes = await invokeRouter(targetRouter, {
+              method: "GET",
+              path: "/groups",
+              baseUrl,
+              sourceReq: req,
+            });
+            const groups = Array.isArray(gRes.body?.body) ? gRes.body.body : [];
+            for (const g of groups) {
+              if (g && g.id != null) groupNames.set(String(g.id), g.name || g.external_name || null);
+            }
+          } catch (_) {
+            // Optional enrichment
+          }
+        }
+        const userNames = new Map();
+        const userIds = Array.from(
+          new Set(
+            rows
+              .filter((b) => b && b.subject_type === "user" && /^\d+$/.test(String(b.subject_id)))
+              .map((b) => Number(b.subject_id))
+          )
+        );
+        if (userIds.length > 0 && !hasInjectedRouter) {
+          try {
+            const users = await User.findAll({
+              where: { id: userIds },
+              attributes: ["id", "username"],
+              raw: true,
+            });
+            for (const u of users) userNames.set(String(u.id), u.username);
+          } catch (_) {
+            // Optional enrichment
+          }
+        }
+        const enriched = rows.map((b) => {
+          if (!b || typeof b !== "object") return b;
+          const sid = String(b.subject_id);
+          const subjectName =
+            b.subject_type === "group"
+              ? groupNames.get(sid) || null
+              : b.subject_type === "user"
+              ? userNames.get(sid) || null
+              : null;
+          return subjectName ? { ...b, subject_name: subjectName } : b;
+        });
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            ...(args.mission ? { mission: args.mission } : {}),
+            count: enriched.length,
+            bindings: enriched,
+          },
+        };
+      },
+    },
+  },
+  async handler(req, res) {
+    try {
+      const where = {};
+      if (req.query.subject_type) where.subject_type = String(req.query.subject_type);
+      if (req.query.subject_id != null) where.subject_id = String(req.query.subject_id);
+      res.send({ status: "success", body: await bindings.listBindings(where) });
+    } catch (err) {
+      fail(res, err, "Failed to get role bindings.");
+    }
+  },
 });
 
 router.post("/bindings/add", manage, async (req, res) => {

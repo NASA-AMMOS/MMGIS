@@ -1,16 +1,14 @@
 ---
-layout: page
 title: Main
-permalink: /apis/javascript
-parent: JavaScript API
-grand_parent: APIs
+slug: apis/javascript/main
+description: "The src/essence/mmgisAPI/mmgisAPI.js file exposes functions that can be called using the global window.mmgisAPI object."
 ---
 
-# JavaScript API
+Primary client-side `window.mmgisAPI` methods for controlling layers, map views, tools, time, and globe state.
 
 The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called using the global `window.mmgisAPI` object.
 
-#### _Contents_
+**Contents**
 
 - [Layer Control](#layer-control)
   - [addLayer(layerObj, placement)](#addlayerlayerobj-placement)
@@ -25,7 +23,7 @@ The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called
   - [appendLineString(layerUUID, inputData, timeProp)](#appendlinestringlayeruuid-inputdata-timeprop)
   - [reloadLayer(layer, evenIfOff, evenIfControlled, forceRequery, skipOrderedBringToFront)](#reloadlayerlayer-evenifoff-evenifcontrolled-forcerequery-skiporderedbringtofront)
   - [reloadLayers(layerNames, evenIfOff, evenIfControlled, forceRequery, skipOrderedBringToFront)](#reloadlayerslayernames-evenifoff-evenifcontrolled-forcerequery-skiporderedbringtofront)
-  - [asLayerUUID(uuid)](#asLayerUUIDuuid)
+  - [asLayerUUID(uuid)](#aslayeruuiduuid)
 - [Time Control](#time-control)
   - [toggleTimeUI(visibility)](#toggletimeuivisibility)
   - [setTime(startTime, endTime, isRelative, timeOffset, currentTime, customTimes)](#settimestarttime-endtime-isrelative-timeoffset-currenttime-customtimes)
@@ -36,7 +34,7 @@ The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called
   - [getLayerStartTime(layer)](#getlayerstarttimelayer)
   - [getLayerEndTime(layer)](#getlayerendtimelayer)
   - [reloadTimeLayers()](#reloadtimelayers)
-  - [setLayersTimeStatus(color)](#setlayerstimestatuscolor)
+  - [setLayersTimeStatus(color)](#setlayerstimestatus)
   - [setLayerTimeStatus(layer, color)](#setlayertimestatuslayer-color)
   - [updateLayersTime()](#updatelayerstime)
 - [Event Listeners](#event-listeners)
@@ -50,13 +48,13 @@ The `src/essence/mmgisAPI/mmgisAPI.js` file exposes functions that can be called
   - [getVisibleLayers()](#getvisiblelayers)
   - [getLayers()](#getlayers)
   - [getLayerConfigs(match)](#getlayerconfigsmatch)
-  - [toggleLayer(layerUUID, on)](#toggleLayerlayeruuid-on)
+  - [toggleLayer(layerUUID, on)](#togglelayerlayeruuid-on)
 - [Miscellaneous Features](#miscellaneous-features)
   - [writeCoordinateURL()](#writecoordinateurl)
   - [onLoaded(onLoadCallback)](#onloadedonloadcallback)
   - [getActiveTool()](#getactivetool)
   - [getActiveTools()](#getactivetools)
-  - [setLoginToken(username, token)](#setlogintoken)
+  - [setLoginToken(username, token)](#setlogintokenusername-token)
   - [project(lnglat)](#projectlnglat)
   - [unproject(xy)](#unprojectxy)
 
@@ -74,7 +72,7 @@ For a more "temporary" layer, use Leaflet directly through `L.{leafletLayer}.add
 
 - `layerObj` - the full mmgis layer object configuration (`GET http://localhost:8889/api/configure/get?mission={mission}` to get sample layer objects from the existing configuration). At minimum `layerObj.name` and `layerObj.type` are required.
   - `layerObj.name` - A unique name/uuid for the layer
-  - `layerObj.type` - One of the support MMGIS layer types: `data, header, model, query, tile, or vector`
+  - `layerObj.type` - One of the supported MMGIS core layer types: `3dtiles`, `data`, `header`, `image`, `model`, `query`, `tile`, `vector`, `vectortile`, `velocity`, or `video` (plus any installed external layertype plugins)
 - `placement` - _optionaL_ - Where in the list/tree to add this layer relative to other layers.
   - `placement.path` - A path to a header in 'layers' to place the new layer. A simple path ('sublayers' are added). Defaults to no group. Use a dot-notated string for nestings.
   - `placement.index` - Index in 'layers' (or path) to place the new layer. Out of range placement indices are best fit.

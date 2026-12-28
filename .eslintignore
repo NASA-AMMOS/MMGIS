@@ -5,3 +5,6 @@ Missions
 Missions_rel
 Missions_dev
 src/external
+docs/node_modules
+docs/dist
+docs/.astro

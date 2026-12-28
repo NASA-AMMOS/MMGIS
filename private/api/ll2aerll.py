@@ -29,11 +29,18 @@ def ll2aerll(lng, lat, height, target, time, obsRefFrame, obsBody, includeSunEar
     PATH_TO_KERNELS = '../../spice/kernels/'
 
     kernels_to_load = []
+    kernels_root = os.path.realpath(os.path.join(package_dir, PATH_TO_KERNELS))
+
+    def _safe_kernel_dir(rel_path):
+        cand = os.path.realpath(os.path.join(package_dir, rel_path))
+        if cand != kernels_root and not cand.startswith(kernels_root + os.sep):
+            raise ValueError("Invalid SPICE kernel directory path")
+        return cand
 
     try: 
         # Crawl main dir for kernels
         path = PATH_TO_KERNELS
-        for x in os.listdir(os.path.join(package_dir, path )):
+        for x in os.listdir(_safe_kernel_dir(path)):
             if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                 kernels_to_load.append(path + x)
     except:
@@ -42,7 +49,7 @@ def ll2aerll(lng, lat, height, target, time, obsRefFrame, obsBody, includeSunEar
     try: 
         # Crawl body dir for kernels
         path = PATH_TO_KERNELS + obsBody + '/'
-        for x in os.listdir(os.path.join(package_dir, path )):
+        for x in os.listdir(_safe_kernel_dir(path)):
             if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                 kernels_to_load.append(path + x)
     except:
@@ -52,7 +59,7 @@ def ll2aerll(lng, lat, height, target, time, obsRefFrame, obsBody, includeSunEar
         # Crawl body/target dir for kernels
         if isCustom != 'true':
             path = PATH_TO_KERNELS + obsBody + '/' + target + '/'
-            for x in os.listdir(os.path.join(package_dir, path)):
+            for x in os.listdir(_safe_kernel_dir(path)):
                 if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                     kernels_to_load.append(path + x)
     except:
@@ -163,17 +170,24 @@ def ll2aerll_bulk(lng, lat, height, target, times, obsRefFrame, obsBody, include
     package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\','/')
     PATH_TO_KERNELS = '../../spice/kernels/'
     kernels_to_load = []
+    kernels_root = os.path.realpath(os.path.join(package_dir, PATH_TO_KERNELS))
+
+    def _safe_kernel_dir(rel_path):
+        cand = os.path.realpath(os.path.join(package_dir, rel_path))
+        if cand != kernels_root and not cand.startswith(kernels_root + os.sep):
+            raise ValueError("Invalid SPICE kernel directory path")
+        return cand
 
     try:
         path = PATH_TO_KERNELS
-        for x in os.listdir(os.path.join(package_dir, path)):
+        for x in os.listdir(_safe_kernel_dir(path)):
             if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                 kernels_to_load.append(path + x)
     except:
         pass
     try:
         path = PATH_TO_KERNELS + obsBody + '/'
-        for x in os.listdir(os.path.join(package_dir, path)):
+        for x in os.listdir(_safe_kernel_dir(path)):
             if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                 kernels_to_load.append(path + x)
     except:
@@ -181,7 +195,7 @@ def ll2aerll_bulk(lng, lat, height, target, times, obsRefFrame, obsBody, include
     try:
         if isCustom != 'true':
             path = PATH_TO_KERNELS + obsBody + '/' + target + '/'
-            for x in os.listdir(os.path.join(package_dir, path)):
+            for x in os.listdir(_safe_kernel_dir(path)):
                 if x.endswith(('.bsp', '.tpc', '.tsc', '.tf', '.tls', '.bpc')):
                     kernels_to_load.append(path + x)
     except:
@@ -295,8 +309,9 @@ if __name__ == '__main__':
             customRange = input_data.get('customRange', 0)
             results = ll2aerll_bulk(lng, lat, height, target, times, obsRefFrame, obsBody, includeSunEarth, isCustom, customAz, customEl, customRange)
             print(json.dumps(results))
-        except:
-            print(json.dumps({"error": True, "message": 'Error: ' + str(sys.exc_info()[1])}))
+        except Exception as exc:
+            sys.stderr.write(f"ll2aerll_bulk error: {exc}\n")
+            print(json.dumps({"error": True, "message": "SPICE bulk calculation failed."}))
             sys.exit(1)
     else:
         # Single mode: CLI args
@@ -321,5 +336,6 @@ if __name__ == '__main__':
 
         try:
             print(json.dumps(ll2aerll(lng, lat, height, target, time, obsRefFrame, obsBody, includeSunEarth, isCustom, customAz, customEl, customRange)))
-        except:
-            print(json.dumps({"error": True, "message": 'Error: ' + str(sys.exc_info()[1])}))
+        except Exception as exc:
+            sys.stderr.write(f"ll2aerll error: {exc}\n")
+            print(json.dumps({"error": True, "message": "SPICE calculation failed."}))

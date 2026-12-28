@@ -14,6 +14,9 @@
     "prefix": "/api/datasets",
     "auth": "user"
   },
+  "mcp": {
+    "routes": "./routes/datasets.js"
+  },
   "author": "NASA-AMMOS/MMGIS",
   "license": "Apache-2.0",
   "repository": "https://github.com/NASA-AMMOS/MMGIS"
