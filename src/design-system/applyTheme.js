@@ -21,6 +21,7 @@ export function applyTheme(themeName) {
             root.style.setProperty(key, value)
         }
     })
+    root.dataset.themeTone = themeName.startsWith('Light') ? 'light' : 'dark'
 
     // Derive --color-a-rgb for semi-transparent modal backgrounds
     const colorA = theme['--color-a']

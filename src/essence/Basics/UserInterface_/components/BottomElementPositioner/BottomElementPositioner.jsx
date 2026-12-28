@@ -29,6 +29,11 @@ function BottomElementPositioner() {
         const ease = isDragging ? 'none' : 'bottom 0.3s ease-out, left 0.3s ease-out'
 
         if (isMobile) {
+            // Desktop dock clearance should never displace the mobile shortcut.
+            document.documentElement.style.setProperty(
+                '--mmgis-bottom-floating-bar-offset',
+                '0px'
+            )
             const toolbarH = MOBILE_TOOLBAR_HEIGHT
             const toolsH = pxIsTools || 0
 
@@ -82,6 +87,13 @@ function BottomElementPositioner() {
             const barBottom = 12
             const isBarVisible = timeUIActive || toolsH > 0
             const totalOffset = isBarVisible ? (targetBarHeight + barBottom) : 0
+
+            // Share the actual dock clearance with keyboard shortcuts on the
+            // map. It includes the expanded timeline and horizontal tools.
+            document.documentElement.style.setProperty(
+                '--mmgis-bottom-floating-bar-offset',
+                totalOffset + 'px'
+            )
 
             // Left offset from vertical tool panel
             const tpShift = toolPanelWidth || 0

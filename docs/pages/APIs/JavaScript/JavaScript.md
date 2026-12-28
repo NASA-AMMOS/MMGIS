@@ -1,8 +1,12 @@
 ---
-layout: page
 title: JavaScript API
-permalink: /apis/javascript
-has_children: true
-nav_order: 4
-parent: APIs
+slug: apis/javascript
+sidebar:
+  order: 4
+description: "MMGIS documentation for JavaScript API."
 ---
+
+Client-side JavaScript APIs exposed by MMGIS for scripting maps, controlling layers, and integrating embedded viewers.
+
+- [Main (`window.mmgisAPI`)](/MMGIS/apis/javascript/main)
+- [Utils](/MMGIS/apis/javascript/utils)

@@ -2,6 +2,7 @@
 import $ from 'jquery'
 import F_ from '../../../Formulae_/Formulae_'
 import Dropy from '../../../../../external/Dropy/dropy'
+import { safeHTML } from '../../../../services/Sanitize'
 import flat from 'flat'
 import { booleanIntersects, bbox } from '@turf/turf'
 import calls from '../../../../../pre/calls'
@@ -1005,9 +1006,11 @@ const Description = {
                         continue
                     }
 
-                    let infoText = F_.bracketReplace(
-                        l.variables.info[i].value,
-                        feature.properties
+                    let infoText = safeHTML(
+                        F_.bracketReplace(
+                            l.variables.info[i].value,
+                            feature.properties
+                        )
                     )
                     let lat = !isNaN(feature.geometry.coordinates[1])
                         ? feature.geometry.coordinates[1]
@@ -1027,7 +1030,7 @@ const Description = {
                     if (l.variables.info[i].icon)
                         newInfo +=
                             "<i class='mdi mdi-" +
-                            l.variables.info[i].icon +
+                            F_.escapeHtml(l.variables.info[i].icon) +
                             " mdi-18px'></i>"
                     newInfo += '<div>' + infoText + '</div></div>'
 
@@ -1119,7 +1122,7 @@ const Description = {
                         )
                         if (link != null && link != '')
                             links.push({
-                                name: `<span style='display: flex; justify-content: space-between;'>${v.links[i].name}<i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 4px; margin-top: 1px;'></i></span>`,
+                                name: `<span style='display: flex; justify-content: space-between;'>${F_.escapeHtml(v.links[i].name)}<i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 4px; margin-top: 1px;'></i></span>`,
                                 link: link,
                                 target: F_.cleanString(v.links[i].name),
                             })
@@ -1146,7 +1149,7 @@ const Description = {
                                 (!roles || roles.indexOf('data') !== -1)
                             )
                                 links.push({
-                                    name: `<span style='display: flex; justify-content: space-between;'>${title}<i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 4px; margin-top: 1px;'></i></span>`,
+                                    name: `<span style='display: flex; justify-content: space-between;'>${F_.escapeHtml(title)}<i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 4px; margin-top: 1px;'></i></span>`,
                                     link: link,
                                     target: F_.cleanString(title),
                                 })
@@ -1178,14 +1181,18 @@ const Description = {
             }
 
             keyAsName =
-                ` <div style="max-width: 180px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">${activeLayer.feature.properties[key]}</div>` +
+                ` <div style="max-width: 180px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">${F_.escapeHtml(
+                    activeLayer.feature.properties[key]
+                )}</div>` +
                 ' <div class="mainDescPointInnerType" style="font-size: 11px; padding: 0px 3px; opacity: 0.8;">(' +
-                key +
+                F_.escapeHtml(key) +
                 ')</div>'
 
             Description.descPointInner.html(
-                Description.L_.layers.data[activeLayer.options.layerName]
-                    .display_name +
+                F_.escapeHtml(
+                    Description.L_.layers.data[activeLayer.options.layerName]
+                        .display_name
+                ) +
                     ': ' +
                     keyAsName
             )
@@ -1198,6 +1205,8 @@ const Description = {
                 {
                     openUp: false,
                     dark: true,
+                    htmlItems: true,
+                    htmlPlaceholder: true,
                 }
             )
             $('#mainDescPointLinks').html(globalConstruct)

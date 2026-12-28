@@ -45,6 +45,10 @@ const FORBIDDEN_TOKENS = [
   "..",
 ];
 
+// Local Missions paths cannot start with a VSI prefix; mid-path matches are
+// valid names. validateMissionsPath checks that ".." stays inside Missions.
+const LOCAL_FORBIDDEN_TOKENS = ["<"];
+
 function remotePrefixOf(datasetPath) {
   return REMOTE_PREFIXES.find((prefix) => datasetPath.startsWith(prefix));
 }
@@ -119,16 +123,18 @@ function validateGdalDatasetPath(rawPath) {
   if (decodeResult.error) return decodeResult;
   const decoded = decodeResult.decoded;
 
-  if (!isRemote(decoded) && !isRemote(raw)) return validateMissionsPath(rawPath);
-
+  const remote = isRemote(decoded) || isRemote(raw);
+  const forbiddenTokens = remote ? FORBIDDEN_TOKENS : LOCAL_FORBIDDEN_TOKENS;
   const forms = [raw, decoded, fullyDecodePath(raw).decoded];
   const forbidden = (value) => {
     const lowered = value.toLowerCase();
-    return FORBIDDEN_TOKENS.some((token) => lowered.includes(token));
+    return forbiddenTokens.some((token) => lowered.includes(token));
   };
   if (forms.some(forbidden)) {
     return { error: "Invalid path: access denied." };
   }
+
+  if (!remote) return validateMissionsPath(rawPath);
 
   const allowed = allowedRemotePrefixes();
   const permitted = (value) =>

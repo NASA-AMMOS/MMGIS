@@ -44,11 +44,11 @@ const useStyles = makeStyles((theme) => ({
   },
   verticalLines: {
     display: "flex",
-    height: "calc(100% - 128px)",
+    height: "calc(100% - 108px)",
     position: "absolute",
     top: "0px",
     left: "0px",
-    margin: "32px 18%",
+    margin: "12px 18%",
     "& > div": {
       width: `${INDENT_WIDTH - 1}px`,
       height: "100%",
@@ -57,7 +57,7 @@ const useStyles = makeStyles((theme) => ({
   },
   layersList: {
     width: "100%",
-    margin: "28px 18%",
+    margin: "8px 18% 28px",
   },
   layersListItem: {
     height: "28px",
@@ -129,10 +129,15 @@ const useStyles = makeStyles((theme) => ({
   dragHandle: {
     padding: "4px",
   },
+  addLayerBar: {
+    position: "sticky",
+    top: 0,
+    zIndex: 1,
+    padding: "10px",
+    background: theme.palette.swatches.grey[1000],
+    backgroundImage: "url(configure/build/gridlines.png)",
+  },
   addLayer: {
-    position: "fixed !important",
-    top: "58px",
-    left: "230px",
     borderRadius: "3px !important",
     backgroundColor: `${theme.palette.swatches.p[0]} !important`,
     border: "none !important",
@@ -305,7 +310,7 @@ export default function Layers() {
 
   return (
     <>
-      <div className={c.Layers}>
+      <div className={c.addLayerBar}>
         <Button
           className={c.addLayer}
           variant="outlined"
@@ -325,6 +330,8 @@ export default function Layers() {
         >
           Add New Layer
         </Button>
+      </div>
+      <div className={c.Layers}>
         <div className={c.verticalLines}>
           <div></div>
           <div></div>

@@ -11,9 +11,9 @@ function ensurePrincipal(req) {
   return resolvePrincipal(req).then((p) => (req.principal = p));
 }
 
-function deny(req, res, message) {
+function deny(req, res, message, status = 403) {
   if (res.headersSent) return;
-  res.status(403).send({ status: "failure", message: message || "Unauthorized" });
+  res.status(status).send({ status: "failure", message: message || "Unauthorized" });
 }
 
 function getPath(obj, path) {
@@ -101,7 +101,14 @@ function authorize(cap, resolver, options = {}) {
   const mw = (req, res, next) => {
     ensurePrincipal(req)
       .then(async (principal) => {
-        if (principal.kind === "invalid_token") return deny(req, res, "Unauthorized Token!");
+        if (principal.kind === "invalid_token") {
+          return deny(
+            req,
+            res,
+            principal.tokenError || "Unauthorized Token!",
+            principal.tokenStatus || 403
+          );
+        }
         const resource = resolver ? await resolver(req) : undefined;
         if (resource === null) return deny(req, res);
         const list = Array.isArray(resource) ? resource : [resource];

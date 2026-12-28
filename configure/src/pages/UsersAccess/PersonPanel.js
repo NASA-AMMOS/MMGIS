@@ -323,7 +323,7 @@ export function PersonPanel({ user, ctx }) {
               {myTokens.map((t) => (
                 <TableRow key={t.id}>
                   <TableCell>{t.name || t.token}</TableCell>
-                  <TableCell>{Array.isArray(t.scopes) ? "Read-only" : "Full"}{t.missions ? ` · ${t.missions.join(", ")}` : ""}</TableCell>
+                  <TableCell>{Array.isArray(t.scopes) ? "Read-only" : "Full"}{t.mcp_only ? " · MCP only" : ""}{t.missions ? ` · ${t.missions.join(", ")}` : ""}</TableCell>
                   <TableCell>{t.expires_at ? new Date(t.expires_at).toLocaleDateString() : "Never"}</TableCell>
                   <TableCell align="right">
                     <Tooltip title="Revoke" placement="left" arrow>

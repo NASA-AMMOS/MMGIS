@@ -1,0 +1,479 @@
+/*
+ * MMGIS Native Console theme for Astro Starlight
+ * Aligned with MMGIS design-system charcoal surfaces (#0f1010 / #1d1f20 / #2c2f30)
+ * and native MMGIS planet colors (--color-p0..p10 from src/css/mmgis.css), with full dark + light mode support.
+ */
+
+:root {
+  /* Native MMGIS planet accents (Planetary Spectrum + Solar Gold primary links) */
+  --sl-color-accent-low: rgba(219, 182, 88, 0.15);
+  --sl-color-accent: #dbb658;
+  --sl-color-accent-high: #dbb658;
+
+  /* MMGIS Native Console charcoal scale */
+  --sl-color-white: #f4f5f5;
+  --sl-color-gray-1: #e1e1e1;
+  --sl-color-gray-2: #b4b8bb;
+  --sl-color-gray-3: #949a9e;
+  --sl-color-gray-4: #575d60;
+  --sl-color-gray-5: #2c2f30;
+  --sl-color-gray-6: #1b1d1e;
+  --sl-color-black: #131516;
+
+  /* Surfaces & hairline chrome */
+  --sl-color-bg: #131516;
+  --sl-color-bg-nav: #1b1d1e;
+  --sl-color-bg-sidebar: #17191a;
+  --sl-color-bg-inline-code: #222527;
+  --sl-color-hairline-light: #2c2f30;
+  --sl-color-hairline: #282b2d;
+  --sl-color-hairline-shade: #0f1010;
+  --sl-color-text-accent: #dbb658;
+
+  /* Sharper console geometry */
+  --sl-nav-height: 3.5rem;
+  --sl-sidebar-width: 17.5rem;
+  --sl-content-width: 52rem;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: rgba(143, 92, 22, 0.11);
+  --sl-color-accent: #8f5c16;
+  --sl-color-accent-high: #8f5c16;
+  --sl-color-text-accent: #8f5c16;
+
+  --sl-color-white: #111315;
+  --sl-color-gray-1: #1d1f20;
+  --sl-color-gray-2: #3a3e40;
+  --sl-color-gray-3: #575d60;
+  --sl-color-gray-4: #949a9e;
+  --sl-color-gray-5: #d4d6d8;
+  --sl-color-gray-6: #f0f2f4;
+  --sl-color-gray-7: #f8f9fa;
+  --sl-color-black: #ffffff;
+
+  --sl-color-bg: #ffffff;
+  --sl-color-bg-nav: #f8f9fa;
+  --sl-color-bg-sidebar: #f4f5f6;
+  --sl-color-bg-inline-code: #eff1f3;
+  --sl-color-hairline-light: #e2e5e8;
+  --sl-color-hairline: #d4d6d8;
+}
+
+/* Subtle 1px hairline header (no thick colored bar) */
+header.header {
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+  box-shadow: none;
+}
+
+/* Neutral MMGIS header icons (GitHub, Slack, theme select) instead of light blue */
+header.header .social-icons a {
+  color: var(--sl-color-gray-2);
+  transition: color 0.15s ease;
+}
+
+header.header .social-icons a:hover {
+  color: var(--sl-color-white);
+}
+
+/* Compact, crisp console sidebar */
+nav.sidebar {
+  border-right: 1px solid var(--sl-color-hairline);
+}
+
+.sidebar-content a {
+  border-radius: 4px;
+  font-size: 0.875rem;
+  padding-block: 0.32rem;
+}
+
+.sidebar-content a[aria-current="page"] {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-white);
+  border-left: 2px solid var(--sl-color-accent);
+  border-radius: 0 4px 4px 0;
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .sidebar-content a[aria-current="page"] {
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent);
+}
+
+/* Distinct left sidebar hierarchy: top-level headers vs. nested groups vs. leaf pages */
+.sidebar-content ul.top-level > li + li {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--sl-color-hairline);
+}
+
+.sidebar-content ul.top-level > li > details > summary {
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+}
+
+.sidebar-content ul.top-level > li > details > summary:hover {
+  background: var(--sl-color-gray-6);
+}
+
+.sidebar-content ul.top-level > li > details > summary .group-label .large {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--sl-color-white);
+}
+
+/* Nested sub-group toggles (e.g. Authentication, Tabs, Layers, Managers) */
+.sidebar-content ul ul > li > details > summary {
+  padding: 0.25rem 0.45rem;
+  border-radius: 4px;
+}
+
+.sidebar-content ul ul > li > details > summary .group-label .large {
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--sl-color-gray-1);
+}
+
+/* Clickable leaf pages: lighter weight, muted gray (rely on Starlight's built-in guide border) */
+.sidebar-content a {
+  font-size: 0.84rem;
+  font-weight: 400;
+  color: var(--sl-color-gray-2);
+  padding: 0.26rem 0.55rem;
+  border-radius: 4px;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.sidebar-content a:hover {
+  color: var(--sl-color-white);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+:root[data-theme="light"] .sidebar-content a:hover {
+  color: var(--sl-color-white);
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* Keep top-level standalone links (Overview, Auxiliary Scripts, License) crisp */
+.sidebar-content ul.top-level > li > a {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--sl-color-gray-1);
+}
+
+/* Console-styled code blocks & inline code */
+.sl-markdown-content code:not(pre code) {
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 4px;
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+}
+
+.expressive-code pre {
+  border-radius: 6px !important;
+  border: 1px solid var(--sl-color-hairline-light) !important;
+}
+
+/* High-legibility data tables (ENVs, API params, DB schemas) */
+.sl-markdown-content table {
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  display: block;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.sl-markdown-content th {
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+  font-weight: 600;
+  text-align: left;
+  border-bottom: 1px solid var(--sl-color-gray-4);
+}
+
+/* Override Starlight's :first-child { padding-inline-start: 0 } reset so left column has clean padding */
+.sl-markdown-content :is(td, th),
+.sl-markdown-content :is(td, th):first-child,
+.sl-markdown-content :is(td, th):last-child {
+  border: 1px solid var(--sl-color-hairline-light);
+  padding: 0.6rem 1rem;
+}
+
+.sl-markdown-content tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.015);
+}
+
+:root[data-theme="light"] .sl-markdown-content tr:nth-child(even) td {
+  background: rgba(0, 0, 0, 0.018);
+}
+
+/* Balanced, scannable heading hierarchy */
+.sl-markdown-content h1,
+.content-panel h1 {
+  font-size: 1.95rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content h2 {
+  font-size: 1.42rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  margin-top: 2.4rem;
+  padding-top: 0.85rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--sl-color-gray-4);
+  color: var(--sl-color-white);
+  position: relative;
+}
+
+.sl-markdown-content h2::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2.75rem;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #dbb658 0%, #87b051 48%, #72d1cb 100%);
+}
+
+:root[data-theme="light"] .sl-markdown-content h2::before {
+  background: linear-gradient(90deg, #c0822f 0%, #5a8329 48%, #11495c 100%);
+}
+
+.sl-markdown-content h3 {
+  font-size: 1.12rem;
+  line-height: 1.35;
+  margin-top: 1.65rem;
+  color: #78b1c2;
+}
+
+.sl-markdown-content h4 {
+  font-size: 0.98rem;
+  line-height: 1.4;
+  margin-top: 1.25rem;
+  color: #ffffff;
+}
+
+/* Desktop subsection indentation for h3 and h4 blocks under h2 sections */
+@media (min-width: 50rem) {
+  .sl-markdown-content .mmgis-sub-h3 {
+    margin-top: 1.5rem;
+    margin-left: 0.5rem;
+    padding-left: 1rem;
+    border-left: 1px solid var(--sl-color-hairline);
+  }
+
+  .sl-markdown-content .mmgis-sub-h4 {
+    margin-top: 1.15rem;
+    margin-left: 0.45rem;
+    padding-left: 0.9rem;
+    border-left: 1px solid var(--sl-color-hairline);
+  }
+
+  .sl-markdown-content .mmgis-sub > :first-child {
+    margin-top: 0;
+  }
+}
+
+:root[data-theme="light"] .sl-markdown-content h2 {
+  color: var(--sl-color-white);
+  border-bottom-color: var(--sl-color-hairline);
+}
+
+:root[data-theme="light"] .sl-markdown-content h3 {
+  color: #11495c;
+}
+
+:root[data-theme="light"] .sl-markdown-content h4 {
+  color: #111315;
+}
+
+.sl-markdown-content blockquote {
+  border-inline-start: 3px solid var(--sl-color-accent);
+  background: var(--sl-color-gray-6);
+  padding: 0.75rem 1rem;
+  border-radius: 0 6px 6px 0;
+}
+
+/* Search button console polish */
+site-search button[data-open-modal] {
+  border-radius: 5px;
+  border-color: var(--sl-color-hairline-light);
+  background: var(--sl-color-bg);
+}
+
+/* Right TOC active indicator */
+starlight-toc a[aria-current="true"] {
+  color: var(--sl-color-accent-high);
+  font-weight: 600;
+}
+
+:root[data-theme="light"] starlight-toc a[aria-current="true"] {
+  color: var(--sl-color-accent);
+}
+
+/* Fix white MMGIS logo visibility in Light Mode */
+:root[data-theme="light"] .site-title img {
+  filter: invert(1);
+}
+
+/* Prevent table inline code tokens from breaking mid-identifier */
+.sl-markdown-content td code {
+  white-space: nowrap;
+}
+
+/* Native MMGIS planet callout colors (Note=p10, Tip=p3, Caution=p0, Danger=p4) */
+:root {
+  --sl-color-purple-low: rgba(135, 176, 81, 0.12);
+  --sl-color-purple: #87b051;
+  --sl-color-purple-high: #b6d687;
+  --sl-color-blue-low: rgba(120, 177, 194, 0.12);
+  --sl-color-blue: #78b1c2;
+  --sl-color-blue-high: #a7d4e2;
+  --sl-color-orange-low: rgba(219, 182, 88, 0.12);
+  --sl-color-orange: #dbb658;
+  --sl-color-orange-high: #edd49e;
+  --sl-color-red-low: rgba(196, 53, 65, 0.13);
+  --sl-color-red: #c43541;
+  --sl-color-red-high: #f0a4aa;
+}
+
+:root[data-theme="light"] {
+  --sl-color-purple-low: rgba(135, 176, 81, 0.12);
+  --sl-color-purple: #557a29;
+  --sl-color-purple-high: #3f5d1c;
+  --sl-color-blue-low: rgba(17, 73, 92, 0.08);
+  --sl-color-blue: #11495c;
+  --sl-color-blue-high: #0c3645;
+  --sl-color-orange-low: rgba(219, 182, 88, 0.15);
+  --sl-color-orange: #c0822f;
+  --sl-color-orange-high: #8f5c18;
+  --sl-color-red-low: rgba(196, 53, 65, 0.09);
+  --sl-color-red: #c43541;
+  --sl-color-red-high: #9e202b;
+}
+
+.starlight-aside {
+  border-radius: 0 6px 6px 0;
+  border-inline-start-width: 3px;
+}
+
+.sl-markdown-content .mmgis-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-block: 1rem;
+}
+
+.sl-markdown-content .mmgis-badges a {
+  display: inline-flex;
+  margin: 0;
+}
+
+.sl-markdown-content .mmgis-badges img {
+  display: inline-block;
+  border: none;
+  border-radius: 3px;
+  margin: 0;
+}
+
+/* Logical category headers in left sidebar */
+.mmgis-nav-band-spaced {
+  margin-top: 1.15rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--sl-color-hairline-light);
+}
+
+.mmgis-nav-band-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #08aeea;
+  padding: 0 0.5rem 0.45rem 0.5rem;
+  user-select: none;
+}
+
+:root[data-theme="light"] .mmgis-nav-band-title {
+  color: #06769e;
+}
+
+.mmgis-nav-band > .top-level > li + li {
+  border-top: none;
+  margin-top: 0.15rem;
+  padding-top: 0.1rem;
+}
+
+/* Compact bottom Previous / Next pagination cards */
+.pagination-links a {
+  padding: 0.7rem 0.95rem;
+  border-radius: 6px;
+}
+
+.pagination-links .link-title {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Full-bleed layout for the Starlight splash home page */
+main:has(.mmgis-splash) .content-panel:first-of-type {
+  display: none;
+}
+
+main:has(.mmgis-splash) .content-panel {
+  padding: 0;
+  border-top: none;
+}
+
+main:has(.mmgis-splash) .sl-container {
+  max-width: none;
+  margin-inline: 0;
+}
+
+/* Clear glass header on the splash home page (matches starlight.astro.build) */
+body:has(.mmgis-splash) header.header {
+  --sl-color-bg-nav: transparent;
+  background-color: transparent;
+  border-bottom-color: transparent;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+body:has(.mmgis-splash) header.header site-search button[data-open-modal] {
+  background: rgba(19, 21, 22, 0.35);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme="light"] body:has(.mmgis-splash) header.header site-search button[data-open-modal] {
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+body:has(.mmgis-splash) .main-frame {
+  padding-top: 0;
+}
+
+body:has(.mmgis-splash) .mmgis-topo-hero {
+  padding-top: var(--sl-nav-height);
+}
+
+/* Right-align the search bar across the entire docs site */
+@media (min-width: 50rem) {
+  .header > .sl-flex:has(site-search) {
+    justify-content: flex-end;
+    width: 100%;
+  }
+
+  .header site-search {
+    margin-inline-start: auto;
+  }
+}

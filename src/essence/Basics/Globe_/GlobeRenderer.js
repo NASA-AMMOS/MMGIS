@@ -65,6 +65,7 @@ class GlobeRenderer {
         } else {
             this._initLithoSphere()
         }
+        this._pauseWhileHidden()
     }
 
     /**
@@ -241,6 +242,43 @@ class GlobeRenderer {
 
         // Set up gradient-point hover tooltip
         this._setupGradientHoverHandler()
+    }
+
+    _isVisible() {
+        const el = document.getElementById(this.containerId)
+        return el != null && el.clientWidth > 0 && el.clientHeight > 0
+    }
+
+    /**
+     * Idle while the panel is closed. Cesium's render loop otherwise updates
+     * every entity each frame even with nothing to draw into (LithoSphere's
+     * already skips hidden frames), and rebuilds wait for the panel to open.
+     */
+    _pauseWhileHidden() {
+        this._whenVisible = new Map()
+        const sync = () => {
+            const visible = this._isVisible()
+            if (this.rendererType === 'cesium')
+                this.renderer.useDefaultRenderLoop = visible
+            if (!visible) return
+            this._requestRender()
+            const waiting = [...this._whenVisible.values()]
+            this._whenVisible.clear()
+            waiting.forEach((run) => run())
+        }
+        const el = document.getElementById(this.containerId)
+        if (el) new ResizeObserver(sync).observe(el)
+        sync()
+    }
+
+    /**
+     * Run now if the globe is visible, otherwise once it is next shown.
+     * @param {string} key - A later call with the same key replaces a waiting one
+     * @param {Function} run
+     */
+    whenVisible(key, run) {
+        if (this._isVisible()) run()
+        else this._whenVisible.set(key, run)
     }
 
     /**
@@ -1049,10 +1087,11 @@ class GlobeRenderer {
             return undefined // Layer not in order array
         }
 
-        // Count how many tile layers should be BELOW this layer
-        // (tile layers with lower index in orderedLayerNames)
+        // Count how many tile layers should be BELOW this layer. The order
+        // runs top-first (as the 2D map's z-index does), so those are the
+        // ones after it.
         let tileBelowCount = 0
-        for (let i = 0; i < globalIndex; i++) {
+        for (let i = globalIndex + 1; i < orderedLayerNames.length; i++) {
             const checkName = orderedLayerNames[i]
             const checkLayer = this._layers[checkName]
             // Only imagery-backed layers occupy the imagery stack
@@ -1519,8 +1558,9 @@ class GlobeRenderer {
         // Reorder all visible tile layers
         const visibleTileLayers = []
 
-        // Collect all visible tile layers with their desired position
-        for (const name of orderedLayerNames) {
+        // Collect all visible tile layers, bottom first (the order runs
+        // top-first)
+        for (const name of [...orderedLayerNames].reverse()) {
             const layerInfo = this._layers[name]
             if (
                 layerInfo &&
@@ -1531,9 +1571,10 @@ class GlobeRenderer {
             }
         }
 
-        // Remove all tile layers from collection
+        // Remove all tile layers from collection. Cesium destroys a removed
+        // layer unless told not to, and these are added straight back.
         for (const { layerInfo } of visibleTileLayers) {
-            this.renderer.imageryLayers.remove(layerInfo.layer)
+            this.renderer.imageryLayers.remove(layerInfo.layer, false)
         }
 
         // Re-add in correct order (bottom to top)

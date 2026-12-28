@@ -1,15 +1,19 @@
 ---
-layout: page
-title: v3 => v4
-permalink: /migration/v3-to-v4
-parent: Migration
-has_children: false
-nav_order: 8
+title: "Migrating to v4.0"
+slug: migration/v3-to-v4
+sidebar:
+  order: 2
+  label: "To v4.0"
+description: "Upgrade guide for migrating an MMGIS v3 deployment to v4.0: adding proxied adjacent geospatial servers and upgrading PostgreSQL/PostGIS."
 ---
 
-# v3.x.x => v4.0.0
+MMGIS **v4.0** introduces proxied adjacent geospatial services (`stac-fastapi`, `tipg`, `titiler`, `titiler-pgstac`) and updated Python and PostgreSQL/PostGIS requirements for deployments upgrading from v3.x.
 
-## Adding the Adjacent Servers
+:::caution[Back up your database before upgrading]
+Always take a full snapshot or `pg_dump` backup before upgrading PostgreSQL or applying major release changes.
+:::
+
+## 1. Adding the Adjacent Servers
 
 Version 3.x.x => 4.0.0 adds support for the following adjacent services:
 
@@ -43,10 +47,10 @@ All adjacent services are proxied through MMGIS and endpoints that perform write
 1. Copy `/adjacent-servers/stac/.env.example` to `/adjacent-servers/stac/.env` and fill out the `POSTGRES_*` environment variables.
 1. Copy `/adjacent-servers/tipg/.env.example` to `/adjacent-servers/tipg/.env` and fill out the `POSTGRES_*` environment variables.
 1. Copy `/adjacent-servers/titiler/.env.example` to `/adjacent-servers/titiler/.env`.
-1. Copy `/adjacent-servers/titiler-pgstac/.env.example` to `/adjacent-servers/titiler-pgstac/.env` and fill out the `POSTGRES_*` environment variables.
+1. Copy `/adjacent-servers/titiler-pgstac/.env.example` to `/adjacent-servers/titiler-pgstac/.env` and fill out the `PGUSER`, `PGPASSWORD`, `PGHOST`, and `PGPORT` environment variables.
 1. Make sure your system `PROJ_LIB` environment variable is pointed to the installation of proj within the python version in use. For example, my local machine's installation is located at `.../Programs/Python/Python312/Lib/site-packages/pyproj/proj_dir/share/proj`.
 
-## Upgrading Postgres
+## 2. Upgrading Postgres
 
 Depending on how outdated your MMGIS database is, you may need to upgrade it. v18+ is recommended now (v16+ is the minimum). The `docker-compose.sample.yml` ships with `postgis/postgis:18-3.6-alpine`.
 

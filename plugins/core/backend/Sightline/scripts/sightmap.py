@@ -34,6 +34,15 @@
 # This accounts for the fact that on a spherical body distant terrain appears
 # lower than on a flat plane.
 #
+# Sources below the local horizontal
+# ----------------------------------
+# A cell raised above the terrain toward the source can see it slightly below
+# its local horizontal (horizon dip), so such cells are ray-marched too.
+# Cells are skipped as shadowed only when the dip exceeds
+# sqrt(2 * (cell_h - dem_min_h) / R), past which the ray must hit terrain.
+# A below-horizontal ray that leaves the DEM unresolved is lit only if terrain
+# as high as the DEM's maximum just past the edge could not block it.
+#
 # Optimizations
 # -------------
 # - Progressive log₂ stepping: step size scales as max(1, log₂(r+1)) × base,
@@ -628,16 +637,30 @@ def _bilinear_apply(coarse_data, weights):
 # ---------------------------------------------------------------------------
 
 @numba.njit(cache=True)
+def _peak_el_beyond(dist_m, rel_h, planet_radius):
+    """Highest elevation angle (deg) of terrain *rel_h* above the cell at any
+    distance >= *dist_m*, after curvature drop: max of (rel_h - d²/2R) / d."""
+    d = dist_m
+    if rel_h < 0.0:
+        d = max(dist_m, math.sqrt(-2.0 * planet_radius * rel_h))
+    return math.degrees(math.atan2(rel_h - d * d / (2.0 * planet_radius), d))
+
+
+@numba.njit(cache=True)
 def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
                         heights_flat, el_flat, nodata_flat,
                         dem_rows, dem_cols, pixel_scale,
                         planet_radius, march_step, max_march,
                         nd_lo, nd_hi, has_nd,
-                        min_distance_m, max_distance_m):
+                        min_distance_m, max_distance_m,
+                        dem_min_h, dem_max_h):
     """
     Numba-JIT compiled per-cell ray-march kernel.
     Includes adaptive stepping, elevation-based early cutoff,
     and configurable min/max distance limits.
+
+    *dem_min_h* / *dem_max_h* are the lowest / highest valid DEM heights.
+    They bound which cells can see a source below their local horizontal.
     """
     DEG2RAD = 0.017453292519943295
     RAD2DEG = 57.29577951308232
@@ -657,11 +680,22 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             continue
 
         cell_el = el_flat[i]
-        if cell_el <= 0.0:
-            result_flat[i] = 0
-            continue
-
         cell_h = heights_flat[i]
+
+        # A source below the local horizontal is still visible from a cell
+        # raised above the terrain toward it (horizon dip).  The ray dips at
+        # most R*tan²(dip)/2 below the cell before curvature lifts it clear,
+        # so cells whose dip exceeds sqrt(2*(cell_h - dem_min_h)/R) are
+        # always shadowed and need no march.
+        if cell_el <= 0.0:
+            rise = cell_h - dem_min_h
+            if planet_radius <= 0.0 or rise <= 0.0:
+                result_flat[i] = 0
+                continue
+            tan_dip = math.tan(-cell_el * DEG2RAD)
+            if tan_dip * tan_dip * planet_radius >= 2.0 * rise:
+                result_flat[i] = 0
+                continue
         cpx = px_flat[i]
         cpy = py_flat[i]
         cdx = dx_flat[i]
@@ -686,8 +720,17 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
                 cutoff = curv_cutoff
 
         max_el_angle = -90.0
-        r = max(march_step, min_march_px) if min_march_px > 0.0 else march_step
+        if min_march_px > 0.0:
+            r = max(march_step, min_march_px)
+        elif cell_el <= 0.0:
+            # Any higher neighbour blocks a below-horizontal source.
+            r = 1.0
+        else:
+            r = march_step
+        last_r = r
+        edge_fine = False
         blocked = False
+        cleared = False
 
         while r < cutoff:
             sx = cpx + cdx * r
@@ -696,7 +739,14 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             iy = int(sy + 0.5) if sy >= 0 else int(sy - 0.5)
 
             if ix < 0 or ix >= dem_cols or iy < 0 or iy >= dem_rows:
+                # Below-horizontal rays step back to 1 px so terrain the
+                # last stride skipped before the edge is still sampled.
+                if cell_el <= 0.0 and r > last_r + 1.0:
+                    r = last_r + 1.0
+                    edge_fine = True
+                    continue
                 break
+            last_r = r
 
             sample = float(dem[iy, ix])
 
@@ -755,15 +805,23 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             # Early termination: if no terrain beyond this distance
             # could possibly reach the source elevation, cell is lit.
             # Best-case angle from distance r: atan2(MAX_H - curv_drop, dist)
-            if planet_radius > 0.0:
-                curv_drop = (dist_m * dist_m) / (2.0 * planet_radius)
-                best_h = MAX_TERRAIN_H - curv_drop
-            else:
-                best_h = MAX_TERRAIN_H
-            if best_h > 0.0:
-                best_angle = math.atan2(best_h - cell_h, dist_m) * RAD2DEG
-                if best_angle < cell_el:
+            # Below-horizontal rays use the exact DEM maximum instead.
+            if cell_el <= 0.0:
+                if _peak_el_beyond(dist_m, dem_max_h - cell_h,
+                                   planet_radius) < cell_el:
+                    cleared = True
                     break
+            else:
+                if planet_radius > 0.0:
+                    curv_drop = (dist_m * dist_m) / (2.0 * planet_radius)
+                    best_h = MAX_TERRAIN_H - curv_drop
+                else:
+                    best_h = MAX_TERRAIN_H
+                if best_h > 0.0:
+                    best_angle = math.atan2(best_h - cell_h, dist_m) * RAD2DEG
+                    if best_angle < cell_el:
+                        cleared = True
+                        break
 
             # Progressive step: combine distance-based log scaling with
             # margin-based acceleration.  Near the observer every pixel
@@ -782,7 +840,15 @@ def _numba_march_kernel(result_flat, dem, px_flat, py_flat, dx_flat, dy_flat,
             if cur_step > max_step:
                 cur_step = max_step
 
-            r += cur_step
+            r += 1.0 if edge_fine else cur_step
+
+        # A below-horizontal ray that leaves the DEM unresolved is lit only
+        # if terrain as high as dem_max_h past the edge could not block it;
+        # otherwise every cell near a sun-facing viewport edge would light up.
+        if not blocked and not cleared and cell_el <= 0.0:
+            if _peak_el_beyond(max(r, 1.0) * pixel_scale,
+                               dem_max_h - cell_h, planet_radius) >= cell_el:
+                blocked = True
 
         if blocked:
             result_flat[i] = 0
@@ -804,6 +870,7 @@ _numba_march_kernel(
     np.array([False]),
     2, 2, 100.0, 1737400.0, 1.0, 3.0,
     0.0, 0.0, False,
+    0.0, 0.0,
     0.0, 0.0,
 )
 del _warmup_dem, _warmup_res
@@ -841,6 +908,18 @@ def _precompute_grid_arrays(dem, nodata, gt, srs, pixel_scale, dem_rows,
         nd_lo, nd_hi, has_nd = 0.0, 0.0, False
 
     return (px_grid, py_grid, cell_heights, nodata_mask, nd_lo, nd_hi, has_nd)
+
+
+def _dem_height_range(dem, nd_lo, nd_hi, has_nd):
+    """Min/max of the DEM samples the march kernel treats as valid."""
+    abs_dem = np.abs(dem)
+    valid = (abs_dem <= 35000.0) & (dem != 1010101.0)
+    if has_nd:
+        valid &= ~((abs_dem >= nd_lo) & (abs_dem <= nd_hi))
+    if not valid.any():
+        return 0.0, 0.0
+    vals = dem[valid]
+    return float(vals.min()), float(vals.max())
 
 
 def _compute_directions(gt, srs, cell_az, px_grid, py_grid):
@@ -1162,6 +1241,7 @@ def _ray_march_grid(dem, nodata, gt, srs, pixel_scale, dem_rows, dem_cols,
     dx, dy = _compute_directions(gt, srs, cell_az, px_grid, py_grid)
 
     dem_f64 = dem.astype(np.float64) if dem.dtype != np.float64 else dem
+    dem_min_h, dem_max_h = _dem_height_range(dem_f64, nd_lo, nd_hi, has_nd)
     result_flat = np.zeros(out_rows * out_cols, dtype=np.int8)
 
     _numba_march_kernel(
@@ -1177,6 +1257,7 @@ def _ray_march_grid(dem, nodata, gt, srs, pixel_scale, dem_rows, dem_cols,
         planet_radius, march_step, max_march,
         nd_lo, nd_hi, has_nd,
         0.0, 0.0,
+        dem_min_h, dem_max_h,
     )
 
     return result_flat.reshape(out_rows, out_cols), obs_az, obs_el
@@ -1334,6 +1415,7 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
         output_offset_row=vp_off_row, output_offset_col=vp_off_col)
 
     dem_f64 = dem.astype(np.float64) if dem.dtype != np.float64 else dem
+    dem_min_h, dem_max_h = _dem_height_range(dem_f64, nd_lo, nd_hi, has_nd)
     px_flat = px_grid.ravel().astype(np.float64)
     py_flat = py_grid.ravel().astype(np.float64)
     heights_flat = cell_heights.ravel().astype(np.float64)
@@ -1365,6 +1447,7 @@ def compute_sightmap_batch(dem_path, obs_lat, obs_lng, obs_height,
             planet_radius, march_step, max_march,
             nd_lo, nd_hi, has_nd,
             0.0, 0.0,
+            dem_min_h, dem_max_h,
         )
 
         cur_u8 = result_flat.astype(np.uint8)

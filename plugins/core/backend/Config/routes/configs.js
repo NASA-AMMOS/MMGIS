@@ -12,6 +12,7 @@ const {
   ensurePrincipal,
   can,
 } = require("../../../../../API/permissions/authorize");
+const { defineRoute } = require("../../../../../API/routeBuilder");
 const siteAccess = require("../../../../../API/permissions/siteAccess");
 const missionIdentity = require("../../../../../API/permissions/missions");
 const policy = require("../../../../../API/permissions/policy");
@@ -223,7 +224,8 @@ function clearViewableFoldersCacheAfter(req, res, next) {
 function principalCacheKey(req) {
   const p = req.principal || {};
   if (p.kind === "token") return `token:${p.token.id}`;
-  if (p.kind === "user") return `user:${p.userId}`;
+  if (p.kind === "user")
+    return `user:${p.userId}:${(p.groupIds || []).join(",")}`;
   if (p.kind === "external")
     return `${p.provider}:${p.username}:${(p.groupIds || []).join(",")}`;
   return p.kind || "anonymous";
@@ -391,19 +393,20 @@ function get(req, res, next, cb, options) {
             return null;
           })
           .catch((err) => {
+            const versionSuffix =
+              req.query.version != null ? ` v${version}` : "";
+            const notFoundMessage = `Mission '${sanitizeInput(
+              qMission
+            )}${versionSuffix}' not found.`;
             if (cb)
               cb({
                 status: "failure",
-                message: `Mission '${sanitizeInput(
-                  qMission
-                )} v${version}' not found.`,
+                message: notFoundMessage,
               });
             else
               res.send({
                 status: "failure",
-                message: `Mission '${sanitizeInput(
-                  qMission
-                )} v${version}' not found.`,
+                message: notFoundMessage,
               });
             return null;
           });
@@ -417,15 +420,87 @@ function get(req, res, next, cb, options) {
     });
   return null;
 }
-router.get(
-  "/get",
-  siteOrMissionView("mission.view per requested mission"),
-  checkMissionViewingPermission,
-  requireAdminForVersion,
-  function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/get",
+  auth: [
+    siteOrMissionView("mission.view per requested mission"),
+    checkMissionViewingPermission,
+    requireAdminForVersion,
+  ],
+  surfaces: {
+    mcp: {
+      name: "get_mission_config",
+      description:
+        "Fetch mission JSON config (latest or specific version >= 0). Pass `fields` (e.g. ['msv','layers.name']) for compact dot-path projection; prefer get_mission_summary/list_layers/get_layer when exploring.",
+      capability: "mission.view",
+      mutating: false,
+      missionArg: "mission",
+      inputSchema: (z) => ({
+        mission: z.string().min(1).describe("Mission name"),
+        version: z.number().int().nonnegative().optional().describe("Historical version >= 0 (admin only)"),
+        full: z.boolean().optional().describe("Include version/updated wrapper"),
+        fields: z.array(z.string().min(1)).max(50).optional().describe("Dot-path fields to project (e.g. ['msv','layers.name'])"),
+      }),
+      toRequest: (args, ctx) => {
+        if (
+          args.version !== undefined &&
+          ctx &&
+          ctx.cfg &&
+          (!Array.isArray(ctx.cfg.allowedCapabilities) ||
+            !ctx.cfg.allowedCapabilities.includes("mission.config.edit"))
+        ) {
+          return {
+            errorResponse: {
+              status: 403,
+              body: {
+                status: "failure",
+                code: "capability_not_allowed",
+                message:
+                  "Reading historical mission versions requires 'mission.config.edit' in MCP_ALLOWED_CAPABILITIES.",
+              },
+            },
+          };
+        }
+        return {
+          query: {
+            mission: args.mission,
+            ...(args.version !== undefined ? { version: args.version } : {}),
+            ...(args.full ? { full: "true" } : {}),
+          },
+        };
+      },
+      formatResult(res, args) {
+        if (
+          res.status >= 400 ||
+          !res.body ||
+          res.body.status === "failure" ||
+          !Array.isArray(args.fields) ||
+          args.fields.length === 0
+        ) {
+          return res;
+        }
+        const { projectConfigFields } = require("../mcp/helpers");
+        if (args.full && res.body.config && typeof res.body.config === "object") {
+          return {
+            ...res,
+            body: {
+              ...res.body,
+              config: projectConfigFields(res.body.config, args.fields),
+            },
+          };
+        }
+        return {
+          ...res,
+          body: projectConfigFields(res.body, args.fields),
+        };
+      },
+    },
+  },
+  handler(req, res, next) {
     get(req, res, next);
-  }
-);
+  },
+});
 
 /**
  * Create a Reference Mission demo
@@ -544,9 +619,11 @@ function add(req, res, next, cb) {
 
   let configTemplate = JSON.parse(JSON.stringify(config_template));
 
-  // If a config is provided, deep merge it with the template
+  // If a config is provided, deep merge it with the template (replacing arrays so fields like msv.view/tools/layers aren't duplicated)
   if (req.body.config) {
-    configTemplate = deepmerge(configTemplate, req.body.config);
+    configTemplate = deepmerge(configTemplate, req.body.config, {
+      arrayMerge: (_dest, src) => src,
+    });
   }
 
   configTemplate.msv.mission = req.body.mission;
@@ -678,8 +755,54 @@ function add(req, res, next, cb) {
 }
 
 if (fullAccess)
-  router.post("/add", authorize("mission.create"), function (req, res, next) {
-    add(req, res, next);
+  defineRoute(router, {
+    method: "post",
+    path: "/add",
+    capability: "mission.create",
+    surfaces: {
+      mcp: {
+        name: "create_mission",
+        description:
+          "Create a new MMGIS mission (requires SuperAdmin and mission.create enabled in MCP_ALLOWED_CAPABILITIES).",
+        mutating: true,
+        missionArg: "mission",
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+        inputSchema: (z) => ({
+          mission: z
+            .string()
+            .min(1)
+            .regex(
+              /^[A-Za-z0-9_ -]+$/,
+              "Mission name must contain only letters, digits, spaces, underscores, and hyphens."
+            )
+            .refine(
+              (v) => !["__proto__", "constructor", "prototype"].includes(v.trim()),
+              "Mission name is reserved."
+            )
+            .describe("New mission name"),
+          config: z
+            .record(z.string(), z.any())
+            .optional()
+            .describe("Optional initial mission config JSON"),
+          makedir: z.boolean().optional(),
+        }),
+        toRequest: (args) => ({
+          body: {
+            mission: args.mission,
+            ...(args.config ? { config: args.config } : {}),
+            ...(args.makedir !== undefined ? { makedir: args.makedir } : {}),
+          },
+        }),
+      },
+    },
+    handler(req, res, next) {
+      add(req, res, next);
+    },
   });
 
 // A config may only point msv.missionFolderName at another mission's folder if the caller can already configure that mission
@@ -727,6 +850,14 @@ async function missionFolderNameError(req, mission, configJSON) {
  *    config?: {}
  * }
  */
+const configUpsertLockKeys = (mission) => {
+  const digest = crypto
+    .createHash("sha256")
+    .update("config_upsert:" + String(mission || ""))
+    .digest();
+  return [digest.readInt32BE(0), digest.readInt32BE(4)];
+};
+
 function upsert(req, res, next, cb, info) {
   let hasVersion = false;
   req.body = req.body || {};
@@ -739,48 +870,97 @@ function upsert(req, res, next, cb, info) {
   info.mission = req.body.mission;
 
   if (req.body.version != null) hasVersion = true;
-  let versionConfig = null;
 
   const forceClientUpdate = req.body?.forceClientUpdate || false;
 
-  Config.max("version", {
-    where: {
-      mission: req.body.mission,
-    },
-  })
-    .then((maxVersion) => {
-      const currentVersion = maxVersion == null || isNaN(maxVersion) ? -1 : maxVersion;
+  const hasExpectedVersion =
+    req.body.expectedVersion !== undefined &&
+    req.body.expectedVersion !== null;
+  const expectedVersion = hasExpectedVersion
+    ? Number(req.body.expectedVersion)
+    : null;
+  if (
+    hasExpectedVersion &&
+    (!Number.isInteger(expectedVersion) || expectedVersion < 0)
+  ) {
+    const failure = {
+      status: "failure",
+      message: "expectedVersion must be a non-negative integer.",
+      httpStatus: 400,
+    };
+    if (cb) cb(failure);
+    else {
+      const { httpStatus, ...payload } = failure;
+      res.status(httpStatus).send(payload);
+    }
+    return null;
+  }
 
-      if (hasVersion) {
-        return Config.findOne({
-          where: { mission: req.body.mission, version: req.body.version },
-        }).then((match) => {
-          if (match) versionConfig = match.config;
-          return currentVersion;
-        });
+  const sendFailure = (failure) => {
+    if (cb) cb(failure);
+    else if (failure && failure.httpStatus) {
+      const { httpStatus, ...payload } = failure;
+      res.status(httpStatus).send(payload);
+    } else {
+      res.send(failure);
+    }
+  };
+
+  sequelize
+    .transaction(async (t) => {
+      const lockKeys = configUpsertLockKeys(req.body.mission);
+      await sequelize.query("SELECT pg_advisory_xact_lock($1, $2)", {
+        bind: lockKeys,
+        transaction: t,
+      });
+
+      const maxVersion = await Config.max("version", {
+        where: {
+          mission: req.body.mission,
+        },
+        transaction: t,
+      });
+      const currentVersion =
+        maxVersion == null || isNaN(maxVersion) ? -1 : maxVersion;
+
+      if (hasExpectedVersion && currentVersion !== expectedVersion) {
+        return {
+          __failure: {
+            status: "failure",
+            code: "version_conflict",
+            message: `Expected mission '${req.body.mission}' to be at version ${expectedVersion}, but current version is ${currentVersion}. Re-read the mission config before retrying.`,
+            expectedVersion,
+            currentVersion,
+            httpStatus: 409,
+          },
+        };
       }
-      return currentVersion;
-    })
-    .then((version) => {
+
+      let versionConfig = null;
+      if (hasVersion) {
+        const match = await Config.findOne({
+          where: { mission: req.body.mission, version: req.body.version },
+          transaction: t,
+        });
+        if (match) versionConfig = match.config;
+      }
+
       let configJSON;
-      if (versionConfig) configJSON = versionConfig;
-      else {
-        if (typeof req.body.config === "string") {
-          try {
-            configJSON = JSON.parse(req.body.config);
-          } catch (err) {
-            if (cb)
-              cb({
-                status: "failure",
-                message: "Stringified configuration object is not JSON.",
-              });
-            else
-              res.send({
-                status: "failure",
-                message: "Stringified configuration object is not JSON.",
-              });
-          }
-        } else configJSON = req.body.config;
+      if (versionConfig) {
+        configJSON = versionConfig;
+      } else if (typeof req.body.config === "string") {
+        try {
+          configJSON = JSON.parse(req.body.config);
+        } catch (err) {
+          return {
+            __failure: {
+              status: "failure",
+              message: "Stringified configuration object is not JSON.",
+            },
+          };
+        }
+      } else {
+        configJSON = req.body.config;
       }
 
       const { newlyAddedUUIDs, allNewUUIDs } = populateUUIDs(configJSON);
@@ -793,144 +973,121 @@ function upsert(req, res, next, cb, info) {
         .map((i) => i.replacesBadUUID);
 
       if (badUUIDs.length > 0) {
-        if (cb)
-          cb({
+        return {
+          __failure: {
             status: "failure",
             message: "There are duplicate or bad UUIDs.",
             badUUIDs,
-          });
-        else
-          res.send({
-            status: "failure",
-            message: "There are duplicate or bad UUIDs.",
-            badUUIDs,
-          });
-        return;
+          },
+        };
       }
 
       const validation = validate(configJSON);
 
       if (!validation.valid) {
-        if (cb)
-          cb({
+        return {
+          __failure: {
             status: "failure",
             message: "Configuration object is invalid.",
             ...validation,
-          });
-        else
-          res.send({
-            status: "failure",
-            message: "Configuration object is invalid.",
-            ...validation,
-          });
-        return;
+          },
+        };
       }
 
-      missionFolderNameError(req, req.body.mission, configJSON)
-        .then((folderError) => {
-          if (folderError) {
-            const failure = { status: "failure", message: folderError };
-            if (cb) cb(failure);
-            else res.send(failure);
-            return null;
-          }
-          return Config.create({
-            mission: req.body.mission,
-            config: configJSON,
-            version: version + 1,
-          });
-        })
-        .then((created) => {
-          if (!created) return;
-          logger(
-            "info",
-            "Successfully updated mission: " +
-              created.mission +
-              " v" +
-              created.version,
-            req.originalUrl,
-            req
-          );
-          if (cb)
-            cb({
-              status: "success",
-              mission: created.mission,
-              version: created.version,
-              newlyAddedUUIDs: newlyAddedUUIDs,
-            });
-          else
-            res.send({
-              status: "success",
-              mission: created.mission,
-              version: created.version,
-              newlyAddedUUIDs: newlyAddedUUIDs,
-            });
+      const folderError = await missionFolderNameError(
+        req,
+        req.body.mission,
+        configJSON
+      );
+      if (folderError) {
+        return {
+          __failure: { status: "failure", message: folderError },
+        };
+      }
 
-          if (info && info.layerName) {
-            // Find the layer UUID instead of passing back the layer's display name
-            let isArray = true;
-            let infoLayerNames = info.layerName;
-            if (!Array.isArray(info.layerName)) {
-              infoLayerNames = [];
-              infoLayerNames.push(info.layerName);
-              isArray = false;
-            }
+      const created = await Config.create(
+        {
+          mission: req.body.mission,
+          config: configJSON,
+          version: currentVersion + 1,
+        },
+        { transaction: t }
+      );
 
-            for (let i in infoLayerNames) {
-              const found = allNewUUIDs.findIndex(
-                (x) => x.name == infoLayerNames[i]
-              );
-              if (found > -1) {
-                const result = allNewUUIDs[found];
-                infoLayerNames[i] = result.uuid;
-                allNewUUIDs.splice(found, 1);
-              }
-            }
+      return { created, newlyAddedUUIDs, allNewUUIDs };
+    })
+    .then((result) => {
+      if (!result) return null;
+      if (result.__failure) {
+        sendFailure(result.__failure);
+        return null;
+      }
 
-            if (!isArray) {
-              info.layerName = infoLayerNames[0];
-            }
-          }
-
-          openWebSocket(
-            {
-              mission: req.body.mission,
-              config: true,
-            },
-            {
-              status: "success",
-              mission: created.mission,
-              version: created.version,
-              newlyAddedUUIDs: newlyAddedUUIDs,
-            },
-            info,
-            forceClientUpdate
-          );
-          return null;
-        })
-        .catch((err) => {
-          logger(
-            "error",
-            "Failed to update mission.",
-            req.originalUrl,
-            req,
-            err
-          );
-          if (cb)
-            cb({ status: "failure", message: "Failed to update mission." });
-          else
-            res.send({
-              status: "failure",
-              message: "Failed to update mission.",
-            });
-          return null;
+      const { created, newlyAddedUUIDs, allNewUUIDs } = result;
+      logger(
+        "info",
+        "Successfully updated mission: " +
+          created.mission +
+          " v" +
+          created.version,
+        req.originalUrl,
+        req
+      );
+      if (cb)
+        cb({
+          status: "success",
+          mission: created.mission,
+          version: created.version,
+          newlyAddedUUIDs: newlyAddedUUIDs,
         });
+      else
+        res.send({
+          status: "success",
+          mission: created.mission,
+          version: created.version,
+          newlyAddedUUIDs: newlyAddedUUIDs,
+        });
+
+      if (info && info.layerName) {
+        // Find the layer UUID instead of passing back the layer's display name
+        const isArray = Array.isArray(info.layerName);
+        const rawLayerNames = isArray ? info.layerName : [info.layerName];
+        const resolvedLayerNames = rawLayerNames.map((layerName) => {
+          const found = allNewUUIDs.findIndex((x) => x.name === layerName);
+          if (found > -1) {
+            const [foundResult] = allNewUUIDs.splice(found, 1);
+            return foundResult.uuid;
+          }
+          return layerName;
+        });
+        info.layerName = isArray ? resolvedLayerNames : resolvedLayerNames[0];
+      }
+
+      openWebSocket(
+        {
+          mission: req.body.mission,
+          config: true,
+        },
+        {
+          status: "success",
+          mission: created.mission,
+          version: created.version,
+          newlyAddedUUIDs: newlyAddedUUIDs,
+        },
+        info,
+        forceClientUpdate
+      );
       return null;
     })
     .catch((err) => {
-      logger("error", "Failed to find mission.", req.originalUrl, req, err);
-      if (cb) cb({ status: "failure", message: "Failed to find mission." });
-      else res.send({ status: "failure", message: "Failed to find mission." });
+      logger(
+        "error",
+        "Failed to update mission.",
+        req.originalUrl,
+        req,
+        err
+      );
+      sendFailure({ status: "failure", message: "Failed to update mission." });
       return null;
     });
   return null;
@@ -941,7 +1098,37 @@ if (fullAccess)
     upsert(req, res, next);
   });
 
-router.get("/missions", siteOrMissionView("lists only viewable missions"), function (req, res, next) {
+defineRoute(router, {
+  method: "get",
+  path: "/missions",
+  auth: siteOrMissionView("lists only viewable missions"),
+  surfaces: {
+    mcp: {
+      name: "list_missions",
+      description:
+        "List MMGIS missions the caller is permitted to view (intersected with MCP_ALLOWED_MISSIONS if configured).",
+      capability: "site.view",
+      orCapabilities: ["mission.view"],
+      mutating: false,
+      inputSchema: {},
+      formatResult(res, _args, { cfg }) {
+        if (res.status >= 400) return res;
+        if (cfg.allowedMissions !== null && Array.isArray(res.body?.missions)) {
+          return {
+            ...res,
+            body: {
+              ...res.body,
+              missions: res.body.missions.filter((m) =>
+                cfg.allowedMissions.includes(m)
+              ),
+            },
+          };
+        }
+        return res;
+      },
+    },
+  },
+  handler(req, res, next) {
   const viewablePromise = getViewableMissions(req).catch((err) => {
     logger(
       "error",
@@ -1026,6 +1213,7 @@ router.get("/missions", siteOrMissionView("lists only viewable missions"), funct
       return null;
     });
   return null;
+  },
 });
 
 router.get("/export", authorize.inHandler("site.view", "exports only viewable missions"), function (req, res, next) {
@@ -1098,7 +1286,53 @@ router.get(
 );
 
 if (fullAccess)
-  router.get("/versions", checkQueryMissionPermission, function (req, res, next) {
+  defineRoute(router, {
+    method: "get",
+    path: "/versions",
+    auth: checkQueryMissionPermission,
+    surfaces: {
+      mcp: {
+        name: "list_mission_versions",
+        description:
+          "List saved configuration versions and timestamps for an MMGIS mission (mission admin only; requires mission.config.edit). Pass `limit` to return only the most recent N versions. Use rollback_mission_config(dryRun: true) to diff a historical version against the current config.",
+        capability: "mission.config.edit",
+        mutating: false,
+        missionArg: "mission",
+        inputSchema: (z) => ({
+          mission: z.string().min(1).describe("Mission name"),
+          limit: z
+            .number()
+            .int()
+            .positive()
+            .max(500)
+            .optional()
+            .describe("Optional maximum number of most-recent versions to return."),
+        }),
+        toRequest: (args) => ({ query: { mission: args.mission } }),
+        formatResult(res, args) {
+          if (
+            res.status >= 400 ||
+            !res.body ||
+            !Array.isArray(res.body.versions) ||
+            typeof args.limit !== "number"
+          ) {
+            return res;
+          }
+          const totalVersions = res.body.versions.length;
+          if (totalVersions <= args.limit) return res;
+          return {
+            ...res,
+            body: {
+              ...res.body,
+              totalVersions,
+              truncated: true,
+              versions: res.body.versions.slice(-args.limit),
+            },
+          };
+        },
+      },
+    },
+    handler(req, res, next) {
     Config.findAll({
       where: {
         mission: req.query.mission,
@@ -1116,6 +1350,7 @@ if (fullAccess)
         return null;
       });
     return null;
+    },
   });
 
 function relativizePaths(config, mission) {
@@ -1153,21 +1388,29 @@ if (fullAccess)
       res.send({ status: "failure", message: "Missing cloneMission." });
       return;
     }
+    const cloneMission = req.body.cloneMission;
+    if (
+      cloneMission !== cloneMission.trim() ||
+      !/^[A-Za-z_][A-Za-z0-9_ -]*$/.test(cloneMission)
+    ) {
+      res.send({ status: "failure", message: "Invalid cloneMission name." });
+      return;
+    }
     get(req, res, next, function (r) {
       if (r.status == "success") {
-        r.config.msv.mission = req.body.cloneMission;
+        r.config.msv.mission = cloneMission;
         // Set missionFolderName to match the new mission name
-        r.config.msv.missionFolderName = req.body.cloneMission;
+        r.config.msv.missionFolderName = cloneMission;
         req.body.config =
           req.body.hasPaths == "true"
             ? relativizePaths(r.config, req.body.existingMission)
             : r.config;
-        req.body.mission = req.body.cloneMission;
+        req.body.mission = cloneMission;
         execFile(
           "python",
           [
             "private/api/create_mission.py",
-            encodeURIComponent(req.body.cloneMission),
+            encodeURIComponent(cloneMission),
           ],
           function (error, stdout, stderr) {
             stdout = JSON.parse(stdout);
@@ -1199,7 +1442,49 @@ const renameLockKeys = (name) => {
 };
 
 if (fullAccess)
-  router.post("/rename", rejectReservedMissionName("mission"), authorize("mission.manage", missionFromReq), clearViewableFoldersCacheAfter, function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/rename",
+    capability: "mission.manage",
+    auth: [
+      rejectReservedMissionName("mission"),
+      authorize("mission.manage", missionFromReq),
+      clearViewableFoldersCacheAfter,
+    ],
+    surfaces: {
+      mcp: {
+        name: "rename_mission",
+        description:
+          "Rename an existing MMGIS mission (requires SuperAdmin and mission.manage). Both mission and newMission must be allowed by MCP_ALLOWED_MISSIONS if configured.",
+        mutating: true,
+        missionArg: (args) => [args.mission, args.newMission],
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+        inputSchema: (z) => ({
+          mission: z.string().min(1).describe("Current mission name"),
+          newMission: z
+            .string()
+            .min(1)
+            .regex(
+              /^[A-Za-z0-9_ -]+$/,
+              "Mission name must contain only letters, digits, spaces, underscores, and hyphens."
+            )
+            .refine(
+              (v) => !["__proto__", "constructor", "prototype"].includes(v.trim()),
+              "Mission name is reserved."
+            )
+            .describe("New mission name"),
+        }),
+        toRequest: (args) => ({
+          body: { mission: args.mission, newName: args.newMission },
+        }),
+      },
+    },
+    handler(req, res, next) {
     const missionName = req.body.mission;
     const newName = req.body.newName;
 
@@ -1398,10 +1683,8 @@ if (fullAccess)
                     res.send(payload);
                   };
 
-                  const srcDir = "./Missions/" + missionName;
-                  const destDir = "./Missions/" + newName;
-                  if (followFolder && fs.existsSync(srcDir)) {
-                    fs.rename(srcDir, destDir, (err) => {
+                  if (followFolder && fs.existsSync(resolvedSrc)) {
+                    fs.rename(resolvedSrc, resolvedDest, (err) => {
                       if (err) {
                         respond(
                           "Successfully renamed mission to " +
@@ -1443,10 +1726,20 @@ if (fullAccess)
         return null;
       });
     return null;
+    },
   });
 
 if (fullAccess)
-  router.post("/destroy", rejectReservedMissionName("mission"), authorize("mission.manage", missionFromReq), clearViewableFoldersCacheAfter, function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/destroy",
+    capability: "mission.manage",
+    auth: [
+      rejectReservedMissionName("mission"),
+      authorize("mission.manage", missionFromReq),
+      clearViewableFoldersCacheAfter,
+    ],
+    handler(req, res, next) {
     const missionName = req.body.mission;
     if (!missionName || !/^[A-Za-z0-9_ -]+$/.test(missionName)) {
       logger("error", "Invalid mission name in destroy request.", req.originalUrl, req);
@@ -1542,10 +1835,31 @@ if (fullAccess)
         return null;
       });
     return null;
+    },
   });
 
 if (fullAccess)
-  router.post("/validate", authorize.inHandler("site.view", "validates a config body without saving"), function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/validate",
+    auth: authorize.inHandler("site.view", "validates a config body without saving"),
+    surfaces: {
+      mcp: {
+        name: "validate_mission_config",
+        description:
+          "Validate a candidate MMGIS mission config JSON object without saving it.",
+        capability: "site.view",
+        orCapabilities: ["mission.view", "mission.config.edit"],
+        mutating: false,
+        inputSchema: (z) => ({
+          config: z
+            .record(z.string(), z.any())
+            .describe("Candidate MMGIS mission config JSON object"),
+        }),
+        toRequest: (args) => ({ body: { config: args.config } }),
+      },
+    },
+    handler(req, res, next) {
     let configJSON;
     if (typeof req.body.config === "string") {
       try {
@@ -1571,6 +1885,7 @@ if (fullAccess)
         errors: validation,
       });
     }
+    },
   });
 
 function openWebSocket(body, response, info, forceClientUpdate) {
@@ -1741,6 +2056,7 @@ function addLayer(req, res, next, cb, forceConfig, caller = "addLayer") {
                   mission: req.body.mission,
                   config: config,
                   forceClientUpdate: req.body.forceClientUpdate,
+                  expectedVersion: req.body.expectedVersion,
                 },
               },
               null,
@@ -1764,6 +2080,11 @@ function addLayer(req, res, next, cb, forceConfig, caller = "addLayer") {
                       newlyAddedUUIDs: response.newlyAddedUUIDs,
                     });
                   }
+                } else if (cb) {
+                  cb(response);
+                } else if (response && response.httpStatus) {
+                  const { httpStatus, ...payload } = response;
+                  res.status(httpStatus).send(payload);
                 } else {
                   res.send(response);
                 }
@@ -1930,9 +2251,14 @@ if (fullAccess)
               }
 
               // Merge existing and new
+              const deepmergeOpts =
+                req.body.arrayStrategy === "replace"
+                  ? { arrayMerge: (_dest, src) => src }
+                  : undefined;
               let newLayer = deepmerge(
                 existingLayer,
-                JSON.parse(JSON.stringify(req.body.layer))
+                JSON.parse(JSON.stringify(req.body.layer)),
+                deepmergeOpts
               );
               let body = {
                 mission: req.body.mission,
@@ -1942,6 +2268,7 @@ if (fullAccess)
                   index: placementIndex,
                 },
                 forceClientUpdate: req.body.forceClientUpdate,
+                expectedVersion: req.body.expectedVersion,
               };
 
               addLayer(
@@ -1956,6 +2283,9 @@ if (fullAccess)
                       status: "success",
                       message: `Updated layer '${req.body.layerUUID}' in the ${resp.mission} mission. Configuration versioned ${resp.version}.`,
                     });
+                  } else if (resp && resp.httpStatus) {
+                    const { httpStatus, ...payload } = resp;
+                    res.status(httpStatus).send(payload);
                   } else {
                     resp.message = `Update layer failed with: ${resp.message}`;
                     res.send(resp);
@@ -2051,6 +2381,7 @@ function removeLayer(req, res, next, cb) {
                   mission: req.body.mission,
                   config: config,
                   forceClientUpdate: req.body.forceClientUpdate,
+                  expectedVersion: req.body.expectedVersion,
                 },
               },
               res,
@@ -2065,6 +2396,9 @@ function removeLayer(req, res, next, cb) {
                     removedUUIDs: removedUUIDs,
                     unableToRemoveUUIDs: unableToRemoveUUIDs,
                   });
+                } else if (resp && resp.httpStatus) {
+                  const { httpStatus, ...payload } = resp;
+                  res.status(httpStatus).send(payload);
                 } else {
                   res.send({
                     status: "failure",
@@ -2183,6 +2517,7 @@ if (fullAccess)
                     body: {
                       mission: req.body.mission,
                       config: config,
+                      expectedVersion: req.body.expectedVersion,
                     },
                   },
                   res,
@@ -2193,6 +2528,9 @@ if (fullAccess)
                         status: "success",
                         message: `Successfully updated initial view of the '${req.body.mission}' mission.`,
                       });
+                    } else if (resp && resp.httpStatus) {
+                      const { httpStatus, ...payload } = resp;
+                      res.status(httpStatus).send(payload);
                     } else {
                       res.send({
                         status: "failure",
@@ -2220,7 +2558,44 @@ if (fullAccess)
   );
 
 if (fullAccess) {
-  router.post("/updateGeneralOptions", authorize("options.manage"), function (req, res, next) {
+  defineRoute(router, {
+    method: "post",
+    path: "/updateGeneralOptions",
+    capability: "options.manage",
+    surfaces: {
+      mcp: {
+        name: "update_general_options",
+        description:
+          "Update site-wide MMGIS general options (requires options.manage). Supports dryRun: true to preview the options payload without saving.",
+        mutating: true,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+        inputSchema: (z) => ({
+          options: z
+            .record(z.string(), z.any())
+            .describe("General options JSON object to save"),
+          dryRun: z
+            .boolean()
+            .optional()
+            .describe("When true, preview the general options payload without persisting"),
+        }),
+        beforeExecute(args) {
+          if (args.dryRun) {
+            return {
+              status: 200,
+              body: { status: "success", dryRun: true, options: args.options },
+            };
+          }
+          return null;
+        },
+        toRequest: (args) => ({ body: { options: args.options } }),
+      },
+    },
+    handler(req, res, next) {
     let optionsJSON;
     if (typeof req.body.options === "string") {
       try {
@@ -2254,6 +2629,7 @@ if (fullAccess) {
           message: `Failed to update the general options.`,
         });
       });
+    },
   });
 }
 
@@ -2291,8 +2667,23 @@ function getGeneralOptions(req, res, next, cb) {
     });
   return null;
 }
-router.get("/getGeneralOptions", authorize("site.view"), function (req, res, next) {
-  getGeneralOptions(req, res, next);
+defineRoute(router, {
+  method: "get",
+  path: "/getGeneralOptions",
+  capability: "site.view",
+  surfaces: {
+    mcp: {
+      name: "get_general_options",
+      description:
+        "Retrieve site-wide MMGIS general options (stored in the GeneralOptions table via /api/configure/getGeneralOptions).",
+      mutating: false,
+      inputSchema: {},
+      toRequest: () => ({ query: {} }),
+    },
+  },
+  handler(req, res, next) {
+    getGeneralOptions(req, res, next);
+  },
 });
 
 // Reference Mission: Save current config back to blueprints template
@@ -2374,3 +2765,4 @@ module.exports.checkMissionPermission = checkMissionPermission;
 module.exports.checkMissionFileViewingPermission =
   checkMissionFileViewingPermission;
 module.exports.clearViewableFoldersCache = clearViewableFoldersCache;
+module.exports.upsert = upsert;

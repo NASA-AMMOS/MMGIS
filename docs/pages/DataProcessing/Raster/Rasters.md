@@ -1,48 +1,56 @@
 ---
-layout: page
-title: Rasters
-permalink: /data-processing/rasters
-parent: Data Processing
-has_children: false
-nav_order: 4
+title: Rasters & TMS Tiles
+slug: data-processing/rasters
+sidebar:
+  order: 1
+description: "Convert GeoTIFF imagery into static XYZ/TMS tile pyramids or client-side Image layers, handle nodata, and prepare planetary rasters for MMGIS."
 ---
 
-# Data Processing - Rasters
+Prepare raster imagery (`.tif`, `.vrt`) into static XYZ/TMS tile pyramids for [Tile Layers](/MMGIS/configure/layers/tile/) or single-file client-side overlays for [Image Layers](/MMGIS/configure/layers/image/). For dynamic on-the-fly tiling without pre-rendering pyramids, see [STAC & COG Processing](/MMGIS/data-processing/stac-and-cog/).
 
-Methods to get raster data into MMGIS
+## Prerequisites
 
-## TMS
+Install GDAL (`gdalwarp`, `gdal_translate`, and Python `osgeo.gdal` bindings) via your package manager (`apt install gdal-bin python3-gdal`, `brew install gdal`, or `conda install -c conda-forge gdal`).
 
-See gdal2tiles and [Scripts](/scripts) for creating TMS tiles.
+## 1. Normalize Projection & Nodata (Tile Layers)
 
-## COGs (Cloud Optimized GeoTiffs)
+For multi-band RGB imagery destined for static TMS/XYZ tiles, normalize the CRS and add an alpha channel for clean transparency:
 
-### Individual COGs
+```bash
+# Reproject to Web Mercator (EPSG:3857) or Geographic (EPSG:4326) with alpha transparency
+gdalwarp -t_srs EPSG:3857 -dstalpha -r bilinear input.tif warped.tif
+```
 
-_The TiTiler service in MMGIS must be enabled._
+:::caution[Single-Band Image Layers]
+Do **not** pass `-dstalpha` when preparing single-band scientific rasters for an **Image** layer (`georaster` colormapping). Adding an alpha band turns a 1-band GeoTIFF into a 2-band raster and disables single-band colormapping.
+:::
 
-In a Tile Layer in the Configure Page, simply put the COG's path in the `URL` field and check `Use TiTiler`.
+For non-Earth planetary bodies with custom radii or polar projections, see [Custom Planetary Projections & CRS](/MMGIS/miscellaneous/custom-projections/).
 
-### Mosaicked
+## 2. Generate Static TMS / XYZ Tile Pyramids
 
-_The TiTiler-PgStac and STAC services in MMGIS must be enabled._
+Use MMGIS's bundled GDAL tiling utilities under `auxiliary/gdal2customtiles/` or `auxiliary/bulk_tiles/`:
 
-A single tile layer can be the product of many individual COGs mosaicked together dynamically on-the-fly.
+```bash
+# Single raster with custom extent/projection support (produces TMS tiles by default)
+python auxiliary/gdal2customtiles/gdal2customtiles.py -p mercator -z 0-16 warped.tif output_tiles/
 
-1. Create a STAC Collection in the Configure Page.
-   1. Click 'STAC' in the bottom left of the Configure Page.
-   2. Click 'New Collection' in the top-right.
-   3. Fill out all the required fields and click 'Create STAC Collection'.
-1. Add COG Items to the Collection.
-   1. `MMGIS/auxiliary/stac` contains scripts for making COGs and for inserting them into MMGIS' STAC catalog.
-      1. `python MMGIS/auxiliary/stac/tifs2cogs/tifs2cogs.py --help`
-      1. `python MMGIS/auxiliary/stac/create-stac-items/create-stac-items.py --help`
-         1. In order to create and insert stac items, you must use an MMGIS API Token. One can be made through the Configure Page.
-         1. For example:
-         ```
-         python create-stac-items.py "http://localhost:8888" stac-c528a1badb86409f3c1e617aaaaaaaaa myCollection C:\Projects\MMGIS\Missions\Misc\sample_cogs
-         ```
-1. Set a Tile Layer URL to `stac-collection:{collection_name}` for a local collection
-   - **Or** use `stac-collection:https://other-mmgis.com/titilerpgstac/collections/{collection_name}` to reference a collection from an external MMGIS instance
-   - External collections require CORS to be enabled on the target server
-   - See [Layer URLs](/configure/formats/layer-urls) for more details on external STAC collections
+# Batch-tile a directory of GeoTIFFs with matching GDAL colormaps (requires lxml + GDAL)
+python auxiliary/bulk_tiles/bulk_tiles.py -i /path/to/tifs/ -c /path/to/colormaps/ -o /path/to/output/
+```
+
+See [`gdal2customtiles.py`](/MMGIS/scripts/gdal2customtiles/) and [`bulk_tiles.py`](/MMGIS/scripts/bulk-tiles/) for all flags.
+
+## 3. Wire a Tile Layer in Configure
+
+1. Copy the output tile directory to `/Missions/<Mission>/Layers/<LayerName>/`.
+2. In Configure, add a **Tile** layer and set **Source URL** to `Layers/<LayerName>/{z}/{x}/{y}.png`.
+3. Set the **Tile Format** dropdown to **`TMS`** (default for `gdal2customtiles.py`) or **`WMTS`** (standard XYZ north-down Y order, e.g. `gdal2tiles --xyz`).
+4. Set **Minimum Zoom**, **Maximum Native Zoom**, and **Maximum Zoom** — or click **Populate Fields From tilemapresource.xml** to auto-fill bounds and zoom levels from the generated `tilemapresource.xml`.
+
+## 4. Client-Side Image Layers (Single GeoTIFF)
+
+For small georeferenced `.tif`/`.tiff` rasters (RGB or single-band scientific data) that don't need a tile pyramid or TiTiler:
+1. Keep single-band rasters strictly 1-band with explicit nodata (no `-dstalpha`); converting to a COG improves streaming performance.
+2. Place the `.tif` under `/Missions/<Mission>/Data/` and add an [Image Layer](/MMGIS/configure/layers/image/) pointing at `Data/<file>.tif`.
+3. Configure `min`, `max`, `nodata`, and colormap ramp in Configure for single-band visualization.

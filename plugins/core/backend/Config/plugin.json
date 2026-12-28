@@ -16,6 +16,10 @@
     "prefix": "/api/configure",
     "auth": "admin"
   },
+  "mcp": {
+    "routes": "./routes/configs.js",
+    "tools": "./mcp/index.js"
+  },
   "author": "NASA-AMMOS/MMGIS",
   "license": "Apache-2.0",
   "repository": "https://github.com/NASA-AMMOS/MMGIS"

@@ -3,7 +3,7 @@ import Dropy from '../../external/Dropy/dropy'
 import L_ from '../Basics/Layers_/Layers_'
 import Map_ from '../Basics/Map_/Map_'
 import F_ from '../Basics/Formulae_/Formulae_'
-import ToolController_ from '../Basics/ToolController_/ToolController_'
+import { populateCogScale } from '../../../plugins/core/layertypes/Tile/cogLegend'
 
 // Because 0 is a valid value in many datasets yet still special in images being fully transparent,
 // we're going to encode zero's as 2^31  (2147483648) (79, 0, 0, 0) and have the reader parse it back to 0
@@ -104,13 +104,17 @@ let DataShaders = {
     colorize: {
         getHTML: function (name, shaderObj) {
             //const df = shaderObj.defaults || {}
-            const cname = name.replace(/ /g, '_')
+            const cname = F_.escapeHtml(name.replace(/ /g, '_'))
+            const layerName = F_.escapeHtml(String(name))
+            const units = shaderObj.units
+                ? ` (${F_.escapeHtml(String(shaderObj.units))})`
+                : ''
             // prettier-ignore
             return [
                 `<li class="dataShader_${cname}_colorize">`,
                     '<div>',
                         '<div title="Whether to animate range changes.">Animated</div>',
-                        `<select class="dropdown" parameter="animated" layername="${name}">`,
+                        `<select class="dropdown" parameter="animated" layername="${layerName}">`,
                             '<option value="true" selected>On</option>',
                             '<option value="false">Off</option>',
                         '</select>',
@@ -119,7 +123,7 @@ let DataShaders = {
                 `<li class="dataShader_${cname}_colorize">`,
                     '<div>',
                         '<div>Mode</div>',
-                        `<select class="dropdown" parameter="discrete" layername="${name}">`,
+                        `<select class="dropdown" parameter="discrete" layername="${layerName}">`,
                             '<option value="continuous" selected>Continuous</option>',
                             '<option value="discrete">Discrete</option>',
                         '</select>',
@@ -128,7 +132,7 @@ let DataShaders = {
                 `<li class="dataShader_${cname}_colorize">`,
                     '<div>',
                         '<div title="Whether to refit the minmax range when the viewport changes.">Dynamic</div>',
-                        `<select class="dropdown" parameter="dynamic" layername="${name}">`,
+                        `<select class="dropdown" parameter="dynamic" layername="${layerName}">`,
                             '<option value="true" selected>On</option>',
                             '<option value="false">Off</option>',
                         '</select>',
@@ -137,15 +141,16 @@ let DataShaders = {
                 `<li class="dataShader_${cname}_colorize_minValue">`,
                     '<div>',
                         '<div>Min Value</div>',
-                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${name}" parameter="min" type="number" value="0" default="0">`,
+                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${layerName}" parameter="min" type="number" value="0" default="0">`,
                     '</div>',
                 '</li>',
                 `<li class="dataShader_${cname}_colorize_maxValue">`,
                     '<div>',
                         '<div>Max Value</div>',
-                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${name}" parameter="max" type="number" value="0" default="0">`,
+                        `<input style="width: 120px; border: none; height: 28px; margin: 1px 0px;" layername="${layerName}" parameter="max" type="number" value="0" default="0">`,
                     '</div>',
                 '</li>',
+                `<li class="dataShader_${cname}_colorize_rangeError" role="status" style="display: none;"></li>`,
                 `<li class="dataShader dataShader_${cname}_colorize">`,
                     '<div style="padding: 2px 0px;">',
                         `<div id="dataShader_${cname}_colorize_ramps" style="width: 100%;"></div>`,
@@ -153,7 +158,7 @@ let DataShaders = {
                 '</li>',
                 `<li class="dataShader_${cname}_colorize" style="height: auto; min-height: 120px; padding: 4px 0px;">`,
                     '<div style="display: block;">',
-                        `<div style="display: flex; justify-content: space-between; font-weight: bold;"><div>Value ${shaderObj.units ? ` (${shaderObj.units})`: ''}</div><div>Color</div></div>`,
+                        `<div style="display: flex; justify-content: space-between; font-weight: bold;"><div>Value${units}</div><div>Color</div></div>`,
                         `<ul id="dataShader_${cname}_colorize_legend" style="position: relative;"></ul>`,
                     '</div>',
                 '</li>',
@@ -162,6 +167,10 @@ let DataShaders = {
         sourceTargets: {},
         // Like attach events but included on layer add
         attachImmediateEvents: function (name, shaderObj) {
+            const noDataValues = (shaderObj.noDataValues || []).map(Number)
+            noDataValues.slice(0, 3).forEach((value, index) => {
+                L_.layers.layer[name].setUniform(`nodatavalue${index}`, value)
+            })
             DataShaders.colorize.refreshRamp(name, shaderObj, 0)
 
             // Get minmax
@@ -188,7 +197,6 @@ let DataShaders = {
 
                 let min = Infinity
                 let max = -Infinity
-                const noDataValues = (shaderObj.noDataValues || []).map(Number)
                 const histo = {}
                 activeTiles.forEach((c) => {
                     if (
@@ -235,24 +243,6 @@ let DataShaders = {
                 })
                 L_.layers.layer[name].histogram = histo
 
-                if (noDataValues) {
-                    if (noDataValues[0] != null)
-                        L_.layers.layer[name].setUniform(
-                            'nodatavalue0',
-                            noDataValues[0]
-                        )
-                    if (noDataValues[1] != null)
-                        L_.layers.layer[name].setUniform(
-                            'nodatavalue1',
-                            noDataValues[1]
-                        )
-                    if (noDataValues[2] != null)
-                        L_.layers.layer[name].setUniform(
-                            'nodatavalue2',
-                            noDataValues[2]
-                        )
-                }
-
                 DataShaders.colorize.setMinMaxAnimated(
                     name,
                     shaderObj,
@@ -269,75 +259,66 @@ let DataShaders = {
             // visible tiles have settled, so recompute the full min/max then.
             L_.layers.layer[name].on('load', getMinMax)
         },
-        lastMinMax: { min: null, max: null },
-        intervalMinMax: null,
-        setMinMaxAnimated(name, shaderObj, min, max) {
+        setMinMaxAnimated(name, shaderObj, min, max, immediate = false) {
             if (!Number.isFinite(min) || !Number.isFinite(max)) return
+            const layer = L_.layers.layer[name]
+            const previous = layer._shaderMinMax
+            clearInterval(layer._shaderMinMaxInterval)
             DataShaders.colorize.updateLegendMinMax(name, shaderObj, min, max)
-            if (
-                DataShaders.colorize.lastMinMax.min == null ||
-                DataShaders.colorize.lastMinMax.max == null ||
-                L_.layers.layer[name].isAnimated === false
-            ) {
-                DataShaders.colorize.lastMinMax.min = min
-                DataShaders.colorize.lastMinMax.max = max
-                L_.layers.layer[name].setUniform('minvalue', min)
-                L_.layers.layer[name].setUniform('maxvalue', max)
-                L_.layers.layer[name].reRender()
+            const render = (min, max) => {
+                layer._shaderMinMax = { min, max }
+                layer.setUniform('minvalue', min)
+                layer.setUniform('maxvalue', max)
+                layer.reRender()
+            }
+            if (!previous || immediate || layer.isAnimated === false) {
+                render(min, max)
                 return
             }
-            if (DataShaders.colorize.intervalMinMax)
-                clearInterval(DataShaders.colorize.intervalMinMax)
-            DataShaders.colorize.intervalMinMax = setInterval(() => {
-                if (
-                    Math.abs(min - DataShaders.colorize.lastMinMax.min) < 1 &&
-                    Math.abs(max - DataShaders.colorize.lastMinMax.max) < 1
-                ) {
-                    clearInterval(DataShaders.colorize.intervalMinMax)
-                    L_.layers.layer[name].setUniform('minvalue', min)
-                    L_.layers.layer[name].setUniform('maxvalue', max)
-                    L_.layers.layer[name].reRender()
-
-                    DataShaders.colorize.updateLegendMinMax(
-                        name,
-                        shaderObj,
-                        min,
-                        max
-                    )
+            let step = 0
+            layer._shaderMinMaxInterval = setInterval(() => {
+                if (L_.layers.layer[name] !== layer) {
+                    clearInterval(layer._shaderMinMaxInterval)
+                    return
                 }
-                const minRate =
-                    Math.abs(DataShaders.colorize.lastMinMax.min - min) / 10
-                const maxRate =
-                    Math.abs(DataShaders.colorize.lastMinMax.max - max) / 10
-                if (DataShaders.colorize.lastMinMax.min > min)
-                    DataShaders.colorize.lastMinMax.min -= minRate
-                else if (DataShaders.colorize.lastMinMax.min < min)
-                    DataShaders.colorize.lastMinMax.min += minRate
-                if (DataShaders.colorize.lastMinMax.max > max)
-                    DataShaders.colorize.lastMinMax.max -= maxRate
-                else if (DataShaders.colorize.lastMinMax.min < max)
-                    DataShaders.colorize.lastMinMax.max += maxRate
-
-                L_.layers.layer[name].setUniform(
-                    'minvalue',
-                    DataShaders.colorize.lastMinMax.min
+                if (++step === 10) {
+                    clearInterval(layer._shaderMinMaxInterval)
+                    render(min, max)
+                    return
+                }
+                render(
+                    previous.min + (min - previous.min) * step / 10,
+                    previous.max + (max - previous.max) * step / 10
                 )
-                L_.layers.layer[name].setUniform(
-                    'maxvalue',
-                    DataShaders.colorize.lastMinMax.max
-                )
-                L_.layers.layer[name].reRender()
             }, 50)
         },
         // Like attach immediate events but on layer tool open
         attachEvents: function (name, shaderObj) {
             const cname = name.replace(/ /g, '_')
-            $(`.dataShader_${cname}_colorize select[parameter=dynamic]`).on(
+            const minimum = $(
+                `.dataShader_${cname}_colorize_minValue input[parameter=min]`
+            )
+            const maximum = $(
+                `.dataShader_${cname}_colorize_maxValue input[parameter=max]`
+            )
+            const rangeInputs = minimum.add(maximum)
+            const rangeError = $(`.dataShader_${cname}_colorize_rangeError`)
+            const clearRangeDraft = () => {
+                rangeInputs.removeAttr('data-range-draft aria-invalid')
+                rangeError.hide().empty()
+            }
+            const dynamic = $(
+                `.dataShader_${cname}_colorize select[parameter=dynamic]`
+            )
+            dynamic.val(String(L_.layers.layer[name]?.isDynamic !== false)).on(
                 'change',
-                function () {
-                    const layerName = $(this).attr('layername')
-                    const val = $(this).val()
-                    L_.layers.layer[layerName].isDynamic = val === 'true'
+                () => {
+                    const isDynamic = dynamic.val() === 'true'
+                    L_.layers.layer[name].isDynamic = isDynamic
+                    if (isDynamic) {
+                        clearRangeDraft()
+                        DataShaders.colorize.updateLegendMinMax(name, shaderObj)
+                    }
                 }
             )
             //MODE
@@ -373,30 +354,33 @@ let DataShaders = {
             )
 
             //Min Max
-            $(`.dataShader_${cname}_colorize_minValue input[parameter=min]`).on(
-                'change',
-                function () {
-                    const min = parseFloat($(this).val())
-                    DataShaders.colorize.setMinMaxAnimated(
-                        name,
-                        shaderObj,
-                        min,
-                        L_.layers.layer[name].maxValue
-                    )
+            rangeInputs.on('input', function () {
+                this.dataset.rangeDraft = ''
+            })
+            rangeInputs.on('change', function () {
+                const layer = L_.layers.layer[name]
+                if (!layer) return
+                this.dataset.rangeDraft = ''
+                const readBound = (input, applied) =>
+                    input.hasAttribute('data-range-draft') || applied == null
+                        ? input.valueAsNumber
+                        : applied
+                const min = readBound(minimum[0], layer.minValue)
+                const max = readBound(maximum[0], layer.maxValue)
+                if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+                    rangeInputs
+                        .filter('[data-range-draft]')
+                        .attr('aria-invalid', 'true')
+                    rangeError
+                        .text('Enter a minimum less than the maximum.')
+                        .show()
+                    return
                 }
-            )
-            $(`.dataShader_${cname}_colorize_maxValue input[parameter=max]`).on(
-                'change',
-                function (e) {
-                    const max = parseFloat($(this).val())
-                    DataShaders.colorize.setMinMaxAnimated(
-                        name,
-                        shaderObj,
-                        L_.layers.layer[name].minValue,
-                        max
-                    )
-                }
-            )
+                clearRangeDraft()
+                layer.isDynamic = false
+                dynamic.val('false')
+                DataShaders.colorize.setMinMaxAnimated(name, shaderObj, min, max, true)
+            })
 
             //RAMPS
             let ramps = []
@@ -420,7 +404,7 @@ let DataShaders = {
                 )
             })
             $(`#dataShader_${cname}_colorize_ramps`).html(
-                Dropy.construct(ramps, null, 0)
+                Dropy.construct(ramps, null, 0, { htmlItems: true })
             )
             $(`#dataShader_${cname}_colorize_ramps ul`).css({
                 background: 'var(--color-a)',
@@ -650,15 +634,14 @@ let DataShaders = {
                     L_.layers.layer[name].maxValue = max
 
                     $(
-                        `.dataShader_${cname}_colorize_minValue input[parameter=min]`
+                        `.dataShader_${cname}_colorize_minValue input[parameter=min]:not([data-range-draft])`
                     ).val(min.toFixed(sigfigs))
                     $(
-                        `.dataShader_${cname}_colorize_maxValue input[parameter=max]`
+                        `.dataShader_${cname}_colorize_maxValue input[parameter=max]:not([data-range-draft])`
                     ).val(max.toFixed(sigfigs))
                 }
 
-                const layersTool = ToolController_.getTool('LayersTool')
-                if (layersTool && typeof layersTool.populateCogScale === 'function') layersTool.populateCogScale(name)
+                populateCogScale(name)
             }
         },
         // prettier-ignore
@@ -675,7 +658,7 @@ let DataShaders = {
             
                 'vec4 colour = vec4(0.0, 0.0, 0.0, 0.0);',
 
-                'float valuePercent = linearScale(minvalue, maxvalue, 0.0, 1.0, pxValue);',
+                'float valuePercent = clamp(linearScale(minvalue, maxvalue, 0.0, 1.0, pxValue), 0.0, 1.0);',
 
                 new Array(13).fill('').map((v, i) => {
                     if( i === 0 )

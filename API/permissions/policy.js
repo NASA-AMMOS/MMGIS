@@ -7,6 +7,7 @@ const CAPABILITIES = {
   "mission.view": "View a mission and its files",
   "mission.layer.edit": "Edit layers (a layer or folder and its children)",
   "mission.config.edit": "Edit a mission's whole configuration",
+  "mission.files.list": "List files inside a mission directory",
   "mission.create": "Create or clone missions",
   "mission.manage": "Rename or delete missions",
   "accounts.manage": "Manage user accounts",
@@ -31,6 +32,7 @@ const MISSION_SCOPED = new Set([
   "mission.view",
   "mission.layer.edit",
   "mission.config.edit",
+  "mission.files.list",
 ]);
 
 const READ_CAPABILITIES = [
@@ -152,6 +154,8 @@ function can(principal, cap, resource) {
       bindingGrants(b, cap, ["global"])
     );
   }
+  // Unlinked external principals (no MMGIS User row) cannot own or create Long-Term Tokens
+  if (cap === "tokens.create" && principal.kind === "external" && principal.userId == null) return false;
   // AUTH_TOKENS=admins: only administrators may create tokens (and keep using them)
   if (cap === "tokens.create" && siteAccess.tokensAdminsOnly() && !isAdministrator(principal)) return false;
   const baseline =
