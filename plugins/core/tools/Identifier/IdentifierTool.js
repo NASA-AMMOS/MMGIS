@@ -46,6 +46,7 @@ import {
     parseIdentifierValue as parseValue,
     unitForBand,
 } from './IdentifierValueFormat'
+import { stacPointRows } from './IdentifierStacPoint'
 import './IdentifierTimeSeries.css'
 
 echarts.use([
@@ -55,9 +56,6 @@ echarts.use([
     LegendComponent,
     CanvasRenderer,
 ])
-
-// Most STAC items listed for a point (the hover readout stays short)
-const STAC_POINT_MAX_ITEMS = 10
 
 //Add the tool markup if you want to do it this way
 var markup = [].join('\n')
@@ -1168,37 +1166,9 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
                 }
             })
             .then((json) => {
-                // titiler-pgstac>=3: { assets: [{ name: 'collection/item', values, band_names }] }
-                // Items arrive in the search order the map's mosaic uses
-                // (newest first), and the mosaic draws each pixel from the
-                // first item with data there. List the items with data here,
-                // that one first and marked, so the value shown matches the
-                // pixel and the ones under it can still be compared. Items
-                // with no data (most of a swath collection, at any point) are
-                // left out.
-                if (json && Array.isArray(json.assets)) {
-                    const hasData = (v) => v != null && !Number.isNaN(v)
-                    const withData = json.assets.filter((a) =>
-                        (a.values || []).some(hasData)
-                    )
-                    const values = []
-                    withData
-                        .slice(0, STAC_POINT_MAX_ITEMS)
-                        .forEach((asset, i) => {
-                            const itemName = (asset.name || '').split('/').pop()
-                            const shown = i === 0 ? ' (shown)' : ''
-                            asset.band_names.forEach((bandName, idx) => {
-                                values.push([
-                                    `${itemName}${shown} - ${bandName}`,
-                                    [asset.values[idx]],
-                                    [bandName],
-                                    idx,
-                                ])
-                            })
-                        })
-                    if (!values.length) values.push(['', [null], null]) // shown as a lone "no data"
-                    respond(values)
-                } else respond(null)
+                // One row per band, from the item the mosaic draws it from
+                // (see IdentifierStacPoint).
+                respond(stacPointRows(json))
             })
             .catch((error) => {
                 respond(null)
