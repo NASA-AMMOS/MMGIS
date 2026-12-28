@@ -193,11 +193,13 @@ export default function GraphBuilderView({
     featureLayerName = null,
     isEditMode = true,
     isCustomGraph = false,
+    datasetRows = null,
     onEnsureLayerLoaded,
     onLiveChange,
 }) {
     const [layers, setLayers] = useState(initialLayers)
     const [moreOpen, setMoreOpen] = useState(false)
+    const [fetchedDatasetRows, setFetchedDatasetRows] = useState(null)
     const userChoseFlatRowsRef = useRef(false)
     const lastAutoFeatRef = useRef(null)
 
@@ -255,13 +257,70 @@ export default function GraphBuilderView({
         const initFields = inspectLayerFields(
             currentLayer?.features || [],
             currentLayer?.layerData,
-            { arrayProperty: initialConfig?.arrayProperty || null }
+            {
+                arrayProperty: initialConfig?.arrayProperty || null,
+                source: initialConfig?.source || null,
+                datasetRows: Array.isArray(datasetRows) ? datasetRows : null,
+            }
         )
         return buildDefaultConfigForType(type, initFields, {
             ...(initialConfig || {}),
             scope: initialConfig?.scope || 'layer',
         })
     })
+
+    const primaryDataLink = useMemo(() => {
+        const links = currentLayer?.layerData?.variables?.datasetLinks
+        if (!Array.isArray(links)) return null
+        return links.find((dl) => dl?.dataset && dl?.type !== 'images') || null
+    }, [currentLayer])
+
+    const targetDatasetName =
+        config.dataset ||
+        initialConfig?.dataset ||
+        primaryDataLink?.dataset ||
+        null
+
+    useEffect(() => {
+        if (
+            !targetDatasetName ||
+            (Array.isArray(datasetRows) && datasetRows.length > 0)
+        ) {
+            return
+        }
+        let cancelled = false
+        const rootPath = window.mmgisglobal?.ROOT_PATH || ''
+        fetch(
+            `${rootPath}/api/datasets/download?layer=${encodeURIComponent(
+                targetDatasetName
+            )}`,
+            { credentials: 'include' }
+        )
+            .then((r) => (r.ok ? r.json() : null))
+            .then((payload) => {
+                if (
+                    !cancelled &&
+                    payload?.status === 'success' &&
+                    Array.isArray(payload.body)
+                ) {
+                    setFetchedDatasetRows(payload.body)
+                }
+            })
+            .catch(() => {})
+        return () => {
+            cancelled = true
+        }
+    }, [targetDatasetName, datasetRows])
+
+    const effectiveDatasetRows = useMemo(() => {
+        if (Array.isArray(datasetRows) && datasetRows.length > 0) {
+            return datasetRows
+        }
+        if (Array.isArray(fetchedDatasetRows) && fetchedDatasetRows.length > 0) {
+            return fetchedDatasetRows
+        }
+        return null
+    }, [datasetRows, fetchedDatasetRows])
 
     const inspectionFeatures = useMemo(() => {
         const base = currentLayer?.features || []
@@ -275,8 +334,16 @@ export default function GraphBuilderView({
         () =>
             inspectLayerFields(inspectionFeatures, currentLayer?.layerData, {
                 arrayProperty: config.arrayProperty || null,
+                source: config.source || null,
+                datasetRows: effectiveDatasetRows,
             }),
-        [inspectionFeatures, currentLayer, config.arrayProperty]
+        [
+            inspectionFeatures,
+            currentLayer,
+            config.arrayProperty,
+            config.source,
+            effectiveDatasetRows,
+        ]
     )
 
     const chartType = config.chartType || config.type || 'scatter'
@@ -286,17 +353,40 @@ export default function GraphBuilderView({
             const arrayProperty =
                 nextVal && nextVal !== '__none__' ? nextVal : null
             userChoseFlatRowsRef.current = !arrayProperty
+            const usePostgresDataset =
+                arrayProperty === '_dataset.results' && Boolean(primaryDataLink)
+            const nextSource = usePostgresDataset ? 'dataset' : 'geojson'
             const nextFields = inspectLayerFields(
                 inspectionFeatures,
                 currentLayer?.layerData,
-                { arrayProperty }
+                {
+                    arrayProperty: usePostgresDataset ? null : arrayProperty,
+                    source: nextSource,
+                    datasetRows: effectiveDatasetRows,
+                }
             )
             const nextCfg = buildDefaultConfigForType(chartType, nextFields, {
                 scope,
-                arrayProperty,
+                source: nextSource,
+                ...(usePostgresDataset
+                    ? {
+                          dataset: primaryDataLink.dataset,
+                          joinKey: primaryDataLink.column,
+                          featureJoinKey: primaryDataLink.prop,
+                          idField: primaryDataLink.column,
+                      }
+                    : { arrayProperty }),
                 includeZero: config.includeZero,
+                enableBrush: config.enableBrush,
             })
-            if (!arrayProperty) delete nextCfg.arrayProperty
+            if (!arrayProperty || usePostgresDataset) {
+                delete nextCfg.arrayProperty
+            }
+            if (!usePostgresDataset) {
+                delete nextCfg.dataset
+                delete nextCfg.joinKey
+                delete nextCfg.featureJoinKey
+            }
             setConfig(nextCfg)
             if (isEditMode && typeof onLiveChange === 'function') {
                 onLiveChange({
@@ -312,6 +402,9 @@ export default function GraphBuilderView({
             chartType,
             scope,
             config.includeZero,
+            config.enableBrush,
+            primaryDataLink,
+            effectiveDatasetRows,
             isEditMode,
             onLiveChange,
         ]
@@ -520,6 +613,13 @@ export default function GraphBuilderView({
         const nextCfg = buildDefaultConfigForType(ctId, fields, {
             chartType: config.chartType || config.type,
             scope,
+            source: config.source || undefined,
+            dataset: config.dataset || undefined,
+            geodataset: config.geodataset || undefined,
+            joinKey: config.joinKey || undefined,
+            featureJoinKey: config.featureJoinKey || undefined,
+            idField: config.idField || undefined,
+            nodeIdField: config.nodeIdField || undefined,
             xField: preserveX,
             yField: ctId === 'polar' ? undefined : preserveY,
             arrayProperty: config.arrayProperty || undefined,
@@ -933,7 +1033,11 @@ export default function GraphBuilderView({
                                     Data Rows
                                 </span>
                                 <Select
-                                    value={config.arrayProperty || '__none__'}
+                                    value={
+                                        config.source === 'dataset'
+                                            ? '_dataset.results'
+                                            : config.arrayProperty || '__none__'
+                                    }
                                     onValueChange={handleArrayPropertyChange}
                                     options={[
                                         {

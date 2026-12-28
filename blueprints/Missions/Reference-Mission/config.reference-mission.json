@@ -3489,7 +3489,7 @@
                     "column": "phylum",
                     "prop": "phylum",
                     "type": "data",
-                    "displayProp": "CAS Occurrences (Postgres Dataset)"
+                    "displayProp": "scientificName"
                   }
                 ],
                 "graphs": [
@@ -3557,7 +3557,7 @@
               "layer3dType": "clamped",
               "initialOpacity": 1,
               "controlled": false,
-              "description": "123 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection in the San Francisco Bay & Farallon shelf area (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). 4 depth-zone LineString transects storing per-vertex depth, bathymetry, shore distance, SST, salinity, and year in MMGIS coord_properties with coordinate marker attachments.",
+              "description": "100 marine invertebrate occurrences across 4 depth-zone LineString transects from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection in the San Francisco Bay & Farallon shelf area (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). Stores per-vertex depth, bathymetry, shore distance, SST, salinity, and year in MMGIS coord_properties with coordinate marker attachments.",
               "style": {
                 "className": "cas-invertebrate-coordinates",
                 "color": "#38bdf8",

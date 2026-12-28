@@ -285,7 +285,8 @@ export function cartesianAxes(config = {}, xType = 'category', options = {}) {
 }
 
 export function getActiveFeatureIdSet(selection = {}, config = {}) {
-    const idField = config.idField || config.nodeIdField || null
+    const idField =
+        config.featureJoinKey || config.idField || config.nodeIdField || null
     const ids = new Set()
     const list = []
     if (Array.isArray(selection.activeFeatures)) {
@@ -296,7 +297,11 @@ export function getActiveFeatureIdSet(selection = {}, config = {}) {
     }
     for (const f of list) {
         const id = getFeatureId(f, idField)
-        if (id != null) ids.add(id)
+        if (id != null) {
+            ids.add(id)
+            const vIdx = f?.properties?._vertexIndex
+            if (vIdx != null) ids.add(`${id}::${vIdx}`)
+        }
     }
     if (Array.isArray(selection.selectedFeatureIds)) {
         for (const sid of selection.selectedFeatureIds) {
@@ -307,11 +312,16 @@ export function getActiveFeatureIdSet(selection = {}, config = {}) {
 }
 
 export function getHoveredFeatureIdSet(selection = {}, config = {}) {
-    const idField = config.idField || config.nodeIdField || null
+    const idField =
+        config.featureJoinKey || config.idField || config.nodeIdField || null
     const ids = new Set()
     if (selection.hoveredFeature) {
         const id = getFeatureId(selection.hoveredFeature, idField)
-        if (id != null) ids.add(id)
+        if (id != null) {
+            ids.add(id)
+            const vIdx = selection.hoveredFeature?.properties?._vertexIndex
+            if (vIdx != null) ids.add(`${id}::${vIdx}`)
+        }
     }
     return ids
 }

@@ -35,20 +35,24 @@ const parseCoordProperties = (geojson) => {
             let props = JSON.parse(JSON.stringify(features[i].properties))
             delete props.coord_properties
 
+            let vertexIndex = 0
             F_.coordinateDepthTraversal(
                 features[i].geometry.coordinates,
                 (array) => {
-                    parsedFeatures.push({
+                    const pf = {
                         type: 'Feature',
                         properties: {
                             ...props,
                             ...F_.stitchArrays(coordProps, array),
+                            _vertexIndex: vertexIndex++,
                         },
                         geometry: {
                             type: 'Point',
                             coordinates: array.slice(0, 3),
                         },
-                    })
+                    }
+                    if (features[i].id != null) pf.id = features[i].id
+                    parsedFeatures.push(pf)
                 }
             )
         } else {

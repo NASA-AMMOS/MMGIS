@@ -578,7 +578,7 @@
         "name": "CAS Transect: Epipelagic Deep (50-200m)",
         "depth_zone": "Epipelagic Deep (50-200m)",
         "station_count": 9,
-        "description": "Depth-zone transect of 40 CAS Invertebrate Zoology (CC0 1.0) stations ordered by shore distance, storing per-vertex depth, bathymetry, SST, salinity, and year in coord_properties."
+        "description": "Depth-zone transect of 9 CAS Invertebrate Zoology (CC0 1.0) stations ordered by shore distance, storing per-vertex depth, bathymetry, SST, salinity, and year in coord_properties."
       }
     },
     {
@@ -714,7 +714,7 @@
         "name": "CAS Transect: Mesopelagic (200-1000m)",
         "depth_zone": "Mesopelagic (200-1000m)",
         "station_count": 11,
-        "description": "Depth-zone transect of 40 CAS Invertebrate Zoology (CC0 1.0) stations ordered by shore distance, storing per-vertex depth, bathymetry, SST, salinity, and year in coord_properties."
+        "description": "Depth-zone transect of 11 CAS Invertebrate Zoology (CC0 1.0) stations ordered by shore distance, storing per-vertex depth, bathymetry, SST, salinity, and year in coord_properties."
       }
     },
     {

@@ -1540,7 +1540,7 @@
                   {
                     "field": "arrayProperty",
                     "name": "Array / Row Property",
-                    "description": "Optional property containing an array of row objects per feature (e.g. depth_profile), or $coord_properties to expand Enhanced GeoJSON vertex properties.",
+                    "description": "Optional property containing an array of row objects per feature (e.g. depth_profile), $coord_properties to expand Enhanced GeoJSON vertex properties, or _dataset.results for linked Postgres dataset rows.",
                     "type": "searchdropdown",
                     "optionsFrom": "layerProperties",
                     "width": 6,
@@ -1549,13 +1549,16 @@
                       "equals": "geojson"
                     },
                     "freeSolo": true,
-                    "options": [],
+                    "options": [
+                      "$coord_properties",
+                      "_dataset.results"
+                    ],
                     "noOptionsText": "No properties found - type one"
                   },
                   {
                     "field": "dataset",
                     "name": "Dataset Name",
-                    "description": "Name of the MMGIS Postgres dataset to query via /api/datasets/get.",
+                    "description": "Name of the MMGIS Postgres dataset to query (from Manage Datasets).",
                     "type": "text",
                     "width": 4,
                     "showIf": {
@@ -1601,6 +1604,51 @@
                     }
                   },
                   {
+                    "field": "idField",
+                    "name": "Feature ID Field",
+                    "description": "Optional property/column used to match graph rows back to map features for highlight, brush, and zoom.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "temporalMode",
+                    "name": "Temporal Mode",
+                    "description": "How time-enabled layers filter/plot rows (over-time, range, snapshot, or none).",
+                    "type": "dropdown",
+                    "default": "",
+                    "options": [
+                      { "value": "", "label": "Auto" },
+                      { "value": "over-time", "label": "Over Time" },
+                      { "value": "range", "label": "Time Range" },
+                      { "value": "snapshot", "label": "Snapshot" },
+                      { "value": "none", "label": "None" }
+                    ],
+                    "width": 4
+                  },
+                  {
+                    "field": "endTimeField",
+                    "name": "End Time Field",
+                    "description": "Optional end-time property for interval/snapshot temporal filtering.",
+                    "type": "searchdropdown",
+                    "optionsFrom": "layerProperties",
+                    "width": 4,
+                    "freeSolo": true,
+                    "options": [],
+                    "noOptionsText": "No properties found - type one"
+                  },
+                  {
+                    "field": "enableBrush",
+                    "name": "Enable Drag-Select Brush",
+                    "description": "Enable interactive chart drag-selection brushing synced with the map.",
+                    "type": "switch",
+                    "default": true,
+                    "width": 4
+                  },
+                  {
                     "name": "Field Mappings",
                     "description": "Map data properties to chart axes, series, and encodings.",
                     "type": "subheading",
@@ -1609,7 +1657,7 @@
                   {
                     "field": "xField",
                     "name": "X Axis Field",
-                    "description": "Property name for the X axis. Supports $lon, $lat, $depth, $id, or any feature/row property.",
+                    "description": "Property name for the X axis. Supports $lon, $lat, $depth, $id (GeoJSON/Geodataset), $vertexIndex ($coord_properties), or any feature/row property.",
                     "type": "searchdropdown",
                     "optionsFrom": "layerProperties",
                     "width": 4,
@@ -2453,6 +2501,18 @@
                     "name": "Connecting Feature Display Name Property",
                     "description": "This is a property key within the returned dataset feature properties. This is effectively an optional second-order property key. In the case of multiple dataset row entries being returned, this is useful for users of the UI to be able to distinguish between them. If unset, defaults to the value of 'Connecting Feature Property'.",
                     "type": "text",
+                    "width": 3
+                  },
+                  {
+                    "field": "type",
+                    "name": "Link Type",
+                    "description": "Use 'data' to attach rows under properties._dataset (InfoTool & Viewer graphs) or 'images' to append matching rows to properties.images.",
+                    "type": "dropdown",
+                    "default": "data",
+                    "options": [
+                      { "value": "data", "label": "Data (_dataset)" },
+                      { "value": "images", "label": "Images (properties.images)" }
+                    ],
                     "width": 3
                   }
                 ]

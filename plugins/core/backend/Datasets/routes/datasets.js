@@ -151,8 +151,9 @@ function get(req, res, next) {
           const column = queries[i].column;
           const rowLimit = Math.min(
             Math.max(parseInt(queries[i].limit, 10) || 100, 1),
-            100
+            10000
           );
+          const rowOffset = Math.max(parseInt(queries[i].offset, 10) || 0, 0);
           const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
           const queryPromise = column
             ? sequelize.query(
@@ -160,20 +161,21 @@ function get(req, res, next) {
                   safeTable +
                   ' WHERE "' +
                   Utils.forceAlphaNumUnder(column) +
-                  '"=:search ORDER BY id ASC LIMIT :rowLimit',
+                  '"=:search ORDER BY id ASC LIMIT :rowLimit OFFSET :rowOffset',
                 {
                   replacements: {
                     search: queries[i].search,
                     rowLimit,
+                    rowOffset,
                   },
                 }
               )
             : sequelize.query(
                 "SELECT * FROM " +
                   safeTable +
-                  " ORDER BY id ASC LIMIT :rowLimit",
+                  " ORDER BY id ASC LIMIT :rowLimit OFFSET :rowOffset",
                 {
-                  replacements: { rowLimit },
+                  replacements: { rowLimit, rowOffset },
                 }
               );
           queryPromise
@@ -392,31 +394,39 @@ router.post("/search", authorize("data.datasets.read"), function (req, res, next
   Datasets.findOne({ where: { name: req.body.layer } })
     .then((result) => {
       if (result) {
-        let table = result.dataValues.table;
+        const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
+        const safeKey = Utils.forceAlphaNumUnder(req.body.key || "");
+        const rowLimit = Math.min(
+          Math.max(parseInt(req.body.limit, 10) || 5000, 1),
+          10000
+        );
+        if (!safeKey) {
+          res.send({
+            status: "failure",
+            message: "Missing search key.",
+          });
+          return null;
+        }
 
         sequelize
           .query(
-            "SELECT properties, ST_AsGeoJSON(geom) FROM " +
-              Utils.forceAlphaNumUnder(table) +
-              " WHERE properties ->> :key = :value;",
+            "SELECT * FROM " +
+              safeTable +
+              ' WHERE "' +
+              safeKey +
+              '" = :value ORDER BY id ASC LIMIT :rowLimit;',
             {
               replacements: {
-                key: req.body.key,
-                value: req.body.value.replace(/[`;'"]/gi, ""),
+                value:
+                  req.body.value != null ? String(req.body.value) : "",
+                rowLimit,
               },
             }
           )
           .then(([results]) => {
-            let r = [];
-            for (let i = 0; i < results.length; i++) {
-              let feature = JSON.parse(results[i].st_asgeojson);
-              feature.properties = results[i].properties;
-              r.push(feature);
-            }
-
             res.send({
               status: "success",
-              body: r,
+              body: results || [],
             });
 
             return null;

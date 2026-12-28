@@ -1314,4 +1314,145 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             'Low',
         ])
     })
+
+    test('$coord_properties uses per-vertex IDs and filters viewport by vertex coordinates', async () => {
+        const transect = {
+            type: 'Feature',
+            id: 't1',
+            geometry: {
+                type: 'LineString',
+                coordinates: [
+                    [-122.5, 37.8, -10],
+                    [-122.9, 37.6, -50],
+                ],
+            },
+            properties: {
+                zone: 'Shallow',
+                coord_properties: {
+                    depth_m: [10, 50],
+                    sst_c: [14.2, 11.8],
+                },
+            },
+        }
+        const rows = featuresToRows([transect], {
+            arrayProperty: '$coord_properties',
+            idField: 'zone',
+        })
+        expect(rows.length).toBe(2)
+        expect(rows[0].featureId).toBe('Shallow::0')
+        expect(rows[0].parentFeatureId).toBe('Shallow')
+        expect(rows[0].vertexIndex).toBe(0)
+        expect(rows[1].featureId).toBe('Shallow::1')
+
+        const acquired = await acquireGraphData(
+            {
+                source: 'geojson',
+                scope: 'viewport',
+                arrayProperty: '$coord_properties',
+                idField: 'zone',
+            },
+            {
+                layerFeatures: [transect],
+                bounds: {
+                    west: -122.6,
+                    east: -122.4,
+                    south: 37.7,
+                    north: 37.9,
+                },
+            }
+        )
+        expect(acquired.rows.length).toBe(1)
+        expect(acquired.rows[0].featureId).toBe('Shallow::0')
+        expect(acquired.totalCount).toBe(2)
+    })
+
+    test('dataset adapter caches download, skips empty viewport, maps featureJoinKey, and inspects dataset columns', async () => {
+        let fetchCount = 0
+        const mockFetch = async (url) => {
+            fetchCount++
+            if (url.includes('/api/datasets/download')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        status: 'success',
+                        body: [
+                            { phylum_col: 'Mollusca', depth_m: 12, sst_c: 13.5 },
+                            { phylum_col: 'Arthropoda', depth_m: 45, sst_c: 11.2 },
+                        ],
+                    }),
+                }
+            }
+            return { ok: true, json: async () => ({ status: 'success', body: [] }) }
+        }
+        const datasetCache = new Map()
+        const features = [
+            {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: [-122.5, 37.8] },
+                properties: { station_phylum: 'Mollusca' },
+            },
+        ]
+        const config = {
+            source: 'dataset',
+            scope: 'viewport',
+            dataset: 'cas_ds',
+            joinKey: 'phylum_col',
+            featureJoinKey: 'station_phylum',
+        }
+
+        // Empty viewport -> 0 fetches
+        const emptyRes = await acquireGraphData(config, {
+            layerFeatures: features,
+            bounds: { west: 0, east: 1, south: 0, north: 1 },
+            fetchFn: mockFetch,
+            datasetCache,
+        })
+        expect(fetchCount).toBe(0)
+        expect(emptyRes.rows.length).toBe(0)
+
+        // Matching viewport -> 1 fetch, cached on second call
+        const vp = { west: -123, east: -122, south: 37, north: 38 }
+        const res1 = await acquireGraphData(config, {
+            layerFeatures: features,
+            bounds: vp,
+            fetchFn: mockFetch,
+            datasetCache,
+        })
+        expect(fetchCount).toBe(1)
+        expect(res1.rows.length).toBe(1)
+        expect(res1.rows[0].featureId).toBe('Mollusca')
+        expect(res1.totalCount).toBe(2)
+        expect(res1.allRows.length).toBe(2)
+
+        const res2 = await acquireGraphData(config, {
+            layerFeatures: features,
+            bounds: vp,
+            fetchFn: mockFetch,
+            datasetCache,
+        })
+        expect(fetchCount).toBe(1)
+        expect(res2.rows.length).toBe(1)
+
+        // inspectLayerFields uses datasetRows when source === 'dataset'
+        const inspected = inspectLayerFields(features, null, {
+            source: 'dataset',
+            datasetRows: res1.allRows,
+        })
+        expect(inspected.numeric).toContain('depth_m')
+        expect(inspected.numeric).toContain('sst_c')
+        expect(inspected.numeric).not.toContain('$lon')
+
+        // buildDefaultConfigForType preserves join keys across chart-type switches
+        const switched = buildDefaultConfigForType('bar', inspected, {
+            chartType: 'scatter',
+            source: 'dataset',
+            dataset: 'cas_ds',
+            joinKey: 'phylum_col',
+            featureJoinKey: 'station_phylum',
+            idField: 'phylum_col',
+        })
+        expect(switched.joinKey).toBe('phylum_col')
+        expect(switched.featureJoinKey).toBe('station_phylum')
+        expect(switched.idField).toBe('phylum_col')
+    })
 })

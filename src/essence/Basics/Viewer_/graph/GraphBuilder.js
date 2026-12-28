@@ -84,19 +84,28 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
         }
     }
 
-    const hasDatasetLinksConfig =
-        Array.isArray(layerData?.variables?.datasetLinks) &&
-        layerData.variables.datasetLinks.length > 0
+    const dataLinks = Array.isArray(layerData?.variables?.datasetLinks)
+        ? layerData.variables.datasetLinks.filter(
+              (dl) => dl?.dataset && dl?.type !== 'images'
+          )
+        : []
+    const hasDatasetLinksConfig = dataLinks.length > 0
+    const providedDatasetRows = Array.isArray(options?.datasetRows)
+        ? options.datasetRows
+        : null
+    const hasProvidedDatasetRows =
+        Boolean(providedDatasetRows && providedDatasetRows.length > 0)
 
-    if (hasDatasetRows || hasDatasetLinksConfig) {
-        const dsLabel = hasDatasetRows
-            ? 'Linked Dataset (loaded)'
-            : 'Linked Dataset (click a feature)'
+    if (hasDatasetRows || hasDatasetLinksConfig || hasProvidedDatasetRows) {
+        const dsLabel =
+            hasDatasetRows || hasProvidedDatasetRows
+                ? 'Linked Dataset (loaded)'
+                : 'Linked Dataset (click a feature)'
         rowSources.push({
             id: '_dataset.results',
             label: dsLabel,
             kind: 'dataset',
-            populated: hasDatasetRows,
+            populated: hasDatasetRows || hasProvidedDatasetRows,
         })
     }
     if (hasGeodatasetRows) {
@@ -130,8 +139,20 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
     let hasZ = false
     const parentKeys = new Set()
 
+    const isDatasetSource = options?.source === 'dataset'
     const propObjects = []
-    if (arrayProperty) {
+    if (
+        (isDatasetSource ||
+            (arrayProperty === '_dataset.results' && !hasDatasetRows)) &&
+        hasProvidedDatasetRows
+    ) {
+        for (const row of providedDatasetRows.slice(0, 400)) {
+            const vals = row?.values && typeof row.values === 'object' ? row.values : row
+            if (vals && typeof vals === 'object') {
+                propObjects.push(vals)
+            }
+        }
+    } else if (arrayProperty) {
         for (const f of sample.slice(0, 20)) {
             if (f?.properties && typeof f.properties === 'object') {
                 Object.keys(f.properties).forEach((k) => parentKeys.add(k))
@@ -172,7 +193,8 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
                 key.startsWith('$') ||
                 key === 'images' ||
                 key === 'style' ||
-                key === 'coord_properties'
+                key === 'coord_properties' ||
+                (isDatasetSource && key === 'id')
             ) {
                 continue
             }
@@ -257,8 +279,8 @@ export function inspectLayerFields(features = [], layerData = null, options = {}
     }
     categorical.sort((a, b) => catRank(a) - catRank(b))
 
-    const virtual = ['$lon', '$lat']
-    if (hasZ) virtual.push('$depth')
+    const virtual = isDatasetSource ? [] : ['$lon', '$lat']
+    if (!isDatasetSource && hasZ) virtual.push('$depth')
     if (arrayProperty === '$coord_properties') virtual.push('$vertexIndex')
 
     const all = [
@@ -497,6 +519,10 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
             'source',
             'dataset',
             'geodataset',
+            'joinKey',
+            'featureJoinKey',
+            'idField',
+            'nodeIdField',
             'layer',
             'layers',
             'arrayProperty',

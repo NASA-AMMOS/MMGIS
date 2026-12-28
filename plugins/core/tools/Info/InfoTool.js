@@ -537,12 +537,16 @@ var InfoTool = {
         if (InfoTool.hasDataset) {
             $('#infoToolSelectedDataset').css('display', 'inherit')
             const datasetNames = []
-            props._dataset.results.forEach((d) => {
-                let name = F_.getIn(d, props._dataset.prop.split('.'))
+            props._dataset.results.forEach((d, idx) => {
+                const propKey = props._dataset.prop || ''
+                const name = propKey
+                    ? F_.getIn(d, propKey.split('.'))
+                    : undefined
                 if (name != null)
                     datasetNames.push(
-                        `${props._dataset.prop.split('.').slice(-1)}: ${name}`
+                        `${propKey.split('.').slice(-1)}: ${name}`
                     )
+                else datasetNames.push(`Row ${idx + 1}`)
             })
             $('#infoToolSelectedDatasetDropdown').html(
                 Dropy.construct(

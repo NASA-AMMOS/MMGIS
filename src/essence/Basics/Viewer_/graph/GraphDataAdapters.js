@@ -401,7 +401,16 @@ export function featuresToRows(features, config = {}) {
                         }
                     }
                 }
-                rows.push({ values, feature, featureId, mapColor })
+                const vertexFeatureId =
+                    featureId != null ? `${featureId}::${j}` : `v::${j}`
+                rows.push({
+                    values,
+                    feature,
+                    featureId: vertexFeatureId,
+                    parentFeatureId: featureId,
+                    vertexIndex: j,
+                    mapColor,
+                })
             }
         } else if (arrayProp) {
             const arr = getProp(enrichedProps, arrayProp)
@@ -656,7 +665,48 @@ export async function acquireGraphData(config = {}, ctx = {}) {
     }
 
     if (source === 'geojson') {
-        const rawRows = featuresToRows(scopedFeatures, config)
+        if (
+            config.arrayProperty === '_dataset.results' &&
+            scope !== 'feature' &&
+            Array.isArray(ctx.datasetLinks)
+        ) {
+            const dataLink = ctx.datasetLinks.find(
+                (dl) => dl?.dataset && dl?.type !== 'images'
+            )
+            if (dataLink) {
+                return acquireGraphData(
+                    {
+                        ...config,
+                        source: 'dataset',
+                        dataset: dataLink.dataset,
+                        joinKey: config.joinKey || dataLink.column,
+                        featureJoinKey:
+                            config.featureJoinKey || dataLink.prop,
+                        idField: config.idField || dataLink.column,
+                        arrayProperty: undefined,
+                    },
+                    ctx
+                )
+            }
+        }
+        let rawRows = featuresToRows(scopedFeatures, config)
+        if (
+            config.arrayProperty === '$coord_properties' &&
+            scope === 'viewport' &&
+            ctx.bounds
+        ) {
+            rawRows = rawRows.filter((r) => {
+                const lon = r?.values?.$lon
+                const lat = r?.values?.$lat
+                if (typeof lon !== 'number' || typeof lat !== 'number') {
+                    return false
+                }
+                return geometryIntersectsBounds(
+                    { type: 'Point', coordinates: [lon, lat] },
+                    ctx.bounds
+                )
+            })
+        }
         const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
         const allRows =
             scope === 'viewport' && Array.isArray(ctx.layerFeatures)
@@ -666,7 +716,11 @@ export async function acquireGraphData(config = {}, ctx = {}) {
                       ctx.timeState
                   )
                 : null
-        const totalCount = allRows ? allRows.length : (ctx.layerFeatures || []).length || rows.length
+        const totalCount = allRows
+            ? allRows.length
+            : config.arrayProperty === '$coord_properties'
+              ? rows.length
+              : (ctx.layerFeatures || []).length || rows.length
         if (config.hierarchyFields) {
             const root = buildHierarchyFromRows(rows, config)
             return { kind: 'tree', root, rows, allRows, totalCount }
@@ -676,37 +730,93 @@ export async function acquireGraphData(config = {}, ctx = {}) {
 
     if (source === 'dataset') {
         if (scope === 'feature' && !ctx.activeFeature) {
-            return { kind: 'table', rows: [] }
+            return { kind: 'table', rows: [], totalCount: 0 }
         }
         if (!fetchFn) {
             throw new Error('fetch is not available for dataset acquisition')
         }
-        const datasetName = config.dataset || config.sourceLayer
+        const matchedLink = Array.isArray(ctx.datasetLinks)
+            ? ctx.datasetLinks.find(
+                  (dl) =>
+                      dl?.dataset &&
+                      dl?.type !== 'images' &&
+                      (!config.dataset || dl.dataset === config.dataset)
+              )
+            : null
+        const datasetName =
+            config.dataset || config.sourceLayer || matchedLink?.dataset
         if (!datasetName) {
-            return { kind: 'table', rows: [] }
+            return { kind: 'table', rows: [], totalCount: 0 }
         }
 
-        let payload
-        if (scope === 'feature' && ctx.activeFeature && config.joinKey) {
-            const featureKey = config.featureJoinKey || config.joinKey
+        const layerFeatures = Array.isArray(ctx.layerFeatures)
+            ? ctx.layerFeatures
+            : []
+        const datasetJoinKey =
+            config.joinKey || matchedLink?.column || null
+        const featureJoinKey =
+            config.featureJoinKey ||
+            matchedLink?.prop ||
+            datasetJoinKey ||
+            null
+
+        let inViewJoinValues = null
+        if (scope === 'viewport' && ctx.bounds && layerFeatures.length > 0) {
+            const inViewFeatures = layerFeatures.filter((f) =>
+                geometryIntersectsBounds(f?.geometry, ctx.bounds)
+            )
+            if (inViewFeatures.length === 0 || !featureJoinKey) {
+                return { kind: 'table', rows: [], totalCount: 0 }
+            }
+            inViewJoinValues = new Set()
+            for (const f of inViewFeatures) {
+                const jv = getProp(f?.properties, featureJoinKey)
+                if (jv != null) inViewJoinValues.add(String(jv))
+            }
+            if (inViewJoinValues.size === 0) {
+                return { kind: 'table', rows: [], totalCount: 0 }
+            }
+        }
+
+        const dsCache = ctx.datasetCache instanceof Map ? ctx.datasetCache : null
+        let rawBody = null
+        if (scope === 'feature' && ctx.activeFeature && datasetJoinKey) {
+            const featureKey = featureJoinKey || datasetJoinKey
             const value = getProp(ctx.activeFeature.properties, featureKey)
             if (value == null) {
-                return { kind: 'table', rows: [] }
+                return { kind: 'table', rows: [], totalCount: 0 }
             }
-            const res = await fetchFn(`${rootPath}/api/datasets/search`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify({
-                    layer: datasetName,
-                    key: config.joinKey,
-                    value: String(value),
-                }),
-            })
-            if (!res.ok) {
-                throw new Error(`Dataset search failed (${res.status})`)
+            const targetStr = String(value)
+            if (dsCache && dsCache.has(datasetName)) {
+                rawBody = dsCache
+                    .get(datasetName)
+                    .filter((item) => {
+                        const vals = item?.properties ? item.properties : item || {}
+                        const jv = getProp(vals, datasetJoinKey)
+                        return jv != null && String(jv) === targetStr
+                    })
+            } else {
+                const res = await fetchFn(`${rootPath}/api/datasets/search`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        layer: datasetName,
+                        key: datasetJoinKey,
+                        value: targetStr,
+                    }),
+                })
+                if (!res.ok) {
+                    throw new Error(`Dataset search failed (${res.status})`)
+                }
+                const payload = await res.json()
+                if (payload?.status !== 'success' || !Array.isArray(payload.body)) {
+                    return { kind: 'table', rows: [], totalCount: 0 }
+                }
+                rawBody = payload.body
             }
-            payload = await res.json()
+        } else if (dsCache && dsCache.has(datasetName)) {
+            rawBody = dsCache.get(datasetName)
         } else {
             const url = `${rootPath}/api/datasets/download?layer=${encodeURIComponent(
                 datasetName
@@ -715,26 +825,13 @@ export async function acquireGraphData(config = {}, ctx = {}) {
             if (!res.ok) {
                 throw new Error(`Dataset download failed (${res.status})`)
             }
-            payload = await res.json()
+            const payload = await res.json()
+            if (payload?.status !== 'success' || !Array.isArray(payload.body)) {
+                return { kind: 'table', rows: [], totalCount: 0 }
+            }
+            rawBody = payload.body
+            if (dsCache) dsCache.set(datasetName, rawBody)
         }
-
-        if (payload?.status !== 'success' || !Array.isArray(payload.body)) {
-            return { kind: 'table', rows: [] }
-        }
-
-        const layerFeatures = Array.isArray(ctx.layerFeatures)
-            ? ctx.layerFeatures
-            : []
-        const matchedLink = Array.isArray(ctx.datasetLinks)
-            ? ctx.datasetLinks.find((dl) => dl?.dataset === datasetName)
-            : null
-        const datasetJoinKey =
-            config.joinKey || matchedLink?.column || null
-        const featureJoinKey =
-            config.featureJoinKey ||
-            matchedLink?.prop ||
-            datasetJoinKey ||
-            null
 
         const featureByJoinVal = new Map()
         if (featureJoinKey && layerFeatures.length > 0) {
@@ -746,48 +843,27 @@ export async function acquireGraphData(config = {}, ctx = {}) {
             }
         }
 
-        let inViewJoinValues = null
-        if (scope === 'viewport' && ctx.bounds && layerFeatures.length > 0) {
-            const inViewFeatures = layerFeatures.filter((f) =>
-                geometryIntersectsBounds(f?.geometry, ctx.bounds)
-            )
-            if (inViewFeatures.length === 0) {
-                return { kind: 'table', rows: [] }
-            }
-            if (featureJoinKey) {
-                inViewJoinValues = new Set()
-                for (const f of inViewFeatures) {
-                    const jv = getProp(f?.properties, featureJoinKey)
-                    if (jv != null) inViewJoinValues.add(String(jv))
-                }
-            }
-        }
-
         const activeMapColor =
-            ctx.activeFeature?._mapColor ||
-            ctx.activeFeature?.properties?.style?.fillColor ||
-            ctx.activeFeature?.properties?.style?.color ||
-            null
-        const rawRows = []
-        for (let idx = 0; idx < payload.body.length; idx++) {
-            const item = payload.body[idx]
+            scope === 'feature'
+                ? ctx.activeFeature?._mapColor ||
+                  ctx.activeFeature?.properties?.style?.fillColor ||
+                  ctx.activeFeature?.properties?.style?.color ||
+                  null
+                : null
+
+        const buildDatasetRow = (item, idx) => {
             const values = item?.properties ? item.properties : item || {}
             const joinVal =
                 datasetJoinKey != null
                     ? getProp(values, datasetJoinKey)
                     : null
-            if (inViewJoinValues) {
-                if (joinVal == null || !inViewJoinValues.has(String(joinVal))) {
-                    continue
-                }
-            }
             const linkedFeature =
                 item?.type === 'Feature'
                     ? item
                     : (joinVal != null
                           ? featureByJoinVal.get(String(joinVal))
                           : null) ||
-                      ctx.activeFeature ||
+                      (scope === 'feature' ? ctx.activeFeature : null) ||
                       null
             const rowMapColor =
                 linkedFeature?._mapColor ||
@@ -797,15 +873,43 @@ export async function acquireGraphData(config = {}, ctx = {}) {
             const idVal =
                 getProp(values, config.idField) ??
                 (datasetJoinKey ? joinVal : null)
-            rawRows.push({
+            return {
                 values,
                 feature: linkedFeature,
                 featureId: idVal != null ? String(idVal) : String(idx),
                 ...(rowMapColor ? { mapColor: rowMapColor } : {}),
-            })
+            }
         }
-        const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
-        return { kind: 'table', rows }
+
+        const allRawRows = []
+        const filteredRawRows = []
+        for (let idx = 0; idx < rawBody.length; idx++) {
+            const item = rawBody[idx]
+            const values = item?.properties ? item.properties : item || {}
+            const joinVal =
+                datasetJoinKey != null
+                    ? getProp(values, datasetJoinKey)
+                    : null
+            const row = buildDatasetRow(item, idx)
+            if (scope === 'viewport') allRawRows.push(row)
+            if (inViewJoinValues) {
+                if (joinVal == null || !inViewJoinValues.has(String(joinVal))) {
+                    continue
+                }
+            }
+            filteredRawRows.push(row)
+        }
+        const rows = applyTemporalFilter(filteredRawRows, config, ctx.timeState)
+        const allRows =
+            scope === 'viewport'
+                ? applyTemporalFilter(allRawRows, config, ctx.timeState)
+                : null
+        const totalCount = allRows ? allRows.length : rawBody.length
+        if (config.hierarchyFields) {
+            const root = buildHierarchyFromRows(rows, config)
+            return { kind: 'tree', root, rows, allRows, totalCount }
+        }
+        return { kind: 'table', rows, allRows, totalCount }
     }
 
     if (source === 'geodataset') {
@@ -824,7 +928,12 @@ export async function acquireGraphData(config = {}, ctx = {}) {
         const features = Array.isArray(geojson?.features) ? geojson.features : []
         const rawRows = featuresToRows(features, config)
         const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
-        return { kind: 'table', rows }
+        const totalCount = rows.length
+        if (config.hierarchyFields) {
+            const root = buildHierarchyFromRows(rows, config)
+            return { kind: 'tree', root, rows, totalCount }
+        }
+        return { kind: 'table', rows, totalCount }
     }
 
     return { kind: 'table', rows: [] }

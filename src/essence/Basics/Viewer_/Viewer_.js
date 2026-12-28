@@ -269,7 +269,7 @@ function createHostApi() {
                 Viewer_.changeImages(feature, layer)
             }
         },
-        openGraphEditor: (item, onLiveChange, onClose) => {
+        openGraphEditor: (item, onLiveChange, onClose, extraOpts) => {
             if (isBuilderOpen()) {
                 closeBuilderOverlay()
                 return
@@ -281,6 +281,7 @@ function createHostApi() {
                 initialConfig: item?.config || null,
                 isEditMode: true,
                 isCustomGraph: Boolean(item?.custom),
+                datasetRows: extraOpts?.datasetRows || null,
                 resetVersion: item?._resetSeq || 0,
                 onLiveChange,
                 onClose,
@@ -343,7 +344,10 @@ function createHostApi() {
             if (graphId === `custom-${layerName}` || sessionCustomGraphs.has(layerName)) {
                 const allVec = collectMissionVectorLayers()
                 const layerEntry = allVec.find((l) => l.name === layerName)
-                const fieldInfo = inspectLayerFields(layerEntry?.features || [])
+                const fieldInfo = inspectLayerFields(
+                    layerEntry?.features || [],
+                    layerData
+                )
                 const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
                     chartType: 'scatter',
                 }
@@ -544,6 +548,35 @@ async function zoomToLayerExtent(layerName, layerData) {
     try {
         if (typeof rendered?.getBounds === 'function') {
             const b = rendered.getBounds()
+            if (b && typeof b.isValid === 'function' && b.isValid()) {
+                map.fitBounds(b, { padding: [32, 32], maxZoom: 15 })
+                return
+            }
+        }
+    } catch (e) {}
+    try {
+        const atts =
+            L_.layers?.attachments?.[layerName] ||
+            (uuid ? L_.layers?.attachments?.[uuid] : null)
+        if (atts && typeof atts === 'object') {
+            for (const att of Object.values(atts)) {
+                if (typeof att?.layer?.getBounds === 'function') {
+                    const b = att.layer.getBounds()
+                    if (b && typeof b.isValid === 'function' && b.isValid()) {
+                        map.fitBounds(b, { padding: [32, 32], maxZoom: 15 })
+                        return
+                    }
+                }
+            }
+        }
+    } catch (e) {}
+    try {
+        if (
+            rendered?._sourceGeoJSON &&
+            typeof window !== 'undefined' &&
+            window.L?.geoJson
+        ) {
+            const b = window.L.geoJson(rendered._sourceGeoJSON).getBounds()
             if (b && typeof b.isValid === 'function' && b.isValid()) {
                 map.fitBounds(b, { padding: [32, 32], maxZoom: 15 })
                 return
@@ -862,7 +895,10 @@ async function openCustomGraphForLayer(layerName, opts = {}) {
     const layerEntry = allVec.find((l) => l.name === layerName)
     let customItem = sessionCustomGraphs.get(layerName)
     if (!customItem) {
-        const fieldInfo = inspectLayerFields(layerEntry?.features || [])
+        const fieldInfo = inspectLayerFields(
+            layerEntry?.features || [],
+            layerData
+        )
         const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
             chartType: 'scatter',
         }
@@ -1078,6 +1114,7 @@ function openBuilderOverlay(opts = {}) {
         featureLayerName: activeFeatLayerName,
         isEditMode,
         isCustomGraph: Boolean(opts.isCustomGraph),
+        datasetRows: opts.datasetRows || null,
         resetVersion: opts.resetVersion || 0,
         onClose: opts.onClose,
         onEnsureLayerLoaded: async (layerName) => {

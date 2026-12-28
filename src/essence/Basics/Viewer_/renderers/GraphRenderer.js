@@ -25,7 +25,19 @@ const layerSelectionStore = new Map() // layerName -> Set<string> (persists brus
 
 function hasPerFeatureSeriesData(feature, config = {}) {
     if (!feature) return false
-    if (config.arrayProperty || config.expandCoordProperties || config.dataUrl) {
+    if (
+        config.arrayProperty ||
+        config.expandCoordProperties ||
+        config.dataUrl ||
+        config.source === 'dataset' ||
+        config.source === 'geodataset'
+    ) {
+        return true
+    }
+    if (
+        Array.isArray(feature.properties?._dataset?.results) &&
+        feature.properties._dataset.results.length > 0
+    ) {
         return true
     }
     if (
@@ -340,6 +352,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let activeFeature = null
     let hoveredFeature = null
     let brushedIds = new Set()
+    let brushedRowFilter = null
+    let brushedPointCount = 0
     let clearingSelection = false
     let clearSuppressTimer = null
     let hoverHighlightActive = false
@@ -347,6 +361,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     const dimmedSublayers = new Map()
     let requestToken = 0
     let moveEndHandler = null
+    let moveEndDebounceTimer = null
     let mapResizeObserver = null
     let timeUIObserver = null
     let timeUIResizeObserver = null
@@ -356,6 +371,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let themeObserver = null
     let layerDataUpdatedHandler = null
     const treeCache = new Map()
+    const datasetCache = new Map()
 
     function activateBrushCursor(enabled) {
         if (!chart) return
@@ -557,6 +573,11 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 'source',
                 'dataset',
                 'geodataset',
+                'joinKey',
+                'featureJoinKey',
+                'idField',
+                'nodeIdField',
+                'arrayProperty',
                 'layer',
                 'layers',
                 'subtitle',
@@ -603,14 +624,21 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             setupListeners(currentItem.config)
             loadAndRender()
         }
+        const editorExtra =
+            currentItem?.config?.source === 'dataset' &&
+            Array.isArray(currentData?.rows) &&
+            currentData.rows.length > 0
+                ? { datasetRows: currentData.rows }
+                : null
         if (opts.forceReopen && hostApi?.isGraphEditorOpen?.()) {
             // Toggle closed then immediately reopen so the editor syncs to the restored preset config
-            hostApi.openGraphEditor(currentItem, applyConfig, () => {})
+            hostApi.openGraphEditor(currentItem, applyConfig, () => {}, editorExtra)
         }
         hostApi.openGraphEditor(
             currentItem,
             applyConfig,
-            () => updateActionBar()
+            () => updateActionBar(),
+            editorExtra
         )
         updateActionBar()
     }
@@ -688,21 +716,65 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
     function findLayersByIds(layerName, idSet) {
         const group = getLeafletLayerGroup(layerName)
-        if (!group) return { matched: [], all: [] }
+        const uuid =
+            typeof L_.asLayerUUID === 'function'
+                ? L_.asLayerUUID(layerName) || layerName
+                : layerName
+        const layerData =
+            L_.layers?.data?.[layerName] || L_.layers?.data?.[uuid] || null
         const config = currentItem?.config || {}
-        const idField = config.nodeIdField || config.idField || null
+        const dataLinks = Array.isArray(layerData?.variables?.datasetLinks)
+            ? layerData.variables.datasetLinks
+            : []
+        const matchedLink = dataLinks.find(
+            (dl) =>
+                dl?.dataset &&
+                dl?.type !== 'images' &&
+                (!config.dataset || dl.dataset === config.dataset)
+        )
+        const idField =
+            config.nodeIdField ||
+            config.featureJoinKey ||
+            matchedLink?.prop ||
+            config.idField ||
+            null
+        const coordAttLayer =
+            L_.layers?.attachments?.[layerName]?.coordinate_markers?.layer ||
+            L_.layers?.attachments?.[uuid]?.coordinate_markers?.layer ||
+            null
+
         const matched = []
         const all = []
-        walkFeatureSublayers(group, (sub) => {
-            all.push(sub)
-            if (!idSet || idSet.size === 0) return
-            const val = idField
-                ? getProp(sub.feature.properties, idField) ?? getFeatureId(sub.feature, idField)
-                : getFeatureId(sub.feature, idField)
-            if (val != null && idSet.has(String(val))) {
-                matched.push(sub)
-            }
-        })
+        const collectFrom = (targetGroup) => {
+            if (!targetGroup) return
+            walkFeatureSublayers(targetGroup, (sub) => {
+                all.push(sub)
+                if (!idSet || idSet.size === 0) return
+                const val = idField
+                    ? getProp(sub.feature.properties, idField) ??
+                      getFeatureId(sub.feature, idField)
+                    : getFeatureId(sub.feature, idField)
+                if (val == null) return
+                const valStr = String(val)
+                const vIdx = sub.feature?.properties?._vertexIndex
+                if (
+                    (vIdx != null && idSet.has(`${valStr}::${vIdx}`)) ||
+                    idSet.has(valStr)
+                ) {
+                    matched.push(sub)
+                }
+            })
+        }
+
+        if (config.arrayProperty === '$coord_properties' && coordAttLayer) {
+            collectFrom(coordAttLayer)
+        }
+        if (all.length === 0 && group) {
+            collectFrom(group)
+        }
+        if (all.length === 0 && coordAttLayer) {
+            collectFrom(coordAttLayer)
+        }
         return { matched, all }
     }
 
@@ -806,8 +878,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
     }
 
-    function handleBrushSelection(ids) {
+    function handleBrushSelection(ids, rowFilter = null, pointCount = 0) {
         brushedIds = new Set(ids)
+        brushedRowFilter = rowFilter
+        brushedPointCount = pointCount || 0
         const layerName = getCurrentLayerName()
         if (layerName) {
             if (brushedIds.size > 0) {
@@ -832,6 +906,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
         const layerName = getCurrentLayerName()
         brushedIds = new Set()
+        brushedRowFilter = null
+        brushedPointCount = 0
         if (layerName) {
             layerSelectionStore.delete(layerName)
         }
@@ -884,12 +960,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             if (!batch || !Array.isArray(batch.selected)) return
             const opt = chart.getOption()
             const ids = new Set()
+            const brushedDatums = []
             let hasAnyArea = Array.isArray(batch.areas) && batch.areas.length > 0
             if (hasAnyArea) {
                 for (const sel of batch.selected) {
                     const seriesData = opt?.series?.[sel.seriesIndex]?.data || []
                     for (const dataIdx of sel.dataIndex || []) {
                         const datum = seriesData[dataIdx]
+                        if (datum) brushedDatums.push(datum)
                         if (datum?.featureId != null) ids.add(String(datum.featureId))
                         if (Array.isArray(datum?.featureIds)) {
                             for (const fid of datum.featureIds) {
@@ -899,7 +977,35 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                     }
                 }
             }
-            handleBrushSelection(ids)
+            let rowFilter = null
+            if (brushedDatums.length > 0 && Array.isArray(currentData?.rows)) {
+                const cfg = currentItem?.config || {}
+                const xKey = cfg.xField
+                const yKey = cfg.yField
+                const exactCoords = new Set()
+                let hasXYCoords = false
+                if (xKey && yKey) {
+                    for (const d of brushedDatums) {
+                        if (Array.isArray(d.value) && d.value.length >= 2) {
+                            exactCoords.add(`${d.featureId ?? ''}::${d.value[0]}::${d.value[1]}`)
+                            hasXYCoords = true
+                        }
+                    }
+                }
+                if (hasXYCoords) {
+                    rowFilter = (r) => {
+                        const rx = Number(getProp(r.values, xKey))
+                        const ry = Number(getProp(r.values, yKey))
+                        return (
+                            exactCoords.has(`${r.featureId ?? ''}::${rx}::${ry}`) ||
+                            exactCoords.has(
+                                `${r.featureId ?? ''}::${getProp(r.values, xKey)}::${getProp(r.values, yKey)}`
+                            )
+                        )
+                    }
+                }
+            }
+            handleBrushSelection(ids, rowFilter, brushedDatums.length)
         })
         chart.on('axisareaselected', () => {
             if (clearingSelection || !chart || !currentData?.rows?.length) return
@@ -1095,7 +1201,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             typeof currentData.totalCount === 'number' && currentData.totalCount > 0
                 ? currentData.totalCount
                 : shownCount
-        const selectedCount = brushedIds.size
+        const selectedCount =
+            brushedRowFilter && brushedPointCount > 0
+                ? brushedPointCount
+                : brushedIds.size
 
         if (selectedCount === 0 && !mapFocusActive) {
             if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
@@ -1207,7 +1316,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                     const exportRows =
                         brushedIds.size > 0
                             ? currentData.rows.filter((r) =>
-                                  brushedIds.has(String(r.featureId))
+                                  brushedRowFilter
+                                      ? brushedRowFilter(r)
+                                      : brushedIds.has(String(r.featureId))
                               )
                             : currentData.rows
                     const csv = rowsToCsv(exportRows, currentItem?.config || {})
@@ -1370,18 +1481,26 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 ? { ...activeFeature, _coord_properties: activeGlobalCoordProps }
                 : activeFeature
 
+        const layerUuid =
+            typeof L_.asLayerUUID === 'function'
+                ? L_.asLayerUUID(layerName) || layerName
+                : layerName
+        const layerDatasetLinks =
+            L_.layers?.data?.[layerName]?.variables?.datasetLinks ||
+            L_.layers?.data?.[layerUuid]?.variables?.datasetLinks ||
+            null
+
         hostApi?.setLoading('Loading', true)
         try {
             const data = await acquireGraphData(config, {
                 activeFeature: enrichedActiveFeature,
                 layerFeatures: getLeafletLayerFeatures(layerName),
-                datasetLinks:
-                    L_.layers?.data?.[layerName]?.variables?.datasetLinks ||
-                    null,
+                datasetLinks: layerDatasetLinks,
                 bounds,
                 timeState,
                 rootPath,
                 treeCache,
+                datasetCache,
                 resolveUrl: resolveMissionUrl,
             })
             if (token !== requestToken) return
@@ -1410,6 +1529,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
         if (TimeControl?.unsubscribe) {
             TimeControl.unsubscribe(timeSubscriptionId)
+        }
+        if (moveEndDebounceTimer) {
+            clearTimeout(moveEndDebounceTimer)
+            moveEndDebounceTimer = null
         }
         const map = hostApi?.getMap()?.map
         if (map && moveEndHandler) {
@@ -1464,7 +1587,15 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const map = hostApi?.getMap()?.map
         if (config.scope === 'viewport' && map) {
             moveEndHandler = () => {
-                loadAndRender()
+                if (config.source === 'dataset') {
+                    if (moveEndDebounceTimer) clearTimeout(moveEndDebounceTimer)
+                    moveEndDebounceTimer = setTimeout(() => {
+                        moveEndDebounceTimer = null
+                        loadAndRender()
+                    }, 120)
+                } else {
+                    loadAndRender()
+                }
             }
             map.on('moveend', moveEndHandler)
             map.on('zoomend', moveEndHandler)
@@ -1608,10 +1739,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const feat = layer?.feature || null
         if (!feat) return
         const layerName = getCurrentLayerName()
+        const normLayer = (n) =>
+            typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(n) || n : n
         if (
             layerName &&
             layer?.options?.layerName &&
-            layer.options.layerName !== layerName
+            normLayer(layer.options.layerName) !== normLayer(layerName)
         ) {
             return
         }
