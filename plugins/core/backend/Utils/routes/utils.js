@@ -55,7 +55,7 @@ const proj4 = require("proj4");
 const Sequelize = require("sequelize");
 const { sequelizeSTAC } = require("../../../../../API/connection");
 const logger = require("../../../../../API/logger");
-const { apilimiter, computeLimiter } = require("../../../../../scripts/rateLimiters");
+const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const validateGdalDatasetPath = require("../../../../../API/validateGdalDatasetPath");
 const { parseTilesetTimeDir } = require("./timeTiles");
@@ -300,7 +300,8 @@ defineRoute(router, {
   method: "get",
   path: "/queryTilesetTimes",
   capability: "site.view",
-  middleware: [apilimiter],
+  // Rate-limited by the apilimiter on all of /api (scripts/server.js); a
+  // second one here would count each request twice
   surfaces: {
     mcp: {
       name: "query_tileset_times",

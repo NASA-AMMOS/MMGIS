@@ -11,6 +11,12 @@ import Map_ from '../Map_/Map_'
 import L_ from '../Layers_/Layers_'
 import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
 import LayerInterface from '../Layers_/interface/LayerInterface'
+import {
+    availabilityKeys,
+    availabilityYears,
+    mergeDays,
+    createAvailabilityCache,
+} from './TimeCoverage'
 import tippy from 'tippy.js'
 import Dropy from '../../../external/Dropy/dropy'
 
@@ -37,6 +43,10 @@ const MS = {
     year: 31557600000,
     decade: 315576000000,
 }
+
+// The years the coarse "which years have data" question covers, [from, to)
+const COVERAGE_YEARS_FROM = 1970
+const COVERAGE_YEARS_TO = 2070
 
 // Indicator lines that tools can add/remove on the timeline
 // Map<string, {id, groupId, color, time (ms timestamp)}>
@@ -358,21 +368,19 @@ const TimeUI = {
         // Unsubscribe first in case init() is called multiple times
         L_.unsubscribeOnLayerToggle('TimeUI')
 
-        // Subscribe to layer toggle events to refresh histogram
+        // Subscribe to layer toggle events to refresh the histogram, the
+        // coverage lanes and the pickers' data days
         L_.subscribeOnLayerToggle('TimeUI', (layerName, isNowOn) => {
-            // Only refresh if the toggled layer is relevant to the histogram
             const layer = L_.layers.data[layerName]
-            if (
-                layer &&
-                LayerTypeRegistry.providesTimeHistogram(layer.type) &&
-                layer.time &&
-                layer.time.enabled === true
-            ) {
-                // Use shorter 1-second debounce for layer toggles
+            if (layer?.time?.enabled !== true) return
+            // Use shorter 1-second debounce for layer toggles
+            if (LayerTypeRegistry.providesTimeHistogram(layer.type))
                 TimeUI._refreshHistogramDebounced(1000)
-                // The Start/End calendars mark the on layers' data days
-                TimeUI._repaintPickerAvailability()
-            }
+            // A layer turned on is asked afresh, so data added since shows
+            if (isNowOn) TimeUI._availability.forget(`${layerName}|`)
+            // Every time-enabled layer has a lane (a vector's is its
+            // configured range), so every toggle repaints them
+            TimeUI._repaintPickerAvailability()
         })
 
         return TimeUI
@@ -2928,10 +2936,14 @@ const TimeUI = {
             rightBtn.css('left', `${rightPos + 19}px`) // +20 to position at right edge of handle
         }
     },
-    // When each layer has data, per calendar year, for the Start/End pickers.
-    // `${layerName}|${YYYY}` -> Set of 'YYYY-MM-DD' and 'YYYY-MM' once known, or
-    // a Promise while it is being asked.
-    _pickerAvailability: new Map(),
+    // When each layer has data: `${layerName}|years` -> the years it has data
+    // in, and `${layerName}|${YYYY}` -> its 'YYYY-MM-DD' days and 'YYYY-MM'
+    // months in that year (see TimeCoverage). Failures aren't kept, answers
+    // are refreshed after a while, a layer turned on is asked afresh, and at
+    // most 4 requests run at once.
+    _availability: createAvailabilityCache({
+        onSettle: () => TimeUI._repaintPickerAvailability(),
+    }),
     // The layers whose data days the pickers mark: the same ones the timeline
     // histogram draws — on, time-enabled, and of a type that can say when its
     // data exists.
@@ -2963,6 +2975,12 @@ const TimeUI = {
                 unit === 'month' ? monthKey : `${monthKey}-${pad(date.getDate())}`
             const layers = TimeUI._pickerAvailabilityLayers()
             for (let i = 0; i < layers.length; i++) {
+                // Only years the layer has data in are asked about (the
+                // coarse question covers 1970-2069; outside it, ask anyway)
+                if (y >= COVERAGE_YEARS_FROM && y < COVERAGE_YEARS_TO) {
+                    const years = TimeUI._coverageYearsFor(layers[i])
+                    if (!(years instanceof Set) || !years.has(y)) continue
+                }
                 const known = TimeUI._pickerAvailabilityFor(layers[i], y)
                 if (known instanceof Set && known.has(cellKey)) {
                     classes.push('mmgisTimeUIHasData')
@@ -2971,51 +2989,33 @@ const TimeUI = {
             }
         }
     },
-    // The layer's data days and months in year `y` (UTC), or undefined while
-    // they are being asked; the open pickers repaint when the answer lands.
-    // A whole year is one request, and is a range the STAC time query still
-    // bins by day.
+    // The layer's data days and months in year `y` (UTC), undefined while
+    // they are being asked, or null if asking failed; the open pickers
+    // repaint when the answer lands. A whole year is one request, and is a
+    // range the STAC time query still bins by day.
     _pickerAvailabilityFor(layerName, y) {
-        const key = `${layerName}|${y}`
-        const cached = TimeUI._pickerAvailability.get(key)
-        if (cached instanceof Set) return cached
-        if (cached != null) return undefined
-
-        const layerObj = L_.layers.data[layerName]
-        const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
-        const ctx = {
-            startTime: new Date(Date.UTC(y, 0, 1)).toISOString(),
-            endTime: new Date(Date.UTC(y + 1, 0, 1)).toISOString(),
-            bins: 366,
-        }
-        const promise = Promise.resolve(
-            LayerInterface.run(timeModule, 'availability', [layerObj, ctx])
-        )
-            .catch((err) => {
-                console.warn(
-                    `ERROR! time.availability failed for the date pickers on ${layerName} /// ${
-                        err?.message || err
-                    }`
-                )
-                return null
-            })
-            .then((times) => {
-                const known = new Set()
-                if (Array.isArray(times))
-                    times.forEach((entry) => {
-                        const at = new Date(entry?.t)
-                        if (isNaN(at.getTime())) return
-                        if (entry.total != null && !(parseInt(entry.total) > 0))
-                            return
-                        const iso = at.toISOString()
-                        known.add(iso.slice(0, 10))
-                        known.add(iso.slice(0, 7))
-                    })
-                TimeUI._pickerAvailability.set(key, known)
-                TimeUI._repaintPickerAvailability()
-            })
-        TimeUI._pickerAvailability.set(key, promise)
-        return undefined
+        return TimeUI._availability.get(`${layerName}|${y}`, () => {
+            const layerObj = L_.layers.data[layerName]
+            const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
+            const ctx = {
+                startTime: new Date(Date.UTC(y, 0, 1)).toISOString(),
+                endTime: new Date(Date.UTC(y + 1, 0, 1)).toISOString(),
+                bins: 366,
+            }
+            return Promise.resolve(
+                LayerInterface.run(timeModule, 'availability', [layerObj, ctx])
+            ).then(
+                (times) => availabilityKeys(times, y),
+                (err) => {
+                    console.warn(
+                        `ERROR! time.availability failed for the date pickers on ${layerName} /// ${
+                            err?.message || err
+                        }`
+                    )
+                    throw err
+                }
+            )
+        })
     },
     // Redraw the day and month grids of whichever picker is open; coalesced so a burst of
     // answers (one per layer) repaints once.
@@ -3033,76 +3033,61 @@ const TimeUI = {
             TimeUI._renderCoverageLanes()
         })
     },
-    // Which years a layer has data in: Set<number> once known, or a Promise.
-    // One coarse question per layer, so the day-resolution per-year queries are
-    // only ever made for years that hold something.
-    _coverageYears: new Map(),
+    // Which years a layer has data in: Set<number> once known, undefined while
+    // being asked, null if asking failed. One coarse question per layer, so
+    // the day-resolution per-year queries are only made for years that hold
+    // something.
     _coverageYearsFor(layerName) {
-        const cached = TimeUI._coverageYears.get(layerName)
-        if (cached instanceof Set) return cached
-        if (cached != null) return undefined
-
-        const layerObj = L_.layers.data[layerName]
-        const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
-        const promise = Promise.resolve(
-            LayerInterface.run(timeModule, 'availability', [
-                layerObj,
-                {
-                    startTime: '1970-01-01T00:00:00.000Z',
-                    endTime: '2070-01-01T00:00:00.000Z',
-                    bins: 100,
-                },
-            ])
-        )
-            .catch((err) => {
+        return TimeUI._availability.get(`${layerName}|years`, () => {
+            const layerObj = L_.layers.data[layerName]
+            const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
+            return Promise.resolve(
+                LayerInterface.run(timeModule, 'availability', [
+                    layerObj,
+                    {
+                        startTime: new Date(
+                            Date.UTC(COVERAGE_YEARS_FROM, 0, 1)
+                        ).toISOString(),
+                        endTime: new Date(
+                            Date.UTC(COVERAGE_YEARS_TO, 0, 1)
+                        ).toISOString(),
+                        bins: 100,
+                    },
+                ])
+            ).then(availabilityYears, (err) => {
                 console.warn(
                     `ERROR! time.availability failed for the coverage lane of ${layerName} /// ${
                         err?.message || err
                     }`
                 )
-                return null
+                throw err
             })
-            .then((times) => {
-                const years = new Set()
-                if (Array.isArray(times))
-                    times.forEach((entry) => {
-                        const at = new Date(entry?.t)
-                        if (!isNaN(at.getTime())) years.add(at.getUTCFullYear())
-                    })
-                TimeUI._coverageYears.set(layerName, years)
-                TimeUI._repaintPickerAvailability()
-            })
-        TimeUI._coverageYears.set(layerName, promise)
-        return undefined
+        })
     },
     // A layer's real data days inside [startMs, endMs] as merged [a, b) spans,
-    // plus every day's count; undefined until the answers are in.
+    // plus how many days; undefined until the answers are in, null if one
+    // failed. With no window (startMs null, as on mobile, which has no
+    // timeline), only whether the layer has data at all.
     _coverageSpansFor(layerName, startMs, endMs) {
         const years = TimeUI._coverageYearsFor(layerName)
-        if (years == null) return undefined
+        if (years == null) return years
+        if (startMs == null)
+            return { spans: [], days: 0, hasData: years.size > 0 }
 
-        const days = []
+        const keySets = []
         let pending = false
+        let failed = false
         const y1 = new Date(endMs).getUTCFullYear()
         for (let y = new Date(startMs).getUTCFullYear(); y <= y1; y++) {
             if (!years.has(y)) continue
             const known = TimeUI._pickerAvailabilityFor(layerName, y)
-            if (known == null) pending = true
-            else
-                known.forEach((key) => {
-                    if (key.length === 10) days.push(Date.parse(`${key}T00:00:00Z`))
-                })
+            if (known === undefined) pending = true
+            else if (known === null) failed = true
+            else keySets.push(known)
         }
         if (pending) return undefined
-
-        days.sort((a, b) => a - b)
-        const spans = []
-        days.forEach((day) => {
-            const last = spans[spans.length - 1]
-            if (last != null && last[1] === day) last[1] = day + MS.day
-            else spans.push([day, day + MS.day])
-        })
-        return { spans, days: days.length, hasData: years.size > 0 }
+        if (failed) return null
+        return { ...mergeDays(keySets), hasData: years.size > 0 }
     },
     // One lane per on, time-enabled layer along the bottom of the timeline, as
     // in mmgis-lite: solid where the layer really has data, dim and hatched for
@@ -3111,8 +3096,26 @@ const TimeUI = {
         const container = document.getElementById('mmgisTimeUITimelineLanes')
         const t0 = TimeUI._timelineStartTimestamp
         const t1 = TimeUI._timelineEndTimestamp
-        if (container == null || t0 == null || t1 == null || t1 <= t0) return
+        const hasTimeline =
+            container != null && t0 != null && t1 != null && t1 > t0
 
+        // The rows are worked out even with no timeline (mobile), since the
+        // Year/Month/Day/Hour buttons draw them too
+        const rows = hasTimeline
+            ? TimeUI._coverageRowsFor(t0, t1)
+            : TimeUI._coverageRowsFor(null, null)
+        TimeUI._coverageRows = rows
+        if (!hasTimeline) {
+            TimeUI._paintButtonLanes()
+            return
+        }
+        TimeUI._drawTimelineLanes(container, rows, t0, t1)
+    },
+    // The on, time-enabled layers' lanes: real data spans in [t0, t1] where
+    // the layer's type can say when it has data, else its configured
+    // dataStartTime/dataEndTime as an approximate span. A layer whose answer
+    // is still on its way is left out until it lands.
+    _coverageRowsFor(t0, t1) {
         const exact = new Set(TimeUI._pickerAvailabilityLayers())
         const rows = []
         // Colored by position among all time-enabled layers, so a layer keeps
@@ -3145,8 +3148,9 @@ const TimeUI = {
             if (!isNaN(a) && !isNaN(b) && b > a)
                 rows.push({ name, label, color, spans: [[a, b]], approx: true })
         })
-
-        TimeUI._coverageRows = rows
+        return rows
+    },
+    _drawTimelineLanes(container, rows, t0, t1) {
         // 4px lanes, thinning so a long layer list stays out of the tick labels
         const laneHeight = rows.length
             ? Math.max(1, Math.min(4, 16 / rows.length))
@@ -3186,6 +3190,9 @@ const TimeUI = {
     // Availability is day-resolution, so Hour marks are hatched: the day has
     // data, but which hours is unknown.
     _paintButtonLanes() {
+        // Before the first lane render (as on mobile, opening the dates)
+        if (TimeUI._coverageRows == null)
+            TimeUI._coverageRows = TimeUI._coverageRowsFor(null, null)
         const rows = TimeUI._coverageRows
         const yearButtons = $('#mmgisTimeUIYearsContainer [data-year]')
         if (rows == null || TimeUI._endTimestamp == null || !yearButtons.length)

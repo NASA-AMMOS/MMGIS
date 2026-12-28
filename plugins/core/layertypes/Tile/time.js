@@ -110,14 +110,18 @@ export function availability(layerObj, ctx) {
             })
             .then((data) => data?.body?.times || [])
 
-    return new Promise((resolve) => {
+    // A failed request rejects rather than answering "no times", so a
+    // caller can tell an outage or a rate limit from a layer with no data
+    return new Promise((resolve, reject) => {
         calls.api(
             'query_tileset_times',
             params,
             (data) => resolve(data?.body?.times || []),
             (err) => {
                 console.warn('Failed to query tileset times:', err)
-                resolve([])
+                reject(
+                    new Error(err?.message || 'Failed to query tileset times')
+                )
             }
         )
     })
