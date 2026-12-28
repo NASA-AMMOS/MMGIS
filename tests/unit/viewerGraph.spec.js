@@ -410,7 +410,7 @@ test.describe('Viewer GraphConfig', () => {
 })
 
 test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => {
-    test('registers all 13 standalone graph types with metadata and builds valid options', () => {
+    test('registers all 11 standalone graph types with metadata and builds valid options', () => {
         const types = defaultGraphRegistry.listGraphTypes()
         const ids = types.map((t) => t.id)
         expect(ids).toEqual(
@@ -422,13 +422,15 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
                 'histogram',
                 'boxplot',
                 'heatmap',
-                'pie',
-                'polar',
-                'radar',
                 'parallel',
                 'image-overlay',
+                'sunburst',
+                'sankey',
             ])
         )
+        expect(ids).not.toContain('pie')
+        expect(ids).not.toContain('polar')
+        expect(ids).not.toContain('radar')
         for (const t of types) {
             expect(typeof t.label).toBe('string')
             expect(Array.isArray(t.supportedSources)).toBe(true)
@@ -514,27 +516,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(heat.series[0].type).toBe('heatmap')
         expect(heat.series[0].data).toHaveLength(3)
 
-        const pie = defaultGraphRegistry.buildOption('pie', data, sel, {
-            categoryField: 'cat',
-            idField: 'site_id',
-        })
-        expect(pie.series[0].type).toBe('pie')
-        expect(pie.series[0].data).toHaveLength(2)
-
-        const polar = defaultGraphRegistry.buildOption('polar', data, sel, {
-            angleField: 'angle',
-            sectors: 8,
-        })
-        expect(polar.series[0].coordinateSystem).toBe('polar')
-        expect(polar.angleAxis.data).toHaveLength(8)
-
-        const radar = defaultGraphRegistry.buildOption('radar', data, sel, {
-            yFields: ['sol', 'temp', 'pressure'],
-            idField: 'site_id',
-        })
-        expect(radar.series[0].type).toBe('radar')
-        expect(radar.radar.indicator).toHaveLength(3)
-
         const parallel = defaultGraphRegistry.buildOption('parallel', data, sel, {
             dimensions: ['sol', 'temp', 'pressure'],
             idField: 'site_id',
@@ -585,7 +566,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(opt.series[0].markArea.data[0][0].xAxis).toBe(Date.parse('2026-01-01T12:00:00Z'))
     })
 
-    test('comparisonGroups enables multi-selection comparisons across histogram, scatter, line, boxplot, radar, and parallel', () => {
+    test('comparisonGroups enables multi-selection comparisons across histogram, scatter, line, boxplot, and parallel', () => {
         const groupA = [
             { featureId: 'A1', values: { sol: 100, temp: -40, pressure: 710 } },
             { featureId: 'A2', values: { sol: 105, temp: -35, pressure: 720 } },
@@ -624,19 +605,13 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         })
         expect(box.xAxis.data).toEqual(['Site A', 'Site B'])
 
-        const radar = defaultGraphRegistry.buildOption('radar', data, sel, {
-            yFields: ['sol', 'temp', 'pressure'],
-        })
-        expect(radar.series[0].data).toHaveLength(2)
-        expect(radar.series[0].data.map((d) => d.name)).toEqual(['Site A', 'Site B'])
-
         const parallel = defaultGraphRegistry.buildOption('parallel', data, sel, {
             dimensions: ['sol', 'temp', 'pressure'],
         })
         expect(parallel.series).toHaveLength(2)
     })
 
-    test('null/missing values are never coerced to 0 across scatter, polar, parallel, radar, and histogram', () => {
+    test('null/missing values are never coerced to 0 across scatter, parallel, and histogram', () => {
         const rows = [
             { featureId: 'B1', values: { wdir: null, wspd: '', wvht: null, pres: 1012 } },
             { featureId: 'B2', values: { wdir: 90, wspd: 12, wvht: 2.5, pres: 1018 } },
@@ -649,16 +624,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             yField: 'wvht',
         })
         expect(scatter.series[0].data).toHaveLength(2)
-
-        const polar = defaultGraphRegistry.buildOption('polar', data, {}, {
-            angleField: 'wdir',
-            sectors: 16,
-        })
-        // Only B2 (90 -> E) and B3 (0 -> N) are binned; B1 (null) is skipped
-        const totalPolar = polar.series[0].data.reduce((a, b) => a + b.value, 0)
-        expect(totalPolar).toBe(2)
-        // Compass sector 0 ('N') centered at 12 o'clock: 90 + 22.5/2 = 101.25
-        expect(polar.angleAxis.startAngle).toBeCloseTo(101.25, 2)
 
         const parallel = defaultGraphRegistry.buildOption('parallel', data, {}, {
             dimensions: ['wspd', 'wvht', 'pres'],
@@ -708,7 +673,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(animalia.children.map((c) => c.name).sort()).toEqual(['Reptilia', 'Sp A'])
     })
 
-    test('bar/pie groupBy aggregation, continuous visualMap centerAt: 0, sunburst, and sankey', () => {
+    test('bar groupBy aggregation, continuous visualMap centerAt: 0, sunburst, and sankey', () => {
         const rows = [
             { featureId: 'f1', values: { cat: 'CR', site: 'Isabela', val: 10, delta: -2.0, x: 1, y: 2 } },
             { featureId: 'f2', values: { cat: 'CR', site: 'Santa Cruz', val: 20, delta: 4.0, x: 2, y: 3 } },
@@ -799,7 +764,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         })
         expect(featureCompat.find((c) => c.id === 'scatter').status).toBe('disabled')
         expect(featureCompat.find((c) => c.id === 'histogram').status).toBe('disabled')
-        expect(featureCompat.find((c) => c.id === 'radar').status).toBe('ideal')
+        expect(featureCompat.find((c) => c.id === 'parallel').status).toBe('disabled')
 
         // When a feature has an arrayProperty (spectra), scatter/line remain valid on feature scope
         const featureWithArrayCompat = evaluateChartCompatibility({
@@ -916,7 +881,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(optIncludeZero.yAxis.scale).toBeUndefined()
     })
 
-    test('GraphBuilder defaults produce valid options for bar, boxplot, radar, parallel, and heatmap', () => {
+    test('GraphBuilder defaults produce valid options for bar, boxplot, parallel, and heatmap', () => {
         const features = [
             {
                 type: 'Feature',
@@ -975,10 +940,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             { groupBy: 'rock', valueField: 'fe' }
         )
         expect(boxOpt.xAxis.data).toEqual(['Basalt', 'Granite'])
-
-        const radarCfg = buildDefaultConfigForType('radar', fields)
-        const radarOpt = defaultGraphRegistry.buildOption('radar', data, {}, radarCfg)
-        expect(radarOpt.radar.indicator.length).toBeGreaterThanOrEqual(3)
 
         const parCfg = buildDefaultConfigForType('parallel', fields)
         const parOpt = defaultGraphRegistry.buildOption('parallel', data, {}, parCfg)
@@ -1185,7 +1146,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(parOpt.series[0].data[0].name).toBe('Alpha')
     })
 
-    test('supports recommended ECharts options across Line, Bar, Histogram, Pie, Radar, Polar, Sunburst, and Sankey', () => {
+    test('supports recommended ECharts options across Line, Bar, Histogram, Sunburst, and Sankey', () => {
         const rows = [
             { featureId: '1', values: { x: 1, y1: 10, y2: 100, c1: 'A', c2: 'X', c3: 'P', ang: 10, mag: 5 } },
             { featureId: '2', values: { x: 2, y1: 20, y2: 200, c1: 'B', c2: 'Y', c3: 'Q', ang: 90, mag: 15 } },
@@ -1232,36 +1193,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(histOpt.series[0].markLine.data.length).toBe(2)
         expect(histOpt.brush).toBeTruthy()
 
-        const pieOpt = defaultGraphRegistry.buildOption('pie', data, {}, {
-            categoryField: 'c1',
-            valueField: 'y1',
-            maxSlices: 2,
-            showPercentLabels: true,
-            minAngle: 5,
-        })
-        expect(pieOpt.series[0].data.some((s) => s.name === 'Other')).toBe(true)
-        expect(pieOpt.series[0].label.formatter).toBe('{b}: {c} ({d}%)')
-        expect(pieOpt.series[0].minAngle).toBe(5)
-
-        const radarOpt = defaultGraphRegistry.buildOption('radar', data, {}, {
-            indicators: ['y1', 'y2'],
-            radarShape: 'circle',
-            indicatorMin: 0,
-            indicatorMax: 500,
-        })
-        expect(radarOpt.radar.shape).toBe('circle')
-        expect(radarOpt.radar.indicator[0].max).toBe(500)
-
-        const polarOpt = defaultGraphRegistry.buildOption('polar', data, {}, {
-            angleField: 'ang',
-            valueField: 'mag',
-            aggregate: 'percent',
-            touchingPetals: true,
-            radiusMax: 100,
-        })
-        expect(polarOpt.radiusAxis.max).toBe(100)
-        expect(polarOpt.series[0].barCategoryGap).toBe(0)
-
         const skOpt = defaultGraphRegistry.buildOption('sankey', data, {}, {
             stageFields: ['c1', 'c2', 'c3'],
             orient: 'vertical',
@@ -1280,7 +1211,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(edgeTip).not.toContain('0:A')
     })
 
-    test('horizontal bar/boxplot maps Ref Y to xAxis, invertX/Y to visual axes, and pie supports sort', () => {
+    test('horizontal bar/boxplot maps Ref Y to xAxis and invertX/Y to visual axes', () => {
         const data = {
             kind: 'table',
             rows: [
@@ -1302,17 +1233,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(barOpt.yAxis.inverse).toBe(false)
         expect(barOpt.series[0].markLine.data[0].xAxis).toBe(20)
         expect(barOpt.series[0].markLine.data[0].yAxis).toBeUndefined()
-
-        const pieDesc = defaultGraphRegistry.buildOption('pie', data, {}, {
-            categoryField: 'g',
-            valueField: 'v',
-            sort: 'desc',
-        })
-        expect(pieDesc.series[0].data.map((d) => d.name)).toEqual([
-            'High',
-            'Mid',
-            'Low',
-        ])
     })
 
     test('$coord_properties uses per-vertex IDs and filters viewport by vertex coordinates', async () => {

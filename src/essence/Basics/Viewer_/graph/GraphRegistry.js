@@ -21,9 +21,6 @@ import treeType, {
 import histogramType, { buildHistogramOption } from './types/histogram/histogram.js'
 import boxplotType, { buildBoxplotOption, computeBoxStats } from './types/boxplot/boxplot.js'
 import heatmapType, { buildHeatmapOption } from './types/heatmap/heatmap.js'
-import pieType, { buildPieOption } from './types/pie/pie.js'
-import polarType, { buildPolarOption } from './types/polar/polar.js'
-import radarType, { buildRadarOption } from './types/radar/radar.js'
 import parallelType, { buildParallelOption } from './types/parallel/parallel.js'
 import imageOverlayType, {
     buildImageOverlayOption,
@@ -45,9 +42,6 @@ export {
     buildBoxplotOption,
     computeBoxStats,
     buildHeatmapOption,
-    buildPieOption,
-    buildPolarOption,
-    buildRadarOption,
     buildParallelOption,
     buildImageOverlayOption,
     buildSunburstOption,
@@ -62,9 +56,6 @@ export const BUILTIN_GRAPH_TYPES = [
     histogramType,
     boxplotType,
     heatmapType,
-    pieType,
-    polarType,
-    radarType,
     parallelType,
     imageOverlayType,
     sunburstType,

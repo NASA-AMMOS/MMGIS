@@ -35,7 +35,7 @@
                     {
                         "field": "variables.interactions.viewerGraph.chartType",
                         "name": "Chart Type",
-                        "description": "ECharts chart type: line, scatter, bar, tree, sunburst, sankey, histogram, boxplot, heatmap, pie, polar, radar, parallel, or image-overlay.",
+                        "description": "ECharts chart type: line, scatter, bar, tree, sunburst, sankey, histogram, boxplot, heatmap, parallel, or image-overlay.",
                         "type": "dropdown",
                         "options": [
                             "line",
@@ -47,9 +47,6 @@
                             "histogram",
                             "boxplot",
                             "heatmap",
-                            "pie",
-                            "polar",
-                            "radar",
                             "parallel",
                             "image-overlay"
                         ],
@@ -167,14 +164,14 @@
                     {
                         "field": "variables.interactions.viewerGraph.valueField",
                         "name": "Value Field",
-                        "description": "Numeric property for histogram, boxplot, heatmap color, pie weighting, or polar radius.",
+                        "description": "Numeric property for histogram, boxplot, or heatmap color.",
                         "type": "text",
                         "width": 4
                     },
                     {
                         "field": "variables.interactions.viewerGraph.yFields",
                         "name": "Multi-Fields (comma-separated)",
-                        "description": "Comma-separated property names for multi-line, radar indicators, or parallel coordinates dimensions.",
+                        "description": "Comma-separated property names for multi-line or parallel coordinates dimensions.",
                         "type": "text",
                         "width": 4
                     },

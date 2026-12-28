@@ -738,10 +738,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             matchedLink?.prop ||
             config.idField ||
             null
-        const coordAttLayer =
-            L_.layers?.attachments?.[layerName]?.coordinate_markers?.layer ||
-            L_.layers?.attachments?.[uuid]?.coordinate_markers?.layer ||
-            null
+        const attEntries = Object.values(
+            L_.layers?.attachments?.[layerName] ||
+                L_.layers?.attachments?.[uuid] ||
+                {}
+        )
+        const attLayers = attEntries
+            .map((att) => att?.layer)
+            .filter(Boolean)
 
         const matched = []
         const all = []
@@ -766,14 +770,14 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             })
         }
 
-        if (config.arrayProperty === '$coord_properties' && coordAttLayer) {
-            collectFrom(coordAttLayer)
+        if (config.arrayProperty === '$coord_properties' && attLayers.length > 0) {
+            for (const attLayer of attLayers) collectFrom(attLayer)
         }
         if (all.length === 0 && group) {
             collectFrom(group)
         }
-        if (all.length === 0 && coordAttLayer) {
-            collectFrom(coordAttLayer)
+        if (all.length === 0 && attLayers.length > 0) {
+            for (const attLayer of attLayers) collectFrom(attLayer)
         }
         return { matched, all }
     }
@@ -980,11 +984,17 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             let rowFilter = null
             if (brushedDatums.length > 0 && Array.isArray(currentData?.rows)) {
                 const cfg = currentItem?.config || {}
-                const xKey = cfg.xField
+                const ct = cfg.chartType || cfg.type || ''
+                const isXYPointChart =
+                    ct === 'scatter' ||
+                    ct === 'line' ||
+                    ct === 'image-overlay' ||
+                    ct === 'imageOverlay'
+                const xKey = cfg.xField || cfg.timeField
                 const yKey = cfg.yField
                 const exactCoords = new Set()
                 let hasXYCoords = false
-                if (xKey && yKey) {
+                if (isXYPointChart && xKey && yKey) {
                     for (const d of brushedDatums) {
                         if (Array.isArray(d.value) && d.value.length >= 2) {
                             exactCoords.add(`${d.featureId ?? ''}::${d.value[0]}::${d.value[1]}`)
@@ -994,14 +1004,26 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 }
                 if (hasXYCoords) {
                     rowFilter = (r) => {
-                        const rx = Number(getProp(r.values, xKey))
-                        const ry = Number(getProp(r.values, yKey))
-                        return (
+                        const rawX = getProp(r.values, xKey)
+                        const rawY = getProp(r.values, yKey)
+                        const rx = Number(rawX)
+                        const ry = Number(rawY)
+                        if (
                             exactCoords.has(`${r.featureId ?? ''}::${rx}::${ry}`) ||
-                            exactCoords.has(
-                                `${r.featureId ?? ''}::${getProp(r.values, xKey)}::${getProp(r.values, yKey)}`
-                            )
-                        )
+                            exactCoords.has(`${r.featureId ?? ''}::${rawX}::${rawY}`)
+                        ) {
+                            return true
+                        }
+                        if (typeof rawX === 'string') {
+                            const parsedMs = Date.parse(rawX)
+                            if (
+                                Number.isFinite(parsedMs) &&
+                                exactCoords.has(`${r.featureId ?? ''}::${parsedMs}::${ry}`)
+                            ) {
+                                return true
+                            }
+                        }
+                        return false
                     }
                 }
             }
@@ -1679,6 +1701,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         currentItem = item
         currentCtx = ctx
         const nextLayerName = getCurrentLayerName()
+        brushedRowFilter = null
+        brushedPointCount = 0
         if (nextLayerName && layerSelectionStore.has(nextLayerName)) {
             brushedIds = new Set(layerSelectionStore.get(nextLayerName))
         } else if (prevLayerName !== nextLayerName) {
@@ -1774,6 +1798,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
     function clearSelection() {
         brushedIds = new Set()
+        brushedRowFilter = null
+        brushedPointCount = 0
         hoveredFeature = null
         restoreMapHighlight(true)
         if (chart) {
@@ -1791,6 +1817,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         hostApi?.setLoading('Loading', false)
         hostApi?.setGraphHeroActions?.(null)
         brushedIds = new Set()
+        brushedRowFilter = null
+        brushedPointCount = 0
         hoveredFeature = null
         restoreMapHighlight(true)
         teardownListeners()
@@ -1806,6 +1834,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
     function dispose() {
         hide()
+        datasetCache.clear()
+        treeCache.clear()
         if (chartResizeObserver) {
             chartResizeObserver.disconnect()
             chartResizeObserver = null

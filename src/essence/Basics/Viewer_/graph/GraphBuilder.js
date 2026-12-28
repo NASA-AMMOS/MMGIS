@@ -16,14 +16,8 @@ export const CHART_ICONS = {
         '<svg viewBox="0 0 36 22"><line x1="4" y1="19" x2="33" y2="19" stroke="currentColor" stroke-opacity=".35"/><rect x="7" y="9" width="5" height="10" fill="currentColor" fill-opacity=".75"/><rect x="15" y="5" width="5" height="14" fill="currentColor"/><rect x="23" y="12" width="5" height="7" fill="currentColor" fill-opacity=".55"/></svg>',
     boxplot:
         '<svg viewBox="0 0 36 22"><line x1="11" y1="4" x2="11" y2="18" stroke="currentColor" stroke-width="1.2"/><rect x="8" y="8" width="6" height="6" fill="currentColor" fill-opacity=".3" stroke="currentColor"/><line x1="8" y1="11" x2="14" y2="11" stroke="currentColor" stroke-width="1.4"/><line x1="25" y1="5" x2="25" y2="17" stroke="currentColor" stroke-width="1.2"/><rect x="22" y="7" width="6" height="7" fill="currentColor" fill-opacity=".3" stroke="currentColor"/><line x1="22" y1="10" x2="28" y2="10" stroke="currentColor" stroke-width="1.4"/></svg>',
-    pie:
-        '<svg viewBox="0 0 36 22"><circle cx="18" cy="11" r="8" fill="currentColor" fill-opacity=".22" stroke="currentColor"/><path d="M18 11 L18 3 A8 8 0 0 1 25.5 14 Z" fill="currentColor" fill-opacity=".9"/><path d="M18 11 L25.5 14 A8 8 0 0 1 13 17.5 Z" fill="currentColor" fill-opacity=".55"/></svg>',
-    radar:
-        '<svg viewBox="0 0 36 22"><polygon points="18,3 27,8 24,18 12,18 9,8" fill="none" stroke="currentColor" stroke-opacity=".35"/><polygon points="18,5 24,9 22,16 14,15 12,9" fill="currentColor" fill-opacity=".3" stroke="currentColor" stroke-width="1.3"/></svg>',
     parallel:
         '<svg viewBox="0 0 36 22"><line x1="7" y1="3" x2="7" y2="19" stroke="currentColor" stroke-opacity=".35"/><line x1="18" y1="3" x2="18" y2="19" stroke="currentColor" stroke-opacity=".35"/><line x1="29" y1="3" x2="29" y2="19" stroke="currentColor" stroke-opacity=".35"/><polyline points="7,14 18,7 29,12" fill="none" stroke="currentColor" stroke-width="1.5"/><polyline points="7,6 18,15 29,8" fill="none" stroke="currentColor" stroke-opacity=".6" stroke-width="1.5"/></svg>',
-    polar:
-        '<svg viewBox="0 0 36 22"><circle cx="18" cy="11" r="8" fill="none" stroke="currentColor" stroke-opacity=".3"/><circle cx="18" cy="11" r="4" fill="none" stroke="currentColor" stroke-opacity=".25"/><path d="M18 11 L18 4 A7 7 0 0 1 24 8 Z" fill="currentColor" fill-opacity=".8"/><path d="M18 11 L23 15 A6 6 0 0 1 15 16 Z" fill="currentColor" fill-opacity=".5"/></svg>',
     heatmap:
         '<svg viewBox="0 0 36 22"><rect x="6" y="4" width="7" height="6" fill="currentColor" fill-opacity=".25"/><rect x="14" y="4" width="7" height="6" fill="currentColor" fill-opacity=".95"/><rect x="22" y="4" width="7" height="6" fill="currentColor" fill-opacity=".6"/><rect x="6" y="11" width="7" height="6" fill="currentColor" fill-opacity=".75"/><rect x="14" y="11" width="7" height="6" fill="currentColor" fill-opacity=".45"/><rect x="22" y="11" width="7" height="6" fill="currentColor" fill-opacity=".2"/></svg>',
     sunburst:
@@ -311,12 +305,9 @@ export const BUILDER_CHART_TYPES = [
     { id: 'histogram', label: 'Histogram', fields: ['valueField'] },
     { id: 'heatmap', label: 'Heatmap', fields: ['xField', 'yField', 'valueField'] },
     { id: 'boxplot', label: 'Box Plot', fields: ['categoryField', 'valueField'] },
-    { id: 'pie', label: 'Pie', fields: ['categoryField', 'valueField'] },
-    { id: 'radar', label: 'Radar', fields: ['fields'] },
     { id: 'sunburst', label: 'Sunburst', fields: ['hierarchyFields'] },
     { id: 'parallel', label: 'Parallel', fields: ['fields'] },
     { id: 'sankey', label: 'Sankey', fields: ['hierarchyFields'] },
-    { id: 'polar', label: 'Polar', fields: ['xField', 'yField'] },
 ]
 
 /**
@@ -405,27 +396,6 @@ export function evaluateChartCompatibility(ctx) {
                     reason = 'Needs at least one numeric field'
                 }
                 break
-            case 'pie':
-                if (isSingle) {
-                    status = 'disabled'
-                    reason = 'Switch scope to All in Layer or Viewport to break down categories'
-                } else if (catCount >= 1) {
-                    status = 'ideal'
-                    reason = `Breakdown by ${fields.categorical[0]}`
-                } else {
-                    status = 'disabled'
-                    reason = 'Needs a text category field'
-                }
-                break
-            case 'radar':
-                if (numCount >= 3) {
-                    status = 'ideal'
-                    reason = `Compare ${numCount} numeric fields`
-                } else {
-                    status = 'disabled'
-                    reason = 'Needs at least 3 numeric fields'
-                }
-                break
             case 'parallel':
                 if (isSingle && !hasArray) {
                     status = 'disabled'
@@ -436,18 +406,6 @@ export function evaluateChartCompatibility(ctx) {
                 } else {
                     status = 'disabled'
                     reason = 'Needs at least 3 numeric fields'
-                }
-                break
-            case 'polar':
-                if (isSingle && !hasArray) {
-                    status = 'disabled'
-                    reason = 'Needs multiple directional observations'
-                } else if (numCount >= 1) {
-                    status = 'possible'
-                    reason = 'Angle (0–360°) + magnitude'
-                } else {
-                    status = 'disabled'
-                    reason = 'Needs at least one numeric field'
                 }
                 break
             case 'heatmap':
@@ -635,46 +593,21 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         cfg.groupBy = cfg.categoryField
         cfg.valueField = base.valueField || numOrCoord[0] || '$lon'
         cfg.title = base.title || `${formatFieldLabel(cfg.valueField)} Box Plot`
-    } else if (type === 'pie') {
-        delete cfg.yField
-        cfg.categoryField = base.categoryField || cat[0] || '$id'
-        cfg.groupBy = cfg.categoryField
-        cfg.aggregate = 'count'
-        cfg.title = base.title || `${formatFieldLabel(cfg.categoryField)} Breakdown`
-    } else if (type === 'radar' || type === 'parallel') {
+    } else if (type === 'parallel') {
         delete cfg.yField
         const existingDims =
-            type === 'parallel' && Array.isArray(base.dimensions) && base.dimensions.length >= 2
+            Array.isArray(base.dimensions) && base.dimensions.length >= 2
                 ? base.dimensions
                 : null
         const existingFields =
             Array.isArray(base.fields) && base.fields.length >= 2
                 ? base.fields
-                : Array.isArray(base.indicators) && base.indicators.length >= 2
-                ? base.indicators
                 : existingDims
                 ? existingDims.map((d) => (typeof d === 'string' ? d : d?.field)).filter(Boolean)
                 : num.slice(0, 6)
         cfg.fields = existingFields
-        if (type === 'radar') cfg.indicators = base.indicators || cfg.fields
-        if (type === 'parallel') cfg.dimensions = existingDims || cfg.fields
-        cfg.title =
-            base.title ||
-            `${type === 'radar' ? 'Radar' : 'Parallel'} (${cfg.fields.length} fields)`
-    } else if (type === 'polar') {
-        cfg.angleField =
-            base.angleField || base.xField || numOrCoord[0] || '$lon'
-        cfg.xField = cfg.angleField
-        const mag = isSameType ? base.valueField || base.yField || '' : ''
-        if (mag) {
-            cfg.valueField = mag
-            cfg.yField = mag
-        } else {
-            delete cfg.valueField
-            delete cfg.yField
-        }
-        cfg.title =
-            base.title || `${formatFieldLabel(cfg.angleField)} Polar`
+        cfg.dimensions = existingDims || cfg.fields
+        cfg.title = base.title || `Parallel (${cfg.fields.length} fields)`
     } else if (type === 'heatmap') {
         cfg.xField = base.xField || cat[0] || numOrCoord[0] || '$lon'
         cfg.yField = base.yField || cat[1] || numOrCoord[1] || '$lat'

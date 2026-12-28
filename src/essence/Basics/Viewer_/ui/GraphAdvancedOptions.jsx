@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import {
     Checkbox,
     IconButton,
@@ -224,22 +224,6 @@ export function countActiveMoreOptions(chartType, config = {}) {
         if (config.showOutliers) n++
         if (config.showCounts) n++
     }
-    if (chartType === 'pie') {
-        if (config.donut === false) n++
-        if (config.sort && config.sort !== 'none') n++
-        if (config.showPercentLabels) n++
-        if (isNum(config.maxSlices)) n++
-        if (isNum(config.otherThreshold)) n++
-        if (isNum(config.minAngle)) n++
-        if (isNum(config.minShowLabelAngle)) n++
-    }
-    if (chartType === 'radar') {
-        if (config.baseline && config.baseline !== 'none') n++
-        if (config.radarShape === 'circle') n++
-        if (isNum(config.maxItems)) n++
-        if (isNum(config.indicatorMin)) n++
-        if (isNum(config.indicatorMax)) n++
-    }
     if (chartType === 'parallel') {
         if (isNum(config.lineOpacity)) n++
         if (isNum(config.inactiveOpacity)) n++
@@ -257,14 +241,6 @@ export function countActiveMoreOptions(chartType, config = {}) {
         ) {
             n++
         }
-    }
-    if (chartType === 'polar') {
-        if (config.sectors && Number(config.sectors) !== 16) n++
-        if (config.aggregate && config.aggregate !== 'sum') n++
-        if (config.stackField) n++
-        if (hasArr(config.stackBins, 2)) n++
-        if (isNum(config.radiusMax)) n++
-        if (config.touchingPetals) n++
     }
     if (chartType === 'heatmap') {
         if (config.aggregate && config.aggregate !== 'mean') n++
@@ -342,35 +318,6 @@ export default function GraphAdvancedOptions({
                     )
         const opts = list.map((k) => ({ value: k, label: formatFieldLabel(k) }))
         return optional ? [{ value: '__none__', label: noneLabel }, ...opts] : opts
-    }
-
-    // P0 #1: Local draft state for Polar Stack Bins
-    const serializedStackBins = Array.isArray(config.stackBins)
-        ? config.stackBins.join(', ')
-        : ''
-    const [stackBinsDraft, setStackBinsDraft] = useState(serializedStackBins)
-    useEffect(() => {
-        setStackBinsDraft(serializedStackBins)
-    }, [serializedStackBins])
-
-    const commitStackBins = () => {
-        const trimmed = stackBinsDraft.trim()
-        if (!trimmed) {
-            onPatch({ stackBins: undefined })
-            return
-        }
-        const nums = trimmed
-            .split(/[,\s]+/)
-            .map((s) => s.trim())
-            .filter((s) => s.length > 0)
-            .map(Number)
-            .filter((n) => Number.isFinite(n))
-        if (nums.length >= 2) {
-            onPatch({ stackBins: nums })
-            setStackBinsDraft(nums.join(', '))
-        } else {
-            onPatch({ stackBins: undefined })
-        }
     }
 
     const isHorizontal =
@@ -595,28 +542,6 @@ export default function GraphAdvancedOptions({
         }
         return [config.sourceField, config.targetField].filter(Boolean)
     }, [chartType, config.stageFields, config.sourceField, config.targetField])
-
-    // Polar helpers
-    const polarHasMagnitude = Boolean(config.valueField || config.yField)
-    const polarStackIsNumeric =
-        Boolean(config.stackField) && numFieldSet.has(config.stackField)
-    const polarAggregateOptions = polarHasMagnitude
-        ? [
-              { value: 'sum', label: 'Sum' },
-              { value: 'mean', label: 'Mean' },
-              { value: 'max', label: 'Max' },
-              { value: 'percent', label: 'Percent (%)' },
-          ]
-        : [
-              { value: 'sum', label: 'Count' },
-              { value: 'percent', label: 'Percent (%)' },
-          ]
-    const polarAggregateValue =
-        !polarHasMagnitude &&
-        config.aggregate !== 'percent' &&
-        config.aggregate !== 'sum'
-            ? 'sum'
-            : config.aggregate || 'sum'
 
     const yAxisShortLabel = isHorizontal ? 'Val' : 'Y'
     const logYLabel = isHorizontal ? 'Log Values' : 'Log Y'
@@ -1136,218 +1061,6 @@ export default function GraphAdvancedOptions({
                 </div>
             )}
 
-            {/* Pie options */}
-            {chartType === 'pie' && (
-                <div className="viewerAdvGroup">
-                    <div
-                        className="viewerAdvGroupTitle"
-                        title="Donut style, slice sorting, label formatting, and Other grouping"
-                    >
-                        Pie Options
-                    </div>
-                    <div className="viewerAdvCheckGrid">
-                        <span title="Hollow out the center of the pie into a donut ring">
-                            <Checkbox
-                                showCheck
-                                checked={config.donut !== false}
-                                onCheckedChange={(c) =>
-                                    onPatch({ donut: Boolean(c) })
-                                }
-                            >
-                                Donut Ring
-                            </Checkbox>
-                        </span>
-                        <span title="Show category name, numeric value, and percentage on slice labels">
-                            <Checkbox
-                                showCheck
-                                checked={Boolean(config.showPercentLabels)}
-                                onCheckedChange={(c) =>
-                                    onPatch({ showPercentLabels: Boolean(c) })
-                                }
-                            >
-                                Value + % Labels
-                            </Checkbox>
-                        </span>
-                    </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
-                            title="Order slices by value or category name"
-                        >
-                            Sort Slices
-                        </span>
-                        <Select
-                            value={config.sort || 'none'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    sort: val === 'none' ? undefined : val,
-                                })
-                            }
-                            options={[
-                                { value: 'none', label: 'Default' },
-                                { value: 'desc', label: 'Value ↓' },
-                                { value: 'asc', label: 'Value ↑' },
-                                { value: 'name', label: 'Name A–Z' },
-                            ]}
-                            aria-label="Pie Sort"
-                        />
-                    </div>
-                    <div className="viewerAdvNumGrid">
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Keep the largest N slices and fold the rest into an Other slice"
-                        >
-                            <span>Max Slices</span>
-                            <NumInput
-                                value={config.maxSlices}
-                                min={2}
-                                step={1}
-                                onChange={(v) => onPatch({ maxSlices: v })}
-                                placeholder="All"
-                                ariaLabel="Max Slices"
-                            />
-                        </label>
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Fold slices smaller than this percentage into an Other slice"
-                        >
-                            <span>Other &lt; %</span>
-                            <NumInput
-                                value={config.otherThreshold}
-                                min={0}
-                                max={50}
-                                onChange={(v) => onPatch({ otherThreshold: v })}
-                                placeholder="0"
-                                ariaLabel="Other Threshold Percent"
-                            />
-                        </label>
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Minimum angular width in degrees so tiny slices stay clickable (visually widens small slices)"
-                        >
-                            <span>Min Slice°</span>
-                            <NumInput
-                                value={config.minAngle}
-                                min={0}
-                                max={30}
-                                onChange={(v) => onPatch({ minAngle: v })}
-                                placeholder="0"
-                                ariaLabel="Minimum Slice Angle"
-                            />
-                        </label>
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Hide labels on slices narrower than this angle in degrees to reduce clutter"
-                        >
-                            <span>Min Label°</span>
-                            <NumInput
-                                value={config.minShowLabelAngle}
-                                min={0}
-                                max={90}
-                                onChange={(v) =>
-                                    onPatch({ minShowLabelAngle: v })
-                                }
-                                placeholder="0"
-                                ariaLabel="Minimum Label Angle"
-                            />
-                        </label>
-                    </div>
-                </div>
-            )}
-
-            {/* Radar options */}
-            {chartType === 'radar' && (
-                <div className="viewerAdvGroup">
-                    <div
-                        className="viewerAdvGroupTitle"
-                        title="Reference baseline, radar shape, feature cap, and shared spoke bounds"
-                    >
-                        Radar Options
-                    </div>
-                    <div className="viewerBuilderTwoCol">
-                        <div
-                            className="viewerBuilderFieldCol"
-                            title="Overlay the layer mean or median profile as a dashed reference polygon"
-                        >
-                            <span className="viewerBuilderLabel">Baseline</span>
-                            <Select
-                                value={config.baseline || 'none'}
-                                onValueChange={(val) =>
-                                    onPatch({
-                                        baseline:
-                                            val === 'none' ? undefined : val,
-                                    })
-                                }
-                                options={[
-                                    { value: 'none', label: 'Off' },
-                                    { value: 'mean', label: 'Layer Mean' },
-                                    { value: 'median', label: 'Layer Median' },
-                                ]}
-                                aria-label="Radar Baseline"
-                            />
-                        </div>
-                        <div
-                            className="viewerBuilderFieldCol"
-                            title="Draw concentric grid rings as polygons or smooth circles"
-                        >
-                            <span className="viewerBuilderLabel">Shape</span>
-                            <Select
-                                value={config.radarShape || 'polygon'}
-                                onValueChange={(val) =>
-                                    onPatch({
-                                        radarShape:
-                                            val === 'polygon' ? undefined : val,
-                                    })
-                                }
-                                options={[
-                                    { value: 'polygon', label: 'Polygon' },
-                                    { value: 'circle', label: 'Circle' },
-                                ]}
-                                aria-label="Radar Shape"
-                            />
-                        </div>
-                    </div>
-                    <div className="viewerAdvNumGrid viewerAdvThreeCol">
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Maximum number of features plotted at once (default 12)"
-                        >
-                            <span>Max Items</span>
-                            <NumInput
-                                value={config.maxItems}
-                                min={1}
-                                step={1}
-                                onChange={(v) => onPatch({ maxItems: v })}
-                                placeholder="12"
-                                ariaLabel="Max Features"
-                            />
-                        </label>
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Shared minimum bound applied to every radar spoke"
-                        >
-                            <span>Shared Min</span>
-                            <NumInput
-                                value={config.indicatorMin}
-                                onChange={(v) => onPatch({ indicatorMin: v })}
-                                ariaLabel="Radar Shared Min"
-                            />
-                        </label>
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Shared maximum bound applied to every radar spoke"
-                        >
-                            <span>Shared Max</span>
-                            <NumInput
-                                value={config.indicatorMax}
-                                onChange={(v) => onPatch({ indicatorMax: v })}
-                                ariaLabel="Radar Shared Max"
-                            />
-                        </label>
-                    </div>
-                </div>
-            )}
-
             {/* Parallel options */}
             {chartType === 'parallel' && (
                 <div className="viewerAdvGroup">
@@ -1498,141 +1211,6 @@ export default function GraphAdvancedOptions({
                             </div>
                         </>
                     )}
-                </div>
-            )}
-
-            {/* Polar options */}
-            {chartType === 'polar' && (
-                <div className="viewerAdvGroup">
-                    <div
-                        className="viewerAdvGroupTitle"
-                        title="Wind-rose sector resolution, aggregation, stacked bands, and petal styling"
-                    >
-                        Polar / Rose Options
-                    </div>
-                    <div className="viewerBuilderTwoCol">
-                        <div
-                            className="viewerBuilderFieldCol"
-                            title="Number of compass wedges around the 360° circle"
-                        >
-                            <span className="viewerBuilderLabel">Sectors</span>
-                            <Select
-                                value={String(config.sectors || 16)}
-                                onValueChange={(val) =>
-                                    onPatch({ sectors: Number(val) })
-                                }
-                                options={[
-                                    { value: '4', label: '4 (90°)' },
-                                    { value: '8', label: '8 (45°)' },
-                                    { value: '12', label: '12 (30°)' },
-                                    { value: '16', label: '16 (Compass)' },
-                                    { value: '24', label: '24 (15°)' },
-                                    { value: '36', label: '36 (10°)' },
-                                ]}
-                                aria-label="Polar Sectors"
-                            />
-                        </div>
-                        <div
-                            className="viewerBuilderFieldCol"
-                            title={
-                                polarHasMagnitude
-                                    ? 'How values inside each compass sector are combined'
-                                    : 'In Count mode (no Magnitude field), sectors show feature counts or percentages'
-                            }
-                        >
-                            <span className="viewerBuilderLabel">
-                                Aggregate
-                            </span>
-                            <Select
-                                value={polarAggregateValue}
-                                onValueChange={(val) =>
-                                    onPatch({
-                                        aggregate:
-                                            val === 'sum' ? undefined : val,
-                                    })
-                                }
-                                options={polarAggregateOptions}
-                                aria-label="Polar Aggregate"
-                            />
-                        </div>
-                    </div>
-                    <div className="viewerBuilderTwoCol">
-                        <div
-                            className="viewerBuilderFieldCol"
-                            title="Stack each sector into colored bands by a category or numeric field (e.g. wind speed)"
-                        >
-                            <span className="viewerBuilderLabel">Stack By</span>
-                            <Select
-                                value={config.stackField || '__none__'}
-                                onValueChange={(val) =>
-                                    onPatch({
-                                        stackField:
-                                            val === '__none__'
-                                                ? undefined
-                                                : val,
-                                        stackBins:
-                                            val === '__none__' ||
-                                            !numFieldSet.has(val)
-                                                ? undefined
-                                                : config.stackBins,
-                                    })
-                                }
-                                options={fieldOpts('all', true, '(None)')}
-                                aria-label="Polar Stack By"
-                            />
-                        </div>
-                        <label
-                            className="viewerAdvMiniField"
-                            title="Fix the outer radial scale maximum for comparing across locations"
-                        >
-                            <span>Radius Max</span>
-                            <NumInput
-                                value={config.radiusMax}
-                                min={0}
-                                onChange={(v) => onPatch({ radiusMax: v })}
-                                ariaLabel="Radius Max"
-                            />
-                        </label>
-                    </div>
-                    {polarStackIsNumeric && (
-                        <div className="viewerLtFieldRow">
-                            <span
-                                className="viewerLtFieldLabel"
-                                title="Comma-separated numeric bin edges for stacking (press Enter or blur to apply, e.g. 0, 5, 10, 20)"
-                            >
-                                Stack Bins
-                            </span>
-                            <TextInput
-                                className="viewerAdvNumInput"
-                                value={stackBinsDraft}
-                                placeholder="0, 5, 10, 20"
-                                aria-label="Polar Stack Bins"
-                                onChange={(e) =>
-                                    setStackBinsDraft(e.target.value)
-                                }
-                                onBlur={commitStackBins}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                        e.preventDefault()
-                                        commitStackBins()
-                                    }
-                                }}
-                            />
-                        </div>
-                    )}
-                    <div className="viewerAdvCheckGrid">
-                        <span title="Remove gaps between adjacent compass wedges so petals touch edge-to-edge">
-                            <Checkbox
-                                showCheck
-                                checked={Boolean(config.touchingPetals)}
-                                onCheckedChange={(c) =>
-                                    onPatch({ touchingPetals: Boolean(c) })
-                                }
-                            >
-                                Touching Petals
-                            </Checkbox>
-                        </span>
-                    </div>
                 </div>
             )}
 

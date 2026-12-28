@@ -85,20 +85,6 @@ function getChartFieldSpec(chartType) {
                 },
                 more: [],
             }
-        case 'pie':
-            return {
-                x: { key: 'categoryField', label: 'Category', pool: 'cat' },
-                y: { key: 'valueField', label: 'Value (Sum, opt.)', pool: 'numCoord', optional: true },
-                color: null,
-                more: [],
-            }
-        case 'polar':
-            return {
-                x: { key: 'angleField', label: 'Angle (0–360°)', pool: 'numCoord' },
-                y: { key: 'valueField', label: 'Magnitude', pool: 'numCoord', optional: true, noneLabel: 'Count' },
-                color: null,
-                more: [],
-            }
         case 'parallel':
             return {
                 x: null,
@@ -114,19 +100,6 @@ function getChartFieldSpec(chartType) {
                     { key: 'seriesField', label: 'Split By', pool: 'cat', optional: true },
                     { key: 'labelField', label: 'Row Label', pool: 'cat', optional: true },
                 ],
-            }
-        case 'radar':
-            return {
-                x: null,
-                y: null,
-                isMultiAxis: true,
-                color: {
-                    key: 'labelField',
-                    label: 'Series Label',
-                    pool: 'cat',
-                    noneLabel: '(Feature ID)',
-                },
-                more: [],
             }
         case 'sunburst':
             return {
@@ -286,8 +259,10 @@ export default function GraphBuilderView({
             !targetDatasetName ||
             (Array.isArray(datasetRows) && datasetRows.length > 0)
         ) {
+            setFetchedDatasetRows(null)
             return
         }
+        setFetchedDatasetRows(null)
         let cancelled = false
         const rootPath = window.mmgisglobal?.ROOT_PATH || ''
         fetch(
@@ -549,12 +524,9 @@ export default function GraphBuilderView({
             'histogram',
             'heatmap',
             'boxplot',
-            'pie',
-            'radar',
             'sunburst',
             'parallel',
             'sankey',
-            'polar',
         ]
         const rankOf = (id) => {
             const idx = order.indexOf(id)
@@ -621,7 +593,7 @@ export default function GraphBuilderView({
             idField: config.idField || undefined,
             nodeIdField: config.nodeIdField || undefined,
             xField: preserveX,
-            yField: ctId === 'polar' ? undefined : preserveY,
+            yField: preserveY,
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
             enableBrush: config.enableBrush,
@@ -676,13 +648,6 @@ export default function GraphBuilderView({
         if (chartType === 'bar' && key === 'aggregate') {
             nextCfg.aggregate = cleanVal || 'mean'
         }
-        if (chartType === 'pie' && key === 'valueField') {
-            nextCfg.aggregate = cleanVal ? 'sum' : 'count'
-        }
-        if (chartType === 'polar') {
-            if (key === 'angleField') nextCfg.xField = cleanVal
-            if (key === 'valueField') nextCfg.yField = cleanVal
-        }
         if (chartType === 'sunburst') {
             const prevH = Array.isArray(nextCfg.hierarchyFields)
                 ? [...nextCfg.hierarchyFields]
@@ -716,7 +681,6 @@ export default function GraphBuilderView({
         // Keep title synced for default ad-hoc titles
         const xVal =
             nextCfg.xField ||
-            nextCfg.angleField ||
             nextCfg.sourceField ||
             nextCfg.valueField ||
             nextCfg.groupBy ||
@@ -786,12 +750,11 @@ export default function GraphBuilderView({
         let next = checked
             ? Array.from(new Set([...current, fieldName]))
             : current.filter((f) => f !== fieldName)
-        const minAxes = chartType === 'radar' ? 3 : 2
+        const minAxes = 2
         if (next.length < minAxes) return
         const nextCfg = {
             ...config,
             fields: next,
-            ...(chartType === 'radar' ? { indicators: next } : {}),
         }
         setConfig(nextCfg)
         pushLive(nextCfg, scope)
@@ -1125,25 +1088,22 @@ export default function GraphBuilderView({
                             </div>
                         )}
 
-                        {/* Multi-axis selector for Radar & Parallel */}
+                        {/* Multi-axis selector for Parallel */}
                         {fieldSpec.isMultiAxis &&
                             (fields.numeric || []).length > 0 && (
                                 <div
                                     className="viewerBuilderFieldCol"
-                                    title={`Select at least ${
-                                        chartType === 'radar' ? 3 : 2
-                                    } numeric fields to plot as axes on this multi-dimensional chart`}
+                                    title="Select at least 2 numeric fields to plot as axes on this multi-dimensional chart"
                                 >
                                     <span className="viewerBuilderLabel">
                                         Axes ({activeMultiAxes.length} selected,
-                                        min {chartType === 'radar' ? 3 : 2})
+                                        min 2)
                                     </span>
                                     <div className="viewerBuilderAxisChecks">
                                         {(fields.numeric || []).map((fname) => {
                                             const isChecked =
                                                 activeMultiAxes.includes(fname)
-                                            const minAxes =
-                                                chartType === 'radar' ? 3 : 2
+                                            const minAxes = 2
                                             return (
                                                 <Checkbox
                                                     key={fname}

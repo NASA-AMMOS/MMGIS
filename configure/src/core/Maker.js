@@ -535,9 +535,14 @@ const WithDynamicOptions = ({ com, layer, children }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [com.optionsFrom, layer?.uuid, layer?.url]);
 
-  return children(
-    options == null || options.length === 0 ? com.options || [] : options
-  );
+  const staticOpts = Array.isArray(com.options) ? com.options : [];
+  const mergedOptions =
+    options == null || options.length === 0
+      ? staticOpts
+      : staticOpts.length === 0
+      ? options
+      : Array.from(new Set([...staticOpts, ...options]));
+  return children(mergedOptions);
 };
 
 /**

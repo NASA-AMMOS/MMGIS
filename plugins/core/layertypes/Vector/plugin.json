@@ -1453,20 +1453,8 @@
                         "label": "Heatmap"
                       },
                       {
-                        "value": "radar",
-                        "label": "Radar"
-                      },
-                      {
                         "value": "parallel",
                         "label": "Parallel"
-                      },
-                      {
-                        "value": "polar",
-                        "label": "Polar"
-                      },
-                      {
-                        "value": "pie",
-                        "label": "Pie"
                       },
                       {
                         "value": "tree",
@@ -1700,7 +1688,7 @@
                   {
                     "field": "valueField",
                     "name": "Value Field",
-                    "description": "Numeric property plotted for histograms, heatmaps, pie, polar, sunburst, or sankey.",
+                    "description": "Numeric property plotted for histograms, heatmaps, sunburst, or sankey.",
                     "type": "searchdropdown",
                     "optionsFrom": "layerProperties",
                     "width": 4,
@@ -1709,8 +1697,6 @@
                       "in": [
                         "histogram",
                         "heatmap",
-                        "pie",
-                        "polar",
                         "sunburst",
                         "sankey"
                       ]
@@ -1731,8 +1717,7 @@
                       "in": [
                         "line",
                         "scatter",
-                        "bar",
-                        "polar"
+                        "bar"
                       ]
                     },
                     "freeSolo": true,
@@ -1787,7 +1772,6 @@
                       "in": [
                         "scatter",
                         "line",
-                        "pie",
                         "tree",
                         "imageOverlay"
                       ]
@@ -1849,36 +1833,6 @@
                     }
                   },
                   {
-                    "field": "categoryField",
-                    "name": "Category Field",
-                    "description": "Categorical property naming each slice.",
-                    "type": "searchdropdown",
-                    "optionsFrom": "layerProperties",
-                    "width": 4,
-                    "showIf": {
-                      "field": "chartType",
-                      "equals": "pie"
-                    },
-                    "freeSolo": true,
-                    "options": [],
-                    "noOptionsText": "No properties found - type one"
-                  },
-                  {
-                    "field": "angleField",
-                    "name": "Angle / Azimuth Field",
-                    "description": "Angular property (degrees) for polar plots.",
-                    "type": "searchdropdown",
-                    "optionsFrom": "layerProperties",
-                    "width": 4,
-                    "showIf": {
-                      "field": "chartType",
-                      "equals": "polar"
-                    },
-                    "freeSolo": true,
-                    "options": [],
-                    "noOptionsText": "No properties found - type one"
-                  },
-                  {
                     "field": "bins",
                     "name": "Histogram Bins",
                     "description": "Number of bins for histogram bucketing (default 15).",
@@ -1895,15 +1849,12 @@
                   {
                     "field": "dimensions",
                     "name": "Dimensions (comma-separated)",
-                    "description": "Comma-separated list of numeric property names for radar axes or parallel coordinates.",
+                    "description": "Comma-separated list of numeric property names for parallel coordinates.",
                     "type": "textarray",
                     "width": 8,
                     "showIf": {
                       "field": "chartType",
-                      "in": [
-                        "radar",
-                        "parallel"
-                      ]
+                      "equals": "parallel"
                     }
                   },
                   {
