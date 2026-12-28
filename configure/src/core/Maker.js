@@ -1952,13 +1952,35 @@ const getComponent = (
               ) {
                 fieldVal = selectedItem.name;
               }
+              const fieldUpdate =
+                (icom.field === "id" &&
+                  selectedItem &&
+                  "graphId" in selectedItem) ||
+                (icom.field === "title" &&
+                  selectedItem &&
+                  "name" in selectedItem)
+                  ? (_fieldPath, val) => {
+                      commitArray((next) => {
+                        if (selectedIdx < 0 || selectedIdx >= next.length) {
+                          return;
+                        }
+                        const updated = {
+                          ...next[selectedIdx],
+                          [icom.field]: val,
+                        };
+                        if (icom.field === "id") delete updated.graphId;
+                        if (icom.field === "title") delete updated.name;
+                        next[selectedIdx] = updated;
+                      });
+                    }
+                  : updateConfiguration;
               return getComponent(
                 icom,
                 configuration,
                 layer,
                 tool,
                 component,
-                updateConfiguration,
+                fieldUpdate,
                 c,
                 inlineHelp,
                 fieldVal,

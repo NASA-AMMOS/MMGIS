@@ -3150,7 +3150,7 @@
               "layer3dType": "clamped",
               "initialOpacity": 1,
               "controlled": false,
-              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). Backed by a static GeoJSON file.",
+              "description": "123 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection in the San Francisco Bay & Farallon shelf area (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). Backed by a static GeoJSON file.",
               "style": {
                 "className": "cas-invertebrate-geojson",
                 "color": "#ffffff",
@@ -3308,7 +3308,7 @@
               "layer3dType": "clamped",
               "initialOpacity": 1,
               "controlled": false,
-              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). Backed by a PostGIS Geodataset (reference_mission_cas_invertebrate_zoology).",
+              "description": "123 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection in the San Francisco Bay & Farallon shelf area (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). Backed by a PostGIS Geodataset (reference_mission_cas_invertebrate_zoology).",
               "style": {
                 "className": "cas-invertebrate-geodataset",
                 "color": "#ffffff",
@@ -3472,7 +3472,7 @@
               "layer3dType": "clamped",
               "initialOpacity": 1,
               "controlled": false,
-              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). 9 Phylum station centroids linked to the MMGIS PostgreSQL Dataset (reference_mission_cas_invertebrate_zoology). Click any phylum station to plot its PostgreSQL dataset rows.",
+              "description": "123 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection in the San Francisco Bay & Farallon shelf area (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). 8 Phylum station centroids linked to the MMGIS PostgreSQL Dataset (reference_mission_cas_invertebrate_zoology). Click any phylum station to plot its PostgreSQL dataset rows.",
               "style": {
                 "className": "cas-invertebrate-dataset",
                 "color": "#ffffff",
@@ -3558,7 +3558,7 @@
               "layer3dType": "clamped",
               "initialOpacity": 1,
               "controlled": false,
-              "description": "280 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection along the Monterey Bay & Central California continental margin (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). 4 depth-zone LineString transects storing per-vertex depth, bathymetry, shore distance, SST, salinity, and year in MMGIS coord_properties with coordinate marker attachments.",
+              "description": "123 marine invertebrate occurrences from the California Academy of Sciences Invertebrate Zoology (CAS IZ) collection in the San Francisco Bay & Farallon shelf area (0–4500 m). Source: OBIS dataset aa16d305-d413-4c4a-90be-b1ec3298d58d (https://obis.org/dataset/aa16d305-d413-4c4a-90be-b1ec3298d58d). License: CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/). 4 depth-zone LineString transects storing per-vertex depth, bathymetry, shore distance, SST, salinity, and year in MMGIS coord_properties with coordinate marker attachments.",
               "style": {
                 "className": "cas-invertebrate-coordinates",
                 "color": "#38bdf8",

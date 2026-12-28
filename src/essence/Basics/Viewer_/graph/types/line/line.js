@@ -88,6 +88,9 @@ function buildTimeMarkers(selection = {}, xType) {
     return { markLine, markArea }
 }
 
+const DATE_STRING_RE =
+    /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$|^\d{4}\/\d{2}\/\d{2}/
+
 function inferFallbackTimeField(rows) {
     if (!Array.isArray(rows) || rows.length === 0) return undefined
     const sample = rows.slice(0, 20)
@@ -97,7 +100,10 @@ function inferFallbackTimeField(rows) {
     const preferred = keys.find((k) =>
         /^(start_?time|timestamp|time|date|datetime|utc|obs_?time)$/i.test(k)
     )
-    if (preferred && sample.some((r) => parseTimestamp(getProp(r.values, preferred)) != null)) {
+    if (
+        preferred &&
+        sample.some((r) => parseTimestamp(getProp(r.values, preferred)) != null)
+    ) {
         return preferred
     }
     for (const k of keys) {
@@ -107,7 +113,13 @@ function inferFallbackTimeField(rows) {
             const v = getProp(r.values, k)
             if (v == null || v === '') continue
             nonNull++
-            if (typeof v === 'string' && parseTimestamp(v) != null) parsed++
+            if (
+                typeof v === 'string' &&
+                DATE_STRING_RE.test(v.trim()) &&
+                parseTimestamp(v) != null
+            ) {
+                parsed++
+            }
         }
         if (nonNull > 0 && parsed / nonNull >= 0.7) return k
     }

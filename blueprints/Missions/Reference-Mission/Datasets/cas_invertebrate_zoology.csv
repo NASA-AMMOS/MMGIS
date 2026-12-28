@@ -1,5 +1,4 @@
 occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,depth_m,depth_zone,bathymetry_m,shoredistance_km,sst_c,sss_psu,year,catalogNumber,institutionCode
-0007842e-be85-80a8-107d-6c6ceab88113,Armatobalanus nefrens,Armatobalanus nefrens,Armatobalanus,Balanidae,Balanomorpha,Thecostraca,Arthropoda,Animalia,24.4,Epipelagic Shallow (0-50m),-67,0.08,12.87,32.97,1968,90910,CAS
 0009c51a-c7ca-0fa8-a29d-9cf1afbc5e2d,Lacuna,Lacuna,Lacuna,Littorinidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,0.5,Epipelagic Shallow (0-50m),17,0.03,12.58,31.97,2003,167790,CAS
 0009c60f-6339-bfbd-7795-bbd8355008b6,Sphaerosyllis,Sphaerosyllis,Sphaerosyllis,Syllidae,Phyllodocida,Polychaeta,Annelida,Animalia,10.4,Epipelagic Shallow (0-50m),7,2.42,12.66,31.91,1974,145958,CAS
 000b5a03-12a7-f35f-5ef8-156cd79088e7,Amphiodia,Amphiodia,Amphiodia,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,11.6,Epipelagic Shallow (0-50m),3,0.08,12.58,31.97,1962,103534,CAS
@@ -9,8 +8,6 @@ occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,dep
 0029f47c-0a5b-f689-7a77-b7f954d25e46,Nereis latescens,Nereis latescens,Nereis,Nereididae,Phyllodocida,Polychaeta,Annelida,Animalia,0.5,Epipelagic Shallow (0-50m),17,0.01,12.58,31.97,2002,162838,CAS
 002cc994-9425-f657-308d-a8d491109a55,Arcuatula senhousia,Arcuatula senhousia,Arcuatula,Mytilidae,Mytilida,Bivalvia,Mollusca,Animalia,3,Epipelagic Shallow (0-50m),2,2.23,12.63,32.03,1988,132581,CAS
 002cd5a7-8ab4-f777-dc14-abb7f07e9ead,Limnodrilus,Limnodrilus,Limnodrilus,Naididae,Tubificida,Clitellata,Annelida,Animalia,10.4,Epipelagic Shallow (0-50m),7,2.42,12.66,31.91,1973,8398,CAS
-003e2f1d-f257-1929-041a-e4131794b41f,Majidae,Majidae,,Majidae,Decapoda,Malacostraca,Arthropoda,Animalia,22.9,Epipelagic Shallow (0-50m),66,0.02,12.87,32.97,1962,441379,CAS
-00426381-40f0-a0b7-ae8f-9712d9170be0,Hesionidae,Hesionidae,,Hesionidae,Phyllodocida,Polychaeta,Annelida,Animalia,25.5,Epipelagic Shallow (0-50m),25,4.72,12.71,32.75,1972,428247,CAS
 00485381-4eb4-e112-3577-4b7aa48fb4df,Gemma gemma,Gemma gemma,Gemma,Veneridae,Venerida,Bivalvia,Mollusca,Animalia,1.4,Epipelagic Shallow (0-50m),2,0.19,12.51,32.04,1952,129759,CAS
 0048e408-1932-9ac0-ebbb-8f4fdf633e75,Idotea,Idotea,Idotea,Idoteidae,Isopoda,Malacostraca,Arthropoda,Animalia,10.8,Epipelagic Shallow (0-50m),6,1.48,12.66,31.91,1974,145203,CAS
 00492bac-8d94-6eeb-0451-e984ce6a1026,Macoma inquinata,Macoma inquinata,Macoma,Tellinidae,Cardiida,Bivalvia,Mollusca,Animalia,7.9,Epipelagic Shallow (0-50m),9,-0.02,12.55,31.94,1961,131941,CAS
@@ -18,12 +15,9 @@ occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,dep
 0064500a-f4de-db9d-5bcb-e28c12cb561d,Ficopomatus enigmaticus,Ficopomatus enigmaticus,Ficopomatus,Serpulidae,Sabellida,Polychaeta,Annelida,Animalia,15.7,Epipelagic Shallow (0-50m),16,1.67,12.55,31.94,1973,143085,CAS
 006b79da-0782-43cd-6329-3f6be03ad510,Dipolydora caulleryi,Dipolydora caulleryi,Dipolydora,Spionidae,Spionida,Polychaeta,Annelida,Animalia,15.7,Epipelagic Shallow (0-50m),16,1.67,12.55,31.94,1974,734,CAS
 006bec67-6b2a-f221-e530-55f7e29e6340,Pachygrapsus crassipes,Pachygrapsus crassipes,Pachygrapsus,Grapsidae,Decapoda,Malacostraca,Arthropoda,Animalia,0.5,Epipelagic Shallow (0-50m),-8,0.07,12.54,32.01,2003,170449,CAS
-006f0b16-558e-9faa-69cd-46f3131a2366,Cirratulidae,Cirratulidae,,Cirratulidae,Terebellida,Polychaeta,Annelida,Animalia,36,Epipelagic Shallow (0-50m),35,4.21,12.73,32.76,1972,432313,CAS
 0070092e-d853-54ad-05e9-db3de3fff68c,Molgula manhattensis,Molgula manhattensis,Molgula,Molgulidae,Stolidobranchia,Ascidiacea,Chordata,Animalia,0.5,Epipelagic Shallow (0-50m),2,0,12.47,32.15,2003,172231,CAS
-0074aeb0-0c66-a49b-c859-ed310e03210f,Goniadidae,Goniadidae,,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,16,Epipelagic Shallow (0-50m),14,2.49,12.71,32.75,1972,430751,CAS
 0078c2e7-4fbb-8dc8-263e-02c6f5a30383,Venerupis,Venerupis,Venerupis,Veneridae,Venerida,Bivalvia,Mollusca,Animalia,9.1,Epipelagic Shallow (0-50m),2,0.55,12.66,31.91,1973,152452,CAS
 0079c978-2f5f-44ef-775b-68f5447a72b6,Macoma nasuta,Macoma nasuta,Macoma,Tellinidae,Cardiida,Bivalvia,Mollusca,Animalia,10.8,Epipelagic Shallow (0-50m),9,1.31,12.66,31.91,1973,126658,CAS
-008157ae-13bf-8a94-8181-cd6749034eae,Dendraster excentricus,Dendraster excentricus,Dendraster,Dendrasteridae,Echinolampadacea,Echinoidea,Echinodermata,Animalia,6.1,Epipelagic Shallow (0-50m),32,0.05,12.9,32.93,2009,189274,CAS
 0083018a-5c5b-af2c-71fb-6419ca4e4710,Ampelisca milleri,Ampelisca milleri,Ampelisca,Ampeliscidae,Amphipoda,Malacostraca,Arthropoda,Animalia,3,Epipelagic Shallow (0-50m),4,2.25,12.58,31.96,1980,125766,CAS
 0084c676-fe85-8708-bdd3-ad3638adb576,Paraprionospio alata,Paraprionospio alata,Paraprionospio,Spionidae,Spionida,Polychaeta,Annelida,Animalia,18,Epipelagic Shallow (0-50m),18,1.84,12.63,32.03,1973,123654,CAS
 00875629-2003-9488-d308-08fc4bb71301,Balanus glandula,Balanus glandula,Balanus,Balanidae,Balanomorpha,Thecostraca,Arthropoda,Animalia,0.3,Epipelagic Shallow (0-50m),6,4.3,12.55,31.91,1976,101747,CAS
@@ -31,27 +25,17 @@ occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,dep
 0088a06f-3a95-3734-f892-b99b35ae1546,Macoma petalum,Macoma petalum,Macoma,Tellinidae,Cardiida,Bivalvia,Mollusca,Animalia,19.5,Epipelagic Shallow (0-50m),11,0.12,12.58,31.97,1962,148959,CAS
 0090f110-ff31-8dfd-62ff-7a0f1ae89626,Pachycheles rudis,Pachycheles rudis,Pachycheles,Porcellanidae,Decapoda,Malacostraca,Arthropoda,Animalia,0.5,Epipelagic Shallow (0-50m),2,0,12.58,31.98,2002,165280,CAS
 00915419-9efa-aed7-02b0-f4a0db1312d1,Melanochlamys diomedea,Melanochlamys diomedea,Melanochlamys,Aglajidae,Cephalaspidea,Gastropoda,Mollusca,Animalia,4,Epipelagic Shallow (0-50m),2,1.45,12.68,31.89,1988,132193,CAS
-00a039f2-7464-d92b-f38e-f67c079edff0,Calyptraeidae,Calyptraeidae,,Calyptraeidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,13.7,Epipelagic Shallow (0-50m),17,0.77,12.9,32.93,1966,86209,CAS
 00a685cd-b175-edeb-bc9c-80da6ac2461a,Tharyx parvus,Tharyx parvus,Tharyx,Cirratulidae,Terebellida,Polychaeta,Annelida,Animalia,10.4,Epipelagic Shallow (0-50m),12,0.08,12.58,31.96,1973,144988,CAS
 00a6e3d1-ab76-1b1b-3af0-fd2a399d3442,Arcuatula senhousia,Arcuatula senhousia,Arcuatula,Mytilidae,Mytilida,Bivalvia,Mollusca,Animalia,0.5,Epipelagic Shallow (0-50m),-1,0.03,12.58,31.96,2003,170278,CAS
 00a72789-1f70-d109-22be-9428a3d7df0a,Caprellidae,Caprellidae,,Caprellidae,Amphipoda,Malacostraca,Arthropoda,Animalia,42.1,Epipelagic Shallow (0-50m),68,34.99,12.07,33.04,1980,184470,CAS
 00a737df-a378-266d-f005-3aba9f644f40,Leostyletus misakiensis,Leostyletus misakiensis,Leostyletus,Eubranchidae,Nudibranchia,Gastropoda,Mollusca,Animalia,0.5,Epipelagic Shallow (0-50m),-4,-0.32,12.58,31.97,2002,169818,CAS
-00a9017a-b8a0-512b-8569-edff1e7e1ec1,Loxorhynchus crispatus,Loxorhynchus crispatus,Loxorhynchus,Epialtidae,Decapoda,Malacostraca,Arthropoda,Animalia,22.9,Epipelagic Shallow (0-50m),-3,0.23,12.9,32.93,1906,441097,CAS
-00ac7bce-b75a-c73b-c1f5-97b687b58cbf,Loxorhynchus crispatus,Loxorhynchus crispatus,Loxorhynchus,Epialtidae,Decapoda,Malacostraca,Arthropoda,Animalia,7.6,Epipelagic Shallow (0-50m),-3,0.01,12.9,32.93,1966,441105,CAS
-00ad7ebd-f4a3-d8fa-f8b4-d552811bc8f9,Lampropidae,Lampropidae,,Lampropidae,Cumacea,Malacostraca,Arthropoda,Animalia,37,Epipelagic Shallow (0-50m),41,6.72,12.75,32.83,1972,174851,CAS
-00b74706-c0c8-5782-ea8d-fe66cee5ec78,Sigalion spinosus,Sigalion spinosus,Sigalion,Sigalionidae,Phyllodocida,Polychaeta,Annelida,Animalia,37,Epipelagic Shallow (0-50m),16,1.57,12.9,32.93,1969,430334,CAS
-00c1a14a-5236-9984-ac0d-909527b3de1d,Dentalium neohexagonum,Dentalium neohexagonum,Dentalium,Dentaliidae,Dentaliida,Scaphopoda,Mollusca,Animalia,18.3,Epipelagic Shallow (0-50m),-3,0.23,12.9,32.93,1913,425078,CAS
 00c71d0d-1d02-98ca-b8eb-5ee23b8ff2c2,Tharyx parvus,Tharyx parvus,Tharyx,Cirratulidae,Terebellida,Polychaeta,Annelida,Animalia,7.3,Epipelagic Shallow (0-50m),-4,-0.07,12.58,31.97,1961,130921,CAS
-00c84f21-4665-891c-59fe-0f41f6225bbc,Aldisa sanguinea,Aldisa sanguinea,Aldisa,Cadlinidae,Doridida,Gastropoda,Mollusca,Animalia,9.1,Epipelagic Shallow (0-50m),-3,0.01,12.9,32.93,1971,70717,CAS
 00c896a4-4929-e0f9-79cc-2fed057f3a65,Scleroplax franciscana,Scleroplax franciscana,Scleroplax,Pinnotheridae,Decapoda,Malacostraca,Arthropoda,Animalia,6.7,Epipelagic Shallow (0-50m),3,0.14,12.58,31.97,1962,127794,CAS
-00c96df6-b1c4-b0ac-f222-b7ec280d5518,Nephtys ferruginea,Nephtys ferruginea,Nephtys,Nephtyidae,Phyllodocida,Polychaeta,Annelida,Animalia,37,Epipelagic Shallow (0-50m),41,6.72,12.75,32.83,1972,132102,CAS
-00d01926-4fad-3d81-1702-d0e576dd4846,Glycera tridactyla,Glycera tridactyla,Glycera,Glyceridae,Phyllodocida,Polychaeta,Annelida,Animalia,15,Epipelagic Shallow (0-50m),19,1.43,12.72,32.75,1971,133065,CAS
 00d90e63-2b27-e109-ce27-2ec1f7d84cb0,Harmothoe imbricata,Harmothoe imbricata,Harmothoe,Polynoidae,Phyllodocida,Polychaeta,Annelida,Animalia,3,Epipelagic Shallow (0-50m),4,2.25,12.58,31.96,1980,125713,CAS
 00da494f-6832-a1fb-6f68-cc6ddb183ccd,Glycinde,Glycinde,Glycinde,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,39,Epipelagic Shallow (0-50m),28,1.57,12.58,31.97,1973,127164,CAS
 00e0e645-51f7-bd25-e779-26c4fb242036,Glycinde polygnatha,Glycinde polygnatha,Glycinde,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,3.5,Epipelagic Shallow (0-50m),7,3.23,12.55,31.91,1980,125321,CAS
 00e3a163-8bac-2c61-01ad-aa4cafcf3e34,Styela clava,Styela clava,Styela,Styelidae,Stolidobranchia,Ascidiacea,Chordata,Animalia,0.5,Epipelagic Shallow (0-50m),8,0.02,12.66,31.91,2002,163618,CAS
 00edd7f2-dc2c-b25a-74e7-8391738e4fc2,Glycera tesselata,Glycera tesselata,Glycera,Glyceridae,Phyllodocida,Polychaeta,Annelida,Animalia,39,Epipelagic Shallow (0-50m),28,1.57,12.58,31.97,1973,123414,CAS
-00ef326d-7acf-8b24-1b8e-44f30e455079,Goniadidae,Goniadidae,,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,36.5,Epipelagic Shallow (0-50m),31,2.76,12.74,32.83,1972,430762,CAS
 00f77c11-260a-1905-9b02-6153a65eee5b,Pachycheles rudis,Pachycheles rudis,Pachycheles,Porcellanidae,Decapoda,Malacostraca,Arthropoda,Animalia,0.5,Epipelagic Shallow (0-50m),-8,0.06,12.54,32.01,2001,159612,CAS
 00fc3750-5ff5-af23-9d5a-5c39df27d217,Botryllus schlosseri,Botryllus schlosseri,Botryllus,Styelidae,Stolidobranchia,Ascidiacea,Chordata,Animalia,0.5,Epipelagic Shallow (0-50m),3,0.01,12.53,32.03,2003,169799,CAS
 010cf75e-eaac-8b07-dc82-d0ed7b6de335,Lepidozona interstincta,Lepidozona interstincta,Lepidozona,Ischnochitonidae,Chitonida,Polyplacophora,Mollusca,Animalia,0.1,Epipelagic Shallow (0-50m),-9,0.01,12.62,31.91,1974,69368,CAS
@@ -63,7 +47,6 @@ occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,dep
 01199007-c96b-8562-6599-2c0c156f2de4,Pagurus beringanus,Pagurus beringanus,Pagurus,Paguridae,Decapoda,Malacostraca,Arthropoda,Animalia,25.9,Epipelagic Shallow (0-50m),9,0,12.58,31.97,1962,130019,CAS
 0119b919-0d3f-88c0-9a5f-c00852b4880e,Photis,Photis,Photis,Photidae,Amphipoda,Malacostraca,Arthropoda,Animalia,7,Epipelagic Shallow (0-50m),3,2.07,12.63,32.03,1973,123376,CAS
 011cfe07-06d0-7f1a-bb64-25809a9ccc58,Crepidula,Crepidula,Crepidula,Calyptraeidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,0.5,Epipelagic Shallow (0-50m),17,0.1,12.58,31.97,2003,170150,CAS
-01295d6d-5521-fc43-5b99-f0c42f5c5a17,Glycinde armigera,Glycinde armigera,Glycinde,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,31,Epipelagic Shallow (0-50m),27,3.39,12.74,32.83,1975,3218,CAS
 012d0c27-1da4-d72d-b10b-5f0bee9b4491,Metridium senile,Metridium senile,Metridium,Metridiidae,Actiniaria,Hexacorallia,Cnidaria,Animalia,0.5,Epipelagic Shallow (0-50m),11,0,12.58,31.97,2003,168842,CAS
 012f1ca1-15e9-28b9-32dd-ce82f5496573,Angustassiminea californica,Angustassiminea californica,Angustassiminea,Assimineidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,2.3,Epipelagic Shallow (0-50m),-4,0.06,12.53,32.03,1976,3325,CAS
 01316b26-4ca5-bbcb-316d-a46a311ed93e,Mactra,Mactra,Mactra,Mactridae,Venerida,Bivalvia,Mollusca,Animalia,25,Epipelagic Shallow (0-50m),18,1.84,12.63,32.03,1973,138430,CAS
@@ -71,163 +54,31 @@ occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,dep
 01425457-bfeb-866d-3efe-d6cadbd6cf57,Leukoma,Leukoma,Leukoma,Veneridae,Venerida,Bivalvia,Mollusca,Animalia,6,Epipelagic Shallow (0-50m),3,5.42,12.55,31.91,1973,147457,CAS
 014d34c7-00ce-c0bd-5ff2-b0ae129c522a,Solidobalanus,Solidobalanus,Solidobalanus,Balanidae,Balanomorpha,Thecostraca,Arthropoda,Animalia,27.1,Epipelagic Shallow (0-50m),62,13.13,12.12,32.4,1973,99854,CAS
 014e5495-0ca1-ae77-0c0e-057c202da471,Molgula manhattensis,Molgula manhattensis,Molgula,Molgulidae,Stolidobranchia,Ascidiacea,Chordata,Animalia,0.5,Epipelagic Shallow (0-50m),-1,0.15,12.58,31.96,2001,154084,CAS
-014fa345-fe76-9d7e-6c34-b83072858709,Octopus rubescens,Octopus rubescens,Octopus,Octopodidae,Octopoda,Cephalopoda,Mollusca,Animalia,48.5,Epipelagic Shallow (0-50m),81,11.12,12.73,32.76,1904,31169,CAS
 0158021c-b431-9511-37fe-734168c7a3e9,Lepidozona interstincta,Lepidozona interstincta,Lepidozona,Ischnochitonidae,Chitonida,Polyplacophora,Mollusca,Animalia,0.1,Epipelagic Shallow (0-50m),-9,0.01,12.62,31.91,1974,69378,CAS
 01595bd2-dafc-073e-aec9-00e677e1a2e9,Exogone,Exogone,Exogone,Syllidae,Phyllodocida,Polychaeta,Annelida,Animalia,10.8,Epipelagic Shallow (0-50m),9,1.31,12.66,31.91,1973,8067,CAS
-0062664b-4e4f-be33-8409-84279a64e713,Cirratulidae,Cirratulidae,,Cirratulidae,Terebellida,Polychaeta,Annelida,Animalia,63,Epipelagic Deep (50-200m),63,9.15,12.75,32.83,1972,432288,CAS
-008889c1-a161-a5cc-2ba5-a6ffe0bc74a9,Cylichna attonsa,Cylichna attonsa,Cylichna,Cylichnidae,Cephalaspidea,Gastropoda,Mollusca,Animalia,69,Epipelagic Deep (50-200m),71,4.46,12.9,32.93,1969,6635,CAS
 00b296d4-883f-8d9f-6199-9c0fdc287c83,Aphelochaeta glandaria,Aphelochaeta glandaria,Aphelochaeta,Cirratulidae,Terebellida,Polychaeta,Annelida,Animalia,77,Epipelagic Deep (50-200m),79,21.96,12.53,32.01,1991,105911,CAS
-00b71ce2-b57e-43be-2d3b-1e2d3e409be2,Goniadidae,Goniadidae,,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,101,Epipelagic Deep (50-200m),101,9.25,12.83,32.89,1970,430764,CAS
-00e3deed-0162-485d-5ea1-62ea9e045b84,Acanthoptilum,Acanthoptilum,Acanthoptilum,Virgulariidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,85,Epipelagic Deep (50-200m),862,17.13,12.78,32.87,1978,222764,CAS
-0127023b-1938-dc45-e67c-a2179ac1c0d6,Antalis berryi,Antalis berryi,Antalis,Dentaliidae,Dentaliida,Scaphopoda,Mollusca,Animalia,182.9,Epipelagic Deep (50-200m),112,3.87,12.9,33.01,1971,424904,CAS
-019a3844-eb62-82e3-3264-b6ae6387284c,Dougaloplus amphacanthus,Dougaloplus amphacanthus,Dougaloplus,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,76.6,Epipelagic Deep (50-200m),77,4.42,12.84,32.87,1970,426937,CAS
-01a540f2-ff9b-a6e3-dc4e-5130780a7872,Dougaloplus amphacanthus,Dougaloplus amphacanthus,Dougaloplus,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,54.9,Epipelagic Deep (50-200m),50,2.79,12.9,32.93,1969,426927,CAS
-01ea6bf2-50b1-5345-a0fc-2c95d33dca1c,Scleroplax tubicola,Scleroplax tubicola,Scleroplax,Pinnotheridae,Decapoda,Malacostraca,Arthropoda,Animalia,81,Epipelagic Deep (50-200m),90,8.9,12.84,32.87,1970,109420,CAS
-022eb6a8-f40d-731c-92f5-67edd28103d7,Ampharetidae,Ampharetidae,,Ampharetidae,Terebellida,Polychaeta,Annelida,Animalia,63,Epipelagic Deep (50-200m),63,9.15,12.75,32.83,1972,433151,CAS
-023f1613-d340-2038-4176-062101ecbf16,Lumbrineridae,Lumbrineridae,,Lumbrineridae,Eunicida,Polychaeta,Annelida,Animalia,77,Epipelagic Deep (50-200m),82,4.21,12.84,32.87,1969,431488,CAS
-02a9a7b7-308b-82dc-9064-b9d8d74962c8,Nephtyidae,Nephtyidae,,Nephtyidae,Phyllodocida,Polychaeta,Annelida,Animalia,68,Epipelagic Deep (50-200m),71,5.71,12.84,32.87,1970,430928,CAS
-034b9682-5378-02f2-8755-bcdc65d485bb,Goniadidae,Goniadidae,,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,55,Epipelagic Deep (50-200m),50,2.79,12.9,32.93,1969,430735,CAS
-034fc546-8b44-8b59-d671-4f2e4de7b917,Ophiura luetkenii,Ophiura luetkenii,Ophiura,Ophiuridae,Ophiurida,Ophiuroidea,Echinodermata,Animalia,54.9,Epipelagic Deep (50-200m),49,3.04,12.84,32.87,1934,21448,CAS
-036339dd-4ff0-8ff5-5a36-84c0e735ee98,Pseudopusula californiana,Pseudopusula californiana,Pseudopusula,Triviidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,69,Epipelagic Deep (50-200m),71,4.46,12.9,32.93,1969,6497,CAS
 036e1d58-1b53-d198-154d-6221c50465cb,Calappidae,Calappidae,,Calappidae,Decapoda,Malacostraca,Arthropoda,Animalia,155.5,Epipelagic Deep (50-200m),90,8.51,12.13,32.84,1951,440744,CAS
-0378091a-b995-4320-2989-b508285dda30,Eudorella pacifica,Eudorella pacifica,Eudorella,Leuconidae,Cumacea,Malacostraca,Arthropoda,Animalia,63,Epipelagic Deep (50-200m),63,9.15,12.75,32.83,1972,403703,CAS
-038cc188-1c6d-07f4-e7df-43554f8d3b0d,Leptosynapta albicans,Leptosynapta albicans,Leptosynapta,Synaptidae,Apodida,Holothuroidea,Echinodermata,Animalia,71,Epipelagic Deep (50-200m),68,4.14,12.9,32.93,1969,427214,CAS
-03902ab6-ac9d-ee65-4547-efe5dcc36159,Ampharetidae,Ampharetidae,,Ampharetidae,Terebellida,Polychaeta,Annelida,Animalia,62.5,Epipelagic Deep (50-200m),63,6.81,12.74,32.83,1972,433137,CAS
-03a40b99-fb0d-cc65-5f85-8fe99ee14ef3,Acteocina cerealis,Acteocina cerealis,Acteocina,Tornatinidae,Cephalaspidea,Gastropoda,Mollusca,Animalia,88,Epipelagic Deep (50-200m),93,6.18,12.83,32.89,1970,6276,CAS
-03f2a17d-c21c-dba9-3c2b-3f8b16cd06dd,Calyptraea burchi,Calyptraea burchi,Calyptraea,Calyptraeidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,68.6,Epipelagic Deep (50-200m),79,2.14,12.85,32.93,1937,65540,CAS
-0413c803-5b5a-8528-28c4-45e6b9045371,Polinices,Polinices,Polinices,Naticidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,70,Epipelagic Deep (50-200m),68,4.14,12.9,32.93,1969,6424,CAS
-043671bb-d034-ed7e-e4ca-2463761dfb09,Spirontocaris holmesi,Spirontocaris holmesi,Spirontocaris,Thoridae,Decapoda,Malacostraca,Arthropoda,Animalia,128,Epipelagic Deep (50-200m),487,9.48,12.78,32.86,1931,13430,CAS
 04377055-3ba7-6daf-8593-ee908ab86e88,Cymothoidae,Cymothoidae,,Cymothoidae,Isopoda,Malacostraca,Arthropoda,Animalia,54.9,Epipelagic Deep (50-200m),41,10.09,12.24,32.16,1970,404837,CAS
-048101f0-62ac-c3af-d127-641425b870bf,Sternaspidae,Sternaspidae,,Sternaspidae,Terebellida,Polychaeta,Annelida,Animalia,62.5,Epipelagic Deep (50-200m),63,6.81,12.74,32.83,1972,433017,CAS
-0496d942-0452-abd1-f675-50373dd68b1c,Spionidae,Spionidae,,Spionidae,Spionida,Polychaeta,Annelida,Animalia,63,Epipelagic Deep (50-200m),63,9.15,12.75,32.83,1971,432072,CAS
-04a057a4-6fc8-9c1c-3eac-89bfbf1181f1,Schmittius politus,Schmittius politus,Schmittius,Squillidae,Stomatopoda,Malacostraca,Arthropoda,Animalia,128,Epipelagic Deep (50-200m),487,9.48,12.78,32.86,1931,14416,CAS
-04ae9aac-a662-6540-ff7d-1f57b5646aec,Sternaspidae,Sternaspidae,,Sternaspidae,Terebellida,Polychaeta,Annelida,Animalia,63,Epipelagic Deep (50-200m),63,9.15,12.75,32.83,1972,432997,CAS
 04ba06b6-4988-a270-3fb9-eacf63d59bc2,Synidotea bicuspida,Synidotea bicuspida,Synidotea,Idoteidae,Isopoda,Malacostraca,Arthropoda,Animalia,65.8,Epipelagic Deep (50-200m),68,3.38,12.27,32.44,1969,28414,CAS
-04dea8f1-4d14-436f-984f-8731acb0ee24,Calliostoma annulatum,Calliostoma annulatum,Calliostoma,Calliostomatidae,Trochida,Gastropoda,Mollusca,Animalia,59.4,Epipelagic Deep (50-200m),17,0.89,12.9,32.93,1945,24956,CAS
-04f56267-62b5-8d3a-d004-1b6886d0a88b,Sthenelais verruculosa,Sthenelais verruculosa,Sthenelais,Sigalionidae,Phyllodocida,Polychaeta,Annelida,Animalia,62.5,Epipelagic Deep (50-200m),63,6.81,12.74,32.83,1971,133178,CAS
-05138855-0e7b-4b79-7386-f0d10e3d3ac7,Lumbrineridae,Lumbrineridae,,Lumbrineridae,Eunicida,Polychaeta,Annelida,Animalia,62.5,Epipelagic Deep (50-200m),63,6.81,12.74,32.83,1971,429673,CAS
-0560b4fc-27db-b405-e325-131cbb0ee4bf,Nereididae,Nereididae,,Nereididae,Phyllodocida,Polychaeta,Annelida,Animalia,62.5,Epipelagic Deep (50-200m),63,6.81,12.74,32.83,1972,429240,CAS
-056d15cb-30d1-53c2-6952-df151ea76f86,Gorgonocephalus eucnemis,Gorgonocephalus eucnemis,Gorgonocephalus,Gorgonocephalidae,Euryalida,Ophiuroidea,Echinodermata,Animalia,97.8,Epipelagic Deep (50-200m),1480,29.49,13.09,32.91,1904,454561,CAS
-0594c91d-1e8c-e337-0544-94702390603f,Ampharetidae,Ampharetidae,,Ampharetidae,Terebellida,Polychaeta,Annelida,Animalia,88,Epipelagic Deep (50-200m),93,6.18,12.83,32.89,1970,433106,CAS
-0599a66b-6702-91b2-4695-21145f5a59cb,Pentamera rigida,Pentamera rigida,Pentamera,Phyllophoridae,Dendrochirotida,Holothuroidea,Echinodermata,Animalia,50,Epipelagic Deep (50-200m),32,2.88,12.84,32.87,1970,151644,CAS
-05ac8428-53c2-ebe9-cc1f-fbb2197fc653,Amphioplus (Amphioplus) strongyloplax,Amphioplus (Amphioplus) strongyloplax,Amphioplus,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,104,Epipelagic Deep (50-200m),104,9.23,12.83,32.89,1969,426979,CAS
-05b12b78-d407-ba39-cb6f-9ac9b188347a,Lepidozona scabricostata,Lepidozona scabricostata,Lepidozona,Ischnochitonidae,Chitonida,Polyplacophora,Mollusca,Animalia,118.9,Epipelagic Deep (50-200m),3,0.01,12.85,32.93,1941,12910,CAS
 05cb4d0e-90cd-e7bd-5e84-4e08940e8d4b,Pentamera pseudocalcigera,Pentamera pseudocalcigera,Pentamera,Phyllophoridae,Dendrochirotida,Holothuroidea,Echinodermata,Animalia,54.9,Epipelagic Deep (50-200m),-81,0.05,11.9,32.48,1940,447637,CAS
-05ea86c7-5705-19b9-f520-9a0ef1bf854b,Malmgrenia lunulata,Malmgrenia lunulata,Malmgrenia,Polynoidae,Phyllodocida,Polychaeta,Annelida,Animalia,63,Epipelagic Deep (50-200m),63,9.15,12.75,32.83,1971,429102,CAS
 05fcf0c9-e57c-bdfb-d202-26a586bc2f74,Lucinoma annulata,Lucinoma annulata,Lucinoma,Lucinidae,Lucinida,Bivalvia,Mollusca,Animalia,72.2,Epipelagic Deep (50-200m),77,5.86,12.34,32.35,1912,93651,CAS
-05ffc8e2-5d7e-cd19-b2db-513b91ee919a,Spionidae,Spionidae,,Spionidae,Spionida,Polychaeta,Annelida,Animalia,62,Epipelagic Deep (50-200m),72,3.56,12.9,32.93,1970,432132,CAS
-063ca415-ee82-b0cc-443e-625ba3b65255,Stylatula,Stylatula,Stylatula,Virgulariidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,65.8,Epipelagic Deep (50-200m),68,3.76,12.9,32.93,1969,222929,CAS
-063ea33b-642b-7299-8354-3a99b3cc9eb8,Acanthoptilum annulatum,Acanthoptilum annulatum,Acanthoptilum,Virgulariidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,146.3,Epipelagic Deep (50-200m),111,5.64,12.85,32.93,1957,18107,CAS
-06688c32-4303-db5b-f128-b982a700fbf1,Tanaoa agaricias,Tanaoa agaricias,Tanaoa,Leucosiidae,Decapoda,Malacostraca,Arthropoda,Animalia,52,Epipelagic Deep (50-200m),50,2.46,12.9,32.93,1969,109507,CAS
-06698eb0-0d0c-fd1d-f7d1-80fdac788628,Trichobranchidae,Trichobranchidae,,Trichobranchidae,Terebellida,Polychaeta,Annelida,Animalia,62.5,Epipelagic Deep (50-200m),63,6.81,12.74,32.83,1972,429265,CAS
-0671724a-0a56-ca72-ceb0-79010e6e282a,Ascidia vermiformis,Ascidia vermiformis,Ascidia,Ascidiidae,Phlebobranchia,Ascidiacea,Chordata,Animalia,164.6,Epipelagic Deep (50-200m),9,0.05,12.7,32.72,1954,44213,CAS
-067c8799-a42c-cbd5-c068-551913c7a05d,Cirratulidae,Cirratulidae,,Cirratulidae,Terebellida,Polychaeta,Annelida,Animalia,66,Epipelagic Deep (50-200m),68,3.76,12.9,32.93,1969,432367,CAS
-06810478-994a-ce41-228f-ba07366ebdb1,Lumbrineridae,Lumbrineridae,,Lumbrineridae,Eunicida,Polychaeta,Annelida,Animalia,77,Epipelagic Deep (50-200m),82,4.21,12.84,32.87,1969,431504,CAS
-06ddda79-3f84-4a76-a9b8-fbef0a3b94ee,Siliqua patula,Siliqua patula,Siliqua,Pharidae,Adapedonta,Bivalvia,Mollusca,Animalia,54.9,Epipelagic Deep (50-200m),50,2.79,12.9,32.93,1969,109390,CAS
-06ec8990-17e5-fec2-6384-0fa0665dc674,Scleroplax tubicola,Scleroplax tubicola,Scleroplax,Pinnotheridae,Decapoda,Malacostraca,Arthropoda,Animalia,90.1,Epipelagic Deep (50-200m),93,6.33,12.83,32.89,1970,109404,CAS
 07068b11-bf40-cccf-539d-e1f4a049f546,Neptunea,Neptunea,Neptunea,Buccinidae,Neogastropoda,Gastropoda,Mollusca,Animalia,182.9,Epipelagic Deep (50-200m),90,8.51,12.13,32.84,1965,164278,CAS
-0715ba7b-f275-999f-bf77-4316bfcdc8d1,Rathbunixa occidentalis,Rathbunixa occidentalis,Rathbunixa,Pinnotheridae,Decapoda,Malacostraca,Arthropoda,Animalia,60,Epipelagic Deep (50-200m),72,3.56,12.9,32.93,1970,109429,CAS
-0753b440-ae96-59c2-90d7-e47ffefb2d5c,Chromoplexaura marki,Chromoplexaura marki,Chromoplexaura,Gorgoniidae,Malacalcyonacea,Octocorallia,Cnidaria,Animalia,80.9,Epipelagic Deep (50-200m),83,19.67,12.62,31.95,2018,228180,CAS
-07bb7a69-9d0e-ffe3-c7f9-1a2f675eecc1,Leptosynapta albicans,Leptosynapta albicans,Leptosynapta,Synaptidae,Apodida,Holothuroidea,Echinodermata,Animalia,76.8,Epipelagic Deep (50-200m),82,4.21,12.84,32.87,1969,109437,CAS
-080e0279-c7e1-5327-1291-c825c5d1102b,Amphiuridae,Amphiuridae,,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,88,Epipelagic Deep (50-200m),93,6.18,12.83,32.89,1970,427103,CAS
 08239aaf-fdf1-21f4-ac2e-ad97dce664c4,Neptunea tabulata,Neptunea tabulata,Neptunea,Buccinidae,Neogastropoda,Gastropoda,Mollusca,Animalia,73.2,Epipelagic Deep (50-200m),73,11.48,12,32.47,1936,557,CAS
-08304c70-d859-1e74-c073-f2bc21f863c5,Amphiodia periercta,Amphiodia periercta,Amphiodia,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,104,Epipelagic Deep (50-200m),107,9.25,12.83,32.89,1970,426852,CAS
-08382d24-6b1c-53a2-5524-5186175c5efb,Amphioplus (Amphioplus) strongyloplax,Amphioplus (Amphioplus) strongyloplax,Amphioplus,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,67.7,Epipelagic Deep (50-200m),71,5.71,12.84,32.87,1970,426954,CAS
-083866e8-0820-d7a9-82dd-b1e6944b5be4,Fritillaria amphigonadis,Fritillaria amphigonadis,Fritillaria,Fritillariidae,Copelata,Appendicularia,Chordata,Animalia,192,Epipelagic Deep (50-200m),1540,11.12,12.83,32.88,1998,170961,CAS
-084b7ad2-1b1e-54ef-b409-38fd1a469203,Goniadidae,Goniadidae,,Goniadidae,Phyllodocida,Polychaeta,Annelida,Animalia,62.5,Epipelagic Deep (50-200m),63,6.81,12.74,32.83,1972,430750,CAS
-084e99b0-f244-867c-38c9-316534ec6f84,Ampharetidae,Ampharetidae,,Ampharetidae,Terebellida,Polychaeta,Annelida,Animalia,71,Epipelagic Deep (50-200m),77,7.05,12.84,32.87,1970,433141,CAS
-0882f6eb-0edd-f406-d254-17264046ff21,Ophiacantha trachybactra,Ophiacantha trachybactra,Ophiacantha,Ophiacanthidae,Ophiacanthida,Ophiuroidea,Echinodermata,Animalia,86,Epipelagic Deep (50-200m),85,8.51,12.74,32.22,1890,16019,CAS
-08ccbb52-7b1a-a2fe-0ac1-0acf21f70246,Leptochiton nexus,Leptochiton nexus,Leptochiton,Leptochitonidae,Lepidopleurida,Polyplacophora,Mollusca,Animalia,68.6,Epipelagic Deep (50-200m),11,1.06,12.91,33.03,1937,11829,CAS
-08e83502-2bbf-3453-d0e8-8d2adcf87826,Colus,Colus,Colus,Colidae,Neogastropoda,Gastropoda,Mollusca,Animalia,91.4,Epipelagic Deep (50-200m),93,6.33,12.83,32.89,1970,110842,CAS
 08e88802-69eb-6394-9298-67eed4f13474,Crepipatella lingulata,Crepipatella lingulata,Crepipatella,Calyptraeidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,179.2,Epipelagic Deep (50-200m),500,8.39,12.35,32.83,1949,86097,CAS
-08f5f8b3-73a2-9577-45f0-6d69795ed62a,Elthusa vulgaris,Elthusa vulgaris,Elthusa,Cymothoidae,Isopoda,Malacostraca,Arthropoda,Animalia,78.6,Epipelagic Deep (50-200m),70,1.45,12.85,32.93,1904,28071,CAS
-08fcf96d-a0be-2a96-ee40-76fc99c2d9ec,Terebratalia transversa,Terebratalia transversa,Terebratalia,Terebrataliidae,Terebratulida,Rhynchonellata,Brachiopoda,Animalia,68.6,Epipelagic Deep (50-200m),-3,0.23,12.9,32.93,1937,425541,CAS
-0927baa4-aea8-5c6a-1303-eb0bdf5eda65,Arabella,Arabella,Arabella,Oenonidae,Eunicida,Polychaeta,Annelida,Animalia,63,Epipelagic Deep (50-200m),63,9.15,12.75,32.83,1972,133293,CAS
-0953da7c-7139-9a26-1af3-55993a681d8e,Calinaticina oldroydii,Calinaticina oldroydii,Calinaticina,Naticidae,Littorinimorpha,Gastropoda,Mollusca,Animalia,128,Epipelagic Deep (50-200m),11,1.06,12.91,33.03,1931,411,CAS
-095972b9-f9b1-3b1e-9f6e-4f91fa38a899,Phyllodocidae,Phyllodocidae,,Phyllodocidae,Phyllodocida,Polychaeta,Annelida,Animalia,104,Epipelagic Deep (50-200m),104,9.23,12.83,32.89,1970,431141,CAS
-09913ba9-e1ad-d65a-f85f-88f13786bcaf,Amphioplus (Amphioplus) strongyloplax,Amphioplus (Amphioplus) strongyloplax,Amphioplus,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,104.2,Epipelagic Deep (50-200m),107,9.25,12.83,32.89,1970,426964,CAS
-09aafd8d-5902-2b2f-4c8d-99fef7ca816a,Luidia foliolata,Luidia foliolata,Luidia,Luidiidae,Paxillosida,Asteroidea,Echinodermata,Animalia,78.6,Epipelagic Deep (50-200m),82,7.66,12.84,32.87,1904,116537,CAS
-09dc7993-8c13-a864-a02b-e09a09b21c34,Paguridae,Paguridae,,Paguridae,Decapoda,Malacostraca,Arthropoda,Animalia,150.9,Epipelagic Deep (50-200m),135,10.3,12.83,32.89,1965,438923,CAS
-09ed3040-b064-8196-b8db-e658419399f3,Saccella taphria,Saccella taphria,Saccella,Nuculanidae,Nuculanida,Bivalvia,Mollusca,Animalia,50.9,Epipelagic Deep (50-200m),50,2.56,12.9,32.93,1970,109378,CAS
-01e72d38-0785-dcc4-be9a-4ff11381cb43,Ophiacantha diplasia,Ophiacantha diplasia,Ophiacantha,Ophiacanthidae,Ophiacanthida,Ophiuroidea,Echinodermata,Animalia,264,Mesopelagic (200-1000m),265,15.91,12.78,32.87,2011,185004,CAS
-01f472cb-3306-262a-0bb2-26f884c29f45,Pteraster militaris,Pteraster militaris,Pteraster,Pterasteridae,Velatida,Asteroidea,Echinodermata,Animalia,572,Mesopelagic (200-1000m),902,23.35,12.76,32.8,1998,115606,CAS
-0253978d-3333-8285-aa51-1d1782c8a259,Ophiothrix (Ophiothrix) spiculata,Ophiothrix (Ophiothrix) spiculata,Ophiothrix,Ophiotrichidae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,550,Mesopelagic (200-1000m),706,14.28,12.83,32.88,1997,108972,CAS
-027ded1a-b40c-0448-21a9-3ec14d09479f,Chiroteuthis calyx,Chiroteuthis calyx,Chiroteuthis,Chiroteuthidae,Oegopsida,Cephalopoda,Mollusca,Animalia,285,Mesopelagic (200-1000m),877,17.36,12.78,32.87,1974,30986,CAS
-02aca7d1-5777-f052-cea7-759c3f4fbb84,Rathbunaster californicus,Rathbunaster californicus,Rathbunaster,Asteriidae,Forcipulatida,Asteroidea,Echinodermata,Animalia,464.5,Mesopelagic (200-1000m),411,7.13,12.93,32.98,1976,3624,CAS
-02d78947-a137-771d-ab7d-769367199783,Gonatus onyx,Gonatus onyx,Gonatus,Gonatidae,Oegopsida,Cephalopoda,Mollusca,Animalia,360,Mesopelagic (200-1000m),771,15.71,12.78,32.87,1974,2453,CAS
-03ef55bf-3862-d53a-1c69-76b1d35eb7a0,Mycale (Mycale) loveni,Mycale (Mycale) loveni,Mycale,Mycalidae,Poecilosclerida,Demospongiae,Porifera,Animalia,800,Mesopelagic (200-1000m),791,23.84,13.07,32.98,1985,207454,CAS
-041a1470-767f-7e02-8663-3de461e4611d,Tritonia tetraquetra,Tritonia tetraquetra,Tritonia,Tritoniidae,Nudibranchia,Gastropoda,Mollusca,Animalia,339,Mesopelagic (200-1000m),350,16.91,12.85,32.99,2000,200155,CAS
-043d1f88-065f-559c-d36d-1f64f3b86ecc,Acanthascus (Staurocalyptus) solidus,Acanthascus (Staurocalyptus) solidus,Acanthascus,Rossellidae,Lyssacinosida,Hexactinellida,Porifera,Animalia,550,Mesopelagic (200-1000m),706,14.28,12.83,32.88,1997,108962,CAS
 0474f845-005d-6f6c-d618-b7cba223447a,Farrea schulzei,Farrea schulzei,Farrea,Farreidae,Sceptrulophora,Hexactinellida,Porifera,Animalia,805.2,Mesopelagic (200-1000m),844,26.59,12.84,32.57,2016,218820,CAS
-0482a35f-377b-1b8a-8182-c07d7c1ad48b,Pasiphaea pacifica,Pasiphaea pacifica,Pasiphaea,Pasiphaeidae,Decapoda,Malacostraca,Arthropoda,Animalia,550,Mesopelagic (200-1000m),609,14.11,12.78,32.87,1974,422931,CAS
-04849d5e-0f50-d1ec-e4e4-45e25a7c3d26,Strongylocentrotus fragilis,Strongylocentrotus fragilis,Strongylocentrotus,Strongylocentrotidae,Camarodonta,Echinoidea,Echinodermata,Animalia,403.3,Mesopelagic (200-1000m),1819,50.48,13.07,32.77,1950,90979,CAS
-04887687-5dd9-2d53-6a27-06a8c443e293,Umbellula magniflora,Umbellula magniflora,Umbellula,Umbellulidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,731.5,Mesopelagic (200-1000m),29,5.37,12.75,32.83,1940,9442,CAS
-05375504-1b5d-19ec-7ed0-4ca604da15a9,Galiteuthis phyllura,Galiteuthis phyllura,Galiteuthis,Cranchiidae,Oegopsida,Cephalopoda,Mollusca,Animalia,1000,Mesopelagic (200-1000m),862,17.13,12.78,32.87,1971,30996,CAS
-056e900f-7a4e-7301-a071-2e3d2aa2c43a,Phronima sedentaria,Phronima sedentaria,Phronima,Phronimidae,Amphipoda,Malacostraca,Arthropoda,Animalia,850,Mesopelagic (200-1000m),905,18.13,12.78,32.87,1996,108727,CAS
-0584ca55-c1ef-b383-dad1-3a21956c5038,Paguridae,Paguridae,,Paguridae,Decapoda,Malacostraca,Arthropoda,Animalia,1000,Mesopelagic (200-1000m),1010,26.21,13.07,32.98,1985,60025,CAS
-0592a94a-68a6-0330-28a7-1ed5b125716c,Hippasteria californica,Hippasteria californica,Hippasteria,Goniasteridae,Valvatida,Asteroidea,Echinodermata,Animalia,365.8,Mesopelagic (200-1000m),2096,33.82,13.01,32.66,1932,101824,CAS
-05fd5216-d03f-ce18-9ba3-83c9d20550c3,Gorgonocephalus eucnemis,Gorgonocephalus eucnemis,Gorgonocephalus,Gorgonocephalidae,Euryalida,Ophiuroidea,Echinodermata,Animalia,376.7,Mesopelagic (200-1000m),305,18.21,12.76,32.8,1977,232220,CAS
-05fee24b-1fe2-db5a-09c0-1ad1b20c94a9,Spathoderma californicum,Spathoderma californicum,Spathoderma,Prochaetodermatidae,Chaetodermatida,Caudofoveata,Mollusca,Animalia,610,Mesopelagic (200-1000m),591,30.78,12.75,32.38,1991,219568,CAS
-061b336d-9d1a-8a8d-9084-c50d2706e0ef,Balticina californica,Balticina californica,Balticina,Balticinidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,919,Mesopelagic (200-1000m),699,29.2,12.75,32.38,1985,100849,CAS
-06838c54-4f68-90ba-7001-1b757696731e,Discodorididae,Discodorididae,,Discodorididae,Doridida,Gastropoda,Mollusca,Animalia,640.1,Mesopelagic (200-1000m),487,9.48,12.78,32.86,1973,69138,CAS
-06b43285-7669-7216-d3f6-98456ea0096f,Inachidae,Inachidae,,Inachidae,Decapoda,Malacostraca,Arthropoda,Animalia,417,Mesopelagic (200-1000m),107,11.97,12.63,32.7,1951,441789,CAS
-06c90cf1-6aab-fc90-462a-57df2a4ec236,Asteronyx loveni,Asteronyx loveni,Asteronyx,Asteronychidae,Euryalida,Ophiuroidea,Echinodermata,Animalia,530.3,Mesopelagic (200-1000m),468,5.8,12.88,32.97,1971,234172,CAS
-070de05e-3858-e56a-095c-a38ed68fd917,Brisaster latifrons,Brisaster latifrons,Brisaster,Schizasteridae,Spatangoida,Echinoidea,Echinodermata,Animalia,342.9,Mesopelagic (200-1000m),14,0,12.85,32.93,1904,103293,CAS
-071a7b32-9cb5-3d39-9951-dc3cd13a5927,Amphiuridae,Amphiuridae,,Amphiuridae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,550,Mesopelagic (200-1000m),706,14.28,12.83,32.88,1997,228788,CAS
 0737b3dc-1364-0141-8a4e-88d82f6195d8,Balticina,Balticina,Balticina,Balticinidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,510,Mesopelagic (200-1000m),518,25.52,12.75,32.38,1985,97277,CAS
-07b025c7-b583-59af-18e8-29f5a8402bed,Polynoidae,Polynoidae,,Polynoidae,Phyllodocida,Polychaeta,Annelida,Animalia,650,Mesopelagic (200-1000m),877,16.79,12.78,32.87,1998,430278,CAS
 08806f07-87e5-0b42-9399-a6cd397462b8,Ophiactidae,Ophiactidae,,Ophiactidae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,731.5,Mesopelagic (200-1000m),830,24.63,12.21,32.95,1949,454794,CAS
-08a69f80-02b8-e017-45ff-38eba38dc7bc,Galiteuthis phyllura,Galiteuthis phyllura,Galiteuthis,Cranchiidae,Oegopsida,Cephalopoda,Mollusca,Animalia,750,Mesopelagic (200-1000m),838,14.99,12.78,32.87,1974,2323,CAS
 08c6c98e-15f9-62d2-0ed7-a0dba184920e,Stachyptilum superbum,Stachyptilum superbum,Stachyptilum,Stachyptilidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,946.4,Mesopelagic (200-1000m),815,41.09,12.07,33.04,2017,220974,CAS
-09225eb3-f7f5-c121-25b0-955fede21cbf,Paraphronima crassipes,Paraphronima crassipes,Paraphronima,Paraphronimidae,Amphipoda,Malacostraca,Arthropoda,Animalia,1000,Mesopelagic (200-1000m),862,17.13,12.78,32.87,1971,101631,CAS
-094d9f08-7931-c5dc-bd2c-e1ee91c29d04,Insigniteuthis albatrossi,Insigniteuthis albatrossi,Insigniteuthis,Opisthoteuthidae,Octopoda,Cephalopoda,Mollusca,Animalia,650,Mesopelagic (200-1000m),877,16.79,12.78,32.87,1998,113519,CAS
-097b04a1-49d9-1dd5-3698-a8aa139d26b2,Eudorella,Eudorella,Eudorella,Leuconidae,Cumacea,Malacostraca,Arthropoda,Animalia,812,Mesopelagic (200-1000m),802,50.43,13.22,32.69,1991,240430,CAS
-09938f75-2a3e-8e77-07d9-c70a59a44c1e,Crossota,Crossota,Crossota,Rhopalonematidae,Trachymedusae,Hydrozoa,Cnidaria,Animalia,325,Mesopelagic (200-1000m),604,11.14,12.78,32.87,1977,117444,CAS
-09a87c09-e18a-d22a-1e56-a734e134dceb,Gadila tolmiei,Gadila tolmiei,Gadila,Gadilidae,Gadilida,Scaphopoda,Mollusca,Animalia,995,Mesopelagic (200-1000m),1019,49.8,13,32.62,1991,244053,CAS
-09c55840-8fb7-93d7-7d6f-b8899f3d9f7c,Hippasteria californica,Hippasteria californica,Hippasteria,Goniasteridae,Valvatida,Asteroidea,Echinodermata,Animalia,380.4,Mesopelagic (200-1000m),404,12.76,13,33.03,1935,101826,CAS
-0ae82541-590f-7bec-0990-cc8bfbb2957a,Nuculana leonina,Nuculana leonina,Nuculana,Nuculanidae,Nuculanida,Bivalvia,Mollusca,Animalia,698.6,Mesopelagic (200-1000m),676,14.46,12.78,32.87,1890,48590,CAS
-0af60c92-f321-85c9-bcec-d4aa2e3fe3b0,Eusergestes similis,Eusergestes similis,Eusergestes,Sergestidae,Decapoda,Malacostraca,Arthropoda,Animalia,500,Mesopelagic (200-1000m),862,17.13,12.78,32.87,1971,422745,CAS
-0b0df7f9-3561-abf6-0449-ae48fd492945,Pleurobranchaea,Pleurobranchaea,Pleurobranchaea,Pleurobranchaeidae,Pleurobranchida,Gastropoda,Mollusca,Animalia,261.5,Mesopelagic (200-1000m),-1,-0.02,13.32,33.19,1978,72442,CAS
-0b0e2ba1-7f41-055d-7a75-b79eaa985b9a,Semele,Semele,Semele,Semelidae,Cardiida,Bivalvia,Mollusca,Animalia,365.8,Mesopelagic (200-1000m),325,6.64,12.84,32.93,1971,150434,CAS
-0b109936-380f-0462-4a13-d326f9b6bb94,Paguridae,Paguridae,,Paguridae,Decapoda,Malacostraca,Arthropoda,Animalia,248.7,Mesopelagic (200-1000m),213,1.44,12.87,32.97,1992,439200,CAS
-0b3b203a-36cf-e8c6-a247-126e5ab928f7,Virgularia,Virgularia,Virgularia,Virgulariidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,839.4,Mesopelagic (200-1000m),705,16.75,12.83,32.88,1904,97725,CAS
 0b5a9840-e033-9700-806c-0f06a532e610,Hyalascus,Hyalascus,Hyalascus,Rossellidae,Lyssacinosida,Hexactinellida,Porifera,Animalia,802.6,Mesopelagic (200-1000m),844,26.6,12.84,32.57,2016,218819,CAS
-0ba62bfa-a749-384c-db52-181549540354,Gonatus onyx,Gonatus onyx,Gonatus,Gonatidae,Oegopsida,Cephalopoda,Mollusca,Animalia,500,Mesopelagic (200-1000m),99,11.92,12.78,32.87,1978,10315,CAS
 0bee39ba-d1b8-246a-9de4-a6808c197265,Pyromaia tuberculata,Pyromaia tuberculata,Pyromaia,Inachoididae,Decapoda,Malacostraca,Arthropoda,Animalia,918,Mesopelagic (200-1000m),11,2.5,12.53,32.03,1970,147946,CAS
-0bfa36c8-5ecf-8bb4-7fed-e247252edad7,Atolla wyvillei,Atolla wyvillei,Atolla,Atollidae,Coronatae,Scyphozoa,Cnidaria,Animalia,550,Mesopelagic (200-1000m),609,14.11,12.78,32.87,1974,11168,CAS
 0c097fc3-198a-6e7c-b8c7-d0ccd66096a4,Paragorgia yutlinux,Paragorgia yutlinux,Paragorgia,Coralliidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,947.2,Mesopelagic (200-1000m),815,41.04,12.07,33.04,2017,220967,CAS
 0c5c3b3f-720c-be4b-1917-a11b2a3956e4,Chaetoderma pacificum,Chaetoderma pacificum,Chaetoderma,Chaetodermatidae,Chaetodermatida,Caudofoveata,Mollusca,Animalia,800,Mesopelagic (200-1000m),837,28.73,12.84,32.57,1991,198409,CAS
-0c704c28-5099-6c7a-432a-f1f7aa9f05d8,Galiteuthis phyllura,Galiteuthis phyllura,Galiteuthis,Cranchiidae,Oegopsida,Cephalopoda,Mollusca,Animalia,334.5,Mesopelagic (200-1000m),636,12.11,12.78,32.87,1974,2279,CAS
-0ce33013-34bd-ad93-617c-ac55023fcbaa,Ophiopholis longispina,Ophiopholis longispina,Ophiopholis,Ophiopholidae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,999,Mesopelagic (200-1000m),1065,18.22,12.78,32.87,1975,109049,CAS
-0d36b417-2523-de77-5126-d1ccdf93b149,Gonatus onyx,Gonatus onyx,Gonatus,Gonatidae,Oegopsida,Cephalopoda,Mollusca,Animalia,252.5,Mesopelagic (200-1000m),803,18.17,12.78,32.87,1974,2190,CAS
-0de67d04-e006-4a8e-ff49-4473a121346e,Clio cuspidata,Clio cuspidata,Clio,Cliidae,Pteropoda,Gastropoda,Mollusca,Animalia,500,Mesopelagic (200-1000m),862,17.13,12.78,32.87,1971,67010,CAS
-0e3c2d5b-7e89-8311-196c-e5f0cef4c941,Leptychaster anomalus,Leptychaster anomalus,Leptychaster,Astropectinidae,Paxillosida,Asteroidea,Echinodermata,Animalia,999,Mesopelagic (200-1000m),1065,18.22,12.78,32.87,1975,10216,CAS
-0e3f785b-dec6-2505-1cfb-8edd74c53b54,Galiteuthis phyllura,Galiteuthis phyllura,Galiteuthis,Cranchiidae,Oegopsida,Cephalopoda,Mollusca,Animalia,528.5,Mesopelagic (200-1000m),1239,13.6,12.83,32.88,1974,2471,CAS
-0e70e3e4-af7d-8277-3840-0c73eb55b1ec,Pannychia fecundum,Pannychia fecundum,Pannychia,Laetmogonidae,Elasipodida,Holothuroidea,Echinodermata,Animalia,530.3,Mesopelagic (200-1000m),468,5.8,12.88,32.97,1971,9999,CAS
-0ece4c7e-16e3-2bc0-f33f-1b33423be10d,Trochidae,Trochidae,,Trochidae,Trochida,Gastropoda,Mollusca,Animalia,800,Mesopelagic (200-1000m),791,23.84,13.07,32.98,1985,59830,CAS
-0ef581d6-9462-d7d5-d92d-9e9064dc0c4b,Balticina californica,Balticina californica,Balticina,Balticinidae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,201.2,Mesopelagic (200-1000m),23,1.17,12.87,32.97,1972,97281,CAS
-0f186b4f-0cbc-bb23-0e88-1d498e27eda7,Ophiopholis longispina,Ophiopholis longispina,Ophiopholis,Ophiopholidae,Amphilepidida,Ophiuroidea,Echinodermata,Animalia,896.1,Mesopelagic (200-1000m),1122,53.34,13.16,32.93,1950,109618,CAS
-0f618f75-778d-da03-41f5-807b462ade76,Grimothea quadrispina,Grimothea quadrispina,Grimothea,Munididae,Decapoda,Malacostraca,Arthropoda,Animalia,700,Mesopelagic (200-1000m),1376,27.25,13.19,33.05,1975,114987,CAS
-0f8671bf-5daa-291b-49d6-4bb09f8770d3,Eusergestes similis,Eusergestes similis,Eusergestes,Sergestidae,Decapoda,Malacostraca,Arthropoda,Animalia,500,Mesopelagic (200-1000m),862,17.13,12.78,32.87,1971,422744,CAS
 0f96a7ca-171e-b404-7252-a5d432dfb209,Periphylla periphylla,Periphylla periphylla,Periphylla,Periphyllidae,Coronatae,Scyphozoa,Cnidaria,Animalia,777.2,Mesopelagic (200-1000m),715,29.91,12.21,33.02,1950,95560,CAS
-0fd5eada-41c9-cc44-8f24-4ee426b90cc0,Nymphon pixellae,Nymphon pixellae,Nymphon,Nymphonidae,Pantopoda,Pycnogonida,Arthropoda,Animalia,380.4,Mesopelagic (200-1000m),389,17.55,12.85,32.99,1935,29191,CAS
-102bcccf-02b1-260c-2f86-942429764f1e,Primno latreillei,Primno latreillei,Primno,Phrosinidae,Amphipoda,Malacostraca,Arthropoda,Animalia,275,Mesopelagic (200-1000m),608,16.49,12.78,32.87,1976,101311,CAS
-106bc135-06a2-3ac7-ae25-5f65106fb1ec,Delectopecten vancouverensis,Delectopecten vancouverensis,Delectopecten,Pectinidae,Pectinida,Bivalvia,Mollusca,Animalia,1000,Mesopelagic (200-1000m),1010,26.21,13.07,32.98,1985,118632,CAS
 106d62f5-dd54-d0da-9371-23ab1752301c,Amphibalanus improvisus,Amphibalanus improvisus,Amphibalanus,Balanidae,Balanomorpha,Thecostraca,Arthropoda,Animalia,918,Mesopelagic (200-1000m),11,2.5,12.53,32.03,1970,101729,CAS
-1085232e-4f3d-6659-8b2a-e08470a44fe4,Trochidae,Trochidae,,Trochidae,Trochida,Gastropoda,Mollusca,Animalia,400,Mesopelagic (200-1000m),327,12.17,12.93,33.01,1984,235060,CAS
-115b40b1-c563-37d7-08f2-6af323e51963,Strongylocentrotus fragilis,Strongylocentrotus fragilis,Strongylocentrotus,Strongylocentrotidae,Camarodonta,Echinoidea,Echinodermata,Animalia,650,Mesopelagic (200-1000m),862,17.13,12.78,32.87,1994,100872,CAS
-11602161-69f0-7bde-63de-cf95e7fa0a4a,Keratoisis,Keratoisis,Keratoisis,Keratoisididae,Scleralcyonacea,Octocorallia,Cnidaria,Animalia,986.5,Mesopelagic (200-1000m),957,54.2,13.13,32.57,2020,235818,CAS
-11aecf72-6525-2dec-e0cb-498cc60e42c6,Ophiuroglypha irrorata irrorata,Ophiuroglypha irrorata,Ophiuroglypha,Ophiopyrgidae,Ophiurida,Ophiuroidea,Echinodermata,Animalia,259.1,Mesopelagic (200-1000m),1684,49.01,13.03,32.93,1950,232108,CAS
-11b8cddf-24f7-f189-70d8-7e5403c62329,Leptostylis,Leptostylis,Leptostylis,Diastylidae,Cumacea,Malacostraca,Arthropoda,Animalia,995,Mesopelagic (200-1000m),1019,49.8,13,32.62,1991,240445,CAS
-1249b920-50fb-7beb-4f13-6485dfc53171,Cidarina cidaris,Cidarina cidaris,Cidarina,Calliotropidae,Seguenziida,Gastropoda,Mollusca,Animalia,380.4,Mesopelagic (200-1000m),404,12.76,13,33.03,1912,425,CAS
-12594062-d2de-b926-e164-62746af8ad15,Pseudarchaster,Pseudarchaster,Pseudarchaster,Pseudarchasteridae,Paxillosida,Asteroidea,Echinodermata,Animalia,427,Mesopelagic (200-1000m),440,45.61,13.04,32.5,1999,157186,CAS
 125a7e6d-67c7-c2f7-7f4a-ad464c39b940,Chorilia longipes,Chorilia longipes,Chorilia,Epialtidae,Decapoda,Malacostraca,Arthropoda,Animalia,585.2,Mesopelagic (200-1000m),51,1.55,12.27,32.44,1965,441029,CAS
-127af670-e86c-d0f0-586e-c84b44289b00,Pseudarchaster pusillus,Pseudarchaster pusillus,Pseudarchaster,Pseudarchasteridae,Paxillosida,Asteroidea,Echinodermata,Animalia,464.5,Mesopelagic (200-1000m),411,7.13,12.93,32.98,1976,117600,CAS
-12efa2f6-6ff9-e026-2152-b5619ecd5477,Heliaster kubiniji,Heliaster kubiniji,Heliaster,Heliasteridae,Forcipulatida,Asteroidea,Echinodermata,Animalia,201.2,Mesopelagic (200-1000m),1480,29.49,13.09,32.91,1962,115984,CAS
 001cf753-d52b-39be-4759-677a98a22283,Rhabdus rectius,Rhabdus rectius,Rhabdus,Rhabdidae,Dentaliida,Scaphopoda,Mollusca,Animalia,2770,Bathypelagic (>1000m),2675,32.12,12.54,32.99,2001,242295,CAS
 004fafaa-58a4-49a3-bcc8-d370f48dcddb,Styloptocuma,Styloptocuma,Styloptocuma,Nannastacidae,Cumacea,Malacostraca,Arthropoda,Animalia,2600,Bathypelagic (>1000m),2634,35.84,12.54,32.99,1996,240580,CAS
 005eff54-f0f5-029c-fb5f-9ee42f0c0adf,Stenothoidae,Stenothoidae,,Stenothoidae,Amphipoda,Malacostraca,Arthropoda,Animalia,2821,Bathypelagic (>1000m),2937,37.13,12.65,32.97,2003,240197,CAS
-0068f835-031e-ec11-7eba-5f0d70b2f218,Polynoidae,Polynoidae,,Polynoidae,Phyllodocida,Polychaeta,Annelida,Animalia,1415,Bathypelagic (>1000m),1396,30.41,13.15,32.94,1985,430246,CAS
 006a2b33-7d71-a105-4ed8-1e3b0acb4f66,Pleurogonium californiense,Pleurogonium californiense,Pleurogonium,Paramunnidae,Isopoda,Malacostraca,Arthropoda,Animalia,2160,Bathypelagic (>1000m),2165,29.12,12.54,32.99,2002,238768,CAS
 008b651c-c95b-4047-26c4-d53f2848ea8d,Adontorhina lynnae,Adontorhina lynnae,Adontorhina,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2850,Bathypelagic (>1000m),2850,33.62,12.65,32.97,1997,242337,CAS
 00a47cc6-e1ed-420e-4f2e-3d7490244ac8,Mysella planata,Mysella planata,Mysella,Lasaeidae,Galeommatida,Bivalvia,Mollusca,Animalia,2690,Bathypelagic (>1000m),2770,33.76,12.65,32.97,1997,243243,CAS
@@ -236,13 +87,9 @@ occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,dep
 00c43ac5-e4ed-35bb-fa75-dc6cae4db08d,Nannoniscus cristatus,Nannoniscus cristatus,Nannoniscus,Nannoniscidae,Isopoda,Malacostraca,Arthropoda,Animalia,2690,Bathypelagic (>1000m),2770,33.76,12.65,32.97,1997,239247,CAS
 00d948fb-f891-6673-cc5d-52e6edc9d917,Leptaxinus minutus,Leptaxinus minutus,Leptaxinus,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2770,Bathypelagic (>1000m),2239,25,12.5,32.8,1999,242465,CAS
 00e8d1a7-c572-9471-5bd4-73bd9fee974c,Thyasiridae,Thyasiridae,,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2775,Bathypelagic (>1000m),2813,34.98,12.65,32.97,2002,243549,CAS
-00f076a3-23cb-90ad-22ff-37d45e223d86,Anarthruridae,Anarthruridae,,Anarthruridae,Tanaidacea,Malacostraca,Arthropoda,Animalia,2394,Bathypelagic (>1000m),2456,64.89,13.35,32.88,1991,244295,CAS
 011eb5d6-7ca2-8fee-9cc5-f9d9fd1a5251,Eudorella hispida,Eudorella hispida,Eudorella,Leuconidae,Cumacea,Malacostraca,Arthropoda,Animalia,2750,Bathypelagic (>1000m),2772,38.58,12.83,32.95,1991,240390,CAS
 01246fdd-3788-e3df-6d79-405552bba2ec,Pseudarachna,Pseudarachna,Pseudarachna,Munnopsidae,Isopoda,Malacostraca,Arthropoda,Animalia,2780,Bathypelagic (>1000m),2753,34.99,12.65,32.97,2000,239383,CAS
 01270c20-4723-3ca7-91b0-b83814042e6b,Pseudotanais,Pseudotanais,Pseudotanais,Pseudotanaidae,Tanaidacea,Malacostraca,Arthropoda,Animalia,2770,Bathypelagic (>1000m),2709,32.85,12.54,32.99,1990,244592,CAS
-013892fd-baaf-e019-1489-b9fbb407abc6,Pteraster marsippus,Pteraster marsippus,Pteraster,Pterasteridae,Velatida,Asteroidea,Echinodermata,Animalia,1304,Bathypelagic (>1000m),1284,18.43,12.86,32.85,1975,29167,CAS
-01474504-071e-49f6-8d9e-322b8d138155,Leptognathiella abyssi,Leptognathiella abyssi,Leptognathiella,Colletteidae,Tanaidacea,Malacostraca,Arthropoda,Animalia,2394,Bathypelagic (>1000m),2456,64.89,13.35,32.88,1991,244508,CAS
-016747f1-acb1-5ad1-5873-c73a691f556a,Hymenaster pellucidus,Hymenaster pellucidus,Hymenaster,Pterasteridae,Velatida,Asteroidea,Echinodermata,Animalia,1396.5,Bathypelagic (>1000m),1364,30.07,13.15,32.94,1975,107123,CAS
 01724094-bb3d-66e4-4109-65ed2b22117b,Eugerda,Eugerda,Eugerda,Desmosomatidae,Isopoda,Malacostraca,Arthropoda,Animalia,2690,Bathypelagic (>1000m),2715,33.83,12.65,32.97,2004,238451,CAS
 01bc7782-5278-b33e-7492-963bb1119006,Eugerda,Eugerda,Eugerda,Desmosomatidae,Isopoda,Malacostraca,Arthropoda,Animalia,2835,Bathypelagic (>1000m),2801,32.92,12.65,32.97,1996,238448,CAS
 01c9adea-adbd-3195-61a9-46bce5d73749,Notoxenoides,Notoxenoides,Notoxenoides,Paramunnidae,Isopoda,Malacostraca,Arthropoda,Animalia,2250,Bathypelagic (>1000m),2322,32.17,12.54,32.99,2005,239258,CAS
@@ -260,22 +107,18 @@ occurrence_id,scientificName,species,genus,family,order,class,phylum,kingdom,dep
 02b5b4c3-ff1d-6c1f-5339-af3d9940d4ae,Prochaetoderma,Prochaetoderma,Prochaetoderma,Prochaetodermatidae,Chaetodermatida,Caudofoveata,Mollusca,Animalia,2901,Bathypelagic (>1000m),2943,35.62,12.65,32.97,2004,219600,CAS
 02b64a15-b8c0-b6c5-c345-aaecb05dd118,Axinopsida,Axinopsida,Axinopsida,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2350,Bathypelagic (>1000m),2266,32.15,12.54,32.99,2015,242935,CAS
 0305f2c7-64f3-d755-cf35-98e6a61846a5,Nannoniscus cristatus,Nannoniscus cristatus,Nannoniscus,Nannoniscidae,Isopoda,Malacostraca,Arthropoda,Animalia,2600,Bathypelagic (>1000m),2634,35.84,12.54,32.99,1996,238754,CAS
-0306c0bd-725e-01da-d73c-0792cd071bbb,Pseudotanais affinis,Pseudotanais affinis,Pseudotanais,Pseudotanaidae,Tanaidacea,Malacostraca,Arthropoda,Animalia,1020,Bathypelagic (>1000m),1004,53.21,13.22,32.69,1991,244701,CAS
 030ae668-dd38-1843-d677-2f97dbc290a0,Carinomella,Carinomella,Carinomella,Carinomellidae,Tubulaniformes,Palaeonemertea,Nemertea,Animalia,2850,Bathypelagic (>1000m),2834,39.06,12.65,32.97,2015,243300,CAS
 03371013-bfb7-5f50-258a-19271b55043f,Haploniscus,Haploniscus,Haploniscus,Haploniscidae,Isopoda,Malacostraca,Arthropoda,Animalia,2726,Bathypelagic (>1000m),2835,34.98,12.54,32.99,1996,238979,CAS
 03385a9e-5d13-172f-cadd-a4f754d6b18e,Siphonodentalium,Siphonodentalium,Siphonodentalium,Gadilidae,Gadilida,Scaphopoda,Mollusca,Animalia,2710,Bathypelagic (>1000m),2709,32.23,12.54,32.99,2003,244115,CAS
 03446e36-dfbc-0332-8e36-7c259f52f963,Ypsilothuria bitentaculata,Ypsilothuria bitentaculata,Ypsilothuria,Ypsilothuriidae,Dendrochirotida,Holothuroidea,Echinodermata,Animalia,2950,Bathypelagic (>1000m),2945,37.35,12.65,32.97,1997,237720,CAS
 034527a5-85a0-0cbd-c50f-3e88af9397ae,Nannoniscus cristatus,Nannoniscus cristatus,Nannoniscus,Nannoniscidae,Isopoda,Malacostraca,Arthropoda,Animalia,2950,Bathypelagic (>1000m),2878,36.34,12.65,32.97,1998,239230,CAS
-03658aa5-5c4f-47df-2259-dbadfc5d2280,Graneledone pacifica,Graneledone pacifica,Graneledone,Megaleledonidae,Octopoda,Cephalopoda,Mollusca,Animalia,1601,Bathypelagic (>1000m),1570,47.22,13.42,32.98,1984,84665,CAS
 03771db6-68d1-9a67-70bf-07324aa2295e,Mendicula ferruginosa,Mendicula ferruginosa,Mendicula,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2950,Bathypelagic (>1000m),2945,37.4,12.65,32.97,1996,243226,CAS
 03798e06-d84c-8436-fc54-10f33cbfb6e7,Thyasira,Thyasira,Thyasira,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2821,Bathypelagic (>1000m),2937,37.13,12.65,32.97,2003,244126,CAS
-038d4af7-3d96-a86e-d4fb-cf3c57290a6a,Gadilidae,Gadilidae,,Gadilidae,Gadilida,Scaphopoda,Mollusca,Animalia,1730,Bathypelagic (>1000m),1734,59.97,13.23,32.83,1991,244071,CAS
 03a57b5f-4818-8dc4-8644-d161bb9fc779,Eugerdella,Eugerdella,Eugerdella,Desmosomatidae,Isopoda,Malacostraca,Arthropoda,Animalia,2160,Bathypelagic (>1000m),2165,29.12,12.54,32.99,2002,238907,CAS
 03da22e3-46fb-d66f-2e3c-fe91b742ece8,Leptaxinus minutus,Leptaxinus minutus,Leptaxinus,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2750,Bathypelagic (>1000m),2873,34.29,12.65,32.97,1998,242221,CAS
 03db2632-8fb2-f6b3-15e1-333b4a48ea33,Mendicula ferruginosa,Mendicula ferruginosa,Mendicula,Thyasiridae,Lucinida,Bivalvia,Mollusca,Animalia,2736,Bathypelagic (>1000m),2692,30.27,12.66,32.91,2004,243192,CAS
 03e4f0e1-d34c-c6bc-4e00-6e2aa1e9bd4d,Procampylaspis,Procampylaspis,Procampylaspis,Nannastacidae,Cumacea,Malacostraca,Arthropoda,Animalia,2750,Bathypelagic (>1000m),2772,38.58,12.83,32.95,1991,240576,CAS
 03f0dfb7-ea5d-1e4a-67d8-3111bb1c439a,Momedossa symmetrica,Momedossa symmetrica,Momedossa,Desmosomatidae,Isopoda,Malacostraca,Arthropoda,Animalia,2237,Bathypelagic (>1000m),62,13.13,12.12,32.4,2004,238734,CAS
 03ffc52d-dc20-f8b3-065e-73ed81d8b889,Yoldiella curta,Yoldiella curta,Yoldiella,Yoldiidae,Nuculanida,Bivalvia,Mollusca,Animalia,2350,Bathypelagic (>1000m),2266,32.15,12.54,32.99,2015,244212,CAS
-0404d8c6-f79c-ef8e-74f5-92cc9dbc9b21,Leptognathia breviremis,Leptognathia breviremis,Leptognathia,Leptognathiidae,Tanaidacea,Malacostraca,Arthropoda,Animalia,1730,Bathypelagic (>1000m),1773,58.72,13.3,32.86,1991,244500,CAS
 0410655e-1d0c-01f2-b8d2-35253be2483f,Desmosoma,Desmosoma,Desmosoma,Desmosomatidae,Isopoda,Malacostraca,Arthropoda,Animalia,2775,Bathypelagic (>1000m),2809,33.57,12.54,32.99,1996,238404,CAS
 041a041c-2a71-d6ee-67b4-0407fb47e654,Mirabilicoxa,Mirabilicoxa,Mirabilicoxa,Desmosomatidae,Isopoda,Malacostraca,Arthropoda,Animalia,2950,Bathypelagic (>1000m),2945,37.4,12.65,32.97,1996,239042,CAS

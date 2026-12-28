@@ -557,7 +557,15 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         cfg.valueField = base.valueField || numOrCoord[0] || '$lon'
         cfg.title = base.title || `${formatFieldLabel(cfg.valueField)} Distribution`
     } else if (type === 'line') {
-        const preferredTime = base.timeField || time[0]
+        const preferredTime =
+            base.timeField ||
+            time.find((k) =>
+                /^(start_?time|timestamp|time|date|datetime|utc|obs_?time)$/i.test(
+                    k
+                )
+            ) ||
+            time.find((k) => !/end/i.test(k)) ||
+            time[0]
         const xIsTemporal = base.xField && (base.xField === base.timeField || time.includes(base.xField))
         if (preferredTime && (!base.xField || (base.layerTimeEnabled && !xIsTemporal))) {
             cfg.xField = preferredTime

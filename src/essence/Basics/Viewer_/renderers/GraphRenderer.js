@@ -309,7 +309,7 @@ function rowsToCsv(rows, config = {}) {
     const escapeCell = (v) => {
         if (v == null) return ''
         const s = typeof v === 'object' ? JSON.stringify(v) : String(v)
-        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
     const header = keys.map(escapeCell).join(',')
     const lines = flatRows.map((r) => keys.map((k) => escapeCell(r[k])).join(','))
@@ -330,6 +330,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let layerUpdateDebounceTimer = null
     let dataZoomDebounceTimer = null
     let syncingTimeFromZoom = false
+    let syncingZoomTimer = null
     let chart = null
     let hostApi = null
 
@@ -1020,6 +1021,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             dataZoomDebounceTimer = setTimeout(() => {
                 dataZoomDebounceTimer = null
                 syncingTimeFromZoom = true
+                if (syncingZoomTimer) clearTimeout(syncingZoomTimer)
                 try {
                     TimeControl.setTime(
                         new Date(startMs).toISOString(),
@@ -1029,9 +1031,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 } catch {
                     // Ignore TimeControl sync errors
                 } finally {
-                    setTimeout(() => {
+                    syncingZoomTimer = setTimeout(() => {
+                        syncingZoomTimer = null
                         syncingTimeFromZoom = false
-                    }, 50)
+                    }, 600)
                 }
             }, 150)
         })
@@ -1514,6 +1517,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                     ? L_.asLayerUUID(name)
                     : name
             layerDataUpdatedHandler = (e) => {
+                if (syncingTimeFromZoom) return
                 const updatedLayer = norm(e?.detail?.layerName)
                 if (!updatedLayer) return
                 const activeLayer = norm(getCurrentLayerName())
