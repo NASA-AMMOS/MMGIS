@@ -1992,8 +1992,8 @@ const getComponent = (
                   cloned[com.idField] = `${prefix}_${Date.now().toString(
                     36
                   )}_${Math.random().toString(36).slice(2, 6)}`;
-                  if (com.idField === "id" && cloned.graphId != null) {
-                    cloned.graphId = cloned[com.idField];
+                  if (com.idField === "id" && "graphId" in cloned) {
+                    delete cloned.graphId;
                   }
                 }
                 const labelKey =
@@ -2013,8 +2013,8 @@ const getComponent = (
                   (typeof cloned.title === "string" ? cloned.title : null);
                 if (labelKey && baseLabel) {
                   cloned[labelKey] = `${baseLabel} (copy)`;
-                  if (labelKey === "title" && cloned.name != null) {
-                    cloned.name = cloned[labelKey];
+                  if (labelKey === "title" && "name" in cloned) {
+                    delete cloned.name;
                   }
                 }
                 next.splice(idx + 1, 0, cloned);

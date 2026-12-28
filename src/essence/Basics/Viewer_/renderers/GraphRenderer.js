@@ -15,7 +15,6 @@ import {
 import defaultGraphRegistry from '../graph/GraphRegistry'
 import { getGraphThemeColors } from '../graph/GraphHelpers'
 import {
-    GraphActionBar,
     GraphStatusActions,
     GraphEmptyState,
     GraphQuickSwitchBar,
@@ -126,7 +125,7 @@ function resolveSublayerMapColor(sub, layerData) {
     return layerData?.style?.fillColor || layerData?.style?.color || null
 }
 
-function getLayerGlobalCoordProperties(layerName, leafletLayer) {
+export function getLayerGlobalCoordProperties(layerName, leafletLayer) {
     if (!layerName) return null
     const uuid =
         typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
@@ -150,7 +149,7 @@ function getLayerGlobalCoordProperties(layerName, leafletLayer) {
     return null
 }
 
-function getLeafletLayerFeatures(layerName) {
+export function getLeafletLayerFeatures(layerName) {
     const group = getLeafletLayerGroup(layerName)
     if (!group) return []
     const layerData =
@@ -317,9 +316,8 @@ function rowsToCsv(rows, config = {}) {
     return [header, ...lines].join('\n')
 }
 
-export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) {
-    const isSplitPane = Boolean(opts.isSplitPane)
-    const timeSubscriptionId = `viewer_graph_renderer_${isSplitPane ? 'split' : 'primary'}_${++rendererInstanceSeq}`
+export function createGraphRenderer(registry = defaultGraphRegistry) {
+    const timeSubscriptionId = `viewer_graph_renderer_${++rendererInstanceSeq}`
     let container = null
     let chartEl = null
     let quickSwitchEl = null
@@ -327,9 +325,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let selectionBarEl = null
     let statusEl = null
     let statusRoot = null
-    let actionRoot = null
-    let actionRootEl = null
-    let actionMountDiv = null
     let selectionActionsRoot = null
     let selectionActionsDiv = null
     let layerUpdateDebounceTimer = null
@@ -353,6 +348,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let moveEndHandler = null
     let mapResizeObserver = null
     let timeUIObserver = null
+    let timeUIResizeObserver = null
+    let timeUITransitionHandler = null
+    let timeUITimer = null
     let chartResizeObserver = null
     let themeObserver = null
     let layerDataUpdatedHandler = null
@@ -385,11 +383,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
 
     function mount(viewerEl, host) {
         hostApi = host
-        const idSuffix = isSplitPane ? 'Split' : ''
-        const useHostChrome =
-            !isSplitPane && typeof host?.getActionSlot === 'function'
         container = $('<div>')
-            .attr('id', 'viewerGraph' + idSuffix)
+            .attr('id', 'viewerGraph')
             .css({
                 position: 'absolute',
                 width: '100%',
@@ -400,10 +395,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         viewerEl.append(container)
 
         quickSwitchEl = $('<div>')
-            .attr('id', 'viewerGraphQuickSwitch' + idSuffix)
+            .attr('id', 'viewerGraphQuickSwitch')
             .css({
                 position: 'absolute',
-                top: useHostChrome || isSplitPane ? '4px' : '42px',
+                top: '4px',
                 left: '0',
                 right: '0',
                 display: 'none',
@@ -412,10 +407,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         container.append(quickSwitchEl)
 
         chartEl = $('<div>')
-            .attr('id', 'viewerGraphCanvas' + idSuffix)
+            .attr('id', 'viewerGraphCanvas')
             .css({
                 position: 'absolute',
-                top: useHostChrome || isSplitPane ? '4px' : '42px',
+                top: '4px',
                 left: '0',
                 right: '0',
                 bottom: '0px',
@@ -452,7 +447,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         }
 
         selectionBarEl = $('<div>')
-            .attr('id', 'viewerGraphSelectionBar' + idSuffix)
+            .attr('id', 'viewerGraphSelectionBar')
             .attr('class', 'viewerGraphFloatingSelectionBar')
             .css({
                 position: 'absolute',
@@ -470,7 +465,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         container.append(selectionBarEl)
 
         statusEl = $('<div>')
-            .attr('id', 'viewerGraphStatus' + idSuffix)
+            .attr('id', 'viewerGraphStatus')
             .css({
                 position: 'absolute',
                 top: '50%',
@@ -609,11 +604,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         }
         if (opts.forceReopen && hostApi?.isGraphEditorOpen?.()) {
             // Toggle closed then immediately reopen so the editor syncs to the restored preset config
-            hostApi.openGraphEditor(currentItem, applyConfig, applyConfig, () => {})
+            hostApi.openGraphEditor(currentItem, applyConfig, () => {})
         }
         hostApi.openGraphEditor(
             currentItem,
-            applyConfig,
             applyConfig,
             () => updateActionBar()
         )
@@ -630,10 +624,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             ? config.colorFieldOptions
             : []
         const hasAny = xOpts.length > 1 || colorOpts.length > 1
-        const baseTop =
-            !isSplitPane && typeof hostApi?.getActionSlot === 'function'
-                ? 4
-                : 42
+        const baseTop = 4
         if (!hasAny) {
             quickSwitchEl.css('display', 'none')
             if (chartEl) chartEl.css('top', `${baseTop}px`)
@@ -1152,11 +1143,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 ? Boolean(currentData.root)
                 : false
 
-        const actionSlot = !isSplitPane && typeof hostApi?.getActionSlot === 'function'
-            ? hostApi.getActionSlot()
-            : null
-
-        if (typeof hostApi?.setGraphHeroActions === 'function' && !isSplitPane) {
+        if (typeof hostApi?.setGraphHeroActions === 'function') {
             const config = currentItem?.config || {}
             const hasFeature = Boolean(activeFeature)
             const activeScope = config.scope || 'layer'
@@ -1164,7 +1151,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 config,
                 activeFeature
             )
-            hostApi.setActionStripVisible?.(false)
             hostApi.setGraphHeroActions({
                 currentScope: activeScope,
                 hasFeature,
@@ -1265,115 +1251,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                     }
                 },
             })
-            return
-        }
-
-        if (actionSlot) {
-            const config = currentItem?.config || {}
-            const hasFeature = Boolean(activeFeature)
-            const activeScope = config.scope || 'layer'
-
-            if (
-                !actionRoot ||
-                actionRootEl !== actionSlot[0] ||
-                !actionMountDiv ||
-                !actionSlot[0].contains(actionMountDiv)
-            ) {
-                if (actionRoot) {
-                    try {
-                        actionRoot.unmount()
-                    } catch {
-                        // Ignore unmount errors
-                    }
-                }
-                actionSlot.empty()
-                actionMountDiv = document.createElement('div')
-                actionMountDiv.style.width = '100%'
-                actionSlot[0].appendChild(actionMountDiv)
-                actionRootEl = actionSlot[0]
-                actionRoot = createRoot(actionMountDiv)
-            }
-
-            actionRoot.render(
-                React.createElement(GraphActionBar, {
-                    currentScope: activeScope,
-                    hasFeature,
-                    onChangeScope: (sc) => {
-                        if (!currentItem?.config || currentItem.config.scope === sc) {
-                            return
-                        }
-                        currentItem.config = { ...currentItem.config, scope: sc }
-                        hostApi?.saveGraphOverride?.(
-                            getCurrentLayerName(),
-                            currentItem.graphId,
-                            currentItem.config,
-                            Boolean(currentItem.custom)
-                        )
-                        brushedIds = new Set()
-                        updateActionBar()
-                        setupListeners(currentItem.config)
-                        loadAndRender()
-                    },
-                    canEdit: typeof hostApi?.openGraphEditor === 'function',
-                    isEditorOpen: Boolean(hostApi?.isGraphEditorOpen?.()),
-                    onOpenEdit: () => openInlineEditor(),
-                    canExportCsv:
-                        currentData?.kind === 'table' &&
-                        currentData.rows?.length > 0,
-                    onExportCsv: () => {
-                        const exportRows =
-                            brushedIds.size > 0
-                                ? currentData.rows.filter((r) =>
-                                      brushedIds.has(String(r.featureId))
-                                  )
-                                : currentData.rows
-                        const csv = rowsToCsv(exportRows, currentItem?.config || {})
-                        const cleanName = String(
-                            currentItem?.name || 'graph'
-                        ).replace(/\s*\[Graph\]\s*$/i, '')
-                        const slug = cleanName
-                            .replace(/[^a-z0-9_-]+/gi, '_')
-                            .replace(/^_+|_+$/g, '')
-                        triggerDownload(
-                            `${slug || 'graph'}.csv`,
-                            csv,
-                            'text/csv;charset=utf-8'
-                        )
-                    },
-                    canExportPng: Boolean(chart) && hasRows,
-                    onExportPng: () => {
-                        try {
-                            const theme = getGraphThemeColors()
-                            const dataUrl = chart.getDataURL({
-                                type: 'png',
-                                pixelRatio: 2,
-                                backgroundColor: theme.canvasBg || '#1d1f20',
-                            })
-                            const a = document.createElement('a')
-                            const cleanName = String(
-                                currentItem?.name || 'graph'
-                            ).replace(/\s*\[Graph\]\s*$/i, '')
-                            const featSuffix =
-                                (currentItem?.config?.scope || 'feature') === 'feature' &&
-                                activeFeature?.properties?.name
-                                    ? `_${activeFeature.properties.name}`
-                                    : ''
-                            const slug = `${cleanName}${featSuffix}`
-                                .replace(/[^a-z0-9_-]+/gi, '_')
-                                .replace(/^_+|_+$/g, '')
-                            a.href = dataUrl
-                            a.download = `${slug || 'graph'}.png`
-                            document.body.appendChild(a)
-                            a.click()
-                            document.body.removeChild(a)
-                        } catch {
-                            // Ignore export errors in headless environments
-                        }
-                    },
-                })
-            )
-            hostApi?.setActionStripVisible?.(true, { isGraph: true })
-            return
         }
     }
 
@@ -1392,7 +1269,11 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         if (
             (currentData.kind === 'table' &&
                 currentData.rows.length === 0) ||
-            (currentData.kind === 'tree' && !currentData.root)
+            (currentData.kind === 'tree' &&
+                (!currentData.root ||
+                    (Array.isArray(currentData.root.children) &&
+                        currentData.root.children.length === 0 &&
+                        !currentData.root.value)))
         ) {
             instance.clear()
             const layerDisplay = getLayerDisplayName(getCurrentLayerName())
@@ -1542,6 +1423,21 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             timeUIObserver.disconnect()
             timeUIObserver = null
         }
+        if (timeUIResizeObserver) {
+            timeUIResizeObserver.disconnect()
+            timeUIResizeObserver = null
+        }
+        if (timeUITransitionHandler && typeof document !== 'undefined') {
+            const el = document.getElementById('timeUI')
+            if (el) {
+                el.removeEventListener('transitionend', timeUITransitionHandler)
+            }
+            timeUITransitionHandler = null
+        }
+        if (timeUITimer) {
+            clearTimeout(timeUITimer)
+            timeUITimer = null
+        }
         if (layerDataUpdatedHandler && typeof document !== 'undefined') {
             document.removeEventListener(
                 'layerDataUpdated',
@@ -1582,12 +1478,33 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
                 typeof document !== 'undefined'
                     ? document.getElementById('timeUI')
                     : null
-            if (timeUIEl && typeof MutationObserver !== 'undefined') {
-                timeUIObserver = new MutationObserver(moveEndHandler)
-                timeUIObserver.observe(timeUIEl, {
-                    attributes: true,
-                    attributeFilter: ['class', 'style'],
-                })
+            if (timeUIEl) {
+                const scheduleTimeUIRefresh = () => {
+                    if (timeUITimer) clearTimeout(timeUITimer)
+                    timeUITimer = setTimeout(() => {
+                        timeUITimer = null
+                        if (moveEndHandler) moveEndHandler()
+                    }, 260)
+                }
+                if (typeof ResizeObserver !== 'undefined') {
+                    timeUIResizeObserver = new ResizeObserver(scheduleTimeUIRefresh)
+                    timeUIResizeObserver.observe(timeUIEl)
+                }
+                timeUITransitionHandler = () => {
+                    if (timeUITimer) {
+                        clearTimeout(timeUITimer)
+                        timeUITimer = null
+                    }
+                    if (moveEndHandler) moveEndHandler()
+                }
+                timeUIEl.addEventListener('transitionend', timeUITransitionHandler)
+                if (typeof MutationObserver !== 'undefined') {
+                    timeUIObserver = new MutationObserver(scheduleTimeUIRefresh)
+                    timeUIObserver.observe(timeUIEl, {
+                        attributes: true,
+                        attributeFilter: ['class', 'style'],
+                    })
+                }
             }
         }
 
@@ -1639,7 +1556,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         setupListeners(item.config || {})
         loadAndRender()
 
-        if (item?.openEditorOnShow && !isSplitPane) {
+        if (item?.openEditorOnShow) {
             delete item.openEditorOnShow
             if (!hostApi?.isGraphEditorOpen?.()) {
                 openInlineEditor()
@@ -1699,16 +1616,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     }
 
     function unmountAuxRoots() {
-        if (actionRoot) {
-            try {
-                actionRoot.unmount()
-            } catch {
-                // Ignore unmount errors
-            }
-            actionRoot = null
-            actionRootEl = null
-            actionMountDiv = null
-        }
         if (selectionActionsRoot) {
             try {
                 selectionActionsRoot.unmount()
@@ -1726,6 +1633,20 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             }
             quickSwitchRoot = null
         }
+    }
+
+    function clearSelection() {
+        brushedIds = new Set()
+        hoveredFeature = null
+        restoreMapHighlight(true)
+        if (chart) {
+            try {
+                chart.dispatchAction({ type: 'brush', areas: [] })
+            } catch {
+                // Ignore if chart does not support brush actions
+            }
+        }
+        updateSelectionBar()
     }
 
     function hide() {
@@ -1786,6 +1707,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
         canReuse,
         updateSelection,
         highlight,
+        clearSelection,
         resize,
         dispose,
     }

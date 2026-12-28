@@ -57,6 +57,7 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
     const stageCounts = stages.map(() => new Map())
     for (const row of rows) {
         const rawWeight = valueField ? toFiniteNumber(getProp(row.values, valueField)) : 1
+        if (valueField && (rawWeight == null || rawWeight <= 0)) continue
         const weight = rawWeight != null && rawWeight > 0 ? rawWeight : 1
         totalWeight += weight
         for (let i = 0; i < stages.length; i++) {
@@ -77,6 +78,7 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
 
     for (const row of rows) {
         const rawWeight = valueField ? toFiniteNumber(getProp(row.values, valueField)) : 1
+        if (valueField && (rawWeight == null || rawWeight <= 0)) continue
         const weight = rawWeight != null && rawWeight > 0 ? rawWeight : 1
 
         const rowStageKeys = []

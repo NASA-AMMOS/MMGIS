@@ -140,7 +140,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
                 const rawY = getProp(row.values, yKey)
                 const numY = toFiniteNumber(rawY)
                 return {
-                    value: numY != null ? numY : rawY ?? null,
+                    value: numY != null ? numY : null,
                     featureId: row.featureId,
                     itemStyle: isActive
                         ? { color: HIGHLIGHT_COLOR, borderColor: theme.highlightBorder, borderWidth: 1.5 }

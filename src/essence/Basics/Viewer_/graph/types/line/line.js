@@ -88,15 +88,50 @@ function buildTimeMarkers(selection = {}, xType) {
     return { markLine, markArea }
 }
 
+function inferFallbackTimeField(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return undefined
+    const sample = rows.slice(0, 20)
+    const keys = Object.keys(sample[0]?.values || {}).filter(
+        (k) => !k.startsWith('$')
+    )
+    const preferred = keys.find((k) =>
+        /^(start_?time|timestamp|time|date|datetime|utc|obs_?time)$/i.test(k)
+    )
+    if (preferred && sample.some((r) => parseTimestamp(getProp(r.values, preferred)) != null)) {
+        return preferred
+    }
+    for (const k of keys) {
+        let parsed = 0
+        let nonNull = 0
+        for (const r of sample) {
+            const v = getProp(r.values, k)
+            if (v == null || v === '') continue
+            nonNull++
+            if (typeof v === 'string' && parseTimestamp(v) != null) parsed++
+        }
+        if (nonNull > 0 && parsed / nonNull >= 0.7) return k
+    }
+    return undefined
+}
+
 /**
  * Built-in Line / Time-Series builder.
  */
 export function buildLineOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
-    const xField = config.xField || config.timeField
-    const yFields = resolveYFields(config)
-    const seriesField = config.seriesField || null
-    const xType = inferXType(rows, config)
+    const xField =
+        config.xField ||
+        config.timeField ||
+        (config.layerTimeEnabled || config.temporalMode === 'over-time'
+            ? inferFallbackTimeField(rows)
+            : undefined)
+    const effectiveConfig =
+        xField && xField !== config.xField
+            ? { ...config, xField, timeField: config.timeField || xField }
+            : config
+    const yFields = resolveYFields(effectiveConfig)
+    const seriesField = effectiveConfig.seriesField || null
+    const xType = inferXType(rows, effectiveConfig)
     const activeIds = getActiveFeatureIdSet(selection, config)
     const hoveredIds = getHoveredFeatureIdSet(selection, config)
     const { markLine: timeMarkLine, markArea } = buildTimeMarkers(selection, xType)
@@ -279,7 +314,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
         })
     }
 
-    const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
+    const axes = cartesianAxes(effectiveConfig, xType, { scaleValueAxes: true })
     if (useDualY && !config.horizontal) {
         const secondField = yFields[1]
         axes.yAxis = [

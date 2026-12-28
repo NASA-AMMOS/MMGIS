@@ -2,14 +2,37 @@
     "id": "sunburst",
     "label": "Sunburst",
     "description": "Concentric hierarchical rings from tree JSON or tabular hierarchyFields with drill-down and Map linking",
-    "supportedSources": ["tree", "geojson", "dataset", "geodataset"],
-    "supportedScopes": ["layer", "viewport", "feature"],
-    "supportsComparison": false,
+    "supportedSources": [
+        "tree",
+        "geojson",
+        "dataset",
+        "geodataset"
+    ],
     "fields": [
-        { "key": "treeUrl", "label": "Tree JSON URL", "type": "text" },
-        { "key": "hierarchyFields", "label": "Hierarchy Fields (comma-separated)", "type": "text" },
-        { "key": "valueField", "label": "Value Field (optional)", "type": "text" },
-        { "key": "nodeIdField", "label": "Node ID Field", "type": "text" },
-        { "key": "colorField", "label": "Color Category Field", "type": "text" }
+        {
+            "key": "treeUrl",
+            "label": "Tree JSON URL",
+            "type": "text"
+        },
+        {
+            "key": "hierarchyFields",
+            "label": "Hierarchy Fields (comma-separated)",
+            "type": "text"
+        },
+        {
+            "key": "valueField",
+            "label": "Value Field (optional)",
+            "type": "text"
+        },
+        {
+            "key": "nodeIdField",
+            "label": "Node ID Field",
+            "type": "text"
+        },
+        {
+            "key": "colorField",
+            "label": "Color Category Field",
+            "type": "text"
+        }
     ]
 }

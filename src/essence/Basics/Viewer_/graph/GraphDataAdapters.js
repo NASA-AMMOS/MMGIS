@@ -277,17 +277,18 @@ export function applyTemporalFilter(rows, config = {}, timeState = null) {
 
     if (mode === 'snapshot') {
         if (currentMs == null) return rows
+        const hasDistinctEnd = Boolean(endTimeField && endTimeField !== timeField)
         const matching = rows.filter((row) => {
             const rowStart = parseTimestamp(getProp(row.values, timeField))
             if (rowStart == null) return false
-            if (endTimeField) {
+            if (hasDistinctEnd) {
                 const rowEnd =
                     parseTimestamp(getProp(row.values, endTimeField)) ?? rowStart
                 return rowStart <= currentMs && currentMs <= rowEnd
             }
             return rowStart <= currentMs
         })
-        if (!endTimeField && config.idField) {
+        if (!hasDistinctEnd && config.idField) {
             // Keep the most recent reading at or before currentMs per entity
             const latestById = new Map()
             for (const row of matching) {
@@ -437,6 +438,7 @@ export function buildHierarchyFromRows(rows, config = {}) {
               .filter(Boolean)
         : []
     if (fields.length === 0) return null
+    if (!Array.isArray(rows) || rows.length === 0) return null
 
     const skipNullRanks = config.skipNullRanks !== false
     const valueField = config.valueField || null
@@ -455,17 +457,15 @@ export function buildHierarchyFromRows(rows, config = {}) {
         _catCounts: new Map(),
     }
 
-    for (const row of Array.isArray(rows) ? rows : []) {
-        const rawWeight =
-            valueField != null ? Number(getProp(row.values, valueField)) : 1
-        const weight =
-            valueField != null &&
-            getProp(row.values, valueField) != null &&
-            getProp(row.values, valueField) !== '' &&
-            Number.isFinite(rawWeight) &&
-            rawWeight > 0
-                ? rawWeight
-                : 1
+    for (const row of rows) {
+        let weight = 1
+        if (valueField != null) {
+            const rawVal = getProp(row.values, valueField)
+            if (rawVal == null || rawVal === '') continue
+            const parsed = Number(rawVal)
+            if (!Number.isFinite(parsed) || parsed <= 0) continue
+            weight = parsed
+        }
         const catVal = colorField ? getProp(row.values, colorField) : null
 
         const bump = (node) => {

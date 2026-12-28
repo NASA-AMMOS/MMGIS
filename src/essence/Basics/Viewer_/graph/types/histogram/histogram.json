@@ -2,8 +2,14 @@
     "id": "histogram",
     "label": "Histogram",
     "description": "Auto-binned frequency distribution of a numeric property with active-feature bin highlighting and bin-to-map selection.",
-    "supportedSources": ["geojson", "dataset", "geodataset"],
-    "supportedScopes": ["layer", "viewport"],
-    "defaultScope": "layer",
-    "fields": ["valueField", "xField", "bins"]
+    "supportedSources": [
+        "geojson",
+        "dataset",
+        "geodataset"
+    ],
+    "fields": [
+        "valueField",
+        "xField",
+        "bins"
+    ]
 }

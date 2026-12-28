@@ -252,41 +252,6 @@ export function GraphHeroEditButton({ isEditorOpen = false, onOpenEdit }) {
     )
 }
 
-export function GraphActionBar({
-    currentScope,
-    hasFeature,
-    onChangeScope,
-    canEdit,
-    isEditorOpen = false,
-    onOpenEdit,
-    canExportCsv,
-    onExportCsv,
-    canExportPng,
-    onExportPng,
-}) {
-    return (
-        <div className="viewerGraphActionBar">
-            {canEdit && (
-                <GraphHeroEditButton
-                    isEditorOpen={isEditorOpen}
-                    onOpenEdit={onOpenEdit}
-                />
-            )}
-            <GraphHeroDataSourceSwitcher
-                currentScope={currentScope}
-                hasFeature={hasFeature}
-                onChangeScope={onChangeScope}
-            />
-            <GraphHeroDownloadButton
-                canExportCsv={canExportCsv}
-                onExportCsv={onExportCsv}
-                canExportPng={canExportPng}
-                onExportPng={onExportPng}
-            />
-        </div>
-    )
-}
-
 export function GraphStatusActions({
     selectedCount = 0,
     totalCount = 0,

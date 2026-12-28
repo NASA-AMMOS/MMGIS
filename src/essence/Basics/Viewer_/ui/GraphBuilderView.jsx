@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import * as echarts from 'echarts'
 import L_ from '../../Layers_/Layers_'
 import {
     Button,
@@ -8,7 +7,6 @@ import {
     Collapsible,
     IconButton,
     Select,
-    Toggle,
     Tooltip,
 } from '../../../../design-system/components'
 import {
@@ -16,24 +14,11 @@ import {
     evaluateChartCompatibility,
     buildDefaultConfigForType,
     CHART_ICONS,
+    formatFieldLabel,
 } from '../graph/GraphBuilder'
-import {
-    featuresToRows,
-    selectScopedFeatures,
-    getMapViewportBounds,
-} from '../graph/GraphDataAdapters'
-import defaultGraphRegistry from '../graph/GraphRegistry'
 import GraphAdvancedOptions, {
     countActiveMoreOptions,
 } from './GraphAdvancedOptions'
-
-function formatFieldLabel(name) {
-    if (name === '$lon') return 'Longitude'
-    if (name === '$lat') return 'Latitude'
-    if (name === '$depth') return 'Depth'
-    if (name === '$id') return 'Feature ID'
-    return name
-}
 
 function getFieldBadge(name, fields) {
     if (!fields) return ''
@@ -204,21 +189,15 @@ export default function GraphBuilderView({
     initialConfig = null,
     hasFeature = false,
     selectedFeature = null,
-    mapInstance = null,
     featureLabel = null,
     featureLayerName = null,
-    isEditMode = false,
+    isEditMode = true,
     isCustomGraph = false,
     onEnsureLayerLoaded,
     onLiveChange,
-    onCancel,
 }) {
     const [layers, setLayers] = useState(initialLayers)
-    const [loadingLayer, setLoadingLayer] = useState(false)
     const [moreOpen, setMoreOpen] = useState(false)
-    const [viewportTick, setViewportTick] = useState(0)
-    const previewElRef = useRef(null)
-    const previewChartRef = useRef(null)
     const userChoseFlatRowsRef = useRef(false)
     const lastAutoFeatRef = useRef(null)
 
@@ -423,7 +402,6 @@ export default function GraphBuilderView({
             currentLayer.features.length === 0 &&
             typeof onEnsureLayerLoaded === 'function'
         ) {
-            setLoadingLayer(true)
             let attempts = 0
             const checkLayer = () => {
                 if (cancelled) return
@@ -447,15 +425,12 @@ export default function GraphBuilderView({
                                         { scope }
                                     )
                                 )
-                                setLoadingLayer(false)
                                 return
                             }
                         }
                         attempts += 1
                         if (attempts < 20) {
                             timer = setTimeout(checkLayer, 350)
-                        } else {
-                            setLoadingLayer(false)
                         }
                     }
                 )
@@ -505,33 +480,6 @@ export default function GraphBuilderView({
         }
     }
 
-    const handleScopeChange = (newScope) => {
-        if (!newScope || (newScope === 'feature' && !hasLayerFeature)) return
-        wantedFeatureScopeRef.current = newScope === 'feature'
-        setScope(newScope)
-        let nextCfg = { ...config, scope: newScope }
-        // Reset auto-selected dataset/feature row source when returning to layer/viewport scope
-        if (
-            newScope !== 'feature' &&
-            config.arrayProperty &&
-            (config.arrayProperty === '_dataset.results' ||
-                config.arrayProperty === '_geodataset.results')
-        ) {
-            const flatFields = inspectLayerFields(
-                inspectionFeatures,
-                currentLayer?.layerData,
-                { arrayProperty: null }
-            )
-            nextCfg = buildDefaultConfigForType(chartType, flatFields, {
-                scope: newScope,
-                includeZero: config.includeZero,
-            })
-            delete nextCfg.arrayProperty
-        }
-        setConfig(nextCfg)
-        pushLive(nextCfg, newScope)
-    }
-
     const handleSelectChart = (ctId) => {
         const validFieldNames = new Set([
             ...(fields.all || []).map((f) => f.name),
@@ -546,8 +494,16 @@ export default function GraphBuilderView({
             targetSpec.x?.pool === 'numCoord' ? numCoordNames : validFieldNames
         const targetYValid =
             targetSpec.y?.pool === 'numCoord' ? numCoordNames : validFieldNames
+        const isSwitchingToTimeLine =
+            ctId === 'line' &&
+            (Boolean(config.layerTimeEnabled) ||
+                (Array.isArray(fields.temporal) &&
+                    fields.temporal.length > 0 &&
+                    (!config.xField || config.xField.startsWith('$'))))
         const preserveX =
-            config.xField && targetXValid.has(config.xField)
+            !isSwitchingToTimeLine &&
+            config.xField &&
+            targetXValid.has(config.xField)
                 ? config.xField
                 : undefined
         const preserveY =
@@ -564,6 +520,10 @@ export default function GraphBuilderView({
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
             enableBrush: config.enableBrush,
+            layerTimeEnabled: config.layerTimeEnabled || undefined,
+            timeField: config.timeField || undefined,
+            endTimeField: config.endTimeField || undefined,
+            temporalMode: config.temporalMode || undefined,
         })
         if (ctId === 'bar' && !preserveY) {
             delete nextCfg.yField
@@ -828,118 +788,6 @@ export default function GraphBuilderView({
         return opts
     }
 
-    // Re-filter features when map pans, zooms, or resizes while Viewport scope is active
-    useEffect(() => {
-        if (isEditMode || scope !== 'viewport' || !mapInstance?.on) return
-        const onViewportChange = () => setViewportTick((t) => t + 1)
-        mapInstance.on('moveend', onViewportChange)
-        mapInstance.on('zoomend', onViewportChange)
-        mapInstance.on('resize', onViewportChange)
-        let ro = null
-        const mapEl =
-            typeof mapInstance.getContainer === 'function'
-                ? mapInstance.getContainer()
-                : null
-        if (mapEl && typeof ResizeObserver !== 'undefined') {
-            ro = new ResizeObserver(onViewportChange)
-            ro.observe(mapEl)
-        }
-        return () => {
-            if (typeof mapInstance.off === 'function') {
-                mapInstance.off('moveend', onViewportChange)
-                mapInstance.off('zoomend', onViewportChange)
-                mapInstance.off('resize', onViewportChange)
-            }
-            if (ro) ro.disconnect()
-        }
-    }, [isEditMode, scope, mapInstance])
-
-    const scopedFeatures = useMemo(() => {
-        const allFeatures = currentLayer?.features || []
-        if (allFeatures.length === 0) return []
-        const bounds =
-            scope === 'viewport' ? getMapViewportBounds(mapInstance) : null
-        return selectScopedFeatures({
-            scope,
-            activeFeature: selectedFeature,
-            layerFeatures: allFeatures,
-            bounds,
-        })
-    }, [currentLayer, scope, selectedFeature, mapInstance, viewportTick]) // eslint-disable-line react-hooks/exhaustive-deps
-
-    const featCount = scopedFeatures.length
-
-    // Live ECharts graph — fills remaining vertical space above bottom options
-    useEffect(() => {
-        if (isEditMode) return
-        const el = previewElRef.current
-        if (!el) return
-        if (!previewChartRef.current) {
-            previewChartRef.current = echarts.init(el)
-        }
-        const chart = previewChartRef.current
-        if (featCount === 0) {
-            chart.clear()
-            return
-        }
-        try {
-            const rows = featuresToRows(scopedFeatures, config)
-            const data = { kind: 'table', rows }
-            const option = defaultGraphRegistry.buildOption(
-                chartType,
-                data,
-                {},
-                { ...config, title: '' }
-            )
-            if (option) {
-                const isCartesian = Boolean(option.xAxis && option.yAxis)
-                const chartOption = {
-                    ...option,
-                    title: undefined,
-                    ...(isCartesian
-                        ? {
-                              grid: {
-                                  ...(option.grid || {}),
-                                  left: 60,
-                                  right: option.visualMap ? 60 : 20,
-                                  top: option.legend ? 36 : 20,
-                                  bottom: Array.isArray(option.dataZoom) && option.dataZoom.length > 1 ? 68 : 44,
-                                  containLabel: true,
-                              },
-                          }
-                        : {}),
-                }
-                chart.setOption(chartOption, true)
-                chart.resize()
-            }
-        } catch {
-            chart.clear()
-        }
-    }, [isEditMode, scopedFeatures, config, chartType, featCount])
-
-    // Keep ECharts canvas sized to fill available vertical space
-    useEffect(() => {
-        if (isEditMode) return
-        const el = previewElRef.current
-        if (!el || typeof ResizeObserver === 'undefined') return
-        const ro = new ResizeObserver(() => {
-            if (previewChartRef.current) {
-                previewChartRef.current.resize()
-            }
-        })
-        ro.observe(el)
-        return () => ro.disconnect()
-    }, [isEditMode])
-
-    useEffect(() => {
-        return () => {
-            if (previewChartRef.current) {
-                previewChartRef.current.dispose()
-                previewChartRef.current = null
-            }
-        }
-    }, [])
-
     const xOptions = fieldSpec.x
         ? buildFieldOptions(fieldSpec.x.pool, fieldSpec.x.optional)
         : []
@@ -1013,41 +861,6 @@ export default function GraphBuilderView({
 
     return (
         <div className="viewerBuilderOptA">
-            {/* Top Live Preview (Option A) */}
-            {!isEditMode && (
-                <div className="viewerBuilderPreviewPane">
-                    <div className="viewerBuilderPreviewBar">
-                        <span className="viewerBuilderPreviewTitle">
-                            {config.title || `${chartType} Preview`}
-                        </span>
-                        {loadingLayer ? (
-                            <Chip size="sm" variant="accent">
-                                Loading…
-                            </Chip>
-                        ) : featCount > 0 ? (
-                            <Chip size="sm" variant="success">
-                                {featCount === 1
-                                    ? '1 feature'
-                                    : `${featCount} features`}
-                            </Chip>
-                        ) : (currentLayer?.features?.length || 0) > 0 &&
-                          scope === 'viewport' ? (
-                            <Chip size="sm" variant="warning">
-                                0 in viewport
-                            </Chip>
-                        ) : (
-                            <Chip size="sm" variant="warning">
-                                No features loaded
-                            </Chip>
-                        )}
-                    </div>
-                    <div
-                        ref={previewElRef}
-                        className="viewerBuilderPreviewCanvas"
-                    />
-                </div>
-            )}
-
             {/* Compact Controls Body (LayersTool .layerSettingsSection cards) */}
             <div className="viewerBuilderBody">
                 {/* Card 1: Chart Type */}
@@ -1275,56 +1088,6 @@ export default function GraphBuilderView({
                                     options={colorOptions}
                                     aria-label={fieldSpec.color.label}
                                 />
-                            </div>
-                        )}
-
-                        {/* Scope selector only when standalone (not docked under GraphActionBar) */}
-                        {!isEditMode && (
-                            <div className="viewerBuilderFieldCol">
-                                <span className="viewerBuilderLabel">
-                                    Data Source
-                                </span>
-                                <Toggle.Group>
-                                    <Tooltip content="Plot all features in this layer">
-                                        <Toggle
-                                            pressed={scope === 'layer'}
-                                            onPressedChange={() =>
-                                                handleScopeChange('layer')
-                                            }
-                                        >
-                                            Entire layer
-                                        </Toggle>
-                                    </Tooltip>
-                                    <Tooltip content="Plot only features inside current map bounds">
-                                        <Toggle
-                                            pressed={scope === 'viewport'}
-                                            onPressedChange={() =>
-                                                handleScopeChange('viewport')
-                                            }
-                                        >
-                                            Map Viewport
-                                        </Toggle>
-                                    </Tooltip>
-                                    <Tooltip
-                                        content={
-                                            hasLayerFeature
-                                                ? 'Plot only the selected feature on this layer'
-                                                : 'Select a feature on this layer first'
-                                        }
-                                    >
-                                        <Toggle
-                                            pressed={scope === 'feature'}
-                                            disabled={!hasLayerFeature}
-                                            onPressedChange={() => {
-                                                if (hasLayerFeature) {
-                                                    handleScopeChange('feature')
-                                                }
-                                            }}
-                                        >
-                                            Selected Feature
-                                        </Toggle>
-                                    </Tooltip>
-                                </Toggle.Group>
                             </div>
                         )}
 

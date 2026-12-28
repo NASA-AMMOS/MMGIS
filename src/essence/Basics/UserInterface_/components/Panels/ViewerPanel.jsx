@@ -22,6 +22,16 @@ function ViewerPanel() {
         : 0
     const viewerHeight = Math.max(0, mainHeight - bottomInset)
 
+    // Clear active graph brush/dimming when the Viewer panel is closed
+    useEffect(() => {
+        if (pxIsViewer === 0) {
+            const v = useUIStore.getState()._Viewer
+            if (v && typeof v.clearGraphSelection === 'function') {
+                v.clearGraphSelection()
+            }
+        }
+    }, [pxIsViewer])
+
     // ResizeObserver calls invalidateSize before paint — no visible jerk
     useEffect(() => {
         const el = viewerRef.current

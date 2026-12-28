@@ -113,6 +113,7 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             }
             if (!bandName) continue
             const rawVal = valField ? toFiniteNumber(getProp(row.values, valField)) : 1
+            if (valField && rawVal == null) continue
             const weight = rawVal != null ? rawVal : 1
             const cell = ensureBand(bandName)[idx]
             cell.value += weight
@@ -154,6 +155,7 @@ export function buildPolarOption(data, selection = {}, config = {}) {
             const norm = ((rawAngle % 360) + 360) % 360
             const idx = Math.floor(((norm + sectorSize / 2) % 360) / sectorSize) % sectorCount
             const rawVal = valField ? toFiniteNumber(getProp(row.values, valField)) : 1
+            if (valField && rawVal == null) continue
             const weight = rawVal != null ? rawVal : 1
             buckets[idx].value += weight
             buckets[idx].count += 1

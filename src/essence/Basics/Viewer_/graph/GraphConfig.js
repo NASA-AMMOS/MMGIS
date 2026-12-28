@@ -17,10 +17,11 @@ export function normalizeGraphSpec(spec, index, layerName, layerTime = null) {
     if (!spec || typeof spec !== 'object') return null
     if (spec.enabled === false) return null
     const chartType = spec.chartType || spec.type || 'line'
-    const name = spec.title || spec.name || `Graph ${index + 1}`
+    const name =
+        (spec.title !== undefined ? spec.title : spec.name) ||
+        `Graph ${index + 1}`
     const graphId =
-        spec.id ||
-        spec.graphId ||
+        (spec.id !== undefined ? spec.id : spec.graphId) ||
         `${layerName || 'layer'}::${chartType}::${index}`
 
     const source =
@@ -32,9 +33,13 @@ export function normalizeGraphSpec(spec, index, layerName, layerTime = null) {
     const timeField =
         spec.timeField ||
         (isTimeEnabledLayer ? layerTime.startProp || layerTime.endProp || undefined : undefined)
-    const endTimeField =
+    const rawEndTimeField =
         spec.endTimeField ||
         (isTimeEnabledLayer ? layerTime.endProp || undefined : undefined)
+    const endTimeField =
+        rawEndTimeField && rawEndTimeField !== timeField
+            ? rawEndTimeField
+            : undefined
 
     let xField = spec.xField
     let temporalMode = spec.temporalMode

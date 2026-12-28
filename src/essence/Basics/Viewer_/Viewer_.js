@@ -12,7 +12,11 @@ import { createModelRenderer } from './renderers/ModelRenderer'
 import { createPDFRenderer } from './renderers/PDFRenderer'
 import { createVideoRenderer } from './renderers/VideoRenderer'
 import { createGifRenderer } from './renderers/GifRenderer'
-import { createGraphRenderer } from './renderers/GraphRenderer'
+import {
+    createGraphRenderer,
+    getLayerGlobalCoordProperties,
+    getLeafletLayerFeatures as extractLayerFeatures,
+} from './renderers/GraphRenderer'
 import defaultGraphRegistry from './graph/GraphRegistry'
 import {
     layerGraphsToItems,
@@ -120,6 +124,7 @@ function applySessionOverridesToGraphItems(graphItems, layerName, layerData) {
 }
 
 let host = null
+let graphRenderer = null
 let resizeObserver = null
 let topBarRoot = null
 let graphHeroActions = null
@@ -231,13 +236,6 @@ function createHostApi() {
             })
             updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
         },
-        getActionSlot: () => Viewer_.rendererActions,
-        setActionStripVisible: (visible) => {
-            if (!Viewer_.actionStrip) return
-            Viewer_.actionStrip
-                .removeClass('viewerGraphHeroDock')
-                .css('display', visible ? 'flex' : 'none')
-        },
         setGraphHeroActions: (actions) => {
             graphHeroActions = actions || null
             updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
@@ -246,7 +244,6 @@ function createHostApi() {
             mediaHeroActions = actions || null
             updateDropdown(Viewer_.items || [], Viewer_.lastImageId || 0)
         },
-        setStatusBar: () => {},
         setIntroVisible: (visible) => {
             if (!Viewer_.imageIntro) return
             Viewer_.imageIntro.css('display', visible ? 'block' : 'none')
@@ -272,7 +269,7 @@ function createHostApi() {
                 Viewer_.changeImages(feature, layer)
             }
         },
-        openGraphEditor: (item, onApply, onLiveChange, onClose) => {
+        openGraphEditor: (item, onLiveChange, onClose) => {
             if (isBuilderOpen()) {
                 closeBuilderOverlay()
                 return
@@ -285,7 +282,6 @@ function createHostApi() {
                 isEditMode: true,
                 isCustomGraph: Boolean(item?.custom),
                 resetVersion: item?._resetSeq || 0,
-                onApply,
                 onLiveChange,
                 onClose,
             })
@@ -379,30 +375,6 @@ function createHostApi() {
             zoomToLayerExtent(layerName, L_.layers?.data?.[layerName])
         },
     }
-}
-
-function getLayerGlobalCoordProperties(layerName, leafletLayer) {
-    if (!layerName) return null
-    const uuid =
-        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
-    const attachments =
-        L_.layers?.attachments?.[layerName] ||
-        (uuid ? L_.layers?.attachments?.[uuid] : null)
-    if (attachments && typeof attachments === 'object') {
-        for (const att of Object.values(attachments)) {
-            if (
-                Array.isArray(att?.geojson?.coord_properties) &&
-                att.geojson.coord_properties.length > 0
-            ) {
-                return att.geojson.coord_properties
-            }
-        }
-    }
-    const fromSource = leafletLayer?._sourceGeoJSON?.coord_properties
-    if (Array.isArray(fromSource) && fromSource.length > 0) {
-        return fromSource
-    }
-    return null
 }
 
 function findParentCoordFeature(feature, layerName) {
@@ -542,63 +514,6 @@ function enrichFeatureForGraph(feature, layerName, clickedLayer = null) {
         }
     }
     return baseFeature
-}
-
-function extractLayerFeatures(layerName) {
-    if (!layerName) return []
-    const uuid =
-        typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(layerName) : null
-    const leafletLayer =
-        L_.layers?.layer?.[layerName] ||
-        (uuid ? L_.layers?.layer?.[uuid] : null)
-    const layerData =
-        L_.layers?.data?.[layerName] ||
-        (uuid ? L_.layers?.data?.[uuid] : null)
-    const globalCoordProps = getLayerGlobalCoordProperties(
-        layerName,
-        leafletLayer
-    )
-    const out = []
-    const walk = (grp) => {
-        if (!grp) return
-        if (grp.feature) {
-            const mapColor =
-                grp.options?.fillColor ||
-                grp.options?.color ||
-                grp.feature.properties?.style?.fillColor ||
-                grp.feature.properties?.style?.color ||
-                layerData?.style?.fillColor ||
-                layerData?.style?.color ||
-                null
-            const needsCoord =
-                globalCoordProps &&
-                !Array.isArray(grp.feature.properties?.coord_properties)
-            if (mapColor || needsCoord) {
-                out.push({
-                    ...grp.feature,
-                    ...(mapColor ? { _mapColor: mapColor } : {}),
-                    ...(needsCoord
-                        ? { _coord_properties: globalCoordProps }
-                        : {}),
-                })
-            } else {
-                out.push(grp.feature)
-            }
-            return
-        }
-        if (typeof grp.eachLayer === 'function') {
-            grp.eachLayer((sub) => walk(sub))
-        }
-    }
-    walk(leafletLayer)
-    if (out.length === 0 && Array.isArray(leafletLayer?._sourceGeoJSON?.features)) {
-        return leafletLayer._sourceGeoJSON.features.map((f) =>
-            globalCoordProps && !Array.isArray(f?.properties?.coord_properties)
-                ? { ...f, _coord_properties: globalCoordProps }
-                : f
-        )
-    }
-    return out
 }
 
 function collectMissionVectorLayers() {
@@ -818,8 +733,6 @@ function hideActiveRendererForOverlay() {
     if (host) host.hideActive()
     imageHudVisible = false
     renderImageHud()
-    if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
-    if (Viewer_.actionStrip) Viewer_.actionStrip.css('display', 'none')
 }
 
 function renderModeChooserOverlay() {
@@ -953,6 +866,17 @@ async function openCustomGraphForLayer(layerName, opts = {}) {
         const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
             chartType: 'scatter',
         }
+        const layerTime = layerData?.time
+        const isTimeEnabled = Boolean(layerTime && layerTime.enabled === true)
+        const layerTimeField = isTimeEnabled
+            ? layerTime.startProp || layerTime.endProp || undefined
+            : undefined
+        const layerEndTimeField =
+            isTimeEnabled &&
+            layerTime.endProp &&
+            layerTime.endProp !== layerTimeField
+                ? layerTime.endProp
+                : undefined
         const normalizedCfg = {
             ...defCfg,
             chartType: defCfg.chartType || 'scatter',
@@ -963,6 +887,13 @@ async function openCustomGraphForLayer(layerName, opts = {}) {
                 (defCfg.chartType || 'scatter') === 'scatter'
                     ? true
                     : defCfg.enableBrush,
+            ...(isTimeEnabled
+                ? {
+                      layerTimeEnabled: true,
+                      timeField: layerTimeField,
+                      endTimeField: layerEndTimeField,
+                  }
+                : {}),
         }
         customItem = {
             type: 'graph',
@@ -1116,17 +1047,14 @@ function openBuilderOverlay(opts = {}) {
         layers[0]?.name ||
         null
 
-    const isEditMode = Boolean(opts.isEditMode)
-    if (!isEditMode && Viewer_.imageIntro) {
-        Viewer_.imageIntro.css('display', 'none')
-    }
+    const isEditMode = true
     Viewer_.builderOverlay
-        .toggleClass('docked', isEditMode)
+        .addClass('docked')
         .css('display', 'flex')
     if (Viewer_.canvasArea) {
-        Viewer_.canvasArea.toggleClass('builderDocked', isEditMode)
+        Viewer_.canvasArea.addClass('builderDocked')
     }
-    if (isEditMode && host) {
+    if (host) {
         setTimeout(() => host.resize(), 0)
     }
 
@@ -1146,13 +1074,11 @@ function openBuilderOverlay(opts = {}) {
             activeFeat,
             activeFeatLayerName || currentLayerName
         ),
-        mapInstance: Viewer_.Map_?.map || null,
         featureLabel: getFeatureDisplayName(activeFeat),
         featureLayerName: activeFeatLayerName,
         isEditMode,
         isCustomGraph: Boolean(opts.isCustomGraph),
         resetVersion: opts.resetVersion || 0,
-        onCancel: closeBuilderOverlay,
         onClose: opts.onClose,
         onEnsureLayerLoaded: async (layerName) => {
             const layerData = L_.layers?.data?.[layerName]
@@ -1171,46 +1097,6 @@ function openBuilderOverlay(opts = {}) {
             if (typeof opts.onLiveChange === 'function') {
                 opts.onLiveChange(payload)
             }
-        },
-        onApply: async ({ layerName, config }) => {
-            closeBuilderOverlay()
-            if (typeof opts.onApply === 'function') {
-                opts.onApply({ layerName, config })
-                return
-            }
-            const layerData = L_.layers?.data?.[layerName]
-            if (
-                layerData &&
-                !L_.layers.on?.[layerName] &&
-                typeof L_.toggleLayer === 'function'
-            ) {
-                try {
-                    await L_.toggleLayer(layerData)
-                } catch (e) {}
-            }
-            const normalizedCfg = {
-                ...config,
-                chartType: config.chartType || config.type || 'scatter',
-                type: config.chartType || config.type || 'scatter',
-                source:
-                    config.source && config.source !== 'features'
-                        ? config.source
-                        : 'geojson',
-            }
-            const newItem = {
-                type: 'graph',
-                graphId: `adhoc-${Date.now()}`,
-                name: normalizedCfg.title || `${normalizedCfg.chartType} Graph`,
-                layerName,
-                config: normalizedCfg,
-                adhoc: true,
-            }
-            const nextItems = [...(Viewer_.items || []), newItem]
-            Viewer_.setItems(nextItems, {
-                feature: Viewer_.feature || null,
-                layer: Viewer_.layer || null,
-                initialIndex: nextItems.length - 1,
-            })
         },
     }
     if (currentLayerName) {
@@ -1318,10 +1204,6 @@ var Viewer_ = {
     modelviewer: null,
     baseToolbar: null,
     chromeTop: null,
-    tabStrip: null,
-    splitToggleBtn: null,
-    actionStrip: null,
-    rendererActions: null,
     canvasArea: null,
     primaryPane: null,
     lookupPath: null,
@@ -1345,13 +1227,7 @@ var Viewer_ = {
         this.chromeTop = $('<div>').attr('id', 'viewerChromeTop')
         this.viewer.append(this.chromeTop)
 
-        // Band 2: Renderer-Specific Action Strip
-        this.actionStrip = $('<div>').attr('id', 'viewerActionStrip')
-        this.rendererActions = $('<div>').attr('id', 'viewerRendererActions')
-        this.actionStrip.append(this.rendererActions)
-        this.viewer.append(this.actionStrip)
-
-        // Band 3: Unobstructed Canvas Area
+        // Band 2: Unobstructed Canvas Area
         this.canvasArea = $('<div>').attr('id', 'viewerCanvasArea')
         this.primaryPane = $('<div>').attr('id', 'viewerPrimaryPane')
         this.canvasArea.append(this.primaryPane)
@@ -1383,8 +1259,6 @@ var Viewer_ = {
             onEmpty: () => {
                 hostApi.setBaseToolbarVisible(false)
                 mediaHeroActions = null
-                if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
-                hostApi.setActionStripVisible(false)
                 closeBuilderOverlay()
                 renderGraphsLanding()
                 hostApi.setIntroVisible(true)
@@ -1395,8 +1269,6 @@ var Viewer_ = {
                     Viewer_.Map_.rmNotNull(Viewer_.Map_.tempPhotosphereWedge)
                 }
                 mediaHeroActions = null
-                if (Viewer_.rendererActions) Viewer_.rendererActions.empty()
-                hostApi.setActionStripVisible(false)
                 Viewer_.url = item.url || null
                 if (
                     Object.prototype.hasOwnProperty.call(item, 'master') &&
@@ -1417,7 +1289,8 @@ var Viewer_ = {
         })
 
         // Register built-in renderers.
-        host.registerRenderer(createGraphRenderer(defaultGraphRegistry))
+        graphRenderer = createGraphRenderer(defaultGraphRegistry)
+        host.registerRenderer(graphRenderer)
         host.registerRenderer(createModelRenderer())
         host.registerRenderer(createPhotosphereRenderer())
         host.registerRenderer(createPDFRenderer())
@@ -1954,6 +1827,12 @@ var Viewer_ = {
         }
     },
 
+    clearGraphSelection: function () {
+        if (graphRenderer && typeof graphRenderer.clearSelection === 'function') {
+            graphRenderer.clearSelection()
+        }
+    },
+
     invalidateSize: function () {
         if (
             this.wasInitialized &&
@@ -1967,27 +1846,6 @@ var Viewer_ = {
         if (host) {
             host.resize()
         }
-    },
-
-    /**
-     * Auto-loads layer- or viewport-scoped graphs from currently visible layers
-     * so scientists can explore overview charts without an initial feature click.
-     */
-    loadDefaultLayerGraphs: function () {
-        if (!this.wasInitialized || !L_.layers?.data) return false
-        const items = []
-        for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
-            if (!L_.layers.on?.[layerName]) continue
-            const graphItems = layerGraphsToItems(layerData, layerName).filter(
-                (it) =>
-                    it.config?.scope === 'layer' ||
-                    it.config?.scope === 'viewport'
-            )
-            items.push(...graphItems)
-        }
-        if (items.length === 0) return false
-        Viewer_.setItems(items, { feature: null, layer: null, initialIndex: 0 })
-        return true
     },
 
     getLastImageId: function () {
@@ -2117,35 +1975,12 @@ function updateDropdown(items, selectedIndex) {
     // Breadcrumb trail for the Graph drill-down workflow:
     //   Step 1 (Pick Layer):          Layers
     //   Step 2 (Layer's Graphs):      ←  Layers / <Layer>
-    //   Step 3a (Ad-Hoc Builder):     ←  Layers / <Layer> / Ad-Hoc
-    //   Step 3b (Active Graph item):  ←  Layers / <Layer>   + [Graph Select]
+    //   Step 3 (Active Graph item):   ←  Layers / <Layer>   + [Graph Select]
     let breadcrumbs = []
     let onBack = null
-    const builderOpen = isBuilderOpen()
 
     if (!showModeChooser && effectiveMode === 'graph') {
-        if (builderOpen && !builderState?.isEditMode) {
-            const bLayer =
-                builderState?.initialLayerName || navSelectedLayerName || null
-            const customOnly = isCustomGraphOnlyLayer(bLayer)
-            breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
-            if (bLayer) {
-                breadcrumbs.push(
-                    customOnly
-                        ? { label: getLayerDisplayLabel(bLayer) }
-                        : {
-                              label: getLayerDisplayLabel(bLayer),
-                              onClick: () => navigateToLayerGraphs(bLayer),
-                          }
-                )
-                onBack = customOnly
-                    ? navigateToLayersList
-                    : () => navigateToLayerGraphs(bLayer)
-            } else {
-                onBack = navigateToLayersList
-            }
-            breadcrumbs.push({ label: 'Custom Graph' })
-        } else if (!hasItems || showingGraphLandingWithItems) {
+        if (!hasItems || showingGraphLandingWithItems) {
             if (navSelectedLayerName) {
                 breadcrumbs = [
                     { label: 'Layers', onClick: navigateToLayersList },
@@ -2187,29 +2022,16 @@ function updateDropdown(items, selectedIndex) {
     const modeItems =
         showModeChooser ||
         showingGraphLandingWithItems ||
-        (builderOpen && !builderState?.isEditMode) ||
         !effectiveMode
             ? []
             : items
                   .map((item, idx) => ({ item, idx }))
                   .filter(({ item }) => classifyItemMode(item) === effectiveMode)
 
-    const hideActionDock = () => {
-        if (Viewer_.actionStrip) {
-            Viewer_.actionStrip
-                .removeClass('viewerGraphHeroDock')
-                .css('display', 'none')
-        }
-    }
-    if (!showModeChooser && effectiveMode === 'graph' && (!activeItem || activeItem.type !== 'graph')) {
-        hideActionDock()
-    }
-
     let graphHeroMeta = null
     if (!showModeChooser && effectiveMode === 'graph') {
         const heroLayerName =
             (activeItem?.type === 'graph' && activeItem.layerName) ||
-            (builderOpen && !builderState?.isEditMode && builderState?.initialLayerName) ||
             navSelectedLayerName ||
             (activeItem?.type === 'graph' && Viewer_.layer?.options?.layerName) ||
             null

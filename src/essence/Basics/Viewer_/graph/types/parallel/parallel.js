@@ -102,7 +102,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                 if (spec.type === 'log' && num <= 0) return null
                 return num
             }
-            return raw
+            return spec.type === 'category' ? raw : null
         })
         if (isNumericColor && colorDimIndex === -1) {
             vals.push(toFiniteNumber(getProp(row.values, colorField)))

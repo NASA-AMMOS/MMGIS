@@ -514,33 +514,39 @@ export function groupAndAggregateRows(rows, groupField, valueField = null, aggre
         }
     }
 
-    return Array.from(buckets.values()).map((b) => {
-        let value = b.count
-        if (mode === 'sum' && valueField) {
-            value = b.validCount > 0 ? b.sum : 0
-        } else if (mode === 'mean' && valueField) {
-            value = b.validCount > 0 ? b.sum / b.validCount : 0
-        } else if (mode === 'min' && valueField) {
-            value = Number.isFinite(b.min) ? b.min : 0
-        } else if (mode === 'max' && valueField) {
-            value = Number.isFinite(b.max) ? b.max : 0
-        }
-        let dominantColor = null
-        let topCount = 0
-        for (const [col, cnt] of b.colorCounts.entries()) {
-            if (cnt > topCount) {
-                topCount = cnt
-                dominantColor = col
+    return Array.from(buckets.values())
+        .map((b) => {
+            let value = b.count
+            if (mode !== 'count' && valueField) {
+                if (b.validCount === 0) return null
+                if (mode === 'sum') {
+                    value = b.sum
+                } else if (mode === 'mean') {
+                    value = b.sum / b.validCount
+                } else if (mode === 'min') {
+                    value = Number.isFinite(b.min) ? b.min : null
+                } else if (mode === 'max') {
+                    value = Number.isFinite(b.max) ? b.max : null
+                }
+                if (value == null || !Number.isFinite(value)) return null
             }
-        }
-        return {
-            name: b.name,
-            value: Number(value.toFixed(4)),
-            count: b.count,
-            featureIds: b.featureIds,
-            mapColor: dominantColor ? ensureVisibleColor(dominantColor) : null,
-        }
-    })
+            let dominantColor = null
+            let topCount = 0
+            for (const [col, cnt] of b.colorCounts.entries()) {
+                if (cnt > topCount) {
+                    topCount = cnt
+                    dominantColor = col
+                }
+            }
+            return {
+                name: b.name,
+                value: Number(value.toFixed(4)),
+                count: b.count,
+                featureIds: b.featureIds,
+                mapColor: dominantColor ? ensureVisibleColor(dominantColor) : null,
+            }
+        })
+        .filter(Boolean)
 }
 
 export function resolveFieldList(value) {

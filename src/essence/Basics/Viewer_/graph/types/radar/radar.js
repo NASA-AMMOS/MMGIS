@@ -78,12 +78,12 @@ export function buildRadarOption(data, selection = {}, config = {}) {
     const baselineMode = config.baseline || null
     const buildBaselineEntry = () => {
         if (!baselineMode || allRows.length === 0) return null
-        const values = dims.map((dim, idx) => {
+        const values = dims.map((dim) => {
             const arr = valsByDim.get(dim)
-            if (!arr.length) return indicator[idx].min
+            if (!arr.length) return null
             if (baselineMode === 'median') {
                 const m = computeMedian(arr)
-                return m != null ? Number(m.toFixed(4)) : indicator[idx].min
+                return m != null ? Number(m.toFixed(4)) : null
             }
             const sum = arr.reduce((a, b) => a + b, 0)
             return Number((sum / arr.length).toFixed(4))
@@ -100,7 +100,7 @@ export function buildRadarOption(data, selection = {}, config = {}) {
     let radarData
     if (compGroups) {
         radarData = compGroups.map((g) => {
-            const means = dims.map((dim, idx) => {
+            const means = dims.map((dim) => {
                 let sum = 0
                 let count = 0
                 for (const row of g.rows) {
@@ -110,7 +110,7 @@ export function buildRadarOption(data, selection = {}, config = {}) {
                         count++
                     }
                 }
-                return count > 0 ? Number((sum / count).toFixed(4)) : indicator[idx].min
+                return count > 0 ? Number((sum / count).toFixed(4)) : null
             })
             return {
                 name: g.label,
@@ -130,27 +130,30 @@ export function buildRadarOption(data, selection = {}, config = {}) {
             ? activeRows
             : [...activeRows, ...otherRows].slice(0, maxSeriesItems)
 
-        radarData = plotted.map((row) => {
-            const isActive = activeIds.has(row.featureId)
-            const name = labelField
-                ? String(getProp(row.values, labelField) ?? row.featureId)
-                : row.featureId
-            return {
-                name,
-                featureId: row.featureId,
-                value: dims.map((dim, idx) => {
-                    const v = toFiniteNumber(getProp(row.values, dim))
-                    return v != null ? v : indicator[idx].min
-                }),
-                lineStyle: isActive
-                    ? { color: HIGHLIGHT_COLOR, width: 2.5 }
-                    : { width: 1.2, opacity: activeIds.size > 0 ? 0.35 : 0.8 },
-                areaStyle: isActive
-                    ? { color: HIGHLIGHT_COLOR, opacity: 0.22 }
-                    : { opacity: 0.06 },
-                itemStyle: isActive ? { color: HIGHLIGHT_COLOR } : undefined,
-            }
-        })
+        radarData = plotted
+            .map((row) => {
+                const isActive = activeIds.has(row.featureId)
+                const name = labelField
+                    ? String(getProp(row.values, labelField) ?? row.featureId)
+                    : row.featureId
+                const vals = dims.map((dim) =>
+                    toFiniteNumber(getProp(row.values, dim))
+                )
+                if (!vals.some((v) => v != null)) return null
+                return {
+                    name,
+                    featureId: row.featureId,
+                    value: vals,
+                    lineStyle: isActive
+                        ? { color: HIGHLIGHT_COLOR, width: 2.5 }
+                        : { width: 1.2, opacity: activeIds.size > 0 ? 0.35 : 0.8 },
+                    areaStyle: isActive
+                        ? { color: HIGHLIGHT_COLOR, opacity: 0.22 }
+                        : { opacity: 0.06 },
+                    itemStyle: isActive ? { color: HIGHLIGHT_COLOR } : undefined,
+                }
+            })
+            .filter(Boolean)
     }
 
     const baselineEntry = buildBaselineEntry()
