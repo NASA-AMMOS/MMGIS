@@ -110,7 +110,7 @@ function getChartFieldSpec(chartType) {
         case 'polar':
             return {
                 x: { key: 'angleField', label: 'Angle (0–360°)', pool: 'numCoord' },
-                y: { key: 'valueField', label: 'Magnitude', pool: 'numCoord', optional: true },
+                y: { key: 'valueField', label: 'Magnitude', pool: 'numCoord', optional: true, noneLabel: 'Count' },
                 color: null,
                 more: [],
             }
@@ -918,7 +918,11 @@ export default function GraphBuilderView({
         ? buildFieldOptions(fieldSpec.x.pool, fieldSpec.x.optional)
         : []
     const yOptions = fieldSpec.y
-        ? buildFieldOptions(fieldSpec.y.pool, fieldSpec.y.optional)
+        ? buildFieldOptions(
+              fieldSpec.y.pool,
+              fieldSpec.y.optional,
+              fieldSpec.y.noneLabel || '(None)'
+          )
         : []
     const colorOptions = fieldSpec.color
         ? buildFieldOptions(
@@ -1502,80 +1506,12 @@ export default function GraphBuilderView({
                                             ))}
                                         </div>
                                     )}
-                                    {chartType === 'histogram' && (
-                                        <div
-                                            className="viewerLtFieldRow"
-                                            title={
-                                                config.binWidth != null &&
-                                                config.binWidth !== ''
-                                                    ? 'Disabled while a fixed Bin Width is set'
-                                                    : 'Number of equal-width buckets to divide values into (Auto picks a count based on sample size)'
-                                            }
-                                        >
-                                            <span className="viewerLtFieldLabel">
-                                                Bins
-                                            </span>
-                                            <Select
-                                                disabled={
-                                                    config.binWidth != null &&
-                                                    config.binWidth !== ''
-                                                }
-                                                value={
-                                                    config.bins
-                                                        ? String(config.bins)
-                                                        : '__auto__'
-                                                }
-                                                onValueChange={(v) => {
-                                                    const nextCfg = {
-                                                        ...config,
-                                                    }
-                                                    if (v === '__auto__') {
-                                                        delete nextCfg.bins
-                                                    } else {
-                                                        nextCfg.bins = Number(v)
-                                                    }
-                                                    setConfig(nextCfg)
-                                                    pushLive(nextCfg, scope)
-                                                }}
-                                                options={[
-                                                    {
-                                                        value: '__auto__',
-                                                        label: 'Auto',
-                                                    },
-                                                    {
-                                                        value: '5',
-                                                        label: '5 bins',
-                                                    },
-                                                    {
-                                                        value: '8',
-                                                        label: '8 bins',
-                                                    },
-                                                    {
-                                                        value: '10',
-                                                        label: '10 bins',
-                                                    },
-                                                    {
-                                                        value: '15',
-                                                        label: '15 bins',
-                                                    },
-                                                    {
-                                                        value: '20',
-                                                        label: '20 bins',
-                                                    },
-                                                    {
-                                                        value: '30',
-                                                        label: '30 bins',
-                                                    },
-                                                ]}
-                                                aria-label="Histogram Bins"
-                                            />
-                                        </div>
-                                    )}
                                     <GraphAdvancedOptions
                                         chartType={chartType}
                                         config={config}
                                         scope={scope}
                                         fields={fields}
+                                        buildFieldOptions={buildFieldOptions}
                                         formatFieldLabel={formatFieldLabel}
                                         onUpdateConfig={(nextCfg) => {
                                             setConfig(nextCfg)

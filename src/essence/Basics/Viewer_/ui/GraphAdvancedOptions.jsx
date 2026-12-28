@@ -30,7 +30,16 @@ function normalizeDimEntry(entry) {
     return null
 }
 
-function NumInput({ value, onChange, placeholder, ariaLabel, disabled, min, max, step }) {
+function NumInput({
+    value,
+    onChange,
+    placeholder,
+    ariaLabel,
+    disabled,
+    min,
+    max,
+    step,
+}) {
     return (
         <TextInput
             type="number"
@@ -91,9 +100,9 @@ function OrderedFieldList({
         fields.some((f, i) => i > 0 && f && f === fields[i - 1])
 
     return (
-        <div className="viewerAdvBlock">
-            <div className="viewerAdvSubheadRow" title={title}>
-                <span className="viewerAdvSubhead">{label}</span>
+        <div className="viewerAdvGroup">
+            <div className="viewerAdvGroupHead" title={title}>
+                <span className="viewerAdvGroupTitle">{label}</span>
                 {fields.length < maxItems && allOptions.length > 0 && (
                     <button
                         type="button"
@@ -105,51 +114,50 @@ function OrderedFieldList({
                     </button>
                 )}
             </div>
-            <div className="viewerAdvOrderList">
+            <div className="viewerAdvList">
                 {fields.map((f, idx) => (
-                    <div key={`${idx}-${f}`} className="viewerAdvOrderRow">
-                        <span className="viewerAdvOrderIdx">{idx + 1}</span>
+                    <div key={`${idx}-${f}`} className="viewerAdvListRow">
+                        <span className="viewerAdvStepNum">{idx + 1}</span>
                         <Select
-                            className="viewerLtSelect"
-                            size="sm"
                             value={f || ''}
                             onValueChange={(val) => updateAt(idx, val)}
                             options={allOptions}
                             aria-label={`${label} ${idx + 1}`}
                         />
                         <IconButton
-                            size="xs"
-                            variant="ghost"
-                            icon="mdi-arrow-up"
+                            size="sm"
                             aria-label="Move up"
                             title="Move level earlier"
                             disabled={idx === 0}
                             onClick={() => move(idx, -1)}
-                        />
+                        >
+                            <i className="mdi mdi-arrow-up mdi-14px" />
+                        </IconButton>
                         <IconButton
-                            size="xs"
-                            variant="ghost"
-                            icon="mdi-arrow-down"
+                            size="sm"
                             aria-label="Move down"
                             title="Move level later"
                             disabled={idx === fields.length - 1}
                             onClick={() => move(idx, 1)}
-                        />
+                        >
+                            <i className="mdi mdi-arrow-down mdi-14px" />
+                        </IconButton>
                         <IconButton
-                            size="xs"
-                            variant="ghost"
-                            icon="mdi-close"
+                            size="sm"
                             aria-label="Remove"
                             title="Remove this level"
                             disabled={fields.length <= minItems}
                             onClick={() => removeAt(idx)}
-                        />
+                        >
+                            <i className="mdi mdi-close mdi-14px" />
+                        </IconButton>
                     </div>
                 ))}
             </div>
             {hasAdjacentDup && (
                 <div className="viewerAdvNote">
-                    Adjacent stages use the same field — choose distinct fields for meaningful flows.
+                    Adjacent stages use the same field — choose distinct fields
+                    for meaningful flows.
                 </div>
             )}
         </div>
@@ -162,12 +170,14 @@ export function countActiveMoreOptions(chartType, config = {}) {
     const isNum = (v) => v != null && v !== '' && Number.isFinite(Number(v))
     const hasArr = (a, minLen = 1) => Array.isArray(a) && a.length >= minLen
 
-    // Cross-cutting More Options fields
-    if (config.seriesField && ['scatter', 'bar', 'boxplot', 'parallel'].includes(chartType)) n++
+    if (
+        config.seriesField &&
+        ['scatter', 'bar', 'boxplot', 'parallel'].includes(chartType)
+    )
+        n++
     if (config.sizeField && chartType === 'scatter') n++
     if (config.labelField && ['scatter', 'parallel'].includes(chartType)) n++
 
-    // Scale, range, reference
     if (config.xType === 'log') n++
     if (config.yType === 'log') n++
     if (isNum(config.xMin)) n++
@@ -178,17 +188,14 @@ export function countActiveMoreOptions(chartType, config = {}) {
     if (isNum(config.referenceY)) n++
     if (config.referenceLine === 'y=x') n++
 
-    // Color ramp & limits
     if (config.colorRamp && config.colorRamp !== 'default') n++
     if (isNum(config.centerAt)) n++
     if (isNum(config.colorMin)) n++
     if (isNum(config.colorMax)) n++
 
-    // Interaction modes
     if (config.enableBrush) n++
     if (config.enableDataZoom) n++
 
-    // Per-chart options
     if (chartType === 'line') {
         if (hasArr(config.yFields, 2)) n++
         if (config.dualYAxis) n++
@@ -218,7 +225,7 @@ export function countActiveMoreOptions(chartType, config = {}) {
         if (config.showCounts) n++
     }
     if (chartType === 'pie') {
-        if (config.donut) n++
+        if (config.donut === false) n++
         if (config.sort && config.sort !== 'none') n++
         if (config.showPercentLabels) n++
         if (isNum(config.maxSlices)) n++
@@ -242,7 +249,10 @@ export function countActiveMoreOptions(chartType, config = {}) {
                 (d) =>
                     d &&
                     typeof d === 'object' &&
-                    (d.inverse || d.type === 'log' || isNum(d.min) || isNum(d.max))
+                    (d.inverse ||
+                        d.type === 'log' ||
+                        isNum(d.min) ||
+                        isNum(d.max))
             )
         ) {
             n++
@@ -282,6 +292,7 @@ export default function GraphAdvancedOptions({
     config,
     scope,
     fields = {},
+    buildFieldOptions,
     formatFieldLabel = (k) => k,
     onUpdateConfig,
 }) {
@@ -295,40 +306,45 @@ export default function GraphAdvancedOptions({
     }
 
     const numericList = useMemo(
-        () => [...(fields.numeric || []), ...(fields.virtual || ['$lon', '$lat'])],
+        () => [
+            ...(fields.numeric || []),
+            ...(fields.virtual || ['$lon', '$lat']),
+        ],
         [fields.numeric, fields.virtual]
     )
     const numFieldSet = useMemo(() => new Set(numericList), [numericList])
-
-    const numOptions = useMemo(
-        () =>
-            (fields.numeric || []).map((k) => ({
-                value: k,
-                label: formatFieldLabel(k),
-            })),
-        [fields.numeric, formatFieldLabel]
-    )
-    const catOptions = useMemo(
-        () =>
-            Array.from(
-                new Set([...(fields.categorical || []), ...(fields.numeric || [])])
-            ).map((k) => ({ value: k, label: formatFieldLabel(k) })),
-        [fields.categorical, fields.numeric, formatFieldLabel]
-    )
-    const allOptions = useMemo(
-        () =>
-            Array.from(
-                new Set([
-                    ...(fields.numeric || []),
-                    ...(fields.categorical || []),
-                    ...(fields.temporal || []),
-                    ...(fields.virtual || ['$lon', '$lat']),
-                ])
-            ).map((k) => ({ value: k, label: formatFieldLabel(k) })),
-        [fields.numeric, fields.categorical, fields.temporal, fields.virtual, formatFieldLabel]
+    const tempFieldSet = useMemo(
+        () => new Set(fields.temporal || []),
+        [fields.temporal]
     )
 
-    // P0 #1: Local draft text state for Polar Stack Bins so typing is never wiped
+    const fieldOpts = (pool, optional = false, noneLabel = '(None)') => {
+        if (typeof buildFieldOptions === 'function') {
+            return buildFieldOptions(pool, optional, noneLabel)
+        }
+        const list =
+            pool === 'numCoord'
+                ? numericList
+                : pool === 'cat'
+                  ? Array.from(
+                        new Set([
+                            ...(fields.categorical || []),
+                            ...(fields.numeric || []),
+                        ])
+                    )
+                  : Array.from(
+                        new Set([
+                            ...(fields.numeric || []),
+                            ...(fields.categorical || []),
+                            ...(fields.temporal || []),
+                            ...(fields.virtual || ['$lon', '$lat']),
+                        ])
+                    )
+        const opts = list.map((k) => ({ value: k, label: formatFieldLabel(k) }))
+        return optional ? [{ value: '__none__', label: noneLabel }, ...opts] : opts
+    }
+
+    // P0 #1: Local draft state for Polar Stack Bins
     const serializedStackBins = Array.isArray(config.stackBins)
         ? config.stackBins.join(', ')
         : ''
@@ -371,7 +387,10 @@ export default function GraphAdvancedOptions({
     const xKey = config.xField || config.timeField || ''
     const yKey = config.yField || ''
     const isXNumeric = Boolean(xKey) && numFieldSet.has(xKey)
-    const isYNumeric = Boolean(yKey) && numFieldSet.has(yKey)
+    const isXBinnable =
+        Boolean(xKey) && (numFieldSet.has(xKey) || tempFieldSet.has(xKey))
+    const isYBinnable =
+        Boolean(yKey) && (numFieldSet.has(yKey) || tempFieldSet.has(yKey))
 
     const supportsLogX = chartType === 'scatter'
     const supportsLogY = isCartesian
@@ -382,7 +401,6 @@ export default function GraphAdvancedOptions({
         chartType === 'scatter' || (chartType === 'line' && isXNumeric)
     const supportsRefY = isCartesian
 
-    // P0 #4: Only show Color Ramp & Limits when continuous color mapping is actually active
     const isColorFieldNumeric =
         Boolean(config.colorField) && numFieldSet.has(config.colorField)
     const supportsColorRamp =
@@ -393,20 +411,15 @@ export default function GraphAdvancedOptions({
     const supportsSunburstColorRamp =
         chartType === 'sunburst' && isColorFieldNumeric
 
-    const colorMinSet =
-        config.colorMin != null && config.colorMin !== ''
-    const colorMaxSet =
-        config.colorMax != null && config.colorMax !== ''
+    const colorMinSet = config.colorMin != null && config.colorMin !== ''
+    const colorMaxSet = config.colorMax != null && config.colorMax !== ''
     const colorLimitsOverrideCenter = colorMinSet || colorMaxSet
 
-    const renderColorRampGroup = (extraTitle) => (
+    const renderColorRampGroup = () => (
         <div className="viewerAdvGroup">
             <div
                 className="viewerAdvGroupTitle"
-                title={
-                    extraTitle ||
-                    'Customize the continuous color scale, diverging midpoint, and min/max clamping'
-                }
+                title="Customize the continuous color scale, diverging midpoint, and min/max clamping"
             >
                 Color Ramp &amp; Limits
             </div>
@@ -418,21 +431,37 @@ export default function GraphAdvancedOptions({
                     Ramp
                 </span>
                 <Select
-                    className="viewerLtSelect"
-                    size="sm"
                     value={config.colorRamp || 'default'}
                     onValueChange={(val) =>
                         onPatch({
                             colorRamp: val === 'default' ? undefined : val,
+                            colorRange: undefined,
                         })
                     }
                     options={COLOR_RAMP_OPTIONS}
                     aria-label="Color Ramp"
                 />
             </div>
-            <div className="viewerAdvGrid3">
+            <div className="viewerAdvNumGrid viewerAdvThreeCol">
                 <label
-                    className="viewerAdvNumLabel"
+                    className="viewerAdvMiniField"
+                    title="Clamp the lower end of the color scale to a fixed value"
+                >
+                    <span>Min</span>
+                    <NumInput
+                        value={config.colorMin}
+                        onChange={(v) =>
+                            onPatch({
+                                colorMin: v,
+                                centerAt:
+                                    v != null ? undefined : config.centerAt,
+                            })
+                        }
+                        ariaLabel="Color Min"
+                    />
+                </label>
+                <label
+                    className="viewerAdvMiniField"
                     title={
                         colorLimitsOverrideCenter
                             ? 'Disabled while Min or Max color limits are set (limits override Center)'
@@ -448,23 +477,7 @@ export default function GraphAdvancedOptions({
                     />
                 </label>
                 <label
-                    className="viewerAdvNumLabel"
-                    title="Clamp the lower end of the color scale to a fixed value"
-                >
-                    <span>Min</span>
-                    <NumInput
-                        value={config.colorMin}
-                        onChange={(v) =>
-                            onPatch({
-                                colorMin: v,
-                                centerAt: v != null ? undefined : config.centerAt,
-                            })
-                        }
-                        ariaLabel="Color Min"
-                    />
-                </label>
-                <label
-                    className="viewerAdvNumLabel"
+                    className="viewerAdvMiniField"
                     title="Clamp the upper end of the color scale to a fixed value"
                 >
                     <span>Max</span>
@@ -473,7 +486,8 @@ export default function GraphAdvancedOptions({
                         onChange={(v) =>
                             onPatch({
                                 colorMax: v,
-                                centerAt: v != null ? undefined : config.centerAt,
+                                centerAt:
+                                    v != null ? undefined : config.centerAt,
                             })
                         }
                         ariaLabel="Color Max"
@@ -483,7 +497,7 @@ export default function GraphAdvancedOptions({
         </div>
     )
 
-    // P1 #8: Unified 3-way interaction mode for Scatter and Bar
+    // Unified 3-way interaction mode for Scatter and Bar
     const interactionMode = config.enableBrush
         ? 'brush'
         : config.enableDataZoom
@@ -499,7 +513,7 @@ export default function GraphAdvancedOptions({
         }
     }
 
-    // Parallel dimensions helper
+    // Parallel dimensions helper (syncs both dimensions and fields)
     const parallelDims = useMemo(() => {
         if (chartType !== 'parallel') return []
         const raw = Array.isArray(config.dimensions)
@@ -514,7 +528,10 @@ export default function GraphAdvancedOptions({
         const next = parallelDims.map((d, i) =>
             i === idx ? { ...d, ...patch } : d
         )
-        onPatch({ dimensions: next })
+        onPatch({
+            dimensions: next,
+            fields: next.map((d) => d.field),
+        })
     }
 
     const moveParallelDim = (idx, delta) => {
@@ -523,7 +540,10 @@ export default function GraphAdvancedOptions({
         const next = [...parallelDims]
         const [item] = next.splice(idx, 1)
         next.splice(target, 0, item)
-        onPatch({ dimensions: next })
+        onPatch({
+            dimensions: next,
+            fields: next.map((d) => d.field),
+        })
     }
 
     // Multi-Y fields for Line
@@ -535,16 +555,15 @@ export default function GraphAdvancedOptions({
         return config.yField ? [config.yField] : []
     }, [chartType, config.yFields, config.yField])
 
-    const toggleLineYField = (key) => {
-        const exists = lineYFields.includes(key)
-        let next = exists
-            ? lineYFields.filter((k) => k !== key)
-            : [...lineYFields, key]
+    const toggleLineYField = (key, checked) => {
+        let next = checked
+            ? Array.from(new Set([...lineYFields, key]))
+            : lineYFields.filter((k) => k !== key)
         if (next.length === 0) next = [key]
         onPatch({
             yField: next[0],
             yFields: next.length > 1 ? next : undefined,
-            dualYAxis: next.length === 2 ? Boolean(config.dualYAxis) : false,
+            dualYAxis: next.length >= 2 ? Boolean(config.dualYAxis) : false,
         })
     }
 
@@ -568,7 +587,10 @@ export default function GraphAdvancedOptions({
     // Sankey stage fields
     const stageFields = useMemo(() => {
         if (chartType !== 'sankey') return []
-        if (Array.isArray(config.stageFields) && config.stageFields.length >= 2) {
+        if (
+            Array.isArray(config.stageFields) &&
+            config.stageFields.length >= 2
+        ) {
             return config.stageFields
         }
         return [config.sourceField, config.targetField].filter(Boolean)
@@ -601,8 +623,6 @@ export default function GraphAdvancedOptions({
 
     return (
         <div className="viewerAdvRoot">
-            {/* P2 #12: Chart-specific option groups appear FIRST, above generic Scale/Range/Reference */}
-
             {/* Scatter options */}
             {chartType === 'scatter' && (
                 <div className="viewerAdvGroup">
@@ -612,28 +632,32 @@ export default function GraphAdvancedOptions({
                     >
                         Scatter Options
                     </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
                             title="Choose what dragging on the scatter plot does: select points on the map, or zoom/pan"
                         >
-                            Interaction
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={interactionMode}
-                            onValueChange={handleInteractionModeChange}
-                            options={[
-                                { value: 'none', label: 'Off' },
-                                { value: 'brush', label: 'Drag-Select to Map' },
-                                { value: 'zoom', label: 'Zoom & Pan' },
-                            ]}
-                            aria-label="Scatter Interaction Mode"
-                        />
-                    </div>
-                    <div className="viewerAdvCheckGrid">
-                        <span title="Draw a 1:1 diagonal y = x reference line (shown when X and Y ranges overlap)">
+                            <span className="viewerBuilderLabel">
+                                Interaction
+                            </span>
+                            <Select
+                                value={interactionMode}
+                                onValueChange={handleInteractionModeChange}
+                                options={[
+                                    { value: 'none', label: 'Off' },
+                                    {
+                                        value: 'brush',
+                                        label: 'Drag-Select to Map',
+                                    },
+                                    { value: 'zoom', label: 'Zoom & Pan' },
+                                ]}
+                                aria-label="Scatter Interaction Mode"
+                            />
+                        </div>
+                        <div
+                            className="viewerBuilderFieldCol viewerAdvCheckCenter"
+                            title="Draw a 1:1 diagonal y = x reference line (shown when X and Y ranges overlap)"
+                        >
                             <Checkbox
                                 showCheck
                                 checked={config.referenceLine === 'y=x'}
@@ -645,7 +669,7 @@ export default function GraphAdvancedOptions({
                             >
                                 y = x Line
                             </Checkbox>
-                        </span>
+                        </div>
                     </div>
                 </div>
             )}
@@ -659,55 +683,62 @@ export default function GraphAdvancedOptions({
                     >
                         Line Options
                     </div>
-                    {numOptions.length >= 2 && (
-                        <div className="viewerAdvBlock">
+                    {(fields.numeric || []).length >= 2 && (
+                        <div className="viewerBuilderFieldCol">
                             <span
-                                className="viewerAdvSubhead"
+                                className="viewerBuilderLabel"
                                 title="Plot multiple numeric fields together as separate lines"
                             >
-                                Multi-Y Series
+                                Multi-Y Series ({lineYFields.length})
                             </span>
                             {config.seriesField ? (
                                 <div className="viewerAdvNote">
-                                    Disabled while Series / Color is set. Clear Series / Color to plot multiple Y fields.
+                                    Disabled while Series / Color is set. Clear
+                                    Series / Color to plot multiple Y fields.
                                 </div>
                             ) : (
-                                <div className="viewerLtAxesList">
-                                    {numOptions.map((opt) => {
-                                        const active = lineYFields.includes(opt.value)
+                                <div className="viewerBuilderAxisChecks">
+                                    {(fields.numeric || []).map((fname) => {
+                                        const isChecked =
+                                            lineYFields.includes(fname)
                                         return (
-                                            <button
-                                                key={opt.value}
-                                                type="button"
-                                                className={`viewerLtAxisChip${active ? ' active' : ''}`}
-                                                onClick={() => toggleLineYField(opt.value)}
-                                                title={`Toggle ${opt.label} as a Y series`}
+                                            <Checkbox
+                                                key={fname}
+                                                showCheck
+                                                checked={isChecked}
+                                                disabled={
+                                                    isChecked &&
+                                                    lineYFields.length <= 1
+                                                }
+                                                onCheckedChange={(c) =>
+                                                    toggleLineYField(
+                                                        fname,
+                                                        Boolean(c)
+                                                    )
+                                                }
                                             >
-                                                <i
-                                                    className={`mdi ${active ? 'mdi-check' : 'mdi-plus'}`}
-                                                />
-                                                <span>{opt.label}</span>
-                                            </button>
+                                                {formatFieldLabel(fname)}
+                                            </Checkbox>
                                         )
                                     })}
                                 </div>
                             )}
                         </div>
                     )}
-                    {lineYFields.length === 2 && !config.seriesField && (
-                        <span title="Plot the second Y series on an independent right-hand axis with its own scale">
-                            <Checkbox
-                                showCheck
-                                checked={Boolean(config.dualYAxis)}
-                                onCheckedChange={(c) =>
-                                    onPatch({ dualYAxis: Boolean(c) })
-                                }
-                            >
-                                Dual Y Axis (Left &amp; Right)
-                            </Checkbox>
-                        </span>
-                    )}
                     <div className="viewerAdvCheckGrid">
+                        {lineYFields.length >= 2 && !config.seriesField && (
+                            <span title="Plot the second Y series on an independent right-hand axis with its own scale">
+                                <Checkbox
+                                    showCheck
+                                    checked={Boolean(config.dualYAxis)}
+                                    onCheckedChange={(c) =>
+                                        onPatch({ dualYAxis: Boolean(c) })
+                                    }
+                                >
+                                    Dual Y Axis
+                                </Checkbox>
+                            </span>
+                        )}
                         <span title="Smooth the line with curved spline interpolation">
                             <Checkbox
                                 showCheck
@@ -763,11 +794,11 @@ export default function GraphAdvancedOptions({
                             Step Mode
                         </span>
                         <Select
-                            className="viewerLtSelect"
-                            size="sm"
                             value={config.step || 'none'}
                             onValueChange={(val) =>
-                                onPatch({ step: val === 'none' ? undefined : val })
+                                onPatch({
+                                    step: val === 'none' ? undefined : val,
+                                })
                             }
                             options={[
                                 { value: 'none', label: 'Off (Linear)' },
@@ -786,56 +817,35 @@ export default function GraphAdvancedOptions({
                 <div className="viewerAdvGroup">
                     <div
                         className="viewerAdvGroupTitle"
-                        title="Sorting, ranking, orientation, stacking, labels, and interaction"
+                        title="Sorting, ranking, splitting, orientation, stacking, labels, and interaction"
                     >
                         Bar Options
                     </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
                             title="Order categories by bar height or alphabetically"
                         >
-                            Sort
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.sortBy || 'none'}
-                            onValueChange={(val) =>
-                                onPatch({ sortBy: val === 'none' ? undefined : val })
-                            }
-                            options={[
-                                { value: 'none', label: 'Default' },
-                                { value: 'valueDesc', label: 'Value ↓' },
-                                { value: 'valueAsc', label: 'Value ↑' },
-                                { value: 'nameAsc', label: 'Name A–Z' },
-                            ]}
-                            aria-label="Bar Sort"
-                        />
-                    </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
-                            title="Choose what dragging on the bar chart does: select bars on the map, or zoom/pan"
-                        >
-                            Interaction
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={interactionMode}
-                            onValueChange={handleInteractionModeChange}
-                            options={[
-                                { value: 'none', label: 'Off' },
-                                { value: 'brush', label: 'Drag-Select to Map' },
-                                { value: 'zoom', label: 'Zoom & Pan' },
-                            ]}
-                            aria-label="Bar Interaction Mode"
-                        />
-                    </div>
-                    <div className="viewerAdvGrid2">
+                            <span className="viewerBuilderLabel">Sort</span>
+                            <Select
+                                value={config.sortBy || 'none'}
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        sortBy:
+                                            val === 'none' ? undefined : val,
+                                    })
+                                }
+                                options={[
+                                    { value: 'none', label: 'Default' },
+                                    { value: 'valueDesc', label: 'Value ↓' },
+                                    { value: 'valueAsc', label: 'Value ↑' },
+                                    { value: 'nameAsc', label: 'Name A–Z' },
+                                ]}
+                                aria-label="Bar Sort"
+                            />
+                        </div>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Keep only the top N categories (leave blank to show all)"
                         >
                             <span>Top N</span>
@@ -848,6 +858,52 @@ export default function GraphAdvancedOptions({
                                 ariaLabel="Top N Categories"
                             />
                         </label>
+                    </div>
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
+                            title="Split each category bar into grouped or stacked series by a categorical field"
+                        >
+                            <span className="viewerBuilderLabel">Split By</span>
+                            <Select
+                                value={config.seriesField || '__none__'}
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        seriesField:
+                                            val === '__none__'
+                                                ? undefined
+                                                : val,
+                                        stack:
+                                            val === '__none__'
+                                                ? false
+                                                : Boolean(config.stack),
+                                    })
+                                }
+                                options={fieldOpts('cat', true, '(None)')}
+                                aria-label="Bar Split By"
+                            />
+                        </div>
+                        <div
+                            className="viewerBuilderFieldCol"
+                            title="Choose what dragging on the bar chart does: select bars on the map, or zoom/pan"
+                        >
+                            <span className="viewerBuilderLabel">
+                                Interaction
+                            </span>
+                            <Select
+                                value={interactionMode}
+                                onValueChange={handleInteractionModeChange}
+                                options={[
+                                    { value: 'none', label: 'Off' },
+                                    {
+                                        value: 'brush',
+                                        label: 'Drag-Select to Map',
+                                    },
+                                    { value: 'zoom', label: 'Zoom & Pan' },
+                                ]}
+                                aria-label="Bar Interaction Mode"
+                            />
+                        </div>
                     </div>
                     <div className="viewerAdvCheckGrid">
                         <span title="Rotate bars horizontally — useful for long category names">
@@ -894,14 +950,54 @@ export default function GraphAdvancedOptions({
                 <div className="viewerAdvGroup">
                     <div
                         className="viewerAdvGroupTitle"
-                        title="Bin width, percentage scaling, summary markers, and map brushing"
+                        title="Binning, percentage scaling, summary markers, and map brushing"
                     >
                         Histogram Options
                     </div>
-                    <div className="viewerAdvGrid2">
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
+                            title={
+                                config.binWidth != null &&
+                                config.binWidth !== ''
+                                    ? 'Disabled while a fixed Bin Width is set'
+                                    : 'Number of equal-width buckets (Auto picks a count based on sample size)'
+                            }
+                        >
+                            <span className="viewerBuilderLabel">Bins</span>
+                            <Select
+                                disabled={
+                                    config.binWidth != null &&
+                                    config.binWidth !== ''
+                                }
+                                value={
+                                    config.bins
+                                        ? String(config.bins)
+                                        : '__auto__'
+                                }
+                                onValueChange={(v) =>
+                                    onPatch({
+                                        bins:
+                                            v === '__auto__'
+                                                ? undefined
+                                                : Number(v),
+                                    })
+                                }
+                                options={[
+                                    { value: '__auto__', label: 'Auto' },
+                                    { value: '5', label: '5 bins' },
+                                    { value: '8', label: '8 bins' },
+                                    { value: '10', label: '10 bins' },
+                                    { value: '15', label: '15 bins' },
+                                    { value: '20', label: '20 bins' },
+                                    { value: '30', label: '30 bins' },
+                                ]}
+                                aria-label="Histogram Bins"
+                            />
+                        </div>
                         <label
-                            className="viewerAdvNumLabel"
-                            title="Fixed numeric width for each bin (overrides Bin Count when set)"
+                            className="viewerAdvMiniField"
+                            title="Fixed numeric width for each bin (overrides Bins when set)"
                         >
                             <span>Bin Width</span>
                             <NumInput
@@ -909,8 +1005,12 @@ export default function GraphAdvancedOptions({
                                 min={0}
                                 onChange={(v) =>
                                     onPatch({
-                                        binWidth: v != null && v > 0 ? v : undefined,
-                                        bins: v != null && v > 0 ? undefined : config.bins,
+                                        binWidth:
+                                            v != null && v > 0 ? v : undefined,
+                                        bins:
+                                            v != null && v > 0
+                                                ? undefined
+                                                : config.bins,
                                     })
                                 }
                                 placeholder="Auto"
@@ -926,8 +1026,6 @@ export default function GraphAdvancedOptions({
                             Stat Line
                         </span>
                         <Select
-                            className="viewerLtSelect"
-                            size="sm"
                             value={config.statLine || 'none'}
                             onValueChange={(val) =>
                                 onPatch({
@@ -1051,12 +1149,12 @@ export default function GraphAdvancedOptions({
                         <span title="Hollow out the center of the pie into a donut ring">
                             <Checkbox
                                 showCheck
-                                checked={Boolean(config.donut)}
+                                checked={config.donut !== false}
                                 onCheckedChange={(c) =>
                                     onPatch({ donut: Boolean(c) })
                                 }
                             >
-                                Donut Style
+                                Donut Ring
                             </Checkbox>
                         </span>
                         <span title="Show category name, numeric value, and percentage on slice labels">
@@ -1079,11 +1177,11 @@ export default function GraphAdvancedOptions({
                             Sort Slices
                         </span>
                         <Select
-                            className="viewerLtSelect"
-                            size="sm"
                             value={config.sort || 'none'}
                             onValueChange={(val) =>
-                                onPatch({ sort: val === 'none' ? undefined : val })
+                                onPatch({
+                                    sort: val === 'none' ? undefined : val,
+                                })
                             }
                             options={[
                                 { value: 'none', label: 'Default' },
@@ -1094,9 +1192,9 @@ export default function GraphAdvancedOptions({
                             aria-label="Pie Sort"
                         />
                     </div>
-                    <div className="viewerAdvGrid2">
+                    <div className="viewerAdvNumGrid">
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Keep the largest N slices and fold the rest into an Other slice"
                         >
                             <span>Max Slices</span>
@@ -1110,7 +1208,7 @@ export default function GraphAdvancedOptions({
                             />
                         </label>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Fold slices smaller than this percentage into an Other slice"
                         >
                             <span>Other &lt; %</span>
@@ -1124,7 +1222,7 @@ export default function GraphAdvancedOptions({
                             />
                         </label>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Minimum angular width in degrees so tiny slices stay clickable (visually widens small slices)"
                         >
                             <span>Min Slice°</span>
@@ -1138,7 +1236,7 @@ export default function GraphAdvancedOptions({
                             />
                         </label>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Hide labels on slices narrower than this angle in degrees to reduce clutter"
                         >
                             <span>Min Label°</span>
@@ -1166,56 +1264,52 @@ export default function GraphAdvancedOptions({
                     >
                         Radar Options
                     </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
                             title="Overlay the layer mean or median profile as a dashed reference polygon"
                         >
-                            Baseline
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.baseline || 'none'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    baseline: val === 'none' ? undefined : val,
-                                })
-                            }
-                            options={[
-                                { value: 'none', label: 'Off' },
-                                { value: 'mean', label: 'Layer Mean' },
-                                { value: 'median', label: 'Layer Median' },
-                            ]}
-                            aria-label="Radar Baseline"
-                        />
-                    </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                            <span className="viewerBuilderLabel">Baseline</span>
+                            <Select
+                                value={config.baseline || 'none'}
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        baseline:
+                                            val === 'none' ? undefined : val,
+                                    })
+                                }
+                                options={[
+                                    { value: 'none', label: 'Off' },
+                                    { value: 'mean', label: 'Layer Mean' },
+                                    { value: 'median', label: 'Layer Median' },
+                                ]}
+                                aria-label="Radar Baseline"
+                            />
+                        </div>
+                        <div
+                            className="viewerBuilderFieldCol"
                             title="Draw concentric grid rings as polygons or smooth circles"
                         >
-                            Shape
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.radarShape || 'polygon'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    radarShape: val === 'polygon' ? undefined : val,
-                                })
-                            }
-                            options={[
-                                { value: 'polygon', label: 'Polygon' },
-                                { value: 'circle', label: 'Circle' },
-                            ]}
-                            aria-label="Radar Shape"
-                        />
+                            <span className="viewerBuilderLabel">Shape</span>
+                            <Select
+                                value={config.radarShape || 'polygon'}
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        radarShape:
+                                            val === 'polygon' ? undefined : val,
+                                    })
+                                }
+                                options={[
+                                    { value: 'polygon', label: 'Polygon' },
+                                    { value: 'circle', label: 'Circle' },
+                                ]}
+                                aria-label="Radar Shape"
+                            />
+                        </div>
                     </div>
-                    <div className="viewerAdvGrid3">
+                    <div className="viewerAdvNumGrid viewerAdvThreeCol">
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Maximum number of features plotted at once (default 12)"
                         >
                             <span>Max Items</span>
@@ -1229,7 +1323,7 @@ export default function GraphAdvancedOptions({
                             />
                         </label>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Shared minimum bound applied to every radar spoke"
                         >
                             <span>Shared Min</span>
@@ -1240,7 +1334,7 @@ export default function GraphAdvancedOptions({
                             />
                         </label>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Shared maximum bound applied to every radar spoke"
                         >
                             <span>Shared Max</span>
@@ -1263,9 +1357,9 @@ export default function GraphAdvancedOptions({
                     >
                         Parallel Options
                     </div>
-                    <div className="viewerAdvGrid2">
+                    <div className="viewerAdvNumGrid">
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Opacity of active/unfiltered polylines (0 to 1)"
                         >
                             <span>Line Opacity</span>
@@ -1275,12 +1369,12 @@ export default function GraphAdvancedOptions({
                                 max={1}
                                 step={0.05}
                                 onChange={(v) => onPatch({ lineOpacity: v })}
-                                placeholder="0.55"
+                                placeholder="0.65"
                                 ariaLabel="Line Opacity"
                             />
                         </label>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title="Opacity of dimmed polylines outside a brushed range (0 to 1)"
                         >
                             <span>Dim Opacity</span>
@@ -1289,46 +1383,50 @@ export default function GraphAdvancedOptions({
                                 min={0}
                                 max={1}
                                 step={0.05}
-                                onChange={(v) => onPatch({ inactiveOpacity: v })}
-                                placeholder="0.1"
+                                onChange={(v) =>
+                                    onPatch({ inactiveOpacity: v })
+                                }
+                                placeholder="0.22"
                                 ariaLabel="Dimmed Line Opacity"
                             />
                         </label>
                     </div>
                     {parallelDims.length > 0 && (
-                        <div className="viewerAdvBlock">
-                            <span
-                                className="viewerAdvSubhead"
+                        <>
+                            <div
+                                className="viewerAdvGroupTitle"
                                 title="Reorder axes left-to-right and customize inversion, log scale, or min/max per axis"
                             >
                                 Axis Order &amp; Scale
-                            </span>
+                            </div>
                             <div className="viewerAdvDimList">
                                 {parallelDims.map((dim, idx) => (
-                                    <div key={dim.field} className="viewerAdvDimCard">
-                                        <div className="viewerAdvDimHeader">
+                                    <div
+                                        key={dim.field}
+                                        className="viewerAdvDimCard"
+                                    >
+                                        <div className="viewerAdvDimHead">
                                             <span
                                                 className="viewerAdvDimName"
                                                 title={dim.field}
                                             >
-                                                {idx + 1}. {dim.field}
+                                                {idx + 1}.{' '}
+                                                {formatFieldLabel(dim.field)}
                                             </span>
                                             <div className="viewerAdvDimBtns">
                                                 <IconButton
-                                                    size="xs"
-                                                    variant="ghost"
-                                                    icon="mdi-arrow-left"
+                                                    size="sm"
                                                     aria-label="Move axis left"
                                                     title="Move axis left"
                                                     disabled={idx === 0}
                                                     onClick={() =>
                                                         moveParallelDim(idx, -1)
                                                     }
-                                                />
+                                                >
+                                                    <i className="mdi mdi-arrow-left mdi-14px" />
+                                                </IconButton>
                                                 <IconButton
-                                                    size="xs"
-                                                    variant="ghost"
-                                                    icon="mdi-arrow-right"
+                                                    size="sm"
                                                     aria-label="Move axis right"
                                                     title="Move axis right"
                                                     disabled={
@@ -1338,14 +1436,18 @@ export default function GraphAdvancedOptions({
                                                     onClick={() =>
                                                         moveParallelDim(idx, 1)
                                                     }
-                                                />
+                                                >
+                                                    <i className="mdi mdi-arrow-right mdi-14px" />
+                                                </IconButton>
                                             </div>
                                         </div>
-                                        <div className="viewerAdvDimControls">
+                                        <div className="viewerAdvDimRow">
                                             <span title="Flip this axis upside down">
                                                 <Checkbox
                                                     showCheck
-                                                    checked={Boolean(dim.inverse)}
+                                                    checked={Boolean(
+                                                        dim.inverse
+                                                    )}
                                                     onCheckedChange={(c) =>
                                                         updateParallelDim(idx, {
                                                             inverse: Boolean(c),
@@ -1394,7 +1496,7 @@ export default function GraphAdvancedOptions({
                                     </div>
                                 ))}
                             </div>
-                        </div>
+                        </>
                     )}
                 </div>
             )}
@@ -1408,82 +1510,89 @@ export default function GraphAdvancedOptions({
                     >
                         Polar / Rose Options
                     </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
                             title="Number of compass wedges around the 360° circle"
                         >
-                            Sectors
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={String(config.sectors || 16)}
-                            onValueChange={(val) =>
-                                onPatch({ sectors: Number(val) })
-                            }
-                            options={[
-                                { value: '8', label: '8 (45°)' },
-                                { value: '12', label: '12 (30°)' },
-                                { value: '16', label: '16 (22.5° Compass)' },
-                                { value: '24', label: '24 (15°)' },
-                                { value: '36', label: '36 (10°)' },
-                            ]}
-                            aria-label="Polar Sectors"
-                        />
-                    </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                            <span className="viewerBuilderLabel">Sectors</span>
+                            <Select
+                                value={String(config.sectors || 16)}
+                                onValueChange={(val) =>
+                                    onPatch({ sectors: Number(val) })
+                                }
+                                options={[
+                                    { value: '4', label: '4 (90°)' },
+                                    { value: '8', label: '8 (45°)' },
+                                    { value: '12', label: '12 (30°)' },
+                                    { value: '16', label: '16 (Compass)' },
+                                    { value: '24', label: '24 (15°)' },
+                                    { value: '36', label: '36 (10°)' },
+                                ]}
+                                aria-label="Polar Sectors"
+                            />
+                        </div>
+                        <div
+                            className="viewerBuilderFieldCol"
                             title={
                                 polarHasMagnitude
                                     ? 'How values inside each compass sector are combined'
                                     : 'In Count mode (no Magnitude field), sectors show feature counts or percentages'
                             }
                         >
-                            Aggregate
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={polarAggregateValue}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    aggregate: val === 'sum' ? undefined : val,
-                                })
-                            }
-                            options={polarAggregateOptions}
-                            aria-label="Polar Aggregate"
-                        />
+                            <span className="viewerBuilderLabel">
+                                Aggregate
+                            </span>
+                            <Select
+                                value={polarAggregateValue}
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        aggregate:
+                                            val === 'sum' ? undefined : val,
+                                    })
+                                }
+                                options={polarAggregateOptions}
+                                aria-label="Polar Aggregate"
+                            />
+                        </div>
                     </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
                             title="Stack each sector into colored bands by a category or numeric field (e.g. wind speed)"
                         >
-                            Stack By
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.stackField || '__none__'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    stackField:
-                                        val === '__none__' ? undefined : val,
-                                    stackBins:
-                                        val === '__none__' ||
-                                        !numFieldSet.has(val)
-                                            ? undefined
-                                            : config.stackBins,
-                                })
-                            }
-                            options={[
-                                { value: '__none__', label: '(None)' },
-                                ...allOptions,
-                            ]}
-                            aria-label="Polar Stack By"
-                        />
+                            <span className="viewerBuilderLabel">Stack By</span>
+                            <Select
+                                value={config.stackField || '__none__'}
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        stackField:
+                                            val === '__none__'
+                                                ? undefined
+                                                : val,
+                                        stackBins:
+                                            val === '__none__' ||
+                                            !numFieldSet.has(val)
+                                                ? undefined
+                                                : config.stackBins,
+                                    })
+                                }
+                                options={fieldOpts('all', true, '(None)')}
+                                aria-label="Polar Stack By"
+                            />
+                        </div>
+                        <label
+                            className="viewerAdvMiniField"
+                            title="Fix the outer radial scale maximum for comparing across locations"
+                        >
+                            <span>Radius Max</span>
+                            <NumInput
+                                value={config.radiusMax}
+                                min={0}
+                                onChange={(v) => onPatch({ radiusMax: v })}
+                                ariaLabel="Radius Max"
+                            />
+                        </label>
                     </div>
                     {polarStackIsNumeric && (
                         <div className="viewerLtFieldRow">
@@ -1511,31 +1620,19 @@ export default function GraphAdvancedOptions({
                             />
                         </div>
                     )}
-                    <div className="viewerAdvGrid2">
-                        <label
-                            className="viewerAdvNumLabel"
-                            title="Fix the outer radial scale maximum for comparing across locations"
-                        >
-                            <span>Radius Max</span>
-                            <NumInput
-                                value={config.radiusMax}
-                                min={0}
-                                onChange={(v) => onPatch({ radiusMax: v })}
-                                ariaLabel="Radius Max"
-                            />
-                        </label>
+                    <div className="viewerAdvCheckGrid">
+                        <span title="Remove gaps between adjacent compass wedges so petals touch edge-to-edge">
+                            <Checkbox
+                                showCheck
+                                checked={Boolean(config.touchingPetals)}
+                                onCheckedChange={(c) =>
+                                    onPatch({ touchingPetals: Boolean(c) })
+                                }
+                            >
+                                Touching Petals
+                            </Checkbox>
+                        </span>
                     </div>
-                    <span title="Remove gaps between adjacent compass wedges so petals touch edge-to-edge">
-                        <Checkbox
-                            showCheck
-                            checked={Boolean(config.touchingPetals)}
-                            onCheckedChange={(c) =>
-                                onPatch({ touchingPetals: Boolean(c) })
-                            }
-                        >
-                            Touching Petals
-                        </Checkbox>
-                    </span>
                 </div>
             )}
 
@@ -1548,116 +1645,115 @@ export default function GraphAdvancedOptions({
                     >
                         Heatmap Options
                     </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
+                    <div className="viewerBuilderTwoCol">
+                        <div
+                            className="viewerBuilderFieldCol"
                             title={
                                 config.valueField
                                     ? 'How multiple features landing in the same heatmap cell are aggregated'
                                     : 'Intensity is set to Count — select an Intensity field to aggregate values'
                             }
                         >
-                            Aggregate
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            disabled={!config.valueField}
-                            value={
-                                config.valueField
-                                    ? config.aggregate || 'mean'
-                                    : 'count'
-                            }
-                            onValueChange={(val) =>
-                                onPatch({
-                                    aggregate:
-                                        val === 'mean' ? undefined : val,
-                                })
-                            }
-                            options={
-                                config.valueField
-                                    ? [
-                                          { value: 'mean', label: 'Mean' },
-                                          { value: 'sum', label: 'Sum' },
-                                          { value: 'max', label: 'Max' },
-                                          { value: 'min', label: 'Min' },
-                                          { value: 'count', label: 'Count' },
-                                      ]
-                                    : [{ value: 'count', label: 'Count' }]
-                            }
-                            aria-label="Heatmap Aggregate"
-                        />
+                            <span className="viewerBuilderLabel">
+                                Aggregate
+                            </span>
+                            <Select
+                                disabled={!config.valueField}
+                                value={
+                                    config.valueField
+                                        ? config.aggregate || 'mean'
+                                        : 'count'
+                                }
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        aggregate:
+                                            val === 'mean' ? undefined : val,
+                                    })
+                                }
+                                options={
+                                    config.valueField
+                                        ? [
+                                              { value: 'mean', label: 'Mean' },
+                                              { value: 'sum', label: 'Sum' },
+                                              { value: 'max', label: 'Max' },
+                                              {
+                                                  value: 'count',
+                                                  label: 'Count',
+                                              },
+                                          ]
+                                        : [{ value: 'count', label: 'Count' }]
+                                }
+                                aria-label="Heatmap Aggregate"
+                            />
+                        </div>
+                        <div
+                            className="viewerBuilderFieldCol viewerAdvCheckCenter"
+                            title="Display the numeric value inside each heatmap cell"
+                        >
+                            <Checkbox
+                                showCheck
+                                checked={Boolean(config.showLabels)}
+                                onCheckedChange={(c) =>
+                                    onPatch({ showLabels: Boolean(c) })
+                                }
+                            >
+                                Cell Labels
+                            </Checkbox>
+                        </div>
                     </div>
-                    <div className="viewerAdvGrid2">
+                    <div className="viewerAdvNumGrid">
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title={
-                                isXNumeric
-                                    ? 'Number of numeric bins along the X axis'
-                                    : 'Only applies when X Axis is a numeric field'
+                                isXBinnable
+                                    ? 'Number of numeric or time bins along the X axis'
+                                    : 'Only applies when X Axis is numeric or temporal'
                             }
                         >
                             <span>X Bins</span>
                             <NumInput
                                 value={config.xBins}
-                                disabled={!isXNumeric}
+                                disabled={!isXBinnable}
                                 min={2}
                                 max={60}
                                 step={1}
                                 onChange={(v) => onPatch({ xBins: v })}
-                                placeholder={isXNumeric ? 'Auto' : 'Cat'}
+                                placeholder={isXBinnable ? 'Auto' : 'Cat'}
                                 ariaLabel="Heatmap X Bins"
                             />
                         </label>
                         <label
-                            className="viewerAdvNumLabel"
+                            className="viewerAdvMiniField"
                             title={
-                                isYNumeric
-                                    ? 'Number of numeric bins along the Y axis'
-                                    : 'Only applies when Y Axis is a numeric field'
+                                isYBinnable
+                                    ? 'Number of numeric or time bins along the Y axis'
+                                    : 'Only applies when Y Axis is numeric or temporal'
                             }
                         >
                             <span>Y Bins</span>
                             <NumInput
                                 value={config.yBins}
-                                disabled={!isYNumeric}
+                                disabled={!isYBinnable}
                                 min={2}
                                 max={60}
                                 step={1}
                                 onChange={(v) => onPatch({ yBins: v })}
-                                placeholder={isYNumeric ? 'Auto' : 'Cat'}
+                                placeholder={isYBinnable ? 'Auto' : 'Cat'}
                                 ariaLabel="Heatmap Y Bins"
                             />
                         </label>
                     </div>
-                    <span title="Display the numeric value inside each heatmap cell">
-                        <Checkbox
-                            showCheck
-                            checked={Boolean(config.showLabels)}
-                            onCheckedChange={(c) =>
-                                onPatch({ showLabels: Boolean(c) })
-                            }
-                        >
-                            Cell Labels
-                        </Checkbox>
-                    </span>
                 </div>
             )}
 
             {/* Sunburst options */}
             {chartType === 'sunburst' && (
-                <div className="viewerAdvGroup">
-                    <div
-                        className="viewerAdvGroupTitle"
-                        title="Multi-level hierarchy rings, secondary color variable, sorting, and label density"
-                    >
-                        Sunburst Options
-                    </div>
+                <>
                     <OrderedFieldList
                         label="Hierarchy Rings (2–5)"
                         title="Order of nested rings from innermost (1) to outermost"
                         fields={hierarchyFields}
-                        allOptions={catOptions}
+                        allOptions={fieldOpts('cat')}
                         minItems={1}
                         maxItems={5}
                         onChange={(next) =>
@@ -1668,158 +1764,183 @@ export default function GraphAdvancedOptions({
                             })
                         }
                     />
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
-                            title="Color rings by a numeric metric (continuous ramp) or category field"
+                    <div className="viewerAdvGroup">
+                        <div
+                            className="viewerAdvGroupTitle"
+                            title="Secondary color variable, sorting, and label density"
                         >
-                            Color By
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.colorField || '__none__'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    colorField:
-                                        val === '__none__' ? undefined : val,
-                                })
-                            }
-                            options={[
-                                { value: '__none__', label: 'Hierarchy' },
-                                ...allOptions,
-                            ]}
-                            aria-label="Sunburst Color By"
-                        />
-                    </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
-                            title="Sort sibling wedges by size within each ring"
-                        >
-                            Sort
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.sort || 'desc'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    sort: val === 'desc' ? undefined : val,
-                                })
-                            }
-                            options={[
-                                { value: 'desc', label: 'Largest First' },
-                                { value: 'asc', label: 'Smallest First' },
-                                { value: 'none', label: 'Data Order' },
-                            ]}
-                            aria-label="Sunburst Sort"
-                        />
-                    </div>
-                    <div className="viewerAdvGrid2">
-                        <label
-                            className="viewerAdvNumLabel"
-                            title="Hide labels on wedges narrower than this angle in degrees (default 8°)"
-                        >
-                            <span>Min Label°</span>
-                            <NumInput
-                                value={config.minLabelAngle}
-                                min={0}
-                                max={90}
-                                onChange={(v) =>
-                                    onPatch({ minLabelAngle: v })
+                            Sunburst Options
+                        </div>
+                        <div className="viewerLtFieldRow">
+                            <span
+                                className="viewerLtFieldLabel"
+                                title="Color rings by a numeric metric (continuous ramp) or category field"
+                            >
+                                Color By
+                            </span>
+                            <Select
+                                value={config.colorField || '__none__'}
+                                onValueChange={(val) =>
+                                    onPatch({
+                                        colorField:
+                                            val === '__none__'
+                                                ? undefined
+                                                : val,
+                                    })
                                 }
-                                placeholder="8"
-                                ariaLabel="Min Label Angle"
+                                options={fieldOpts('all', true, 'Hierarchy')}
+                                aria-label="Sunburst Color By"
                             />
-                        </label>
+                        </div>
+                        <div className="viewerBuilderTwoCol">
+                            <div
+                                className="viewerBuilderFieldCol"
+                                title="Sort sibling wedges by size within each ring"
+                            >
+                                <span className="viewerBuilderLabel">Sort</span>
+                                <Select
+                                    value={config.sort || 'desc'}
+                                    onValueChange={(val) =>
+                                        onPatch({
+                                            sort:
+                                                val === 'desc'
+                                                    ? undefined
+                                                    : val,
+                                        })
+                                    }
+                                    options={[
+                                        {
+                                            value: 'desc',
+                                            label: 'Largest First',
+                                        },
+                                        {
+                                            value: 'asc',
+                                            label: 'Smallest First',
+                                        },
+                                        {
+                                            value: 'none',
+                                            label: 'Data Order',
+                                        },
+                                    ]}
+                                    aria-label="Sunburst Sort"
+                                />
+                            </div>
+                            <label
+                                className="viewerAdvMiniField"
+                                title="Hide labels on wedges narrower than this angle in degrees (default 8°)"
+                            >
+                                <span>Min Label°</span>
+                                <NumInput
+                                    value={config.minLabelAngle}
+                                    min={0}
+                                    max={90}
+                                    onChange={(v) =>
+                                        onPatch({ minLabelAngle: v })
+                                    }
+                                    placeholder="8"
+                                    ariaLabel="Min Label Angle"
+                                />
+                            </label>
+                        </div>
                     </div>
-                </div>
+                    {supportsSunburstColorRamp && renderColorRampGroup()}
+                </>
             )}
-
-            {/* Sunburst Color Ramp directly below Sunburst Color By */}
-            {supportsSunburstColorRamp && renderColorRampGroup()}
 
             {/* Sankey options */}
             {chartType === 'sankey' && (
-                <div className="viewerAdvGroup">
-                    <div
-                        className="viewerAdvGroupTitle"
-                        title="Multi-stage flow columns, link coloring, orientation, and node cap per stage"
-                    >
-                        Sankey Options
-                    </div>
+                <>
                     <OrderedFieldList
                         label="Flow Stages (2–5)"
                         title="Ordered columns from source (1) to final target stage"
                         fields={stageFields}
-                        allOptions={catOptions}
+                        allOptions={fieldOpts('cat')}
                         minItems={2}
                         maxItems={5}
                         warnAdjacentDuplicates
                         onChange={(next) =>
                             onPatch({
                                 stageFields: next,
+                                hierarchyFields: next,
                                 sourceField: next[0],
                                 targetField: next[1],
                             })
                         }
                     />
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
-                            title="Color flow ribbons by source node, target node, or a gradient between them"
+                    <div className="viewerAdvGroup">
+                        <div
+                            className="viewerAdvGroupTitle"
+                            title="Link coloring, orientation, and node cap per stage"
                         >
-                            Link Color
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.linkColor || 'gradient'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    linkColor:
-                                        val === 'gradient' ? undefined : val,
-                                })
-                            }
-                            options={[
-                                { value: 'gradient', label: 'Gradient' },
-                                { value: 'source', label: 'Source' },
-                                { value: 'target', label: 'Target' },
-                            ]}
-                            aria-label="Sankey Link Color"
-                        />
-                    </div>
-                    <div className="viewerLtFieldRow">
-                        <span
-                            className="viewerLtFieldLabel"
-                            title="Flow left-to-right (Horizontal) or top-to-bottom (Vertical, great for narrow panels)"
-                        >
-                            Orientation
-                        </span>
-                        <Select
-                            className="viewerLtSelect"
-                            size="sm"
-                            value={config.orient || 'horizontal'}
-                            onValueChange={(val) =>
-                                onPatch({
-                                    orient:
-                                        val === 'horizontal' ? undefined : val,
-                                })
-                            }
-                            options={[
-                                { value: 'horizontal', label: 'Horizontal' },
-                                { value: 'vertical', label: 'Vertical' },
-                            ]}
-                            aria-label="Sankey Orientation"
-                        />
-                    </div>
-                    <div className="viewerAdvGrid2">
-                        <label
-                            className="viewerAdvNumLabel"
-                            title="Maximum nodes shown per stage before grouping the tail into Other (default 18)"
-                        >
-                            <span>Max Nodes / Stage</span>
+                            Sankey Options
+                        </div>
+                        <div className="viewerBuilderTwoCol">
+                            <div
+                                className="viewerBuilderFieldCol"
+                                title="Color flow ribbons by source node, target node, or a gradient between them"
+                            >
+                                <span className="viewerBuilderLabel">
+                                    Link Color
+                                </span>
+                                <Select
+                                    value={config.linkColor || 'gradient'}
+                                    onValueChange={(val) =>
+                                        onPatch({
+                                            linkColor:
+                                                val === 'gradient'
+                                                    ? undefined
+                                                    : val,
+                                        })
+                                    }
+                                    options={[
+                                        {
+                                            value: 'gradient',
+                                            label: 'Gradient',
+                                        },
+                                        { value: 'source', label: 'Source' },
+                                        { value: 'target', label: 'Target' },
+                                    ]}
+                                    aria-label="Sankey Link Color"
+                                />
+                            </div>
+                            <div
+                                className="viewerBuilderFieldCol"
+                                title="Flow left-to-right (Horizontal) or top-to-bottom (Vertical, great for narrow panels)"
+                            >
+                                <span className="viewerBuilderLabel">
+                                    Orientation
+                                </span>
+                                <Select
+                                    value={config.orient || 'horizontal'}
+                                    onValueChange={(val) =>
+                                        onPatch({
+                                            orient:
+                                                val === 'horizontal'
+                                                    ? undefined
+                                                    : val,
+                                        })
+                                    }
+                                    options={[
+                                        {
+                                            value: 'horizontal',
+                                            label: 'Horizontal',
+                                        },
+                                        {
+                                            value: 'vertical',
+                                            label: 'Vertical',
+                                        },
+                                    ]}
+                                    aria-label="Sankey Orientation"
+                                />
+                            </div>
+                        </div>
+                        <div className="viewerLtFieldRow">
+                            <span
+                                className="viewerLtFieldLabel"
+                                title="Maximum nodes shown per stage before grouping the tail into Other (default 18)"
+                            >
+                                Max Nodes / Stage
+                            </span>
                             <NumInput
                                 value={config.maxNodesPerStage}
                                 min={2}
@@ -1830,15 +1951,15 @@ export default function GraphAdvancedOptions({
                                 placeholder="18"
                                 ariaLabel="Max Nodes Per Stage"
                             />
-                        </label>
+                        </div>
                     </div>
-                </div>
+                </>
             )}
 
             {/* Color Ramp & Limits for Scatter, Parallel, Heatmap */}
             {supportsColorRamp && renderColorRampGroup()}
 
-            {/* Generic Scale, Range & Reference — placed BELOW chart-specific controls (P2 #12) */}
+            {/* Generic Scale, Range & Reference — placed BELOW chart-specific controls */}
             {isCartesian && (
                 <div className="viewerAdvGroup">
                     <div
@@ -1854,7 +1975,9 @@ export default function GraphAdvancedOptions({
                                     showCheck
                                     checked={config.xType === 'log'}
                                     onCheckedChange={(c) =>
-                                        onPatch({ xType: c ? 'log' : undefined })
+                                        onPatch({
+                                            xType: c ? 'log' : undefined,
+                                        })
                                     }
                                 >
                                     Log X
@@ -1881,28 +2004,32 @@ export default function GraphAdvancedOptions({
                         )}
                     </div>
                     {(supportsXRange || supportsYRange) && (
-                        <div className="viewerAdvGrid2">
+                        <div className="viewerAdvNumGrid">
                             {supportsXRange && (
                                 <>
                                     <label
-                                        className="viewerAdvNumLabel"
+                                        className="viewerAdvMiniField"
                                         title="Fixed lower bound for the X axis (leave blank for Auto)"
                                     >
                                         <span>X Min</span>
                                         <NumInput
                                             value={config.xMin}
-                                            onChange={(v) => onPatch({ xMin: v })}
+                                            onChange={(v) =>
+                                                onPatch({ xMin: v })
+                                            }
                                             ariaLabel="X Min"
                                         />
                                     </label>
                                     <label
-                                        className="viewerAdvNumLabel"
+                                        className="viewerAdvMiniField"
                                         title="Fixed upper bound for the X axis (leave blank for Auto)"
                                     >
                                         <span>X Max</span>
                                         <NumInput
                                             value={config.xMax}
-                                            onChange={(v) => onPatch({ xMax: v })}
+                                            onChange={(v) =>
+                                                onPatch({ xMax: v })
+                                            }
                                             ariaLabel="X Max"
                                         />
                                     </label>
@@ -1911,24 +2038,28 @@ export default function GraphAdvancedOptions({
                             {supportsYRange && (
                                 <>
                                     <label
-                                        className="viewerAdvNumLabel"
+                                        className="viewerAdvMiniField"
                                         title="Fixed lower bound for the value axis (leave blank for Auto)"
                                     >
                                         <span>{yAxisShortLabel} Min</span>
                                         <NumInput
                                             value={config.yMin}
-                                            onChange={(v) => onPatch({ yMin: v })}
+                                            onChange={(v) =>
+                                                onPatch({ yMin: v })
+                                            }
                                             ariaLabel={`${yAxisShortLabel} Min`}
                                         />
                                     </label>
                                     <label
-                                        className="viewerAdvNumLabel"
+                                        className="viewerAdvMiniField"
                                         title="Fixed upper bound for the value axis (leave blank for Auto)"
                                     >
                                         <span>{yAxisShortLabel} Max</span>
                                         <NumInput
                                             value={config.yMax}
-                                            onChange={(v) => onPatch({ yMax: v })}
+                                            onChange={(v) =>
+                                                onPatch({ yMax: v })
+                                            }
                                             ariaLabel={`${yAxisShortLabel} Max`}
                                         />
                                     </label>
@@ -1937,10 +2068,16 @@ export default function GraphAdvancedOptions({
                         </div>
                     )}
                     {(supportsRefX || supportsRefY) && (
-                        <div className="viewerAdvGrid2">
+                        <div
+                            className={
+                                supportsRefX && supportsRefY
+                                    ? 'viewerAdvNumGrid'
+                                    : 'viewerLtFieldRow'
+                            }
+                        >
                             {supportsRefX && (
                                 <label
-                                    className="viewerAdvNumLabel"
+                                    className="viewerAdvMiniField"
                                     title="Draw a dashed vertical threshold line at this X value"
                                 >
                                     <span>Ref X</span>
@@ -1954,26 +2091,48 @@ export default function GraphAdvancedOptions({
                                     />
                                 </label>
                             )}
-                            {supportsRefY && (
-                                <label
-                                    className="viewerAdvNumLabel"
-                                    title={
-                                        isHorizontal
-                                            ? 'Draw a dashed threshold line at this value along the horizontal axis'
-                                            : 'Draw a dashed horizontal threshold line at this Y value'
-                                    }
-                                >
-                                    <span>Ref {yAxisShortLabel}</span>
-                                    <NumInput
-                                        value={config.referenceY}
-                                        onChange={(v) =>
-                                            onPatch({ referenceY: v })
+                            {supportsRefY &&
+                                (supportsRefX ? (
+                                    <label
+                                        className="viewerAdvMiniField"
+                                        title={
+                                            isHorizontal
+                                                ? 'Draw a dashed threshold line at this value along the horizontal axis'
+                                                : 'Draw a dashed horizontal threshold line at this Y value'
                                         }
-                                        placeholder="Off"
-                                        ariaLabel={`Reference ${yAxisShortLabel}`}
-                                    />
-                                </label>
-                            )}
+                                    >
+                                        <span>Ref {yAxisShortLabel}</span>
+                                        <NumInput
+                                            value={config.referenceY}
+                                            onChange={(v) =>
+                                                onPatch({ referenceY: v })
+                                            }
+                                            placeholder="Off"
+                                            ariaLabel={`Reference ${yAxisShortLabel}`}
+                                        />
+                                    </label>
+                                ) : (
+                                    <>
+                                        <span
+                                            className="viewerLtFieldLabel"
+                                            title={
+                                                isHorizontal
+                                                    ? 'Draw a dashed threshold line at this value along the horizontal axis'
+                                                    : 'Draw a dashed horizontal threshold line at this Y value'
+                                            }
+                                        >
+                                            Ref {yAxisShortLabel}
+                                        </span>
+                                        <NumInput
+                                            value={config.referenceY}
+                                            onChange={(v) =>
+                                                onPatch({ referenceY: v })
+                                            }
+                                            placeholder="Off"
+                                            ariaLabel={`Reference ${yAxisShortLabel}`}
+                                        />
+                                    </>
+                                ))}
                         </div>
                     )}
                 </div>
