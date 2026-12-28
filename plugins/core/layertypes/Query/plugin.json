@@ -706,7 +706,7 @@
                 "idField": "id",
                 "idPrefix": "graph",
                 "layout": "sidebar",
-                "infoBlurb": "Preset ECharts graphs stored in <code>variables.graphs[]</code>. Users can open these from the Viewer panel.",
+                "infoBlurb": "Users can open these from the Viewer panel.",
                 "emptyText": "No preset graphs configured yet. Click \"Add Graph\" in the sidebar to define one for this layer.",
                 "description": "Array of prebuilt ECharts graph specifications for the Viewer Panel.",
                 "type": "objectarray",
