@@ -472,6 +472,11 @@
                 "name": "Dynamic Style Rules",
                 "description": "Each rule maps one property to one style attribute. A rule missing what it needs is ignored rather than breaking the layer. Write as many as the layer is worth looking at in different ways, and leave the ones a viewer should start without switched off.",
                 "type": "objectarray",
+                "layout": "sidebar",
+                "itemNoun": "Rule",
+                "addLabel": "Add Rule",
+                "itemLabelField": "property",
+                "itemMetaFields": ["attribute", "type"],
                 "width": 12,
                 "object": [
                   {
@@ -1152,6 +1157,11 @@
                 "name": "Legend",
                 "description": "Configures a legend for the layer. The Legend Tool renders symbologies and gradient scales for any properly configured layer that is on. A layer with a Dynamic Style also has that style's scale drawn, after these entries.",
                 "type": "objectarray",
+                "layout": "sidebar",
+                "itemNoun": "Entry",
+                "addLabel": "Add Legend Entry",
+                "itemLabelField": "value",
+                "itemMetaFields": ["shape", "propertyName"],
                 "width": 12,
                 "object": [
                   {
@@ -1265,6 +1275,11 @@
                 "name": "Initial Filters",
                 "description": "Configures the layer's filters for displaying an initial custom subset of the data.",
                 "type": "objectarray",
+                "layout": "sidebar",
+                "itemNoun": "Filter",
+                "addLabel": "Add Filter",
+                "itemLabelField": "key",
+                "itemMetaFields": ["op", "value"],
                 "width": 12,
                 "object": [
                   {

@@ -1069,12 +1069,16 @@ const getComponent = (
       );
     case "textarray":
       const rawTextArray = Array.isArray(value) ? value : null;
-      const textArrayObjectMap = new Map();
+      const textArrayObjects = Object.create(null);
+      let hasTextArrayObjects = false;
       if (rawTextArray) {
         rawTextArray.forEach((entry) => {
           if (entry && typeof entry === "object" && !Array.isArray(entry)) {
             const key = entry.field || entry.name || entry.id;
-            if (key != null) textArrayObjectMap.set(String(key), entry);
+            if (key != null) {
+              textArrayObjects[String(key)] = entry;
+              hasTextArrayObjects = true;
+            }
           }
         });
       }
@@ -1119,15 +1123,14 @@ const getComponent = (
               newValue = null;
             } else {
               const parts = e.target.value.split(",");
-              newValue =
-                textArrayObjectMap.size > 0
-                  ? parts.map((p) => {
-                      const trimmed = p.trim();
-                      return textArrayObjectMap.has(trimmed)
-                        ? textArrayObjectMap.get(trimmed)
-                        : p;
-                    })
-                  : parts;
+              newValue = hasTextArrayObjects
+                ? parts.map((p) => {
+                    const trimmed = p.trim();
+                    return trimmed in textArrayObjects
+                      ? textArrayObjects[trimmed]
+                      : p;
+                  })
+                : parts;
             }
 
             updateConfiguration(forceField || com.field, newValue, layer);

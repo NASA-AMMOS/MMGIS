@@ -367,7 +367,7 @@ function formatMetaValue(val) {
 
 function getSwatchColor(item) {
   if (!item || typeof item !== "object") return null;
-  for (const key of ["color", "fillColor", "strokeColor"]) {
+  for (const key of ["color", "fillColor", "strokeColor", "strokecolor"]) {
     const raw = item[key];
     if (typeof raw !== "string") continue;
     const v = raw.trim();
@@ -549,6 +549,7 @@ export default function ObjectArraySidebarEditor({
             const isSelected = idx === safeIdx;
             const label = getItemLabel(item, idx);
             const isOff = item && item.enabled === false;
+            const swatch = getSwatchColor(item);
             return (
               <Box
                 key={idx}
@@ -562,6 +563,12 @@ export default function ObjectArraySidebarEditor({
                   aria-current={isSelected ? "true" : undefined}
                   onClick={() => handleSelect(idx)}
                 >
+                  {swatch && (
+                    <span
+                      className={c.accSwatch}
+                      style={{ background: swatch, marginRight: "6px" }}
+                    />
+                  )}
                   <Typography className={c.listItemTitle} title={label}>
                     <span className={c.listItemIndex}>{idx + 1}.</span>
                     {label}

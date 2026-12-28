@@ -269,6 +269,11 @@
                         "name": "Default File Property Templates",
                         "description": "Templates create forms for feature properties. For instance, all features in a given draw file could, in the feature's edit panel, have the field 'Reviewed' be togglable via a checkbox. Users may make their own templates too but the ones configured here are promoted and cannot be delete.",
                         "type": "objectarray",
+                        "layout": "sidebar",
+                        "itemNoun": "Template Field",
+                        "addLabel": "Add Template Field",
+                        "itemLabelField": "name",
+                        "itemMetaFields": ["type"],
                         "width": 12,
                         "object": [
                             {

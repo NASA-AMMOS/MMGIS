@@ -36,6 +36,11 @@
                         "name": "Layers",
                         "description": "Only show DEM if associated layer is on.",
                         "type": "objectarray",
+                        "layout": "sidebar",
+                        "itemNoun": "Layer",
+                        "addLabel": "Add Layer",
+                        "itemLabelField": "name",
+                        "itemMetaFields": ["unit", "bands"],
                         "width": 12,
                         "object": [
                             {
