@@ -503,7 +503,12 @@ export default function GraphBuilderView({
         const preserveX =
             !isSwitchingToTimeLine &&
             config.xField &&
-            targetXValid.has(config.xField)
+            targetXValid.has(config.xField) &&
+            !(
+                ctId === 'line' &&
+                !numCoordNames.has(config.xField) &&
+                !(fields.temporal || []).includes(config.xField)
+            )
                 ? config.xField
                 : undefined
         const preserveY =
