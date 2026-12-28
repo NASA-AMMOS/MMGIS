@@ -368,7 +368,7 @@ function formatMetaValue(val) {
 
 function getSwatchColor(item) {
   if (!item || typeof item !== "object") return null;
-  for (const key of ["color", "fillColor", "strokeColor", "strokecolor"]) {
+  for (const key of ["color", "fillColor"]) {
     const raw = item[key];
     if (typeof raw !== "string") continue;
     const v = raw.trim();
