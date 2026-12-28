@@ -455,9 +455,7 @@ var QueryURL = {
         var url =
             window.location.href.split('?')[0] +
             '?mission=' +
-            L_.mission +
-            '&site=' +
-            L_.site
+            L_.mission
         for (var i = 0; i < searchStrs.length; i++) {
             url = url + '&searchStr=' + searchStrs[i]
         }

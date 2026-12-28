@@ -25,6 +25,7 @@ import {
 import '../SitesTool.css'
 
 const HELP_KEY = 'SitesTool'
+const DEFAULT_VIEW = [0, 0, 2]
 
 function HighlightText({ text, query }) {
     const parts = splitHighlightParts(text, query)
@@ -101,7 +102,7 @@ export default function SitesToolApp({
     onSelectionChange,
     onRegisterCleanup,
 }) {
-    const fallbackView = L_.configData?.msv?.view || [0, 0, 2]
+    const fallbackView = L_.configData?.msv?.view || DEFAULT_VIEW
     const missionPath = L_.missionPath || ''
     const flyToEnabled = vars.flyTo !== false
     const showMapPins = vars.showMapPins !== false
@@ -287,7 +288,10 @@ export default function SitesToolApp({
     const handleCloseDrawer = useCallback(() => {
         setDrawerOpen(false)
         clearMapOverlay()
-    }, [clearMapOverlay])
+        if (typeof onSelectionChange === 'function') {
+            onSelectionChange(null)
+        }
+    }, [clearMapOverlay, onSelectionChange])
 
     const handleResetOverview = useCallback(() => {
         setDrawerOpen(false)
@@ -450,7 +454,11 @@ export default function SitesToolApp({
                     ) : filtered.length === 0 ? (
                         <div className="st-empty">
                             <div>
-                                No sites or tours match &ldquo;{search.trim()}&rdquo;
+                                {search.trim()
+                                    ? `No sites or tours match \u201c${search.trim()}\u201d`
+                                    : filterMode === 'tours'
+                                    ? 'No multi-stop tours configured.'
+                                    : 'No single sites configured.'}
                             </div>
                             <Button
                                 variant="secondary"

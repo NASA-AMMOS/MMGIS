@@ -242,11 +242,9 @@ test.describe('Reference Mission Demo Mission - Smoke Tests', () => {
 
     // Actual site names from config.reference-mission.json
     const siteNames = [
-      'San Francisco',
-      'Golden Gate Bridge',
-      'Downtown San Francisco',
+      'San Francisco Bay Highlights',
       'San Francisco Bay Overview',
-      'Alcatraz Island'
+      'Treasure Island'
     ];
 
     let sitesFound = 0;

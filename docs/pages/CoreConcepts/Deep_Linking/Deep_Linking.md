@@ -72,7 +72,7 @@ How much to open each panel. _All three values should add up to 100_. `0,100,0` 
 
 ### on= `<name>$<opacity>,<name>$<opacity>...`
 
-The name of the layer that's on and its opacity. When using the on parameter, all unlisted layers are deemed off. If a site is defined in the URL, the site's layers will turn on regardless.
+The name of the layer that's on and its opacity. When using the on parameter, all unlisted layers are deemed off.
 
 - _form:_ `<string$float,string$float,string$float,...>`
 - _dependencies_: NONE
@@ -143,7 +143,7 @@ Sets the end time for the Time Control feature.
 ### General
 
 ```text
-https://<domain>/?mission=MSL&site=GAC&mapLon=137.36826181411746&mapLat=-4.676391308143136&mapZoom=16&globeLon=137.3738&globeLat=-4.674800000000008&globeZoom=16&globeCamera=673.9200228913286,3890.288691365299,-1563,0,4423.768073682673,0&panePercents=32.64331210191082,45.1167728237792,22.23991507430998&on=ChemCam$1.00,Waypoints$0.57,Traverse$1.00,GPR_1$1.00,HiRISE$1.00,Aeolis%20Palus$1.00&selected=Waypoints,-4.675793594577601,137.36642934025107&viewerImg=0&viewerLoc=0.04430,0.05091,-0.03785,37.5
+https://<domain>/?mission=MSL&mapLon=137.36826181411746&mapLat=-4.676391308143136&mapZoom=16&globeLon=137.3738&globeLat=-4.674800000000008&globeZoom=16&globeCamera=673.9200228913286,3890.288691365299,-1563,0,4423.768073682673,0&panePercents=32.64331210191082,45.1167728237792,22.23991507430998&on=ChemCam$1.00,Waypoints$0.57,Traverse$1.00,GPR_1$1.00,HiRISE$1.00,Aeolis%20Palus$1.00&selected=Waypoints,-4.675793594577601,137.36642934025107&viewerImg=0&viewerLoc=0.04430,0.05091,-0.03785,37.5
 ```
 
 ### Selecting and navigating to a feature in a layer named `Published Strategic Targets` by its property `uuid`

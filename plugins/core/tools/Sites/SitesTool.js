@@ -16,6 +16,11 @@ const SitesTool = {
     height: 0,
     width: 350,
     initialize() {
+        if (typeof activeCleanup === 'function') {
+            activeCleanup()
+        }
+        activeCleanup = null
+        currentSelection = null
         vars = L_.getToolVars('sites') || {}
         this.width = Number(vars.width) || 350
         this.height = 0
@@ -60,8 +65,7 @@ const SitesTool = {
             }
         }
     },
-    make(targetId) {
-        void targetId
+    make() {
         if (root) return
 
         const container = document.getElementById(
