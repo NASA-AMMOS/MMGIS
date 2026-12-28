@@ -6,6 +6,7 @@ export function createPDFRenderer() {
     let container = null
     let pdfviewer = null
     let hostApi = null
+    let isActive = false
 
     function mount(viewerEl, host) {
         hostApi = host
@@ -44,6 +45,7 @@ export function createPDFRenderer() {
 
     function show(item) {
         if (!container) return
+        isActive = true
         container.css('display', 'inherit')
         hostApi.setBaseToolbarVisible(false)
         hostApi.setIntroVisible(false)
@@ -53,11 +55,13 @@ export function createPDFRenderer() {
         }
 
         pdfviewer.changePDF(item.url, 'pdfViewerContainer', (controls) => {
+            if (!isActive) return
             hostApi?.setMediaHeroActions?.(controls)
         })
     }
 
     function hide() {
+        isActive = false
         if (container) container.css('display', 'none')
         hostApi?.setMediaHeroActions?.(null)
     }

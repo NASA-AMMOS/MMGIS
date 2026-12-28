@@ -344,6 +344,34 @@ function createHostApi() {
             if (match?.config) {
                 return JSON.parse(JSON.stringify(match.config))
             }
+            if (graphId === `custom-${layerName}` || sessionCustomGraphs.has(layerName)) {
+                const allVec = collectMissionVectorLayers()
+                const layerEntry = allVec.find((l) => l.name === layerName)
+                const fieldInfo = inspectLayerFields(layerEntry?.features || [])
+                const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
+                    chartType: 'scatter',
+                }
+                const normalizedCfg = {
+                    ...defCfg,
+                    chartType: defCfg.chartType || 'scatter',
+                    type: defCfg.chartType || 'scatter',
+                    source: 'geojson',
+                    scope: defCfg.scope || 'layer',
+                    enableBrush:
+                        (defCfg.chartType || 'scatter') === 'scatter'
+                            ? true
+                            : defCfg.enableBrush,
+                }
+                sessionCustomGraphs.set(layerName, {
+                    type: 'graph',
+                    graphId: `custom-${layerName}`,
+                    name: normalizedCfg.title || 'Custom Graph',
+                    layerName,
+                    config: normalizedCfg,
+                    custom: true,
+                })
+                return JSON.parse(JSON.stringify(normalizedCfg))
+            }
             return null
         },
         zoomToLayer: (layerName) => {
@@ -1889,6 +1917,9 @@ var Viewer_ = {
 
     changeImage: function (imageId, setLocAfter) {
         if (!this.wasInitialized || !host) return
+        if (isBuilderOpen()) {
+            closeBuilderOverlay()
+        }
         Viewer_.lastImageId = imageId
         modeFallbackInfo = null
         showModeChooser = false

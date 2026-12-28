@@ -708,7 +708,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(animalia.children.map((c) => c.name).sort()).toEqual(['Reptilia', 'Sp A'])
     })
 
-    test('bar/pie groupBy aggregation, continuous visualMap centerAt: 0, treemap tree matching, sunburst, and sankey', () => {
+    test('bar/pie groupBy aggregation, continuous visualMap centerAt: 0, sunburst, and sankey', () => {
         const rows = [
             { featureId: 'f1', values: { cat: 'CR', site: 'Isabela', val: 10, delta: -2.0, x: 1, y: 2 } },
             { featureId: 'f2', values: { cat: 'CR', site: 'Santa Cruz', val: 20, delta: 4.0, x: 2, y: 3 } },
@@ -1185,7 +1185,7 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(parOpt.series[0].data[0].name).toBe('Alpha')
     })
 
-    test('supports recommended ECharts options across Line, Bar, Histogram, Pie, Radar, Polar, Sunburst, Treemap, and Sankey', () => {
+    test('supports recommended ECharts options across Line, Bar, Histogram, Pie, Radar, Polar, Sunburst, and Sankey', () => {
         const rows = [
             { featureId: '1', values: { x: 1, y1: 10, y2: 100, c1: 'A', c2: 'X', c3: 'P', ang: 10, mag: 5 } },
             { featureId: '2', values: { x: 2, y1: 20, y2: 200, c1: 'B', c2: 'Y', c3: 'Q', ang: 90, mag: 15 } },

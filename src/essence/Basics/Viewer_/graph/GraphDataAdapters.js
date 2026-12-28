@@ -722,23 +722,88 @@ export async function acquireGraphData(config = {}, ctx = {}) {
             return { kind: 'table', rows: [] }
         }
 
+        const layerFeatures = Array.isArray(ctx.layerFeatures)
+            ? ctx.layerFeatures
+            : []
+        const matchedLink = Array.isArray(ctx.datasetLinks)
+            ? ctx.datasetLinks.find((dl) => dl?.dataset === datasetName)
+            : null
+        const datasetJoinKey =
+            config.joinKey || matchedLink?.column || null
+        const featureJoinKey =
+            config.featureJoinKey ||
+            matchedLink?.prop ||
+            datasetJoinKey ||
+            null
+
+        const featureByJoinVal = new Map()
+        if (featureJoinKey && layerFeatures.length > 0) {
+            for (const f of layerFeatures) {
+                const jv = getProp(f?.properties, featureJoinKey)
+                if (jv != null && !featureByJoinVal.has(String(jv))) {
+                    featureByJoinVal.set(String(jv), f)
+                }
+            }
+        }
+
+        let inViewJoinValues = null
+        if (scope === 'viewport' && ctx.bounds && layerFeatures.length > 0) {
+            const inViewFeatures = layerFeatures.filter((f) =>
+                geometryIntersectsBounds(f?.geometry, ctx.bounds)
+            )
+            if (inViewFeatures.length === 0) {
+                return { kind: 'table', rows: [] }
+            }
+            if (featureJoinKey) {
+                inViewJoinValues = new Set()
+                for (const f of inViewFeatures) {
+                    const jv = getProp(f?.properties, featureJoinKey)
+                    if (jv != null) inViewJoinValues.add(String(jv))
+                }
+            }
+        }
+
         const activeMapColor =
             ctx.activeFeature?._mapColor ||
             ctx.activeFeature?.properties?.style?.fillColor ||
             ctx.activeFeature?.properties?.style?.color ||
             null
-        const rawRows = payload.body.map((item, idx) => {
+        const rawRows = []
+        for (let idx = 0; idx < payload.body.length; idx++) {
+            const item = payload.body[idx]
             const values = item?.properties ? item.properties : item || {}
-            return {
-                values,
-                feature: item?.type === 'Feature' ? item : ctx.activeFeature || null,
-                featureId:
-                    getProp(values, config.idField) != null
-                        ? String(getProp(values, config.idField))
-                        : String(idx),
-                ...(activeMapColor ? { mapColor: activeMapColor } : {}),
+            const joinVal =
+                datasetJoinKey != null
+                    ? getProp(values, datasetJoinKey)
+                    : null
+            if (inViewJoinValues) {
+                if (joinVal == null || !inViewJoinValues.has(String(joinVal))) {
+                    continue
+                }
             }
-        })
+            const linkedFeature =
+                item?.type === 'Feature'
+                    ? item
+                    : (joinVal != null
+                          ? featureByJoinVal.get(String(joinVal))
+                          : null) ||
+                      ctx.activeFeature ||
+                      null
+            const rowMapColor =
+                linkedFeature?._mapColor ||
+                linkedFeature?.properties?.style?.fillColor ||
+                linkedFeature?.properties?.style?.color ||
+                activeMapColor
+            const idVal =
+                getProp(values, config.idField) ??
+                (datasetJoinKey ? joinVal : null)
+            rawRows.push({
+                values,
+                feature: linkedFeature,
+                featureId: idVal != null ? String(idVal) : String(idx),
+                ...(rowMapColor ? { mapColor: rowMapColor } : {}),
+            })
+        }
         const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
         return { kind: 'table', rows }
     }

@@ -673,7 +673,8 @@ export default function ViewerTopBar({
                                 </div>
                             )}
 
-                            {mediaHeroActions?.kind === 'pdf' && (
+                            {mediaHeroActions?.kind === 'pdf' &&
+                                activeMode === 'pdf' && (
                                 <div className="viewerMediaActionBar viewerPdfActionBar">
                                     <Tooltip
                                         content="Previous page"

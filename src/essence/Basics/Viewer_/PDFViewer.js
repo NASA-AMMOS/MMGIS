@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
 import { useResizeDetector } from 'react-resize-detector'
 import { IconButton, Tooltip } from '../../../design-system/components'
@@ -10,12 +10,13 @@ import 'react-pdf/dist/Page/TextLayer.css'
 // Setting worker path to worker bundle.
 pdfjs.GlobalWorkerOptions.workerSrc = '/public/workers/pdf.worker.min.mjs'
 
+const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5]
+
 const ReactPDF = (props) => {
     const { pdfPath, onControlsChange } = props
     const [numPages, setNumPages] = useState()
     const [pageNumber, setPageNumber] = useState(1)
     const [pageDraft, setPageDraft] = useState('1')
-    const zoomLevels = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5]
     const [zoom, setZoom] = useState(3)
     const scrollRef = useRef(null)
 
@@ -40,18 +41,21 @@ const ReactPDF = (props) => {
         setNumPages(numPages)
     }
 
-    const commitPageDraft = (raw) => {
-        const parsed = parseInt(raw, 10)
-        if (!Number.isFinite(parsed)) {
-            setPageDraft(String(pageNumber))
-            return
-        }
-        const maxPage =
-            typeof numPages === 'number' && numPages > 0 ? numPages : 1
-        const clamped = Math.max(1, Math.min(maxPage, parsed))
-        setPageNumber(clamped)
-        setPageDraft(String(clamped))
-    }
+    const commitPageDraft = useCallback(
+        (raw) => {
+            const parsed = parseInt(raw, 10)
+            if (!Number.isFinite(parsed)) {
+                setPageDraft(String(pageNumber))
+                return
+            }
+            const maxPage =
+                typeof numPages === 'number' && numPages > 0 ? numPages : 1
+            const clamped = Math.max(1, Math.min(maxPage, parsed))
+            setPageNumber(clamped)
+            setPageDraft(String(clamped))
+        },
+        [pageNumber, numPages]
+    )
 
     const bcr = document
         .getElementById('pdfViewerWrapper')
@@ -61,7 +65,7 @@ const ReactPDF = (props) => {
     const isPrevDisabled = pageNumber <= 1
     const isNextDisabled = !numPages || pageNumber >= numPages
     const isZoomOutDisabled = zoom <= 0
-    const isZoomInDisabled = zoom >= zoomLevels.length - 1
+    const isZoomInDisabled = zoom >= ZOOM_LEVELS.length - 1
 
     useEffect(() => {
         if (typeof onControlsChange !== 'function') return
@@ -70,7 +74,7 @@ const ReactPDF = (props) => {
             pageNumber,
             numPages,
             pageDraft,
-            zoomPercent: Math.round(zoomLevels[zoom] * 100),
+            zoomPercent: Math.round(ZOOM_LEVELS[zoom] * 100),
             isPrevDisabled,
             isNextDisabled,
             isZoomOutDisabled,
@@ -101,10 +105,11 @@ const ReactPDF = (props) => {
             onCancelPageDraft: () => setPageDraft(String(pageNumber)),
             onZoomOut: () => setZoom((z) => Math.max(0, z - 1)),
             onZoomIn: () =>
-                setZoom((z) => Math.min(zoomLevels.length - 1, z + 1)),
+                setZoom((z) => Math.min(ZOOM_LEVELS.length - 1, z + 1)),
         })
     }, [
         onControlsChange,
+        commitPageDraft,
         pageNumber,
         numPages,
         pageDraft,
@@ -273,7 +278,7 @@ const ReactPDF = (props) => {
                         userSelect: 'none',
                     }}
                 >
-                    {`${Math.round(zoomLevels[zoom] * 100)}%`}
+                    {`${Math.round(ZOOM_LEVELS[zoom] * 100)}%`}
                 </span>
                 <Tooltip content="Zoom in" placement="bottom">
                     <span>
@@ -285,7 +290,7 @@ const ReactPDF = (props) => {
                             disabled={isZoomInDisabled}
                             onClick={() =>
                                 setZoom(
-                                    Math.min(zoomLevels.length - 1, zoom + 1)
+                                    Math.min(ZOOM_LEVELS.length - 1, zoom + 1)
                                 )
                             }
                         >
@@ -302,7 +307,7 @@ const ReactPDF = (props) => {
                 <Document file={pdfPath} onLoadSuccess={onDocumentLoadSuccess}>
                     <Page
                         pageNumber={pageNumber}
-                        scale={zoomLevels[zoom]}
+                        scale={ZOOM_LEVELS[zoom]}
                         width={pageWidth}
                         onRenderSuccess={() => {
                             const container =

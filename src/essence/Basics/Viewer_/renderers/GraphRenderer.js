@@ -233,7 +233,9 @@ function fitMapToLayers(map_, layers) {
     const leafletMap = map_?.map
     if (!leafletMap || !Array.isArray(layers) || layers.length === 0) return
     if (layers.length === 1 && typeof layers[0].getLatLng === 'function') {
-        leafletMap.panTo(layers[0].getLatLng())
+        const currentZoom =
+            typeof leafletMap.getZoom === 'function' ? leafletMap.getZoom() : 12
+        leafletMap.setView(layers[0].getLatLng(), Math.max(currentZoom, 12))
         return
     }
     try {
@@ -350,6 +352,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
     let requestToken = 0
     let moveEndHandler = null
     let mapResizeObserver = null
+    let timeUIObserver = null
     let chartResizeObserver = null
     let themeObserver = null
     let layerDataUpdatedHandler = null
@@ -1488,6 +1491,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             const data = await acquireGraphData(config, {
                 activeFeature: enrichedActiveFeature,
                 layerFeatures: getLeafletLayerFeatures(layerName),
+                datasetLinks:
+                    L_.layers?.data?.[layerName]?.variables?.datasetLinks ||
+                    null,
                 bounds,
                 timeState,
                 rootPath,
@@ -1532,6 +1538,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             mapResizeObserver.disconnect()
             mapResizeObserver = null
         }
+        if (timeUIObserver) {
+            timeUIObserver.disconnect()
+            timeUIObserver = null
+        }
         if (layerDataUpdatedHandler && typeof document !== 'undefined') {
             document.removeEventListener(
                 'layerDataUpdated',
@@ -1567,6 +1577,17 @@ export function createGraphRenderer(registry = defaultGraphRegistry, opts = {}) 
             if (mapEl && typeof ResizeObserver !== 'undefined') {
                 mapResizeObserver = new ResizeObserver(moveEndHandler)
                 mapResizeObserver.observe(mapEl)
+            }
+            const timeUIEl =
+                typeof document !== 'undefined'
+                    ? document.getElementById('timeUI')
+                    : null
+            if (timeUIEl && typeof MutationObserver !== 'undefined') {
+                timeUIObserver = new MutationObserver(moveEndHandler)
+                timeUIObserver.observe(timeUIEl, {
+                    attributes: true,
+                    attributeFilter: ['class', 'style'],
+                })
             }
         }
 

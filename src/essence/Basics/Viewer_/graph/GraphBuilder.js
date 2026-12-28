@@ -529,6 +529,7 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
             'yType',
             'invertX',
             'invertY',
+            'enableBrush',
         ]) {
             if (base[k] !== undefined) preservedBase[k] = base[k]
         }
@@ -543,6 +544,12 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
         scope: base.scope || 'layer',
         dimOthers: base.dimOthers !== undefined ? base.dimOthers : true,
         panOnClick: base.panOnClick !== undefined ? base.panOnClick : false,
+    }
+    if (type === 'scatter' || type === 'bar' || type === 'histogram') {
+        cfg.enableBrush =
+            base.enableBrush !== undefined
+                ? base.enableBrush
+                : base.enableDataZoom !== true
     }
     if (base.arrayProperty) {
         cfg.arrayProperty = base.arrayProperty

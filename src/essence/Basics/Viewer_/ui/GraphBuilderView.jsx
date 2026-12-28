@@ -563,10 +563,15 @@ export default function GraphBuilderView({
             yField: ctId === 'polar' ? undefined : preserveY,
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
+            enableBrush: config.enableBrush,
         })
         if (ctId === 'bar' && !preserveY) {
             delete nextCfg.yField
             nextCfg.aggregate = 'count'
+            const groupField = nextCfg.groupBy || nextCfg.xField
+            if (groupField) {
+                nextCfg.title = `Count by ${formatFieldLabel(groupField)}`
+            }
         }
         if (
             (ctId === 'scatter' || ctId === 'line') &&
