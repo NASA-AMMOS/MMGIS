@@ -46,6 +46,7 @@ import {
     parseIdentifierValue as parseValue,
     unitForBand,
 } from './IdentifierValueFormat'
+import { stacPointRows } from './IdentifierStacPoint'
 import './IdentifierTimeSeries.css'
 
 echarts.use([
@@ -1165,36 +1166,9 @@ function queryDataValue(url, lng, lat, numBands, layerUUID, callback) {
                 }
             })
             .then((json) => {
-                // titiler-pgstac>=3: { assets: [{ name: 'collection/item', values, band_names }] }
-                // Items arrive in the search order the map's mosaic uses
-                // (newest first), and the mosaic draws each pixel from the
-                // first item with data there. Report only that item, so the
-                // value shown matches the pixel. Items under it (often near-
-                // identical forecasts of the same day) are left out.
-                if (json && Array.isArray(json.assets)) {
-                    const hasData = (v) => v != null && !Number.isNaN(v)
-                    const shownAsset = json.assets.find((a) =>
-                        (a.values || []).some(hasData)
-                    )
-                    const values = []
-                    if (shownAsset) {
-                        const itemName = (shownAsset.name || '')
-                            .split('/')
-                            .pop()
-                        ;(shownAsset.band_names || []).forEach(
-                            (bandName, idx) => {
-                                values.push([
-                                    `${itemName} - ${bandName}`,
-                                    [shownAsset.values[idx]],
-                                    [bandName],
-                                    idx,
-                                ])
-                            }
-                        )
-                    }
-                    if (!values.length) values.push(['', [null], null]) // shown as a lone "no data"
-                    respond(values)
-                } else respond(null)
+                // One row per band, from the item the mosaic draws it from
+                // (see IdentifierStacPoint).
+                respond(stacPointRows(json))
             })
             .catch((error) => {
                 respond(null)
