@@ -1193,6 +1193,17 @@
                     }
                   },
                   {
+                    "field": "stageFields",
+                    "name": "Flow Stage Fields (comma-separated)",
+                    "description": "Comma-separated ordered property names for 2–5 Sankey flow stages (e.g. phylum,depth_zone,region). Overrides Source/Target when 2+ stages are provided.",
+                    "type": "textarray",
+                    "width": 8,
+                    "showIf": {
+                      "field": "chartType",
+                      "equals": "sankey"
+                    }
+                  },
+                  {
                     "field": "sourceField",
                     "name": "Source Node Field",
                     "description": "Property naming the source node of each Sankey link.",

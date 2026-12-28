@@ -1068,9 +1068,30 @@ const getComponent = (
         </div>
       );
     case "textarray":
+      const rawTextArray = Array.isArray(value) ? value : null;
+      const textArrayObjectMap = new Map();
+      if (rawTextArray) {
+        rawTextArray.forEach((entry) => {
+          if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+            const key = entry.field || entry.name || entry.id;
+            if (key != null) textArrayObjectMap.set(String(key), entry);
+          }
+        });
+      }
       let text_array_f = value != null ? value : configured([]);
-      if (text_array_f != null && typeof text_array_f.join === "function")
+      if (Array.isArray(text_array_f)) {
+        text_array_f = text_array_f
+          .map((entry) => {
+            if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+              const key = entry.field || entry.name || entry.id;
+              return key != null ? String(key) : "";
+            }
+            return entry != null ? String(entry) : "";
+          })
+          .join(",");
+      } else if (text_array_f != null && typeof text_array_f.join === "function") {
         text_array_f = text_array_f.join(",");
+      }
 
       // Check if field is required and has validation error
       const textArrayHasError = isRequired && (text_array_f === "" || text_array_f == null || (Array.isArray(text_array_f) && text_array_f.length === 0));
@@ -1094,8 +1115,20 @@ const getComponent = (
           value={text_array_f}
           onChange={(e) => {
             let newValue = null;
-            if (e.target.value == null || e.target.value == "") newValue = null;
-            else newValue = e.target.value.split(",");
+            if (e.target.value == null || e.target.value == "") {
+              newValue = null;
+            } else {
+              const parts = e.target.value.split(",");
+              newValue =
+                textArrayObjectMap.size > 0
+                  ? parts.map((p) => {
+                      const trimmed = p.trim();
+                      return textArrayObjectMap.has(trimmed)
+                        ? textArrayObjectMap.get(trimmed)
+                        : p;
+                    })
+                  : parts;
+            }
 
             updateConfiguration(forceField || com.field, newValue, layer);
           }}
@@ -1188,22 +1221,35 @@ const getComponent = (
           }}
           inputProps={{
             autoComplete: "off",
+            min: com.min != null ? com.min : undefined,
+            max: com.max != null ? com.max : undefined,
+            step: com.step != null ? com.step : 1,
           }}
           value={numberValue}
           onChange={(e) => {
-            let v = e.target.value;
-            if (v != "") {
-              const min = com.min != null ? com.min : -Infinity;
-              const max = com.max != null ? com.max : Infinity;
-              v = Math.max(v, min);
-              v = Math.min(v, max);
+            const raw = e.target.value;
+            if (raw === "") {
+              updateConfiguration(forceField || com.field, "", layer);
+              return;
             }
+            const parsed = Number(raw);
+            if (Number.isNaN(parsed)) return;
+            const max = com.max != null ? com.max : Infinity;
+            const v = parsed > max ? max : parsed;
             updateConfiguration(forceField || com.field, v, layer);
           }}
+          onBlur={() => {
+            if (numberValue === "" || numberValue == null) return;
+            const parsed = Number(numberValue);
+            if (Number.isNaN(parsed)) return;
+            const min = com.min != null ? com.min : -Infinity;
+            const max = com.max != null ? com.max : Infinity;
+            const clamped = Math.min(max, Math.max(min, parsed));
+            if (clamped !== parsed) {
+              updateConfiguration(forceField || com.field, clamped, layer);
+            }
+          }}
           type="number"
-          min={com.min != null ? com.min : -Infinity}
-          step={com.step != null ? com.step : 1}
-          max={com.max != null ? com.max : Infinity}
         />
       );
       return (
@@ -1888,8 +1934,22 @@ const getComponent = (
             items={items}
             itemValue={itemValue}
             passesShowIf={passesShowIf}
-            renderField={(icom, _idx2, selectedItem, selectedIdx) =>
-              getComponent(
+            renderField={(icom, _idx2, selectedItem, selectedIdx) => {
+              let fieldVal = itemValue(selectedItem, icom.field);
+              if (
+                fieldVal == null &&
+                icom.field === "id" &&
+                selectedItem?.graphId != null
+              ) {
+                fieldVal = selectedItem.graphId;
+              } else if (
+                fieldVal == null &&
+                icom.field === "title" &&
+                selectedItem?.name != null
+              ) {
+                fieldVal = selectedItem.name;
+              }
+              return getComponent(
                 icom,
                 configuration,
                 layer,
@@ -1898,12 +1958,12 @@ const getComponent = (
                 updateConfiguration,
                 c,
                 inlineHelp,
-                itemValue(selectedItem, icom.field),
+                fieldVal,
                 `${arrayField}.${selectedIdx}.${icom.field}`,
                 dispatch,
                 fieldDefaults
-              )
-            }
+              );
+            }}
             onAdd={() => {
               commitArray((next) => {
                 next.push(newItem());
@@ -1929,6 +1989,9 @@ const getComponent = (
                   cloned[com.idField] = `${prefix}_${Date.now().toString(
                     36
                   )}_${Math.random().toString(36).slice(2, 6)}`;
+                  if (com.idField === "id" && cloned.graphId != null) {
+                    cloned.graphId = cloned[com.idField];
+                  }
                 }
                 const labelKey =
                   com.itemLabelField ||
@@ -1939,8 +2002,17 @@ const getComponent = (
                     : cloned.label != null
                     ? "label"
                     : null);
-                if (labelKey && typeof cloned[labelKey] === "string") {
-                  cloned[labelKey] = `${cloned[labelKey]} (copy)`;
+                const baseLabel =
+                  (labelKey && typeof cloned[labelKey] === "string"
+                    ? cloned[labelKey]
+                    : null) ||
+                  (typeof cloned.name === "string" ? cloned.name : null) ||
+                  (typeof cloned.title === "string" ? cloned.title : null);
+                if (labelKey && baseLabel) {
+                  cloned[labelKey] = `${baseLabel} (copy)`;
+                  if (labelKey === "title" && cloned.name != null) {
+                    cloned.name = cloned[labelKey];
+                  }
                 }
                 next.splice(idx + 1, 0, cloned);
               });

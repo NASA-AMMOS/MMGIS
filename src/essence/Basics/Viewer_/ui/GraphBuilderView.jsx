@@ -557,9 +557,10 @@ export default function GraphBuilderView({
                 ? config.yField
                 : undefined
         const nextCfg = buildDefaultConfigForType(ctId, fields, {
+            chartType: config.chartType || config.type,
             scope,
             xField: preserveX,
-            yField: preserveY,
+            yField: ctId === 'polar' ? undefined : preserveY,
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
         })
@@ -651,7 +652,14 @@ export default function GraphBuilderView({
             nextCfg.groupBy ||
             nextCfg.categoryField
         const yVal = nextCfg.yField || nextCfg.targetField
-        if (!initialConfig?.title) {
+        const isAutoTitle =
+            isCustomGraph ||
+            !initialConfig?.title ||
+            !config.title ||
+            /^.+ (vs|by|over|×) .+$|^Count by .+$|^.+ Distribution$/.test(
+                config.title
+            )
+        if (isAutoTitle) {
             if (chartType === 'histogram' && xVal) {
                 nextCfg.title = `${formatFieldLabel(xVal)} Distribution`
             } else if (chartType === 'bar' && xVal) {

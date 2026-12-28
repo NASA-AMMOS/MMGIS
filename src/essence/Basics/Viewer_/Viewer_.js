@@ -124,7 +124,6 @@ let resizeObserver = null
 let topBarRoot = null
 let graphHeroActions = null
 let mediaHeroActions = null
-let imageHudRoot = null
 let imageHudVisible = false
 let imageHudResetToken = 0
 let landingRoot = null
@@ -1310,7 +1309,6 @@ var Viewer_ = {
         this.viewer = $('#viewer')
         this.viewer.empty()
         topBarRoot = null
-        imageHudRoot = null
         imageHudVisible = false
         landingRoot = null
         builderRoot = null
