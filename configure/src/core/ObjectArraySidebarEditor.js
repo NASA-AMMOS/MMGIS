@@ -118,6 +118,7 @@ const useStyles = makeStyles((theme) => ({
     border: `1px solid ${theme.palette.swatches?.grey?.[800] || "#dcdcdc"}`,
     background: theme.palette.swatches?.grey?.[950] || "#f8f9fa",
     color: theme.palette.swatches?.grey?.[100] || "#1d1f20",
+    cursor: "pointer",
     transition: "background 0.12s ease, border-color 0.12s ease",
     "&:hover": {
       background: theme.palette.swatches?.grey?.[900] || "#f0f2f4",
@@ -553,6 +554,7 @@ export default function ObjectArraySidebarEditor({
             return (
               <Box
                 key={idx}
+                onClick={() => handleSelect(idx)}
                 className={`${c.listItem} ${
                   isSelected ? c.listItemSelected : ""
                 } ${isOff ? c.listItemDisabled : ""}`}
@@ -561,7 +563,10 @@ export default function ObjectArraySidebarEditor({
                   type="button"
                   className={c.selectButton}
                   aria-current={isSelected ? "true" : undefined}
-                  onClick={() => handleSelect(idx)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSelect(idx);
+                  }}
                 >
                   {swatch && (
                     <span
@@ -600,7 +605,10 @@ export default function ObjectArraySidebarEditor({
                     })}
                   </Box>
 
-                  <Box className={c.listItemActions}>
+                  <Box
+                    className={c.listItemActions}
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Tooltip title="Move up" placement="top">
                       <span>
                         <IconButton
