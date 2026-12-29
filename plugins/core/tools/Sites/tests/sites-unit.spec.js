@@ -35,6 +35,9 @@ test.describe('SitesTool helpers @unit', () => {
                         },
                         {
                             name: 'Inherited Coords Stop',
+                            lat: '',
+                            lng: '   ',
+                            zoom: null,
                             time: 'not-a-date',
                         },
                     ],
