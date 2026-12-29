@@ -3,11 +3,16 @@ import react from "@vitejs/plugin-react";
 
 // The server renders build/index.pug at /configure and serves build/ at
 // /configure/build, so built asset URLs are relative to the site root.
+// PUBLIC_URL (set by the Docker build) overrides that, as it did with react-scripts.
+const assetBase = process.env.PUBLIC_URL
+  ? `${process.env.PUBLIC_URL.replace(/\/+$/, "")}/`
+  : "configure/build/";
+
 export default defineConfig({
   experimental: {
     renderBuiltUrl(filename, { hostType }) {
       return hostType === "html"
-        ? `configure/build/${filename}`
+        ? `${assetBase}${filename}`
         : { relative: true };
     },
   },
