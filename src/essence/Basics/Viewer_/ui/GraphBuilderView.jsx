@@ -18,6 +18,7 @@ import {
 } from '../graph/GraphBuilder'
 import GraphAdvancedOptions, {
     countActiveMoreOptions,
+    OrderedFieldList,
 } from './GraphAdvancedOptions'
 
 function getFieldBadge(name, fields) {
@@ -113,32 +114,20 @@ function getChartFieldSpec(chartType) {
             }
         case 'sunburst':
             return {
-                x: { key: 'categoryField', label: 'Inner Ring', pool: 'cat' },
-                y: {
-                    key: 'subCategoryField',
-                    label: 'Outer Ring (opt.)',
-                    pool: 'cat',
-                    optional: true,
-                },
+                x: null,
+                y: null,
                 color: {
                     key: 'colorField',
                     label: 'Color By',
-                    pool: 'numCoord',
+                    pool: 'all',
                     noneLabel: 'Category Palette',
                 },
-                more: [
-                    {
-                        key: 'valueField',
-                        label: 'Size By',
-                        pool: 'numCoord',
-                        optional: true,
-                    },
-                ],
+                more: [],
             }
         case 'sankey':
             return {
-                x: { key: 'sourceField', label: 'Source Stage', pool: 'cat' },
-                y: { key: 'targetField', label: 'Target Stage', pool: 'cat' },
+                x: null,
+                y: null,
                 color: {
                     key: 'valueField',
                     label: 'Flow Weight',
@@ -253,10 +242,14 @@ export default function GraphBuilderView({
                 datasetRows: Array.isArray(datasetRows) ? datasetRows : null,
             }
         )
-        return buildDefaultConfigForType(type, initFields, {
+        const normalizedInit = {
             ...(initialConfig || {}),
             scope: initialConfig?.scope || 'layer',
-        })
+        }
+        if (type === 'boxplot' && !normalizedInit.valueField && normalizedInit.yField) {
+            normalizedInit.valueField = normalizedInit.yField
+        }
+        return buildDefaultConfigForType(type, initFields, normalizedInit)
     })
 
     const primaryDataLink = useMemo(() => {
@@ -613,7 +606,9 @@ export default function GraphBuilderView({
             yField: preserveY,
             arrayProperty: config.arrayProperty || undefined,
             includeZero: config.includeZero || undefined,
-            enableBrush: config.enableBrush,
+            enableBrush: ['scatter', 'bar', 'histogram'].includes(ctId)
+                ? config.enableBrush
+                : undefined,
             layerTimeEnabled: config.layerTimeEnabled || undefined,
             timeField: config.timeField || undefined,
             endTimeField: config.endTimeField || undefined,
@@ -644,6 +639,29 @@ export default function GraphBuilderView({
     const handleFieldChange = (key, val) => {
         const cleanVal = val === '__none__' || !val ? undefined : val
         const nextCfg = { ...config, [key]: cleanVal }
+        // Clear stale admin axis labels when the underlying axis field changes
+        if (
+            key === 'xField' ||
+            key === 'groupBy' ||
+            key === 'categoryField' ||
+            (chartType === 'histogram' && key === 'valueField')
+        ) {
+            delete nextCfg.xLabel
+        }
+        if (
+            key === 'yField' ||
+            (chartType === 'boxplot' && key === 'valueField')
+        ) {
+            delete nextCfg.yLabel
+        }
+        // Keep Scatter / Parallel Color By and Split By mutually exclusive
+        if (chartType === 'scatter' || chartType === 'parallel') {
+            if (key === 'colorField' && cleanVal) {
+                delete nextCfg.seriesField
+            } else if (key === 'seriesField' && cleanVal) {
+                delete nextCfg.colorField
+            }
+        }
         if (chartType === 'line' && key === 'yField') {
             if (Array.isArray(nextCfg.yFields) && nextCfg.yFields.length > 0) {
                 const rest = nextCfg.yFields.filter((f) => f !== cleanVal)
@@ -1179,6 +1197,90 @@ export default function GraphBuilderView({
                             </div>
                         )}
 
+                        {/* Sunburst unified Hierarchy Rings + promoted Size By */}
+                        {chartType === 'sunburst' && (
+                            <>
+                                <OrderedFieldList
+                                    label="Hierarchy Rings (1–5)"
+                                    title="Order of nested rings from innermost (1) to outermost"
+                                    fields={
+                                        Array.isArray(config.hierarchyFields) &&
+                                        config.hierarchyFields.length > 0
+                                            ? config.hierarchyFields
+                                            : [
+                                                  config.categoryField,
+                                                  config.subCategoryField,
+                                              ].filter(Boolean)
+                                    }
+                                    allOptions={buildFieldOptions('cat')}
+                                    minItems={1}
+                                    maxItems={5}
+                                    onChange={(next) => {
+                                        const nextCfg = {
+                                            ...config,
+                                            hierarchyFields: next,
+                                            categoryField: next[0],
+                                            subCategoryField: next[1],
+                                        }
+                                        setConfig(nextCfg)
+                                        pushLive(nextCfg, scope)
+                                    }}
+                                />
+                                <div
+                                    className="viewerLtFieldRow"
+                                    title="Numeric field driving wedge size (Count if unset)"
+                                >
+                                    <span className="viewerLtFieldLabel">
+                                        Size By
+                                    </span>
+                                    <Select
+                                        value={config.valueField || '__none__'}
+                                        onValueChange={(v) =>
+                                            handleFieldChange('valueField', v)
+                                        }
+                                        options={buildFieldOptions(
+                                            'numCoord',
+                                            true,
+                                            'Count'
+                                        )}
+                                        aria-label="Sunburst Size By"
+                                    />
+                                </div>
+                            </>
+                        )}
+
+                        {/* Sankey unified Flow Stages */}
+                        {chartType === 'sankey' && (
+                            <OrderedFieldList
+                                label="Flow Stages (2–5)"
+                                title="Ordered columns from source (1) to final target stage"
+                                fields={
+                                    Array.isArray(config.stageFields) &&
+                                    config.stageFields.length >= 2
+                                        ? config.stageFields
+                                        : [
+                                              config.sourceField,
+                                              config.targetField,
+                                          ].filter(Boolean)
+                                }
+                                allOptions={buildFieldOptions('cat')}
+                                minItems={2}
+                                maxItems={5}
+                                warnAdjacentDuplicates
+                                onChange={(next) => {
+                                    const nextCfg = {
+                                        ...config,
+                                        stageFields: next,
+                                        hierarchyFields: next,
+                                        sourceField: next[0],
+                                        targetField: next[1],
+                                    }
+                                    setConfig(nextCfg)
+                                    pushLive(nextCfg, scope)
+                                }}
+                            />
+                        )}
+
                         {/* Bar Aggregation Selector */}
                         {chartType === 'bar' && config.yField && (
                             <div
@@ -1207,29 +1309,155 @@ export default function GraphBuilderView({
                             </div>
                         )}
 
-                        {/* Axis Direction & Scale checkboxes */}
-                        {['scatter', 'line', 'bar', 'boxplot', 'heatmap'].includes(
-                            chartType
-                        ) && (
-                            <div className="viewerLtInvertRow">
-                                {(chartType !== 'boxplot' || Boolean(config.groupBy || config.xField)) && (
-                                    <span title="Reverse the horizontal axis direction (right-to-left)">
-                                        <Checkbox
-                                            showCheck
-                                            checked={Boolean(config.invertX)}
-                                            onCheckedChange={(checked) => {
-                                                const nextCfg = {
-                                                    ...config,
-                                                    invertX: Boolean(checked),
-                                                }
-                                                setConfig(nextCfg)
-                                                pushLive(nextCfg, scope)
-                                            }}
-                                        >
-                                            Invert X
-                                        </Checkbox>
+                        {/* Promoted Bar Sort & Horizontal */}
+                        {chartType === 'bar' && (
+                            <>
+                                <div
+                                    className="viewerLtFieldRow"
+                                    title="Order categories by bar height or alphabetically"
+                                >
+                                    <span className="viewerLtFieldLabel">
+                                        Sort
                                     </span>
-                                )}
+                                    <Select
+                                        value={config.sortBy || 'none'}
+                                        onValueChange={(val) => {
+                                            const nextCfg = {
+                                                ...config,
+                                                sortBy:
+                                                    val === 'none'
+                                                        ? undefined
+                                                        : val,
+                                            }
+                                            setConfig(nextCfg)
+                                            pushLive(nextCfg, scope)
+                                        }}
+                                        options={[
+                                            { value: 'none', label: 'Default' },
+                                            {
+                                                value: 'valueDesc',
+                                                label: 'Value ↓',
+                                            },
+                                            {
+                                                value: 'valueAsc',
+                                                label: 'Value ↑',
+                                            },
+                                            {
+                                                value: 'nameAsc',
+                                                label: 'Name A–Z',
+                                            },
+                                        ]}
+                                        aria-label="Bar Sort"
+                                    />
+                                </div>
+                                <div
+                                    className="viewerLtCheckRow"
+                                    title="Rotate bars horizontally — useful for long category names"
+                                >
+                                    <Checkbox
+                                        showCheck
+                                        checked={Boolean(config.horizontal)}
+                                        onCheckedChange={(checked) => {
+                                            const nextCfg = {
+                                                ...config,
+                                                horizontal: Boolean(checked),
+                                            }
+                                            setConfig(nextCfg)
+                                            pushLive(nextCfg, scope)
+                                        }}
+                                    >
+                                        Horizontal
+                                    </Checkbox>
+                                </div>
+                            </>
+                        )}
+
+                        {/* Promoted Histogram Bins */}
+                        {chartType === 'histogram' && (
+                            <div
+                                className="viewerLtFieldRow"
+                                title={
+                                    config.binWidth != null &&
+                                    config.binWidth !== ''
+                                        ? 'Disabled while a fixed Bin Width is set'
+                                        : 'Number of equal-width buckets (Auto picks a count based on sample size)'
+                                }
+                            >
+                                <span className="viewerLtFieldLabel">Bins</span>
+                                <Select
+                                    disabled={
+                                        config.binWidth != null &&
+                                        config.binWidth !== ''
+                                    }
+                                    value={
+                                        config.bins
+                                            ? String(config.bins)
+                                            : '__auto__'
+                                    }
+                                    onValueChange={(v) => {
+                                        const nextCfg = {
+                                            ...config,
+                                            bins:
+                                                v === '__auto__'
+                                                    ? undefined
+                                                    : Number(v),
+                                        }
+                                        setConfig(nextCfg)
+                                        pushLive(nextCfg, scope)
+                                    }}
+                                    options={[
+                                        { value: '__auto__', label: 'Auto' },
+                                        { value: '5', label: '5 bins' },
+                                        { value: '8', label: '8 bins' },
+                                        { value: '10', label: '10 bins' },
+                                        { value: '15', label: '15 bins' },
+                                        { value: '20', label: '20 bins' },
+                                        { value: '30', label: '30 bins' },
+                                    ]}
+                                    aria-label="Histogram Bins"
+                                />
+                            </div>
+                        )}
+
+                        {/* Promoted Heatmap Aggregation Selector */}
+                        {chartType === 'heatmap' && config.valueField && (
+                            <div
+                                className="viewerLtFieldRow"
+                                title="How multiple features landing in the same heatmap cell are aggregated"
+                            >
+                                <span className="viewerLtFieldLabel">
+                                    Aggregate
+                                </span>
+                                <Select
+                                    value={config.aggregate || 'mean'}
+                                    onValueChange={(val) => {
+                                        const nextCfg = {
+                                            ...config,
+                                            aggregate:
+                                                val === 'mean'
+                                                    ? undefined
+                                                    : val,
+                                        }
+                                        setConfig(nextCfg)
+                                        pushLive(nextCfg, scope)
+                                    }}
+                                    options={[
+                                        {
+                                            value: 'mean',
+                                            label: 'Mean (Average)',
+                                        },
+                                        { value: 'sum', label: 'Sum' },
+                                        { value: 'max', label: 'Max' },
+                                        { value: 'count', label: 'Count' },
+                                    ]}
+                                    aria-label="Heatmap Aggregate"
+                                />
+                            </div>
+                        )}
+
+                        {/* Axis Direction checkbox — keep Invert Y on profile charts (Scatter/Line); others demoted to More Options */}
+                        {['scatter', 'line'].includes(chartType) && (
+                            <div className="viewerLtCheckRow">
                                 <span title="Reverse the vertical axis direction (top-to-bottom, useful for depth profiles)">
                                     <Checkbox
                                         showCheck

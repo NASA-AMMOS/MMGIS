@@ -164,7 +164,8 @@ export function buildLineOption(data, selection = {}, config = {}) {
         config.step === 'start' || config.step === 'middle' || config.step === 'end'
             ? config.step
             : undefined
-    const samplingMode = config.sampling === 'lttb' ? 'lttb' : undefined
+    const samplingMode =
+        config.sampling === 'lttb' || rows.length > 2000 ? 'lttb' : undefined
     const useDualY = Boolean(config.dualYAxis) && yFields.length >= 2 && !compGroups && !seriesField
 
     const distinctFeatureIds = new Set(

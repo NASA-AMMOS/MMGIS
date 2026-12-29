@@ -533,7 +533,7 @@ const WithDynamicOptions = ({ com, layer, children }) => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [com.optionsFrom, layer?.uuid, layer?.url]);
+  }, [com.optionsFrom, layer?.uuid, layer?.url, layer?.sourceType]);
 
   const staticOpts = Array.isArray(com.options) ? com.options : [];
   const mergedOptions =
@@ -1878,14 +1878,26 @@ const getComponent = (
       const itemValue = (item, field) => {
         // A subheading and the like edit nothing, so they have no field to read.
         if (typeof field !== "string") return undefined;
+        if (field.startsWith("$layer.")) {
+          const readLayer = getIn(layer, field.slice(7).split("."), undefined);
+          return readLayer === null ? undefined : readLayer;
+        }
         const read = getIn(item, field.split("."), undefined);
         return read === null ? undefined : read;
       };
       const newItem = () => {
         const next = {};
         com.object.forEach((obj) => {
-          if (typeof obj.field !== "string") return;
-          // A path can't be a key; it's written when the field is first edited.
+          if (typeof obj.field !== "string" || obj.showIf != null) return;
+          if (obj.field.indexOf(".") === -1) {
+            if (obj.default !== undefined) next[obj.field] = obj.default;
+            else if (obj.defaultChecked !== undefined)
+              next[obj.field] = obj.defaultChecked;
+          }
+        });
+        com.object.forEach((obj) => {
+          if (typeof obj.field !== "string" || obj.showIf == null) return;
+          if (!passesShowIf(obj, (f) => itemValue(next, f))) return;
           if (obj.field.indexOf(".") === -1) {
             if (obj.default !== undefined) next[obj.field] = obj.default;
             else if (obj.defaultChecked !== undefined)

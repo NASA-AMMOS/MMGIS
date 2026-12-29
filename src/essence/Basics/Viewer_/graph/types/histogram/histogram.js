@@ -129,7 +129,7 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
     const isLogY = config.yType === 'log'
     const statMarkData = []
     if (config.statLine && parsedGroups.length > 0 && width > 0 && labels.length > 0) {
-        const vals = parsedGroups[parsedGroups.length - 1].items.map((it) => it.val)
+        const vals = parsedGroups.flatMap((g) => g.items.map((it) => it.val))
         if (vals.length > 0) {
             const toBinIdx = (v) =>
                 Math.max(0, Math.min(binCount - 1, Math.floor((v - binStart) / width)))

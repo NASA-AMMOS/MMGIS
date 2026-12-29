@@ -3465,7 +3465,6 @@
               "name": "CAS Invertebrate Zoology (Dataset)",
               "uuid": "7f42a6b0-4d1a-4b9f-9e12-8a3c6d5e1003",
               "type": "vector",
-              "kind": "info",
               "visibility": false,
               "sourceType": "url",
               "url": "Layers/Vectors/cas-invertebrate-phyla.geojson",

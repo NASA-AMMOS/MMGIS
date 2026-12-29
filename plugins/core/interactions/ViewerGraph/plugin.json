@@ -7,7 +7,7 @@
     "overridable": true,
     "name": "ViewerGraph",
     "interactionId": "viewer:graph",
-    "description": "Displays an interactive ECharts graph in the Viewer panel linked to map feature selection and hover.",
+    "description": "Legacy single-graph interaction for displaying an ECharts graph in the Viewer panel. For Vector layers, prefer the Layer Modal's Graphs tab for multi-graph presets.",
     "applicableLayerTypes": [
         "vector",
         "vectortile",
@@ -35,20 +35,18 @@
                     {
                         "field": "variables.interactions.viewerGraph.chartType",
                         "name": "Chart Type",
-                        "description": "ECharts chart type: line, scatter, bar, tree, sunburst, sankey, histogram, boxplot, heatmap, parallel, or image-overlay.",
+                        "description": "ECharts chart type: line, scatter, bar, histogram, boxplot, heatmap, parallel, sunburst, or sankey.",
                         "type": "dropdown",
                         "options": [
                             "line",
                             "scatter",
                             "bar",
-                            "tree",
-                            "sunburst",
-                            "sankey",
                             "histogram",
                             "boxplot",
                             "heatmap",
                             "parallel",
-                            "image-overlay"
+                            "sunburst",
+                            "sankey"
                         ],
                         "default": "line",
                         "width": 4

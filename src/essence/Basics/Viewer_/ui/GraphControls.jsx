@@ -196,6 +196,12 @@ export function GraphStatusActions({
             role="toolbar"
             aria-label="Selection actions"
         >
+            {selectedCount > 0 && (
+                <span className="viewerFloatingSelectionCount">
+                    {selectedCount}
+                    {totalCount > 0 ? ` / ${totalCount}` : ''}
+                </span>
+            )}
             <Tooltip content={zoomLabel} placement="top">
                 <IconButton
                     size="sm"

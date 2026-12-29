@@ -1822,12 +1822,22 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 5px;
+    padding: 4px 6px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--color-a, #16191b) 96%, transparent);
     border: 1.5px solid var(--color-c, #08aeea);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(8, 174, 234, 0.25);
     backdrop-filter: blur(8px);
+}
+
+.viewerFloatingSelectionCount {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-f, #e5e7eb);
+    padding: 0 4px 0 6px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    user-select: none;
 }
 
 .viewerFloatingSelectionBtn {

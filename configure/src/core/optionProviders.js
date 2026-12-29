@@ -34,36 +34,158 @@ const _json = async (url) => {
   return res.json()
 }
 
+const _postJson = async (url, body = {}) => {
+  const res = await fetch(url, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+  return res.json()
+}
+
+const _collectCoordPropertyKeys = (coordProps, keys) => {
+  if (!coordProps || typeof coordProps !== "object") return false
+  let found = false
+  if (Array.isArray(coordProps)) {
+    const sample = coordProps.find((v) => v && typeof v === "object")
+    if (sample) {
+      Object.keys(sample).forEach((k) => keys.add(k))
+      found = true
+    }
+    return found
+  }
+  Object.entries(coordProps).forEach(([k, v]) => {
+    if (Array.isArray(v)) {
+      const sample = v.find((el) => el && typeof el === "object")
+      if (sample) {
+        Object.keys(sample).forEach((sk) => keys.add(sk))
+      } else {
+        keys.add(k)
+      }
+      found = true
+    } else {
+      keys.add(k)
+      found = true
+    }
+  })
+  return found
+}
+
 /**
- * Property names of the layer's own features.
- *
- * A `geodatasets:` layer is answered by the geodataset's schema; a file-backed
- * vector layer by sampling the file it points at. Anything else (a tile layer,
- * a `source` type that fetches from somewhere core can't see) has no properties
- * to enumerate and answers with nothing, leaving whatever `options` the
- * component declared.
+ * Property names of the layer's own features, linked Postgres datasets,
+ * Enhanced GeoJSON `coord_properties`, and virtual geometry fields.
  */
 async function layerProperties({ layer, missionPath }) {
-  const url = layer?.url
-  if (typeof url !== "string" || url.length === 0) return []
+  const url = typeof layer?.url === "string" ? layer.url : ""
+  const keys = new Set()
+  let hasCoordProps = false
+  let hasVectorData = false
 
-  if (url.toLowerCase().startsWith("geodatasets:")) {
-    const name = url.split(":").slice(1).join(":").split("?")[0]
-    const data = await _json(
-      `${_domain()}api/geodatasets/schema?layers=${encodeURIComponent(name)}`
-    )
-    return Object.keys(data?.schema || {}).sort()
+  const isGeodataset =
+    layer?.sourceType === "geodatasets" ||
+    url.toLowerCase().startsWith("geodatasets:")
+
+  if (isGeodataset && url.length > 0) {
+    const name = url.toLowerCase().startsWith("geodatasets:")
+      ? url.split(":").slice(1).join(":").split("?")[0]
+      : url.split("?")[0]
+    try {
+      const data = await _json(
+        `${_domain()}api/geodatasets/schema?layers=${encodeURIComponent(name)}`
+      )
+      Object.keys(data?.schema || {}).forEach((k) => keys.add(k))
+      hasVectorData = true
+    } catch (err) {
+      console.warn("optionProviders: geodataset schema fetch failed", err)
+    }
+  } else if (url.length > 0 && /\.(geojson|json)(\?.*)?$/i.test(url)) {
+    try {
+      const absolute = /^https?:\/\//i.test(url)
+      const data = await _json(
+        absolute ? url : `${_domain()}${missionPath || ""}${url}`
+      )
+      for (const feature of (data?.features || []).slice(0, 50)) {
+        const props = feature?.properties || {}
+        Object.keys(props).forEach((k) => {
+          if (k === "coord_properties") {
+            if (_collectCoordPropertyKeys(props.coord_properties, keys)) {
+              hasCoordProps = true
+            }
+          } else {
+            keys.add(k)
+          }
+        })
+      }
+      hasVectorData = true
+    } catch (err) {
+      console.warn("optionProviders: geojson sample fetch failed", err)
+    }
   }
 
-  const isJson = /\.(geojson|json)(\?.*)?$/i.test(url)
-  if (!isJson) return []
+  // Also sample columns from any linked Postgres datasets on this layer
+  const datasetNames = new Set()
+  const links = layer?.variables?.datasetLinks
+  if (Array.isArray(links)) {
+    links.forEach((lnk) => {
+      if (lnk?.dataset && typeof lnk.dataset === "string") {
+        datasetNames.add(lnk.dataset)
+      }
+    })
+  }
+  const graphs = layer?.variables?.graphs
+  if (Array.isArray(graphs)) {
+    graphs.forEach((g) => {
+      if (g?.dataset && typeof g.dataset === "string") {
+        datasetNames.add(g.dataset)
+      }
+    })
+  }
+  for (const dsName of datasetNames) {
+    try {
+      const res = await _postJson(`${_domain()}api/datasets/get`, {
+        layer: dsName,
+        limit: 1,
+      })
+      const rows = Array.isArray(res?.body)
+        ? res.body
+        : Array.isArray(res?.body?.results)
+        ? res.body.results
+        : []
+      if (rows[0] && typeof rows[0] === "object") {
+        Object.keys(rows[0]).forEach((k) => keys.add(k))
+        hasVectorData = true
+      }
+    } catch (err) {
+      console.warn("optionProviders: dataset sample fetch failed", err)
+    }
+  }
 
-  const absolute = /^https?:\/\//i.test(url)
-  const data = await _json(absolute ? url : `${_domain()}${missionPath || ""}${url}`)
-  const keys = new Set()
-  for (const feature of (data?.features || []).slice(0, 50))
-    Object.keys(feature?.properties || {}).forEach((k) => keys.add(k))
+  if (hasVectorData || keys.size > 0) {
+    keys.add("$lon")
+    keys.add("$lat")
+    keys.add("$depth")
+    keys.add("$id")
+    if (hasCoordProps) keys.add("$vertexIndex")
+  }
+
   return [...keys].sort()
+}
+
+/** Registered MMGIS Postgres dataset names. */
+async function datasets() {
+  try {
+    const res = await _postJson(`${_domain()}api/datasets/entries`, {})
+    const entries = Array.isArray(res?.body?.entries) ? res.body.entries : []
+    return entries
+      .map((e) => e?.name)
+      .filter((n) => typeof n === "string" && n.length > 0)
+      .sort()
+  } catch (err) {
+    console.warn("optionProviders: datasets entries fetch failed", err)
+    return []
+  }
 }
 
 /** Every layer in the mission being configured, by name. */
@@ -84,7 +206,7 @@ async function layerTypes({ layerTypeConfiguration }) {
   return Object.keys(layerTypeConfiguration || {}).sort()
 }
 
-export const OPTION_PROVIDERS = { layerProperties, layers, layerTypes }
+export const OPTION_PROVIDERS = { layerProperties, layers, layerTypes, datasets }
 
 /** Provider names, for validation and for the docs table. */
 export const OPTION_PROVIDER_NAMES = Object.keys(OPTION_PROVIDERS)
@@ -108,9 +230,21 @@ export async function resolveOptions(name, ctx = {}) {
     return []
   }
 
+  const dsSig = [
+    ...(Array.isArray(ctx.layer?.variables?.datasetLinks)
+      ? ctx.layer.variables.datasetLinks.map((l) => l?.dataset || "")
+      : []),
+    ...(Array.isArray(ctx.layer?.variables?.graphs)
+      ? ctx.layer.variables.graphs.map((g) => g?.dataset || "")
+      : []),
+  ]
+    .filter(Boolean)
+    .sort()
+    .join(",")
+
   const key = `${name}|${ctx.layer?.uuid || ctx.layer?.name || ""}|${
-    ctx.layer?.url || ""
-  }`
+    ctx.layer?.sourceType || ""
+  }|${ctx.layer?.url || ""}|${dsSig}`
   if (_cache[key] !== undefined) return _cache[key]
 
   try {

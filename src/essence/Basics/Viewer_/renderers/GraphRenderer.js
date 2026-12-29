@@ -114,17 +114,26 @@ function walkFeatureSublayers(group, visitor, visited = new Set()) {
 }
 
 function resolveSublayerMapColor(sub, layerData) {
+    const isActiveSelected =
+        Boolean(sub && L_.activeFeature?.layer && sub === L_.activeFeature.layer)
     const highlightColor = (
         L_.configData?.look?.highlightcolor || 'red'
     ).toLowerCase()
-    const candidates = [
-        sub?.options?.fillColor,
-        sub?.options?.color,
-        sub?.feature?.properties?.style?.fillColor,
-        sub?.feature?.properties?.style?.color,
-        layerData?.style?.fillColor,
-        layerData?.style?.color,
-    ]
+    const candidates = isActiveSelected
+        ? [
+              sub?.feature?.properties?.style?.fillColor,
+              sub?.feature?.properties?.style?.color,
+              layerData?.style?.fillColor,
+              layerData?.style?.color,
+          ]
+        : [
+              sub?.options?.fillColor,
+              sub?.options?.color,
+              sub?.feature?.properties?.style?.fillColor,
+              sub?.feature?.properties?.style?.color,
+              layerData?.style?.fillColor,
+              layerData?.style?.color,
+          ]
     for (const c of candidates) {
         if (typeof c === 'string' && c.trim() && c.trim().toLowerCase() !== 'none') {
             const norm = c.trim().toLowerCase()
@@ -453,7 +462,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             .attr('class', 'viewerGraphFloatingSelectionBar')
             .css({
                 position: 'absolute',
-                top: '10px',
+                top: '36px',
                 right: '12px',
                 display: 'none',
                 'align-items': 'center',
@@ -1616,8 +1625,20 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
         const prevLayerName = getCurrentLayerName()
         currentItem = item
-        currentCtx = ctx
-        const nextLayerName = getCurrentLayerName()
+        const nextLayerName = item?.layerName || ctx?.layerName || null
+        const featLayer =
+            ctx?.featureLayerName ||
+            (ctx?.feature && L_.activeFeature?.layerName) ||
+            null
+        const isStaleCrossLayerFeature = Boolean(
+            ctx?.feature &&
+                nextLayerName &&
+                featLayer &&
+                featLayer !== nextLayerName
+        )
+        currentCtx = isStaleCrossLayerFeature
+            ? { ...ctx, feature: null, featureLayerName: null }
+            : ctx
         brushedRowFilter = null
         brushedPointCount = 0
         if (nextLayerName && layerSelectionStore.has(nextLayerName)) {
