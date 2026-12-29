@@ -43,6 +43,21 @@ import sys
 import struct  # 1bto4b
 
 
+def escape_markup(text):
+    """Escapes text for use in generated XML/HTML and inline script strings"""
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&#39;")
+        .replace("\\", "&#92;")
+        .replace("\n", " ")
+        .replace("\r", " ")
+    )
+
+
 def binary(num):  # 1bto4b
     # 1bto4b
     return ''.join(bin(ord(c)).replace('0b', '').rjust(8, '0') for c in struct.pack('!f', num))
@@ -1948,7 +1963,7 @@ gdal2tiles temp.vrt""" % self.input)
         """
 
         args = {}
-        args['title'] = self.options.title
+        args['title'] = escape_markup(self.options.title)
         args['south'], args['west'], args['north'], args['east'] = self.swne
         args['tilesize'] = self.tilesize
         args['tileformat'] = self.tileext
@@ -2012,7 +2027,7 @@ gdal2tiles temp.vrt""" % self.input)
 
         if tx == None:
             tilekml = False
-            args['title'] = self.options.title
+            args['title'] = escape_markup(self.options.title)
         else:
             tilekml = True
             args['title'] = "%d/%d/%d.kml" % (tz, tx, ty)
@@ -2109,7 +2124,7 @@ gdal2tiles temp.vrt""" % self.input)
         title, googlemapskey, north, south, east, west, minzoom, maxzoom, tilesize, tileformat, publishurl
         """
         args = {}
-        args['title'] = self.options.title
+        args['title'] = escape_markup(self.options.title)
         args['googlemapskey'] = self.options.googlekey
         args['south'], args['west'], args['north'], args['east'] = self.swne
         args['minzoom'] = self.tminz
@@ -2408,7 +2423,7 @@ gdal2tiles temp.vrt""" % self.input)
         """
 
         args = {}
-        args['title'] = self.options.title
+        args['title'] = escape_markup(self.options.title)
         args['bingkey'] = self.options.bingkey
         args['south'], args['west'], args['north'], args['east'] = self.swne
         args['minzoom'] = self.tminz

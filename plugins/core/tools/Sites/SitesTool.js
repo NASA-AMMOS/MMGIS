@@ -83,7 +83,7 @@ var SitesTool = {
                 var id = this.sitesVar[i].code.replace(/ /g, '_')
                 var newestSiteButton = $('<div>')
                     .attr('id', id + '_tool_site')
-                    .html(this.sitesVar[i].name)
+                    .text(this.sitesVar[i].name)
                 sitesRadio.append(newestSiteButton)
 
                 if (this.sitesVar[i].code == L_.site) {

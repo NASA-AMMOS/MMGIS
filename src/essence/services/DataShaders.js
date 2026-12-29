@@ -104,7 +104,7 @@ let DataShaders = {
     colorize: {
         getHTML: function (name, shaderObj) {
             //const df = shaderObj.defaults || {}
-            const cname = F_.escapeHtml(name.replace(/ /g, '_'))
+            const cname = name.replace(/ /g, '_')
             const layerName = F_.escapeHtml(String(name))
             const units = shaderObj.units
                 ? ` (${F_.escapeHtml(String(shaderObj.units))})`
@@ -394,7 +394,7 @@ let DataShaders = {
                                 : ''
                         }style="width: ${100 / ramp.length}%; height: 22px; ${
                             color !== 'transparent'
-                                ? `background: ${color};`
+                                ? `background: ${F_.escapeHtml(color)};`
                                 : ''
                         }"></div>`
                     )
@@ -495,7 +495,7 @@ let DataShaders = {
                                 idx === 0 ? `<div class="dataShader_${cname}_colorize_legend_value_${idx} dataShader_${cname}_colorize_legend_value_min" type="number" style="color: white;"></div>`
                                     : idx === ramp.length - 1 ? `<div class="dataShader_${cname}_colorize_legend_value_${idx} dataShader_${cname}_colorize_legend_value_max" type="number" style="color: white;"></div>`
                                        : `<div class="dataShader_${cname}_colorize_legend_value_${idx}" style="color: white;"></div>`,
-                            `<div ${color === 'transparent' ? 'class="checkeredTransparent"' : ''} style="width: 24px; height: 23px; ${ color !== 'transparent' ? `background: ${color};` : ''}"></div>`,
+                            `<div ${color === 'transparent' ? 'class="checkeredTransparent"' : ''} style="width: 24px; height: 23px; ${ color !== 'transparent' ? `background: ${F_.escapeHtml(color)};` : ''}"></div>`,
                         `</li>`
                     )
                 })
@@ -615,9 +615,9 @@ let DataShaders = {
                             histoDivs.push(
                                 `<div title="${((value / total) * 100).toFixed(
                                     2
-                                )}%" style="background: ${
+                                )}%" style="background: ${F_.escapeHtml(
                                     ramp[idx]
-                                }; width: ${width}px; height: 10px; position: absolute; right: 1px; top: ${
+                                )}; width: ${width}px; height: 10px; position: absolute; right: 1px; top: ${
                                     idx * 24 + 7
                                 }px;"></div>`
                             )
