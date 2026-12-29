@@ -98,6 +98,15 @@
 #mmgisTimeUIActionsRight > #mmgisTimeUIExpand:focus-visible {
     outline-offset: -2px;
 }
+#mmgisTimeUIActionsRight > #mmgisTimeUIExpand > i {
+    font-size: 30px;
+    line-height: 1;
+    color: var(--color-a7);
+}
+#mmgisTimeUIActionsRight > #mmgisTimeUIExpand:hover > i,
+#mmgisTimeUIActionsRight > #mmgisTimeUIExpand.active > i {
+    color: var(--color-c);
+}
 
 .mmgisTimeUIButton {
     width: 28px;
