@@ -559,7 +559,7 @@ export function buildGeodatasetUrl(config = {}, ctx = {}) {
     params.set('layer', layer)
     params.set('type', 'geojson')
 
-    const scope = config.scope || 'feature'
+    const scope = config.scope || 'layer'
     const temporalMode = config.temporalMode || 'none'
 
     if (scope === 'viewport' && ctx.bounds) {

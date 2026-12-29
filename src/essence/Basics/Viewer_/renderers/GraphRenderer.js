@@ -1241,7 +1241,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                             currentItem?.name || 'graph'
                         ).replace(/\s*\[Graph\]\s*$/i, '')
                         const featSuffix =
-                            (currentItem?.config?.scope || 'feature') === 'feature' &&
+                            (currentItem?.config?.scope || 'layer') === 'feature' &&
                             activeFeature?.properties?.name
                                 ? `_${activeFeature.properties.name}`
                                 : ''
@@ -1282,7 +1282,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         ) {
             instance.clear()
             const layerDisplay = getLayerDisplayName(getCurrentLayerName())
-            const scope = config.scope || 'feature'
+            const scope = config.scope || 'layer'
             const isFeatureScoped = scope === 'feature' && !activeFeature
             const isViewportEmpty = scope === 'viewport'
             const emptyMsg = isFeatureScoped
@@ -1300,7 +1300,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
         setStatus(null)
         const activeFeatName =
-            (config.scope || 'feature') === 'feature' && activeFeature
+            (config.scope || 'layer') === 'feature' && activeFeature
                 ? (config.labelField &&
                       getProp(activeFeature.properties, config.labelField)) ||
                   activeFeature.properties?.name ||
@@ -1644,7 +1644,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     function canReuse(currItem, nextItem) {
         if (!currItem || !nextItem) return false
         if (currItem.graphId !== nextItem.graphId) return false
-        const scope = nextItem.config?.scope || 'feature'
+        const scope = nextItem.config?.scope || 'layer'
         return scope === 'layer' || scope === 'viewport'
     }
 
@@ -1653,7 +1653,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         currentCtx = ctx
         activeFeature = ctx.feature || null
         hoveredFeature = null
-        const scope = item?.config?.scope || 'feature'
+        const scope = item?.config?.scope || 'layer'
         if (scope === 'feature') {
             loadAndRender()
             return

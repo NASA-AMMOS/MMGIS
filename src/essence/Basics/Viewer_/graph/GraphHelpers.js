@@ -609,7 +609,7 @@ export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
  * `count` | `sum` | `mean` | `min` | `max`, preserving `featureIds[]`.
  */
 export function groupAndAggregateRows(rows, groupField, valueField = null, aggregate = 'count') {
-    const mode = aggregate || (valueField ? 'sum' : 'count')
+    const mode = aggregate || (valueField ? 'mean' : 'count')
     const buckets = new Map()
     for (const row of Array.isArray(rows) ? rows : []) {
         const rawKey = groupField ? getProp(row.values, groupField) : null

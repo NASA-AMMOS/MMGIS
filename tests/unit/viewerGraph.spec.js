@@ -23,6 +23,7 @@ import {
     evaluateChartCompatibility,
     buildDefaultConfigForType,
 } from '../../src/essence/Basics/Viewer_/graph/GraphBuilder.js'
+import { groupAndAggregateRows } from '../../src/essence/Basics/Viewer_/graph/GraphHelpers.js'
 
 const SAMPLE_FEATURES = [
     {
@@ -1247,6 +1248,24 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(switched.joinKey).toBe('phylum_col')
         expect(switched.featureJoinKey).toBe('station_phylum')
         expect(switched.idField).toBe('phylum_col')
+    })
+})
+
+test.describe('Viewer graph defaults', () => {
+    test('bar without an aggregate averages the value field, as Configure shows', () => {
+        const rows = [
+            { featureId: 'a', values: { g: 'x', v: 2 } },
+            { featureId: 'b', values: { g: 'x', v: 4 } },
+            { featureId: 'c', values: { g: 'y', v: 10 } },
+        ]
+        const byName = Object.fromEntries(
+            groupAndAggregateRows(rows, 'g', 'v', null).map((b) => [b.name, b.value])
+        )
+        expect(byName).toEqual({ x: 3, y: 10 })
+        const counts = Object.fromEntries(
+            groupAndAggregateRows(rows, 'g', null, null).map((b) => [b.name, b.value])
+        )
+        expect(counts).toEqual({ x: 2, y: 1 })
     })
 })
 

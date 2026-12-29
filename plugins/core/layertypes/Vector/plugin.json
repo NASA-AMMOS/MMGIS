@@ -1822,11 +1822,10 @@
                   {
                     "field": "bins",
                     "name": "Histogram Bins",
-                    "description": "Number of bins for histogram bucketing (default 15).",
+                    "description": "Number of bins for histogram bucketing, up to 50. Leave empty to pick 5 to 15 automatically from the row count.",
                     "type": "number",
-                    "default": 15,
-                    "min": 2,
-                    "max": 200,
+                    "min": 1,
+                    "max": 50,
                     "width": 4,
                     "showIf": {
                       "field": "chartType",

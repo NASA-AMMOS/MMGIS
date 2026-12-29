@@ -44,7 +44,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
     if (useAggregate) {
         const groupField = config.groupBy || xField
         const valField = config.valueField || yFields[0] || null
-        const aggMode = config.aggregate || (valField ? 'sum' : 'count')
+        const aggMode = config.aggregate || (valField ? 'mean' : 'count')
         let aggregated = groupAndAggregateRows(rows, groupField, valField, aggMode)
         if (config.sortBy === 'valueDesc') {
             aggregated = [...aggregated].sort((a, b) => b.value - a.value)
