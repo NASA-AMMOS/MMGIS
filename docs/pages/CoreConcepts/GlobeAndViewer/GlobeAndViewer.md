@@ -60,7 +60,7 @@ The left-hand **Viewer Panel** displays high-resolution imagery, panoramas, 3D m
 
 ## Viewer Graphs
 
-Vector layers can plot their data as interactive charts in the Viewer Panel. Graphs are drawn with [Apache ECharts](https://echarts.apache.org/) and stay linked to the map: hovering or selecting a point in a chart highlights the matching feature, and selecting a feature on the map highlights it in the chart.
+Vector layers can plot their data as interactive charts in the Viewer Panel. Graphs are drawn with [Apache ECharts](https://echarts.apache.org/) and stay linked to the map: hovering or selecting a point in a chart highlights the matching feature, and hovering or selecting a feature on the map highlights it in the chart.
 
 Graphs are set up per vector layer in Configure, on the layer's **Graphs** tab:
 
