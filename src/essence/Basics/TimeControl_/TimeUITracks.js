@@ -3,8 +3,6 @@ import * as moment from 'moment'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
 import Map_ from '../Map_/Map_'
-import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
-import LayerInterface from '../Layers_/interface/LayerInterface'
 import calls from '../../../pre/calls'
 
 const TIER1_THRESHOLD = 200
@@ -18,17 +16,6 @@ const MAX_REMOTE_CACHE = 120
 const REMOTE_ERROR_COOLDOWN_MS = 4000
 const REMOTE_MAX_TRIES = 3
 const MIN_LEFT_RAIL_WIDTH = 165
-
-const LAYER_PALETTE = [
-    '#38bdf8',
-    '#f59e0b',
-    '#34d399',
-    '#a78bfa',
-    '#fb7185',
-    '#2dd4bf',
-    '#facc15',
-    '#60a5fa',
-]
 
 function _escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -90,20 +77,6 @@ function _contrastTextColor(cssColor) {
     }
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
     return lum < 0.52 ? '#ffffff' : '#0b1117'
-}
-
-// Colors go into style attributes, so only plain CSS color syntax is let through
-function _isSafeCssColor(c) {
-    return typeof c === 'string' && /^[#\w\s(),.%/-]{1,64}$/.test(c)
-}
-
-function _layerColor(layerObj, idx) {
-    const style = layerObj?.style || {}
-    return (
-        [style.color, style.fillColor, style.strokeColor].find(
-            _isSafeCssColor
-        ) || LAYER_PALETTE[idx % LAYER_PALETTE.length]
-    )
 }
 
 function _isGeodatasetLayer(layerObj) {
@@ -289,7 +262,6 @@ const TimeUITracks = {
         const list = []
         const data = L_?.layers?.data || {}
         const on = L_?.layers?.on || {}
-        let idx = 0
         Object.keys(data).forEach((name) => {
             const layerObj = data[name]
             if (
@@ -301,7 +273,6 @@ const TimeUITracks = {
                     name,
                     displayName: layerObj.display_name || layerObj.name || name,
                     layerObj,
-                    color: _layerColor(layerObj, idx++),
                     pinned: this._pinnedLayers.has(name),
                 })
             }
@@ -627,68 +598,6 @@ const TimeUITracks = {
             )
             return
         }
-
-        if (LayerTypeRegistry.providesTimeHistogram(layerObj.type)) {
-            const timeModule = LayerTypeRegistry.get(layerObj.type)?.time
-            if (LayerInterface.hasOp(timeModule, 'availability')) {
-                this._remoteInflight.add(cacheKey)
-                const ctx = {
-                    startTime: new Date(winStart).toISOString(),
-                    endTime: new Date(winEnd).toISOString(),
-                    bins: 60,
-                }
-                Promise.resolve(
-                    LayerInterface.run(timeModule, 'availability', [layerObj, ctx])
-                )
-                    .then((times) => {
-                        this._remoteInflight.delete(cacheKey)
-                        this._remoteErrors.delete(cacheKey)
-                        const normalized = Array.isArray(times)
-                            ? times
-                                  .map((entry) => {
-                                      const rawCount =
-                                          entry?.total != null
-                                              ? entry.total
-                                              : entry?.n != null
-                                                ? entry.n
-                                                : null
-                                      const n =
-                                          typeof rawCount === 'number' &&
-                                          Number.isFinite(rawCount)
-                                              ? Math.max(1, Math.round(rawCount))
-                                              : typeof rawCount === 'string' &&
-                                                  /^\d+$/.test(rawCount.trim())
-                                                ? Math.max(
-                                                      1,
-                                                      parseInt(
-                                                          rawCount.trim(),
-                                                          10
-                                                      )
-                                                  )
-                                                : 1
-                                      return {
-                                          t: new Date(entry?.t).getTime(),
-                                          n,
-                                      }
-                                  })
-                                  .filter((e) => Number.isFinite(e.t))
-                            : []
-                        const total = normalized.reduce((acc, e) => acc + e.n, 0)
-                        this._setRemoteCache(cacheKey, {
-                            mode: 'bins',
-                            total,
-                            times: normalized,
-                            features: [],
-                        })
-                        this.renderThrottled()
-                    })
-                    .catch(() => {
-                        this._remoteInflight.delete(cacheKey)
-                        this._recordRemoteError(cacheKey)
-                        this.renderThrottled()
-                    })
-            }
-        }
     },
 
     _fetchRemoteTrack(name, layerObj, winStart, winEnd, bounds) {
@@ -722,16 +631,7 @@ const TimeUITracks = {
             }
         }
 
-        const isGd = _isGeodatasetLayer(layerObj)
-        const hasAvail =
-            !isGd &&
-            LayerTypeRegistry.providesTimeHistogram(layerObj.type) &&
-            LayerInterface.hasOp(
-                LayerTypeRegistry.get(layerObj.type)?.time,
-                'availability'
-            )
-
-        if (isGd || hasAvail) {
+        if (_isGeodatasetLayer(layerObj)) {
             // Replace any older pending fetch for this same layer so rapid zoom only fires the latest window
             for (const [k, v] of this._remotePending.entries()) {
                 if (v.name === name && k !== cacheKey) {
@@ -797,16 +697,14 @@ const TimeUITracks = {
     },
 
     _buildTrackData(layerEntry, winStart, winEnd, bounds) {
-        const { name, displayName, layerObj, color, pinned } = layerEntry
+        const { name, displayName, layerObj, color, pinned, coverage, exact } =
+            layerEntry
         const hasLocalFeatureProps =
             Boolean(layerObj.time?.startProp || layerObj.time?.endProp) &&
             (layerObj.time?.type === 'local' || !_isGeodatasetLayer(layerObj))
 
-        // Try remote availability first for GeoDatasets and Tile/STAC
-        if (
-            _isGeodatasetLayer(layerObj) ||
-            LayerTypeRegistry.providesTimeHistogram(layerObj.type)
-        ) {
+        // Per-feature times of a GeoDataset come from its /times endpoint
+        if (_isGeodatasetLayer(layerObj)) {
             const remote = this._fetchRemoteTrack(
                 name,
                 layerObj,
@@ -843,6 +741,7 @@ const TimeUITracks = {
                     layerObj,
                     color,
                     pinned,
+                    coverage,
                     loading: !!remote.loading,
                     error: remote.error || null,
                     binning: remote.binning || null,
@@ -856,6 +755,26 @@ const TimeUITracks = {
                     times: remote.times || [],
                     items,
                 }
+            }
+        }
+
+        // A layer whose type says when it has data (time.availability) has
+        // no features to list: its row is its coverage lane, which TimeUI
+        // keeps (cached per year, retried on failure)
+        if (exact) {
+            return {
+                name,
+                displayName,
+                layerObj,
+                color,
+                pinned,
+                coverage,
+                loading: false,
+                error: null,
+                total: coverage?.days || 0,
+                mode: 'coverage',
+                times: [],
+                items: [],
             }
         }
 
@@ -898,6 +817,7 @@ const TimeUITracks = {
             layerObj,
             color,
             pinned,
+            coverage,
             loading: false,
             binning: 'overlap',
             total,
@@ -1078,7 +998,23 @@ const TimeUITracks = {
             ? `<div class="mmgisTrackBand mmgisTrackBandPoint" style="left:${bandLeft}%"></div>`
             : `<div class="mmgisTrackBand" style="left:${bandLeft}%;width:${bandWidth}%"></div>`
 
-        const allActive = this.getActiveTimeLayers()
+        // The layers' coverage (TimeUI's lanes): their colors, and where
+        // each has data or only an advertised range
+        const coverageRows = ui._coverageRowsFor(winStart, winEnd)
+        const coverageByName = new Map(coverageRows.map((r) => [r.name, r]))
+        const exactLayers = new Set(ui._pickerAvailabilityLayers())
+        const rootStyle = getComputedStyle(document.documentElement)
+        const allActive = this.getActiveTimeLayers().map((l) => ({
+            ...l,
+            color:
+                rootStyle
+                    .getPropertyValue(
+                        `--coverage-${(coverageRows.slots.get(l.name) || 0) + 1}`
+                    )
+                    .trim() || 'var(--coverage-1)',
+            coverage: coverageByName.get(l.name) || null,
+            exact: exactLayers.has(l.name),
+        }))
         const showSearch = allActive.length > 6
         const searchBar = document.getElementById('mmgisTracksSearchWrap')
         if (searchBar) {
@@ -1158,25 +1094,34 @@ const TimeUITracks = {
                 const canExpand = t.mode === 'rows' && t.items.length > 0
                 const isExp = canExpand && this._expandedLayers.has(t.name)
                 const barTextColor = _contrastTextColor(t.color)
-                const layerUrl = t.layerObj.url || ''
-                const hasQueryableHistUrl =
-                    LayerTypeRegistry.providesTimeHistogram(t.layerObj.type) &&
-                    typeof layerUrl === 'string' &&
-                    (layerUrl.indexOf('stac-collection:') === 0 ||
-                        (!F_.isUrlAbsolute(layerUrl) &&
-                            layerUrl.indexOf('{t}') !== -1))
+                const cov = t.coverage
+                const hasCoverage = cov != null && cov.kind !== 'unknown'
                 const hasAvailabilitySource =
                     _isGeodatasetLayer(t.layerObj) ||
-                    hasQueryableHistUrl ||
+                    hasCoverage ||
                     Boolean(
                         t.layerObj.time?.startProp || t.layerObj.time?.endProp
                     )
+                // The layer's coverage lane: all of a coverage-only row, a
+                // strip under a feature row's marks
+                let coverageHtml = ''
+                if (hasCoverage) {
+                    const lane = ui._coverageLane(cov, winStart, winEnd)
+                    coverageHtml = `<div class="mmgisTimeUILane mmgisTrackCoverage ${
+                        t.mode === 'coverage' ? 'main' : ''
+                    }" style="--lane-color:${t.color}" title="${_escapeHtml(lane.tip)}">${lane.bars}</div>`
+                }
 
                 let marksHtml = ''
                 if (t.loading) {
                     marksHtml = `<div class="mmgisTrackLoading">Loading availability…</div>`
                 } else if (t.error) {
                     marksHtml = `<div class="mmgisTrackLoading mmgisTrackError"><i class="mdi mdi-alert-circle-outline mdi-14px"></i> Couldn't load availability: ${_escapeHtml(t.error)}</div>`
+                } else if (t.mode === 'coverage') {
+                    if (cov?.failed)
+                        marksHtml = `<div class="mmgisTrackLoading mmgisTrackError"><i class="mdi mdi-alert-circle-outline mdi-14px"></i> Couldn't load availability; retrying</div>`
+                    else if (!hasCoverage)
+                        marksHtml = `<div class="mmgisTrackLoading">No availability info</div>`
                 } else if (!hasAvailabilitySource && t.total === 0) {
                     marksHtml = `<div class="mmgisTrackLoading">No availability info</div>`
                 } else if (t.mode === 'bins') {
@@ -1258,7 +1203,11 @@ const TimeUITracks = {
                     ? '!'
                     : !hasAvailabilitySource && t.total === 0
                         ? '—'
-                        : t.mode === 'bins'
+                        : t.mode === 'coverage'
+                          ? cov?.kind === 'exact' && !cov.failed
+                              ? `${cov.days}d`
+                              : '—'
+                          : t.mode === 'bins'
                           ? t.total >= 1000
                               ? `${(t.total / 1000).toFixed(1)}k`
                               : `${t.total}`
@@ -1280,6 +1229,7 @@ const TimeUITracks = {
                             <span class="mmgisTrackBadge ${t.mode === 'bins' ? 'lod' : ''}">${badgeText}</span>
                         </div>
                         <div class="mmgisTrackCanvas">
+                            ${coverageHtml}
                             ${bandHtml}
                             ${marksHtml}
                             <div class="mmgisTrackCrosshair"></div>

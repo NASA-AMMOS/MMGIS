@@ -472,9 +472,13 @@ carries them. Whether the type appears in the time bar at all is a capability
 
 `availability` is what makes `capabilities.time.histogram` mean something. Core
 hands it the window it is drawing (`ctx.startTime`, `ctx.endTime`, both ISO, and
-`ctx.bins`) and expects times back — `t` parseable as a date, `total` optional
-(a time with no count is one). Core bins them, clamps a time that lands just
-outside the window into the edge bin, and draws. Where the answer comes from is
+`ctx.bins`, a hint) and expects times back — `t` parseable as a date, `total`
+optional (a time with no count is one). Core bins them, clamps a time that lands
+just outside the window into the edge bin, and draws. The Time UI's coverage
+lanes and date pickers ask too, for 1970–2069 and then a UTC year at a time, with
+`ctx.overlap: true`: count data that only overlaps the window (Tile passes it on
+to its STAC query). A failed request should reject, not answer `[]`, so it reads
+as an outage and is retried rather than shown as "no data". Where the answer comes from is
 the type's: Tile asks its `stac-collection:` collection, or the directory
 behind a `{t}` url, or nothing at all if it is neither.
 

@@ -1071,6 +1071,23 @@
     overflow: hidden;
     min-width: 100px;
 }
+/* The layer's coverage lane (solid = data, hatched = advertised range): all
+   of a row that has no features to list, a strip under the marks otherwise */
+.mmgisTrackCanvas .mmgisTrackCoverage {
+    top: auto;
+    bottom: 1px;
+    height: 5px;
+    pointer-events: none;
+}
+.mmgisTrackCanvas .mmgisTrackCoverage.main {
+    top: 7px;
+    bottom: 7px;
+    height: auto;
+    pointer-events: auto;
+}
+.mmgisTrackCanvas .mmgisTrackCoverage.main > div {
+    border-radius: 2px;
+}
 .mmgisTrackBand {
     position: absolute;
     top: 0;
@@ -1458,4 +1475,145 @@
         height: 44px;
         border-top: 1px solid var(--color-a1);
     }
+}
+
+/* Coverage lane colors: Okabe-Ito, which stays distinguishable with color
+   vision deficiencies, less its yellow (the selected range's color). Each is
+   at least 3:1 against the theme's surface; light themes get darker shades.
+   --coverage-more is the lane the layers past the first few share. */
+:root {
+    --coverage-1: #56b4e9;
+    --coverage-2: #e69f00;
+    --coverage-3: #009e73;
+    --coverage-4: #d55e00;
+    --coverage-5: #cc79a7;
+    --coverage-6: #0072b2;
+    --coverage-more: #c8ccd0;
+}
+html[data-theme-tone='light'] {
+    /* Okabe-Ito's black stands in for the sky blue, which is too light for
+       a light surface and too close to the blue when darkened */
+    --coverage-1: #2b2f33;
+    --coverage-2: #a87400;
+    --coverage-3: #009e73;
+    --coverage-4: #d55e00;
+    --coverage-5: #b8608f;
+    --coverage-6: #0072b2;
+    --coverage-more: #8a9199;
+}
+
+/* Start/End pickers: a day or month that at least one on, time-enabled layer
+   has data for (from its type's time.availability): a dot under the day, in
+   the cell's own text color so it never reads as part of the selection. */
+.tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData:not(.no-highlight),
+.tempus-dominus-widget .date-container-months div.mmgisTimeUIHasData:not(.no-highlight) {
+    position: relative;
+    font-weight: bold;
+}
+.tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData:not(.no-highlight)::after,
+.tempus-dominus-widget .date-container-months div.mmgisTimeUIHasData:not(.no-highlight)::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    /* width/height are forced: a global ::after rule otherwise squashes it */
+    width: 4px !important;
+    height: 4px !important;
+    margin-left: -2px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData.old:not(.no-highlight),
+.tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData.new:not(.no-highlight) {
+    opacity: 0.6;
+}
+
+/* Per-layer coverage lanes along the bottom of the timeline.
+   Solid = the layer really has data; hatched = only an advertised range (or,
+   zoomed in to hours, a data day whose hours aren't known). */
+#mmgisTimeUITimelineLanes {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--color-a-5) 80%, transparent);
+    box-shadow: 0 -1px 0 color-mix(in srgb, var(--color-a7) 25%, transparent);
+    pointer-events: none;
+}
+.mmgisTimeUILane {
+    position: absolute;
+    left: 0;
+    right: 0;
+}
+.mmgisTimeUILane > div {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background-color: var(--lane-color, var(--color-h));
+}
+.mmgisTimeUILane > div.approx {
+    box-sizing: border-box;
+    border-top: 1px solid var(--lane-color, var(--color-h));
+    background-color: color-mix(in srgb, var(--lane-color, var(--color-h)) 35%, transparent);
+    background-image: repeating-linear-gradient(
+        45deg,
+        var(--lane-color, var(--color-h)) 0 1px,
+        transparent 1px 4px
+    );
+}
+/* Too thin to hatch: just dimmer */
+#mmgisTimeUITimelineLanes.thin .mmgisTimeUILane > div.approx {
+    border-top: 0;
+    background-image: none;
+    background-color: color-mix(in srgb, var(--lane-color, var(--color-h)) 50%, transparent);
+}
+
+/* The per-button strips use physical positions, so the drawer stays
+   left-to-right. */
+#mmgisTimeUIExpandedContent {
+    direction: ltr;
+}
+/* The timeline's "which layers have data here" tooltip */
+.mmgisTimeUICoverageTip {
+    font-size: 12px;
+    line-height: 17px;
+}
+.mmgisTimeUICoverageTipTime {
+    opacity: 0.8;
+    margin-bottom: 2px;
+}
+.mmgisTimeUICoverageTip > div > span {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 2px;
+    vertical-align: 0;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+.mmgisTimeUICoverageTip > div.none {
+    opacity: 0.6;
+}
+/* Coverage lanes on the Year/Month/Day/Hour buttons */
+.mmgisTimeUIItemLanes {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--color-a-5) 70%, transparent);
+    pointer-events: none;
+}
+.mmgisTimeUIItemLanes .mmgisTimeUILane {
+    left: auto;
+    right: auto;
+    flex: none;
+}
+.mmgisTimeUIItemLanes .mmgisTimeUILane > div.approx {
+    border-top: 0;
+    background-image: none;
+    background-color: color-mix(in srgb, var(--lane-color) 50%, transparent);
 }

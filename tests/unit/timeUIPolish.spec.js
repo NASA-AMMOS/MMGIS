@@ -110,9 +110,8 @@ test.describe('Polished TimeUI feature parity and layout structure', () => {
         expect(TRACKS_JS).toContain('MAX_REMOTE_CACHE')
         expect(TRACKS_JS).toContain('REMOTE_ERROR_COOLDOWN_MS')
         expect(TRACKS_JS).toContain('_recordRemoteError')
-        // Bbox intersection for out-of-selection local vector geometries + numeric tile counts
+        // Bbox intersection for out-of-selection local vector geometries
         expect(TRACKS_JS).toContain('maxLon >= bounds.getWest()')
-        expect(TRACKS_JS).toContain('/^\\d+$/.test(rawCount.trim())')
         // Delegated listeners + scrollTop preservation
         expect(TRACKS_JS).toContain('_bindRootDelegatedEvents')
         expect(TRACKS_JS).toContain('prevScrollTop')
@@ -145,6 +144,11 @@ test.describe('Polished TimeUI feature parity and layout structure', () => {
         expect(TRACKS_JS).toContain('REMOTE_MAX_TRIES')
         expect(TRACKS_JS).not.toContain('isExpanded')
         expect(TRACKS_JS).toContain('data-tstack')
-        expect(TRACKS_JS).toContain('_isSafeCssColor')
+        // Layer colors and availability come from TimeUI's coverage lanes
+        expect(TRACKS_JS).toContain('ui._coverageRowsFor(winStart, winEnd)')
+        expect(TRACKS_JS).toContain('--coverage-')
+        expect(TRACKS_JS).not.toContain('LAYER_PALETTE')
+        expect(TRACKS_JS).not.toContain("'availability'")
+        expect(TIMEUI_JS).not.toContain('mmgisTimeUIExpandedViews')
     })
 })
