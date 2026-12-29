@@ -356,13 +356,37 @@ export default function SitesToolApp({
         url.searchParams.set('tools', `SitesTool$${token}`)
         const link = url.toString()
 
+        const fallbackCopy = () => {
+            let copied = false
+            try {
+                const ta = document.createElement('textarea')
+                ta.value = link
+                ta.setAttribute('readonly', '')
+                ta.style.position = 'fixed'
+                ta.style.opacity = '0'
+                document.body.appendChild(ta)
+                ta.select()
+                copied = document.execCommand('copy')
+                document.body.removeChild(ta)
+            } catch {
+                copied = false
+            }
+            if (copied) {
+                showToast('Copied site link to clipboard')
+            } else if (typeof window.prompt === 'function') {
+                window.prompt('Copy site link:', link)
+            } else {
+                showToast(link)
+            }
+        }
+
         if (navigator.clipboard?.writeText) {
             navigator.clipboard
                 .writeText(link)
                 .then(() => showToast('Copied site link to clipboard'))
-                .catch(() => showToast(`Site link: ?tools=SitesTool$${token}`))
+                .catch(fallbackCopy)
         } else {
-            showToast(`Site link: ?tools=SitesTool$${token}`)
+            fallbackCopy()
         }
     }, [activeSite, activeStop, hasSubsites, showToast])
 
