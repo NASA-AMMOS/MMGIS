@@ -1,7 +1,6 @@
 const fs = require("fs");
 
 const path = require("path");
-const html2pug = require("html2pug");
 
 // Make a pug copy of index.html too
 let htmlStr = fs.readFileSync(
@@ -10,5 +9,9 @@ let htmlStr = fs.readFileSync(
 );
 fs.writeFileSync(
   path.join(__dirname, "..", "build/index.pug"),
-  html2pug(htmlStr, {})
+  // Piped text keeps the markup as is while pug still fills in #{...}
+  htmlStr
+    .split(/\r?\n/)
+    .map((line) => `| ${line}`)
+    .join("\n")
 );
