@@ -855,26 +855,22 @@
     flex-direction: column;
 }
 
+/* Invisible top-edge resize handle that shows as a blue bar on hover, like the
+   tool panels' drag handles */
 #mmgisTimeUIResizeBar {
-    height: 7px;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 6px;
     cursor: ns-resize;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--color-a-5);
-    flex-shrink: 0;
+    z-index: 4;
+    background: transparent;
+    border-radius: 3px;
 }
-#mmgisTimeUIResizeBar::after {
-    content: '';
-    width: 38px;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--color-a2);
-    opacity: 0.65;
-}
-#mmgisTimeUIResizeBar:hover::after {
-    opacity: 1;
-    background: var(--color-c);
+#mmgisTimeUIResizeBar:hover {
+    background: var(--color-mmgis);
+    opacity: 0.5;
 }
 
 /* View picker: its own column down the drawer's right edge, in both views */
@@ -921,7 +917,7 @@
    the Inspector's, see syncRailWidths) */
 #mmgisTimeUIDrawerTools {
     position: absolute;
-    top: 7px;
+    top: 0;
     right: 32px;
     z-index: 2;
     display: flex;
@@ -933,27 +929,25 @@
     border-bottom: 1px solid var(--color-a1);
 }
 .mmgisTimeUIDrawerChip {
-    border: 1px solid var(--color-a1);
-    background: var(--color-a);
+    border: 0;
+    background: transparent;
     color: var(--color-a5);
     font-family: inherit;
-    font-size: 10.5px;
-    font-weight: 600;
-    width: 26px;
+    width: 22px;
     height: 22px;
-    line-height: 20px;
+    line-height: 22px;
     padding: 0;
-    border-radius: 5px;
+    border-radius: 4px;
     cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
 }
 .mmgisTimeUIDrawerChip:hover {
     color: var(--color-a7);
-    border-color: var(--color-a2);
+    background: var(--color-a1);
 }
 .mmgisTimeUIDrawerChip.active {
-    border-color: var(--color-c);
     color: var(--color-c);
-    background: rgba(8, 174, 234, 0.14);
+    background: rgba(8, 174, 234, 0.16);
 }
 .mmgisTracksSearchWrap {
     display: inline-flex;
