@@ -34,6 +34,11 @@
   --sl-nav-height: 3.5rem;
   --sl-sidebar-width: 17.5rem;
   --sl-content-width: 52rem;
+
+  /* Starlight 0.33+ dropped ui-sans-serif/system-ui from its default stack */
+  --sl-font-system: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
 :root[data-theme="light"] {

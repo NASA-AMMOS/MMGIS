@@ -14,7 +14,12 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.32.6",
-    "astro": "^5.5.0"
+    "@astrojs/markdown-remark": "^7.3.0",
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.4"
+  },
+  "overrides": {
+    "css-select": "^7.0.0",
+    "domutils": "^4.1.2"
   }
 }
