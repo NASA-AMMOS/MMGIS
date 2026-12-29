@@ -87,6 +87,21 @@ function applyStopTime(site, stop) {
     if (!timeSpec) return
     const tc = L_.TimeControl_
     if (!tc?.enabled || typeof tc.setTime !== 'function') return
+    const timeUI = tc.timeUI
+    if (timeUI?.now === true && typeof timeUI.toggleTimeNow === 'function') {
+        timeUI.toggleTimeNow(false)
+    }
+    if (
+        timeSpec.isRange &&
+        Array.isArray(timeUI?.modes) &&
+        timeUI.modes[timeUI.modeIndex] !== 'Range' &&
+        typeof timeUI.changeMode === 'function'
+    ) {
+        const rangeIdx = timeUI.modes.indexOf('Range')
+        if (rangeIdx >= 0) {
+            timeUI.changeMode(rangeIdx)
+        }
+    }
     tc.setTime(
         timeSpec.startTime,
         timeSpec.endTime,
