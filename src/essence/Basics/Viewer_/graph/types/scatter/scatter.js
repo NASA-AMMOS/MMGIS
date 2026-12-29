@@ -1,6 +1,7 @@
 import meta from './scatter.json'
 import { getProp } from '../../GraphDataAdapters.js'
 import {
+    escapeHtml,
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
@@ -182,15 +183,15 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                 const val = Array.isArray(d?.value) ? d.value : []
                 const lines = []
                 if (d?.name != null && String(d.name).trim() !== '') {
-                    lines.push(`<strong>${String(d.name)}</strong>`)
+                    lines.push(`<strong>${escapeHtml(d.name)}</strong>`)
                 }
                 if (params?.seriesName && seriesList.length > 1) {
-                    lines.push(`${params.marker || ''}${params.seriesName}`)
+                    lines.push(`${params.marker || ''}${escapeHtml(params.seriesName)}`)
                 }
-                if (val[0] != null) lines.push(`${xLabelText}: ${val[0]}`)
-                if (val[1] != null) lines.push(`${yLabelText}: ${val[1]}`)
+                if (val[0] != null) lines.push(`${escapeHtml(xLabelText)}: ${escapeHtml(val[0])}`)
+                if (val[1] != null) lines.push(`${escapeHtml(yLabelText)}: ${escapeHtml(val[1])}`)
                 if (useContinuousColor && val[2] != null) {
-                    lines.push(`${colorLabelText}: ${val[2]}`)
+                    lines.push(`${escapeHtml(colorLabelText)}: ${escapeHtml(val[2])}`)
                 }
                 return lines.join('<br/>')
             },

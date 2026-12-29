@@ -174,6 +174,23 @@ export function ensureVisibleColor(color) {
         .padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`
 }
 
+const HTML_ESCAPES = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+}
+
+/**
+ * ECharts inserts a tooltip formatter's return value as HTML, so every
+ * data- or config-derived value in one goes through this first.
+ */
+export function escapeHtml(value) {
+    if (value == null) return ''
+    return String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch])
+}
+
 export function isPlainObject(v) {
     return v != null && typeof v === 'object' && !Array.isArray(v)
 }

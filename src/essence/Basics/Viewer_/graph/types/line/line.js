@@ -1,6 +1,7 @@
 import meta from './line.json'
 import { getProp, parseTimestamp } from '../../GraphDataAdapters.js'
 import {
+    escapeHtml,
     getPaletteColor,
     HIGHLIGHT_COLOR,
     baseThemeOption,
@@ -342,7 +343,9 @@ export function buildLineOption(data, selection = {}, config = {}) {
                 const firstVal = Array.isArray(items[0]?.data?.value)
                     ? items[0].data.value[0]
                     : items[0]?.axisValueLabel ?? items[0]?.axisValue ?? ''
-                const lines = [`<strong>${xLabelText}: ${firstVal}</strong>`]
+                const lines = [
+                    `<strong>${escapeHtml(xLabelText)}: ${escapeHtml(firstVal)}</strong>`,
+                ]
                 for (const it of items) {
                     const yVal = Array.isArray(it?.data?.value)
                         ? it.data.value[1]
@@ -351,7 +354,9 @@ export function buildLineOption(data, selection = {}, config = {}) {
                         items.length === 1 && yFields.length === 1
                             ? yLabelText
                             : it?.seriesName || yLabelText
-                    lines.push(`${it?.marker || ''}${label}: ${yVal ?? '—'}`)
+                    lines.push(
+                        `${it?.marker || ''}${escapeHtml(label)}: ${escapeHtml(yVal ?? '—')}`
+                    )
                 }
                 return lines.join('<br/>')
             },

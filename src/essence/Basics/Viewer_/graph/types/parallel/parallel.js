@@ -1,6 +1,7 @@
 import meta from './parallel.json'
 import { getProp } from '../../GraphDataAdapters.js'
 import {
+    escapeHtml,
     getPaletteColor,
     HIGHLIGHT_COLOR,
     baseThemeOption,
@@ -207,9 +208,9 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                 const header = params?.name || params?.seriesName || 'Feature'
                 const lines = dimSpecs.map((spec, idx) => {
                     const v = vals[idx]
-                    return `${spec.label || spec.field}: <b>${v != null ? v : '—'}</b>`
+                    return `${escapeHtml(spec.label || spec.field)}: <b>${v != null ? escapeHtml(v) : '—'}</b>`
                 })
-                return `<strong>${header}</strong><br/>${lines.join('<br/>')}`
+                return `<strong>${escapeHtml(header)}</strong><br/>${lines.join('<br/>')}`
             },
         },
         visualMap,

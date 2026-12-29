@@ -1,6 +1,7 @@
 import meta from './sunburst.json'
 import { buildHierarchyFromRows, getProp } from '../../GraphDataAdapters.js'
 import {
+    escapeHtml,
     getPaletteColor,
     HIGHLIGHT_COLOR,
     baseThemeOption,
@@ -240,16 +241,16 @@ export function buildSunburstOption(data, selection = {}, config = {}) {
             formatter: (params) => {
                 const d = params?.data
                 if (!d) return ''
-                const lines = [`<strong>${String(d.name ?? '')}</strong>`]
+                const lines = [`<strong>${escapeHtml(d.name)}</strong>`]
                 if (Array.isArray(d.value)) {
                     if (d.value[0] != null) {
-                        lines.push(`${sizeLabel}: ${d.value[0]}`)
+                        lines.push(`${escapeHtml(sizeLabel)}: ${escapeHtml(d.value[0])}`)
                     }
                     if (d.value[1] != null && colorLabel) {
-                        lines.push(`${colorLabel} (mean): ${d.value[1]}`)
+                        lines.push(`${escapeHtml(colorLabel)} (mean): ${escapeHtml(d.value[1])}`)
                     }
                 } else if (d.value != null) {
-                    lines.push(`${sizeLabel}: ${d.value}`)
+                    lines.push(`${escapeHtml(sizeLabel)}: ${escapeHtml(d.value)}`)
                 }
                 return lines.join('<br/>')
             },

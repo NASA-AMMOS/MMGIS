@@ -1,6 +1,7 @@
 import meta from './sankey.json'
 import { getProp } from '../../GraphDataAdapters.js'
 import {
+    escapeHtml,
     HIGHLIGHT_COLOR,
     baseThemeOption,
     toFiniteNumber,
@@ -169,10 +170,10 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
                 if (params?.dataType === 'edge') {
                     const src = stripStagePrefix(params.data?.source)
                     const tgt = stripStagePrefix(params.data?.target)
-                    return `<strong>${src} → ${tgt}</strong><br/>${valueField || 'Count'}: ${val} (${pct}%)`
+                    return `<strong>${escapeHtml(src)} → ${escapeHtml(tgt)}</strong><br/>${escapeHtml(valueField || 'Count')}: ${val} (${pct}%)`
                 }
                 const label = stripStagePrefix(params?.name)
-                return `<strong>${label}</strong><br/>${valueField || 'Count'}: ${val} (${pct}%)`
+                return `<strong>${escapeHtml(label)}</strong><br/>${escapeHtml(valueField || 'Count')}: ${val} (${pct}%)`
             },
         },
         series: [

@@ -346,7 +346,7 @@ test.describe('Viewer GraphConfig', () => {
 })
 
 test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => {
-    test('registers all 11 standalone graph types with metadata and builds valid options', () => {
+    test('registers all 9 standalone graph types with metadata and builds valid options', () => {
         const types = defaultGraphRegistry.listGraphTypes()
         const ids = types.map((t) => t.id)
         expect(ids).toEqual(
@@ -1248,4 +1248,39 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(switched.featureJoinKey).toBe('station_phylum')
         expect(switched.idField).toBe('phylum_col')
     })
+})
+
+test.describe('Viewer graph tooltips', () => {
+    const PAYLOAD = '<img src=x onerror="alert(1)">'
+    const rows = [
+        { featureId: 'f1', values: { cat: PAYLOAD, site: `${PAYLOAD}A`, name: PAYLOAD, x: 1, y: 2, t: '2024-01-01T00:00:00Z' } },
+        { featureId: 'f2', values: { cat: `${PAYLOAD}B`, site: `${PAYLOAD}C`, name: PAYLOAD, x: 2, y: 3, t: '2024-01-02T00:00:00Z' } },
+    ]
+    const data = { kind: 'table', rows }
+    const paramSets = [
+        { name: PAYLOAD, seriesName: PAYLOAD, marker: '', value: [PAYLOAD, PAYLOAD, PAYLOAD], data: { name: PAYLOAD, value: [PAYLOAD, PAYLOAD, PAYLOAD] }, axisValueLabel: PAYLOAD },
+        { name: PAYLOAD, dataType: 'edge', value: 1, data: { source: `0:${PAYLOAD}`, target: `1:${PAYLOAD}`, name: PAYLOAD, value: PAYLOAD } },
+    ]
+    const cases = {
+        scatter: { xField: 'x', yField: 'y', labelField: 'name', seriesField: 'cat', xLabel: PAYLOAD, yLabel: PAYLOAD },
+        line: { xField: 'x', yField: 'y', seriesField: 'cat', xLabel: PAYLOAD, yLabel: PAYLOAD },
+        parallel: { dimensions: [{ field: 'x', label: PAYLOAD }, 'y'], labelField: 'name' },
+        sunburst: { hierarchyFields: ['cat', 'site'], sizeLabel: PAYLOAD, colorLabel: PAYLOAD },
+        sankey: { stageFields: ['cat', 'site'], valueField: PAYLOAD },
+    }
+
+    for (const [chartType, config] of Object.entries(cases)) {
+        test(`${chartType} tooltip escapes data and config values`, () => {
+            const option = defaultGraphRegistry.buildOption(chartType, data, {}, config)
+            const formatter = option.tooltip?.formatter
+            expect(typeof formatter).toBe('function')
+            for (const params of paramSets) {
+                for (const input of [params, [params]]) {
+                    const html = String(formatter(input))
+                    expect(html).not.toContain('<img')
+                    expect(html).not.toContain('onerror="')
+                }
+            }
+        })
+    }
 })
