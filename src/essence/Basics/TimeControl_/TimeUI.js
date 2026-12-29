@@ -12,10 +12,18 @@ import L_ from '../Layers_/Layers_'
 import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
 import LayerInterface from '../Layers_/interface/LayerInterface'
 import {
+    DAY_MS,
     availabilityKeys,
     availabilityYears,
     mergeDays,
     createAvailabilityCache,
+    parseUtc,
+    clipSpans,
+    mergeSpans,
+    assignColorSlots,
+    middleTruncate,
+    coverageTip,
+    rowsAt,
 } from './TimeCoverage'
 import tippy from 'tippy.js'
 import Dropy from '../../../external/Dropy/dropy'
@@ -44,25 +52,44 @@ const MS = {
     decade: 315576000000,
 }
 
-// The years the coarse "which years have data" question covers, [from, to)
+// The years the timeline can show, [from, to), which are also the years the
+// coarse "which years have data" coverage question covers. Years outside it
+// (in the date pickers) are asked about one by one.
 const COVERAGE_YEARS_FROM = 1970
 const COVERAGE_YEARS_TO = 2070
+const TIMELINE_MIN_MS = Date.UTC(COVERAGE_YEARS_FROM, 0, 1)
+const TIMELINE_MAX_MS = Date.UTC(COVERAGE_YEARS_TO, 0, 1)
+
+// Coverage lanes. Their colors are the --coverage-1.. tokens in TimeUI.css
+// (CVD-safe, with a light-theme set); --coverage-more is the shared lane.
+const COVERAGE = {
+    paletteSize: 6,
+    // The lanes along the bottom of the timeline: at most this tall in all,
+    // so they stay out of the tick labels, at most laneMax px each, and at
+    // most `rows` of them, the last shared by the layers left over
+    timelineHeight: 16,
+    timelineLaneMax: 4,
+    timelineRows: 4,
+    // The same on the Year/Month/Day/Hour buttons
+    buttonHeight: 6,
+    buttonLaneMax: 3,
+    buttonRows: 3,
+    // A bar is at least this wide (% of its track), so one day still shows
+    // when zoomed out to decades
+    minTimelineBarPct: 0.15,
+    minButtonBarPct: 6,
+    // Lanes thinner than this draw approximate bars without the hatching
+    hatchMinPx: 3,
+    // Availability is per day: in a window shorter than this, data days are
+    // drawn as approximate, since which hours hold data is unknown
+    dayLevelBelowMs: 3 * DAY_MS,
+    // px per character of a lane name in the expanded panel (11px, 600)
+    nameCharPx: 6.2,
+    viewStorageKey: 'mmgisTimeUIExpandedView',
+}
 
 // Indicator lines that tools can add/remove on the timeline
 // Map<string, {id, groupId, color, time (ms timestamp)}>
-// Coverage lane colors, readable on the dark timeline. Yellow is left out because
-// it is the selected range's color.
-const COVERAGE_LANE_COLORS = [
-    '#56b4e9',
-    '#ef5350',
-    '#2dc8a0',
-    '#e07bb0',
-    '#7aa7ff',
-    '#eceff1',
-    '#b7d968',
-    '#c9a7ff',
-]
-
 const _indicators = new Map()
 
 const TimeUI = {
@@ -92,7 +119,8 @@ const TimeUI = {
     _timelineEndTimestamp: null,
     now: false,
     expanded: false,
-    // 'lanes' (named lanes) or 'dates' (the buttons, the default)
+    // 'lanes' (named lanes) or 'dates' (the buttons), as last chosen; see
+    // _expandedViewName
     _expandedView: null,
     numFrames: 24,
     durationIndex: 0,
@@ -227,9 +255,9 @@ const TimeUI = {
                     `</div>`,
                     `<div id="mmgisTimeUIExpandedContent">`,
                         `<div id="mmgisTimeUICoverage"></div>`,
-                        `<div id="mmgisTimeUIExpandedViews">`,
-                            `<div data-view="lanes" title="Layer coverage"><i class='mdi mdi-layers-outline mdi-18px'></i></div>`,
-                            `<div data-view="dates" title="Years, months, days and hours"><i class='mdi mdi-calendar-month-outline mdi-18px'></i></div>`,
+                        `<div id="mmgisTimeUIExpandedViews" role="group" aria-label="Expanded time view">`,
+                            `<button type="button" data-view="lanes" title="Layer coverage" aria-label="Layer coverage" aria-pressed="false"><i class='mdi mdi-layers-outline mdi-18px' aria-hidden="true"></i></button>`,
+                            `<button type="button" data-view="dates" title="Years, months, days and hours" aria-label="Years, months, days and hours" aria-pressed="false"><i class='mdi mdi-calendar-month-outline mdi-18px' aria-hidden="true"></i></button>`,
                         `</div>`,
                         `<div id="mmgisTimeUIYearsRow" class="mmgisTimeUIExpandedRow">`,
                             `<div id="mmgisTimeUIYearsRange" class="mmgisTimeUIExpandedRowRange"></div>`,
@@ -757,9 +785,13 @@ const TimeUI = {
         $('#mmgisTimeUITimelineInner').on('mouseleave', function () {
             $('#mmgisTimeUITimelineHover').css('opacity', 0)
         })
-        // The lanes sit under the timeline's pointer surface, so it names them
+        // The lanes sit under the timeline's pointer surface, so it says
+        // which layers have data at the pointer's time when it is over them
         $('#mmgisTimeUITimelineInner').on('mousemove', function (e) {
-            this.title = TimeUI._coverageLaneTipAt(e.clientY)
+            TimeUI._showCoverageTipAt(e.clientX, e.clientY)
+        })
+        $('#mmgisTimeUITimelineInner').on('mouseleave', function () {
+            TimeUI._coverageTippy?.hide()
         })
 
         // Time
@@ -1277,16 +1309,39 @@ const TimeUI = {
         $('#mmgisTimeUIFollowFeature').on('click', TimeUI.toggleFollowFeature)
         $('#mmgisTimeUIPresent').on('click', TimeUI.toggleTimeNow)
         $('#mmgisTimeUIExpand').on('click', TimeUI.toggleExpanded)
-        $('#mmgisTimeUIExpandedViews > div').on('click', function () {
+        $('#mmgisTimeUIExpandedViews > button').on('click', function () {
             TimeUI._expandedView = this.dataset.view
+            try {
+                localStorage.setItem(COVERAGE.viewStorageKey, this.dataset.view)
+            } catch (err) {
+                // Storage can be unavailable (private mode); the choice then
+                // lasts for this page only
+            }
             TimeUI._renderCoverageLanes()
         })
         // The labelled lanes are placed from the timeline's measured position
+        TimeUI._coverageResizeObserver?.disconnect()
+        TimeUI._coverageResizeObserver = null
         const coverageTimeline = document.getElementById('mmgisTimeUITimeline')
-        if (coverageTimeline != null && window.ResizeObserver)
-            new ResizeObserver(() => TimeUI._renderCoverageLanes()).observe(
-                coverageTimeline
+        if (coverageTimeline != null && window.ResizeObserver) {
+            TimeUI._coverageResizeObserver = new ResizeObserver(() =>
+                TimeUI._renderCoverageLanes()
             )
+            TimeUI._coverageResizeObserver.observe(coverageTimeline)
+        }
+        TimeUI._coverageTippy?.destroy()
+        TimeUI._coverageTippy = null
+        if (coverageTimeline != null)
+            TimeUI._coverageTippy = tippy(coverageTimeline, {
+                content: '',
+                allowHTML: true,
+                trigger: 'manual',
+                placement: 'top',
+                theme: 'blue',
+                arrow: false,
+                appendTo: document.body,
+                maxWidth: 360,
+            })
 
         TimeUI._remakeTimeSlider()
         TimeUI._setCurrentTime(true, savedEndDate)
@@ -2944,16 +2999,27 @@ const TimeUI = {
     _availability: createAvailabilityCache({
         onSettle: () => TimeUI._repaintPickerAvailability(),
     }),
+    // name -> color slot, kept across toggles (see assignColorSlots)
+    _coverageColorSlots: new Map(),
+    // Merged data days per layer and years, valid for one cache version
+    _coverageSpansMemo: new Map(),
+    _coverageSpansMemoVersion: -1,
+    _coverageSignature: null,
+    // The on, time-enabled layers, in layer order
+    _coverageLayers() {
+        return Object.keys(L_.layers.data).filter(
+            (name) =>
+                L_.layers.data[name]?.time?.enabled === true &&
+                L_.layers.on[name] === true
+        )
+    },
     // The layers whose data days the pickers mark: the same ones the timeline
     // histogram draws — on, time-enabled, and of a type that can say when its
     // data exists.
     _pickerAvailabilityLayers() {
-        return Object.keys(L_.layers.data).filter((name) => {
+        return TimeUI._coverageLayers().filter((name) => {
             const layerObj = L_.layers.data[name]
             return (
-                layerObj != null &&
-                layerObj.time?.enabled === true &&
-                L_.layers.on[name] === true &&
                 LayerTypeRegistry.providesTimeHistogram(layerObj.type) &&
                 LayerInterface.hasOp(
                     LayerTypeRegistry.get(layerObj.type)?.time,
@@ -2961,6 +3027,24 @@ const TimeUI = {
                 )
             )
         })
+    },
+    // 'lanes' or 'dates': the last choice, on this page or a past one
+    _expandedViewName() {
+        if (TimeUI._expandedView == null) {
+            let stored = null
+            try {
+                stored = localStorage.getItem(COVERAGE.viewStorageKey)
+            } catch (err) {
+                stored = null
+            }
+            TimeUI._expandedView = stored === 'lanes' ? 'lanes' : 'dates'
+        }
+        return TimeUI._expandedView
+    },
+    // Whether the layer may have data in UTC year `y`: the coarse answer says
+    // so for the years it covers, and years outside it are asked directly
+    _mayHaveDataIn(years, y) {
+        return y < COVERAGE_YEARS_FROM || y >= COVERAGE_YEARS_TO || years.has(y)
     },
     // The picker shows UTC wall time in local fields (see addOffset), so a
     // cell's local year/month/date are the UTC day it stands for.
@@ -2975,12 +3059,10 @@ const TimeUI = {
                 unit === 'month' ? monthKey : `${monthKey}-${pad(date.getDate())}`
             const layers = TimeUI._pickerAvailabilityLayers()
             for (let i = 0; i < layers.length; i++) {
-                // Only years the layer has data in are asked about (the
-                // coarse question covers 1970-2069; outside it, ask anyway)
-                if (y >= COVERAGE_YEARS_FROM && y < COVERAGE_YEARS_TO) {
-                    const years = TimeUI._coverageYearsFor(layers[i])
-                    if (!(years instanceof Set) || !years.has(y)) continue
-                }
+                // Only years the layer may have data in are asked about
+                const years = TimeUI._coverageYearsFor(layers[i])
+                if (!(years instanceof Set) || !TimeUI._mayHaveDataIn(years, y))
+                    continue
                 const known = TimeUI._pickerAvailabilityFor(layers[i], y)
                 if (known instanceof Set && known.has(cellKey)) {
                     classes.push('mmgisTimeUIHasData')
@@ -2989,33 +3071,43 @@ const TimeUI = {
             }
         }
     },
+    // Asks a layer's type when it has data in [startMs, endMs]. Items that
+    // straddle the window's edge count (ctx.overlap), so a STAC item running
+    // from December into January shows in both years.
+    _askAvailability(layerName, startMs, endMs, bins, purpose) {
+        const layerObj = L_.layers.data[layerName]
+        const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
+        const ctx = {
+            startTime: new Date(startMs).toISOString(),
+            endTime: new Date(endMs).toISOString(),
+            bins,
+            overlap: true,
+        }
+        return Promise.resolve(
+            LayerInterface.run(timeModule, 'availability', [layerObj, ctx])
+        ).catch((err) => {
+            console.warn(
+                `ERROR! time.availability failed for ${purpose} of ${layerName} /// ${
+                    err?.message || err
+                }`
+            )
+            throw err
+        })
+    },
     // The layer's data days and months in year `y` (UTC), undefined while
     // they are being asked, or null if asking failed; the open pickers
     // repaint when the answer lands. A whole year is one request, and is a
     // range the STAC time query still bins by day.
     _pickerAvailabilityFor(layerName, y) {
-        return TimeUI._availability.get(`${layerName}|${y}`, () => {
-            const layerObj = L_.layers.data[layerName]
-            const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
-            const ctx = {
-                startTime: new Date(Date.UTC(y, 0, 1)).toISOString(),
-                endTime: new Date(Date.UTC(y + 1, 0, 1)).toISOString(),
-                bins: 366,
-            }
-            return Promise.resolve(
-                LayerInterface.run(timeModule, 'availability', [layerObj, ctx])
-            ).then(
-                (times) => availabilityKeys(times, y),
-                (err) => {
-                    console.warn(
-                        `ERROR! time.availability failed for the date pickers on ${layerName} /// ${
-                            err?.message || err
-                        }`
-                    )
-                    throw err
-                }
-            )
-        })
+        return TimeUI._availability.get(`${layerName}|${y}`, () =>
+            TimeUI._askAvailability(
+                layerName,
+                Date.UTC(y, 0, 1),
+                Date.UTC(y + 1, 0, 1),
+                366,
+                'the data days'
+            ).then((times) => availabilityKeys(times, y))
+        )
     },
     // Redraw the day and month grids of whichever picker is open; coalesced so a burst of
     // answers (one per layer) repaints once.
@@ -3025,12 +3117,16 @@ const TimeUI = {
         requestAnimationFrame(() => {
             TimeUI._pickerRepaintQueued = false
             ;[TimeUI.startTempus, TimeUI.endTempus].forEach((tempus) => {
-                if (tempus?.display?.isVisible) {
+                // _update is tempus-dominus' own (private) redraw
+                if (
+                    tempus?.display?.isVisible &&
+                    typeof tempus.display._update === 'function'
+                ) {
                     tempus.display._update('date')
                     tempus.display._update('month')
                 }
             })
-            TimeUI._renderCoverageLanes()
+            TimeUI._renderCoverageLanesNow()
         })
     },
     // Which years a layer has data in: Set<number> once known, undefined while
@@ -3038,66 +3134,101 @@ const TimeUI = {
     // the day-resolution per-year queries are only made for years that hold
     // something.
     _coverageYearsFor(layerName) {
-        return TimeUI._availability.get(`${layerName}|years`, () => {
-            const layerObj = L_.layers.data[layerName]
-            const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
-            return Promise.resolve(
-                LayerInterface.run(timeModule, 'availability', [
-                    layerObj,
-                    {
-                        startTime: new Date(
-                            Date.UTC(COVERAGE_YEARS_FROM, 0, 1)
-                        ).toISOString(),
-                        endTime: new Date(
-                            Date.UTC(COVERAGE_YEARS_TO, 0, 1)
-                        ).toISOString(),
-                        bins: 100,
-                    },
-                ])
-            ).then(availabilityYears, (err) => {
-                console.warn(
-                    `ERROR! time.availability failed for the coverage lane of ${layerName} /// ${
-                        err?.message || err
-                    }`
-                )
-                throw err
-            })
-        })
+        return TimeUI._availability.get(`${layerName}|years`, () =>
+            TimeUI._askAvailability(
+                layerName,
+                TIMELINE_MIN_MS,
+                TIMELINE_MAX_MS,
+                COVERAGE_YEARS_TO - COVERAGE_YEARS_FROM,
+                'the coverage years'
+            ).then(availabilityYears)
+        )
     },
-    // A layer's real data days inside [startMs, endMs] as merged [a, b) spans,
-    // plus how many days; undefined until the answers are in, null if one
-    // failed. With no window (startMs null, as on mobile, which has no
-    // timeline), only whether the layer has data at all.
+    // A layer's real data days inside [startMs, endMs] as merged [a, b)
+    // spans, plus how many days that is; undefined until the answers are in,
+    // null if one failed. `hasData` says whether the layer has data at all.
+    // With no window (startMs null, as on mobile, which has no timeline),
+    // only `hasData`.
     _coverageSpansFor(layerName, startMs, endMs) {
         const years = TimeUI._coverageYearsFor(layerName)
         if (years == null) return years
         if (startMs == null)
             return { spans: [], days: 0, hasData: years.size > 0 }
 
-        const keySets = []
-        let pending = false
-        let failed = false
-        const y1 = new Date(endMs).getUTCFullYear()
-        for (let y = new Date(startMs).getUTCFullYear(); y <= y1; y++) {
-            if (!years.has(y)) continue
-            const known = TimeUI._pickerAvailabilityFor(layerName, y)
-            if (known === undefined) pending = true
-            else if (known === null) failed = true
-            else keySets.push(known)
+        const version = TimeUI._availability.version
+        if (TimeUI._coverageSpansMemoVersion !== version) {
+            TimeUI._coverageSpansMemo.clear()
+            TimeUI._coverageSpansMemoVersion = version
         }
-        if (pending) return undefined
-        if (failed) return null
-        return { ...mergeDays(keySets), hasData: years.size > 0 }
+        const y0 = new Date(startMs).getUTCFullYear()
+        const y1 = new Date(endMs).getUTCFullYear()
+        const memoKey = `${layerName}|${y0}|${y1}`
+        let merged = TimeUI._coverageSpansMemo.get(memoKey)
+        if (merged == null) {
+            const keySets = []
+            let pending = false
+            let failed = false
+            for (let y = y0; y <= y1; y++) {
+                if (!TimeUI._mayHaveDataIn(years, y)) continue
+                const known = TimeUI._pickerAvailabilityFor(layerName, y)
+                if (known === undefined) pending = true
+                else if (known === null) failed = true
+                else keySets.push(known)
+            }
+            if (pending) return undefined
+            if (failed) return null
+            merged = mergeDays(keySets).spans
+            // Asking may have stored an answer (and moved the version on)
+            if (TimeUI._availability.version === version)
+                TimeUI._coverageSpansMemo.set(memoKey, merged)
+        }
+        return {
+            ...clipSpans(merged, startMs, endMs),
+            hasData: years.size > 0 || merged.length > 0,
+        }
     },
-    // One lane per on, time-enabled layer along the bottom of the timeline, as
-    // in mmgis-lite: solid where the layer really has data, dim and hatched for
-    // a configured dataStartTime/dataEndTime that is only an advertised range.
+    // Lanes are drawn on the next frame, so a burst of zoom, pan and resize
+    // events draws once
     _renderCoverageLanes() {
+        if (TimeUI._coverageRenderQueued) return
+        TimeUI._coverageRenderQueued = true
+        requestAnimationFrame(() => {
+            TimeUI._coverageRenderQueued = false
+            TimeUI._renderCoverageLanesNow()
+        })
+    },
+    // One lane per on, time-enabled layer along the bottom of the timeline:
+    // solid where the layer really has data, dim and hatched for a configured
+    // dataStartTime/dataEndTime that is only an advertised range. Also the
+    // expanded panel's labelled lanes and the Year/Month/Day/Hour buttons'
+    // strips, whichever is showing. Nothing is redrawn when nothing it
+    // depends on changed.
+    _renderCoverageLanesNow() {
         const container = document.getElementById('mmgisTimeUITimelineLanes')
+        const content = document.getElementById('mmgisTimeUIExpandedContent')
+        const timeline = document.getElementById('mmgisTimeUITimeline')
         const t0 = TimeUI._timelineStartTimestamp
         const t1 = TimeUI._timelineEndTimestamp
         const hasTimeline =
             container != null && t0 != null && t1 != null && t1 > t0
+        const isMobile = _getUIStore().getState().isMobile === true
+        const expanded = content?.classList.contains('show') === true
+        const view = TimeUI._expandedViewName()
+
+        const signature = [
+            hasTimeline ? `${t0}-${t1}` : '',
+            TimeUI._availability.version,
+            TimeUI._coverageLayers()
+                .map((name) => L_.layers.data[name].display_name || name)
+                .join('\n'),
+            expanded,
+            view,
+            TimeUI._endTimestamp,
+            timeline?.getBoundingClientRect().width,
+            document.documentElement.dataset.themeTone,
+        ].join('|')
+        if (signature === TimeUI._coverageSignature) return
+        TimeUI._coverageSignature = signature
 
         // The rows are worked out even with no timeline (mobile), since the
         // Year/Month/Day/Hour buttons draw them too
@@ -3105,73 +3236,129 @@ const TimeUI = {
             ? TimeUI._coverageRowsFor(t0, t1)
             : TimeUI._coverageRowsFor(null, null)
         TimeUI._coverageRows = rows
-        if (!hasTimeline) {
-            TimeUI._paintButtonLanes()
-            return
+        if (hasTimeline) TimeUI._drawTimelineLanes(container, rows, t0, t1)
+
+        if (content != null) {
+            content.classList.toggle('coverageView', view === 'lanes')
+            $('#mmgisTimeUIExpandedViews > button').each(function () {
+                const on = this.dataset.view === view
+                this.classList.toggle('active', on)
+                this.setAttribute('aria-pressed', on ? 'true' : 'false')
+            })
         }
-        TimeUI._drawTimelineLanes(container, rows, t0, t1)
+        if (isMobile || (expanded && view === 'dates'))
+            TimeUI._paintButtonLanes()
+        if (hasTimeline && expanded && view === 'lanes')
+            TimeUI._renderLabelledLanes(rows, t0, t1)
     },
-    // The on, time-enabled layers' lanes: real data spans in [t0, t1] where
-    // the layer's type can say when it has data, else its configured
-    // dataStartTime/dataEndTime as an approximate span. A layer whose answer
-    // is still on its way is left out until it lands.
+    // The on, time-enabled layers' lanes, in layer order: real data spans in
+    // [t0, t1] where the layer's type can say when it has data, else its
+    // configured dataStartTime/dataEndTime as an approximate span, else an
+    // empty lane that says so. A layer whose answer is still on its way is
+    // left out until it lands (`rows.pending` counts them).
     _coverageRowsFor(t0, t1) {
         const exact = new Set(TimeUI._pickerAvailabilityLayers())
+        const names = TimeUI._coverageLayers()
+        const slots = assignColorSlots(
+            names,
+            TimeUI._coverageColorSlots,
+            COVERAGE.paletteSize
+        )
         const rows = []
-        // Colored by position among all time-enabled layers, so a layer keeps
-        // its color while others are toggled
-        let colorIndex = -1
-        Object.keys(L_.layers.data).forEach((name) => {
+        let pending = 0
+        names.forEach((name) => {
             const layerObj = L_.layers.data[name]
-            if (layerObj?.time?.enabled !== true) return
-            colorIndex++
-            if (L_.layers.on[name] !== true) return
-            const color =
-                COVERAGE_LANE_COLORS[colorIndex % COVERAGE_LANE_COLORS.length]
-            const label = layerObj.display_name || name
-            const coverage = exact.has(name)
-                ? TimeUI._coverageSpansFor(name, t0, t1)
-                : null
-            if (exact.has(name) && coverage === undefined) return
-            if (coverage?.hasData) {
-                rows.push({
-                    name,
-                    label,
-                    color,
-                    spans: coverage.spans,
-                    days: coverage.days,
-                })
-                return
+            const row = {
+                name,
+                label: layerObj.display_name || name,
+                color: `var(--coverage-${slots.get(name) + 1})`,
+                kind: 'exact',
+                spans: [],
+                approxSpans: [],
+                days: 0,
             }
-            const a = Date.parse(layerObj.time.dataStartTime)
-            const b = Date.parse(layerObj.time.dataEndTime)
-            if (!isNaN(a) && !isNaN(b) && b > a)
-                rows.push({ name, label, color, spans: [[a, b]], approx: true })
+            if (exact.has(name)) {
+                const coverage = TimeUI._coverageSpansFor(name, t0, t1)
+                if (coverage === undefined) {
+                    pending++
+                    return
+                }
+                if (coverage?.hasData) {
+                    row.spans = coverage.spans
+                    row.days = coverage.days
+                    rows.push(row)
+                    return
+                }
+                if (coverage === null) row.failed = true
+            }
+            const a = parseUtc(layerObj.time.dataStartTime)
+            const b = parseUtc(layerObj.time.dataEndTime)
+            if (!isNaN(a) && !isNaN(b) && b > a) {
+                row.kind = 'approx'
+                row.approxSpans = [[a, b]]
+            } else if (!exact.has(name)) row.kind = 'unknown'
+            rows.push(row)
         })
+        rows.pending = pending
         return rows
     },
-    _drawTimelineLanes(container, rows, t0, t1) {
-        // 4px lanes, thinning so a long layer list stays out of the tick labels
-        const laneHeight = rows.length
-            ? Math.max(1, Math.min(4, 16 / rows.length))
-            : 0
-        TimeUI._coverageLaneHeight = laneHeight
-        container.style.height = `${rows.length * laneHeight}px`
+    // At most `max` rows: past that, the last one is shared by the rest
+    _collapseCoverageRows(rows, max) {
+        if (rows.length <= max) return rows
+        const rest = rows.slice(max - 1)
+        return [
+            ...rows.slice(0, max - 1),
+            {
+                name: null,
+                kind: 'more',
+                label: `${rest.length} more layers`,
+                color: 'var(--coverage-more)',
+                spans: mergeSpans(rest.map((r) => r.spans)),
+                approxSpans: mergeSpans(rest.map((r) => r.approxSpans)),
+                members: rest,
+            },
+        ]
+    },
+    // The bars of a row across [t0, t1]: approximate ones first, so real data
+    // is drawn over them. `allApprox` draws real data as approximate too.
+    _coverageBars(row, t0, t1, minPct, allApprox) {
         const pct = (ms) => ((ms - t0) / (t1 - t0)) * 100
-        const barsFor = (row) =>
-            row.spans
+        const bars = (spans, approx) =>
+            spans
                 .filter(([a, b]) => b > t0 && a < t1)
                 .map(([a, b]) => {
                     const left = Math.max(0, pct(a))
-                    const width = Math.max(0.15, Math.min(100, pct(b)) - left)
+                    const width = Math.max(minPct, Math.min(100, pct(b)) - left)
                     return `<div class="${
-                        row.approx ? 'approx' : ''
-                    }" style="left:${left.toFixed(3)}%;width:${width.toFixed(
+                        approx ? 'approx' : ''
+                    }" style="left:${Math.min(left, 100 - width).toFixed(
                         3
-                    )}%"></div>`
+                    )}%;width:${width.toFixed(3)}%"></div>`
                 })
                 .join('')
-        container.innerHTML = rows
+        return bars(row.approxSpans, true) + bars(row.spans, allApprox)
+    },
+    _drawTimelineLanes(container, rows, t0, t1) {
+        const shown = TimeUI._collapseCoverageRows(rows, COVERAGE.timelineRows)
+        const laneHeight = shown.length
+            ? Math.max(
+                  1,
+                  Math.min(
+                      COVERAGE.timelineLaneMax,
+                      COVERAGE.timelineHeight / shown.length
+                  )
+              )
+            : 0
+        const dayLevel = t1 - t0 < COVERAGE.dayLevelBelowMs
+        TimeUI._timelineLaneRows = shown
+        TimeUI._timelineLaneHeight = laneHeight
+        TimeUI._timelineDayLevel = dayLevel
+        container.style.height = `${shown.length * laneHeight}px`
+        container.classList.toggle(
+            'thin',
+            laneHeight - 1 < COVERAGE.hatchMinPx
+        )
+        container.innerHTML = shown
             .map(
                 (row, i) =>
                     `<div class="mmgisTimeUILane" style="--lane-color:${
@@ -3179,16 +3366,81 @@ const TimeUI = {
                     };top:${i * laneHeight}px;height:${Math.max(
                         1,
                         laneHeight - 1
-                    )}px">${barsFor(row)}</div>`
+                    )}px">${TimeUI._coverageBars(
+                        row,
+                        t0,
+                        t1,
+                        COVERAGE.minTimelineBarPct,
+                        dayLevel
+                    )}</div>`
             )
             .join('')
-        TimeUI._paintButtonLanes()
-        TimeUI._renderLabelledLanes(rows, barsFor)
+    },
+    // Which layers have data at the pointer's time, while it is over the
+    // timeline's lanes
+    _showCoverageTipAt(clientX, clientY) {
+        const tip = TimeUI._coverageTippy
+        const container = document.getElementById('mmgisTimeUITimelineLanes')
+        const rows = TimeUI._timelineLaneRows
+        const t0 = TimeUI._timelineStartTimestamp
+        const t1 = TimeUI._timelineEndTimestamp
+        if (tip == null) return
+        if (container == null || !rows?.length || t0 == null || t1 == null) {
+            tip.hide()
+            return
+        }
+        const rect = container.getBoundingClientRect()
+        // A little above the lanes counts, since they are thin
+        if (
+            clientY < rect.top - 4 ||
+            clientY > rect.bottom ||
+            clientX < rect.left ||
+            clientX > rect.right ||
+            rect.width === 0
+        ) {
+            tip.hide()
+            return
+        }
+        const ms = t0 + ((clientX - rect.left) / rect.width) * (t1 - t0)
+        const esc = F_.escapeHtml
+        const state = {
+            data: TimeUI._timelineDayLevel ? 'data that day' : 'data',
+            approx: 'advertised range',
+            none: 'no data',
+        }
+        const at = new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
+        // Placed above the lanes at the pointer
+        tip.setProps({
+            getReferenceClientRect: () => ({
+                width: 0,
+                height: 0,
+                top: rect.top,
+                bottom: rect.top,
+                left: clientX,
+                right: clientX,
+                x: clientX,
+                y: rect.top,
+            }),
+        })
+        tip.setContent(
+            [
+                `<div class="mmgisTimeUICoverageTip">`,
+                `<div class="mmgisTimeUICoverageTipTime">${at} UTC</div>`,
+                ...rowsAt(rows, ms).map(
+                    ({ row, state: s }) =>
+                        `<div class="${s}"><span style="background:${
+                            row.color
+                        }"></span>${esc(row.label)} · ${state[s]}</div>`
+                ),
+                `</div>`,
+            ].join('')
+        )
+        tip.show()
     },
     // Draws each layer's lane across the Year, Month, Day and Hour buttons, in
     // a fixed slot per layer so a lane continues from one button to the next.
-    // Availability is day-resolution, so Hour marks are hatched: the day has
-    // data, but which hours is unknown.
+    // Availability is day-resolution, so the Hour buttons only show
+    // advertised ranges: a data day says nothing about its hours.
     _paintButtonLanes() {
         // Before the first lane render (as on mobile, opening the dates)
         if (TimeUI._coverageRows == null)
@@ -3211,58 +3463,80 @@ const TimeUI = {
         const lastYear = parseInt(yearButtons.last().attr('data-year'))
         const from = Date.UTC(Math.min(firstYear, y), 0, 1)
         const to = Date.UTC(Math.max(lastYear, y) + 1, 0, 1)
-        const layers = rows.map((row) => ({
-            ...row,
-            all: row.approx
-                ? row.spans
-                : TimeUI._coverageSpansFor(row.name, from, to - 1)?.spans || [],
-        }))
-        const laneHeight = Math.max(1, Math.min(3, 6 / (layers.length || 1)))
+        const layers = TimeUI._collapseCoverageRows(
+            rows.map((row) =>
+                row.kind !== 'exact'
+                    ? row
+                    : {
+                          ...row,
+                          spans:
+                              TimeUI._coverageSpansFor(row.name, from, to - 1)
+                                  ?.spans || [],
+                      }
+            ),
+            COVERAGE.buttonRows
+        )
+        const laneHeight = Math.max(
+            1,
+            Math.min(
+                COVERAGE.buttonLaneMax,
+                COVERAGE.buttonHeight / (layers.length || 1)
+            )
+        )
+        // The layers named in a button's tooltip, a shared lane's one by one
+        const members = layers.flatMap((layer) =>
+            layer.kind === 'more' ? layer.members : [layer]
+        )
+        const overlapping = (spans, a, b) =>
+            (spans || []).some(([s, e]) => e > a && s < b)
 
-        const paint = (selector, attr, periodOf, dayLevel) => {
+        const paint = (selector, attr, periodOf, hourLevel) => {
             $(selector)
                 .find(`[${attr}]`)
                 .each(function () {
                     this.querySelector('.mmgisTimeUIItemLanes')?.remove()
-                    this.removeAttribute('title')
+                    // Only a title this put there is taken away
+                    if (this.dataset.coverageTitle != null) {
+                        this.removeAttribute('title')
+                        delete this.dataset.coverageTitle
+                    }
                     const [a, b] = periodOf(parseInt(this.getAttribute(attr)))
-                    const hits = []
-                    const strips = layers.map((layer) => {
-                        const overlaps = layer.all.filter(
-                            ([s, e]) => e > a && s < b
-                        )
-                        if (overlaps.length) hits.push(layer.label)
-                        const cls = layer.approx || dayLevel ? 'approx' : ''
-                        const segments = overlaps
-                            .map(([s, e]) => {
-                                const left =
-                                    ((Math.max(s, a) - a) / (b - a)) * 100
-                                const width = Math.max(
-                                    6,
-                                    ((Math.min(e, b) - Math.max(s, a)) /
-                                        (b - a)) *
-                                        100
-                                )
-                                return `<div class="${cls}" style="left:${Math.min(
-                                    left,
-                                    100 - width
-                                ).toFixed(2)}%;width:${width.toFixed(
-                                    2
-                                )}%"></div>`
-                            })
-                            .join('')
-                        return `<div class="mmgisTimeUILane" style="--lane-color:${layer.color};position:relative;height:${laneHeight}px">${segments}</div>`
+                    const shown = (layer) => ({
+                        spans: hourLevel ? [] : layer.spans,
+                        approxSpans: layer.approxSpans,
                     })
+                    const hits = members
+                        .map((layer) => {
+                            const s = shown(layer)
+                            if (overlapping(s.spans, a, b)) return layer.label
+                            if (overlapping(s.approxSpans, a, b))
+                                return `${layer.label} (advertised range)`
+                            return null
+                        })
+                        .filter((hit) => hit != null)
                     if (!hits.length) return
+                    const strips = layers.map(
+                        (layer) =>
+                            `<div class="mmgisTimeUILane" style="--lane-color:${
+                                layer.color
+                            };position:relative;height:${laneHeight}px">${TimeUI._coverageBars(
+                                shown(layer),
+                                a,
+                                b,
+                                COVERAGE.minButtonBarPct,
+                                false
+                            )}</div>`
+                    )
                     this.insertAdjacentHTML(
                         'beforeend',
                         `<div class="mmgisTimeUIItemLanes">${strips.join(
                             ''
                         )}</div>`
                     )
-                    this.title = `${hits.join('\n')}${
-                        dayLevel ? '\n(data on this day, hour not known)' : ''
-                    }`
+                    if (this.getAttribute('title') == null) {
+                        this.title = hits.join('\n')
+                        this.dataset.coverageTitle = ''
+                    }
                 })
         }
         paint('#mmgisTimeUIYearsContainer', 'data-year', (v) => [
@@ -3286,75 +3560,55 @@ const TimeUI = {
     },
     // The expanded panel's lanes: same bars, tall enough to carry the layer's
     // name, which sits left of the track so the track stays under the timeline.
-    _renderLabelledLanes(rows, barsFor) {
+    _renderLabelledLanes(rows, t0, t1) {
         const content = document.getElementById('mmgisTimeUIExpandedContent')
         const panel = document.getElementById('mmgisTimeUICoverage')
         const timeline = document.getElementById('mmgisTimeUITimeline')
         if (content == null || panel == null || timeline == null) return
 
-        const view = TimeUI._expandedView || 'dates'
-        content.classList.toggle('coverageView', view === 'lanes')
-        $('#mmgisTimeUIExpandedViews > div').each(function () {
-            this.classList.toggle('active', this.dataset.view === view)
-        })
-        if (view !== 'lanes' || !content.classList.contains('show')) return
-
         const contentRect = content.getBoundingClientRect()
         const timelineRect = timeline.getBoundingClientRect()
-        panel.style.setProperty(
-            '--track-left',
-            `${timelineRect.left - contentRect.left}px`
-        )
+        const trackLeft = timelineRect.left - contentRect.left
+        panel.style.setProperty('--track-left', `${trackLeft}px`)
         panel.style.setProperty('--track-width', `${timelineRect.width}px`)
 
-        const esc = (text) =>
-            String(text).replace(
-                /[&<>"]/g,
-                (c) =>
-                    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])
-            )
-        panel.innerHTML = rows.length
-            ? rows
-                  .map(
-                      (row) =>
-                          `<div class="mmgisTimeUICoverageRow" style="--lane-color:${
-                              row.color
-                          }" title="${esc(
-                              TimeUI._coverageTip(row)
-                          )}"><div class="mmgisTimeUICoverageName">${esc(
-                              row.label
-                          )}</div><div class="mmgisTimeUILane">${barsFor(
-                              row
-                          )}</div></div>`
-                  )
-                  .join('')
-            : `<div class="mmgisTimeUICoverageEmpty">Turn on a time-enabled layer to see its coverage</div>`
-    },
-    // The tooltip for whichever lane is under the pointer, or '' off the lanes.
-    _coverageLaneTipAt(clientY) {
-        const container = document.getElementById('mmgisTimeUITimelineLanes')
-        const rows = TimeUI._coverageRows
-        if (container == null || !rows?.length) return ''
-        const y = clientY - container.getBoundingClientRect().top
-        if (y < 0) return ''
-        const row = rows[Math.floor(y / TimeUI._coverageLaneHeight)]
-        return row == null ? '' : TimeUI._coverageTip(row)
-    },
-    _coverageTip(row) {
-        if (row.approx) {
-            const day = (ms) => new Date(ms).toISOString().slice(0, 10)
-            return `${row.label} · ${day(row.spans[0][0])} → ${day(
-                row.spans[0][1]
-            )} · advertised range, exact dates unknown`
+        const esc = F_.escapeHtml
+        const dayLevel = t1 - t0 < COVERAGE.dayLevelBelowMs
+        // Room for the name: the space left of the track, less the swatch
+        const maxChars = Math.max(
+            4,
+            Math.floor((trackLeft - 30) / COVERAGE.nameCharPx)
+        )
+        const legend = `<div class="mmgisTimeUICoverageLegend"><span class="solid"></span>data<span class="approx"></span>advertised range or ${
+            dayLevel ? 'day resolution' : 'approximate'
+        }<span class="note">Times UTC · any location</span></div>`
+        if (rows.length) {
+            panel.innerHTML =
+                rows
+                    .map(
+                        (row) =>
+                            `<div class="mmgisTimeUICoverageRow ${
+                                row.kind
+                            }" style="--lane-color:${row.color}" title="${esc(
+                                coverageTip(row, { dayLevel })
+                            )}"><div class="mmgisTimeUICoverageName"><span class="swatch"></span>${esc(
+                                middleTruncate(row.label, maxChars)
+                            )}</div><div class="mmgisTimeUILane">${TimeUI._coverageBars(
+                                row,
+                                t0,
+                                t1,
+                                COVERAGE.minTimelineBarPct,
+                                dayLevel
+                            )}</div></div>`
+                    )
+                    .join('') + legend
+            return
         }
-        if (!row.spans.length) return `${row.label} · no data in this window`
-        const day = (ms) => new Date(ms).toISOString().slice(0, 10)
-        const gaps = row.spans.length - 1
-        return `${row.label} · ${day(row.spans[0][0])} → ${day(
-            row.spans[gaps][1] - MS.day
-        )} · ${row.days} day${row.days === 1 ? '' : 's'}${
-            gaps ? ` · ${gaps} gap${gaps === 1 ? '' : 's'}` : ''
-        }`
+        panel.innerHTML = `<div class="mmgisTimeUICoverageEmpty">${
+            rows.pending
+                ? 'Loading coverage…'
+                : 'Turn on a time-enabled layer to see its coverage'
+        }</div>`
     },
     _refreshHistogramDebounced(delay = 3000) {
         clearTimeout(TimeUI._histogramRefreshTimeout)
@@ -3858,8 +4112,8 @@ const TimeUI = {
 
         if (e == null || s == null) return
 
-        s = Math.max(s - 0, 0) // Year 1970
-        e = Math.min(e - 0, 3155788800000) // Year 2070
+        s = Math.max(s - 0, TIMELINE_MIN_MS)
+        e = Math.min(e - 0, TIMELINE_MAX_MS)
 
         TimeUI._timelineStartTimestamp = parseInt(s)
         TimeUI._timelineEndTimestamp = parseInt(e)

@@ -80,7 +80,9 @@ export function mergeDays(keySets) {
  * - `forget(prefix)` drops every answer whose key starts with `prefix`; an
  *   answer still being asked for such a key is discarded when it lands.
  * - At most `maxConcurrent` asks run at once; the rest wait their turn.
- * `onSettle(key)` runs after each answer or failure is stored.
+ * `onSettle(key)` runs after each answer or failure is stored. `version`
+ * changes whenever an answer is stored or forgotten, so work derived from
+ * the answers can be kept until it does.
  */
 export function createAvailabilityCache({
     maxConcurrent = 4,
@@ -93,6 +95,7 @@ export function createAvailabilityCache({
     const entries = new Map()
     const queue = []
     let running = 0
+    let version = 0
 
     const done = () => {
         running--
@@ -129,6 +132,7 @@ export function createAvailabilityCache({
             }
         } else next.value = result.value
         entries.set(key, next)
+        version++
         onSettle(key)
     }
 
@@ -140,6 +144,9 @@ export function createAvailabilityCache({
     }
 
     return {
+        get version() {
+            return version
+        },
         get(key, ask) {
             const entry = entries.get(key)
             if (entry == null) {
@@ -163,6 +170,153 @@ export function createAvailabilityCache({
             ;[...entries.keys()].forEach((key) => {
                 if (key.startsWith(prefix)) entries.delete(key)
             })
+            version++
         },
     }
+}
+
+/**
+ * A configured time (`dataStartTime`, `dataEndTime`) in ms. One that names no
+ * zone is UTC, as everywhere else in the Time UI, rather than the browser's
+ * local time. NaN if it isn't a time.
+ */
+export function parseUtc(value) {
+    if (value == null || value === '') return NaN
+    if (value instanceof Date) return value.getTime()
+    if (typeof value === 'number') return value
+    const text = String(value).trim()
+    const local =
+        /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/.exec(
+            text
+        )
+    if (local) return Date.parse(`${local[1]}T${local[2] || '00:00:00'}Z`)
+    return Date.parse(text)
+}
+
+/**
+ * Day spans (from mergeDays) cut to the days that [startMs, endMs] touches,
+ * and how many days that leaves, so a lane's counts are about the window
+ * shown rather than the whole years asked about.
+ */
+export function clipSpans(spans, startMs, endMs) {
+    const a = Math.floor(startMs / DAY_MS) * DAY_MS
+    let b = Math.ceil(endMs / DAY_MS) * DAY_MS
+    if (b <= a) b = a + DAY_MS
+    const out = []
+    let days = 0
+    spans.forEach(([s, e]) => {
+        const from = Math.max(s, a)
+        const to = Math.min(e, b)
+        if (to <= from) return
+        out.push([from, to])
+        days += Math.round((to - from) / DAY_MS)
+    })
+    return { spans: out, days }
+}
+
+/** The union of lists of [start, end) spans, as sorted, merged spans. */
+export function mergeSpans(spanLists) {
+    const all = []
+    spanLists.forEach((spans) => (spans || []).forEach((s) => all.push(s)))
+    all.sort((x, y) => x[0] - y[0])
+    const out = []
+    all.forEach(([s, e]) => {
+        const last = out[out.length - 1]
+        if (last != null && s <= last[1]) last[1] = Math.max(last[1], e)
+        else out.push([s, e])
+    })
+    return out
+}
+
+/**
+ * A color slot (0 to size - 1) for each of `names`, the on layers in order.
+ * `remembered` (name -> slot, updated in place) keeps a layer's color while
+ * others are toggled and when it is turned off and on again, unless an on
+ * layer took it meanwhile. A new layer takes the least used slot, so on
+ * layers only share a color once there are more of them than slots.
+ */
+export function assignColorSlots(names, remembered, size) {
+    const assigned = new Map()
+    const use = new Array(size).fill(0)
+    names.forEach((name) => {
+        const slot = remembered.get(name)
+        if (slot != null && slot < size && use[slot] === 0) {
+            assigned.set(name, slot)
+            use[slot]++
+        }
+    })
+    names.forEach((name) => {
+        if (assigned.has(name)) return
+        let best = 0
+        for (let i = 1; i < size; i++) if (use[i] < use[best]) best = i
+        assigned.set(name, best)
+        use[best]++
+        remembered.set(name, best)
+    })
+    return assigned
+}
+
+/** `text` cut in the middle to at most `max` characters. */
+export function middleTruncate(text, max) {
+    const s = String(text)
+    if (s.length <= max) return s
+    if (max < 3) return s.slice(0, max)
+    const head = Math.ceil((max - 1) / 2)
+    const tail = Math.floor((max - 1) / 2)
+    return `${s.slice(0, head)}\u2026${s.slice(s.length - tail)}`
+}
+
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10)
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/**
+ * A lane's tooltip. A row is `{ label, kind, spans, approxSpans, days,
+ * failed?, members? }`: kind 'exact' (real data days), 'approx' (only an
+ * advertised dataStartTime/dataEndTime), 'unknown' (neither), or 'more' (the
+ * layers that didn't get a lane of their own, in `members`). `dayLevel` says
+ * the window is short enough that whole data days are drawn as approximate.
+ */
+export function coverageTip(row, { dayLevel = false } = {}) {
+    if (row.kind === 'more')
+        return row.members.map((m) => coverageTip(m, { dayLevel })).join('\n')
+    if (row.kind === 'approx') {
+        const [a, b] = row.approxSpans[0]
+        return `${row.label} · ${isoDay(a)} → ${isoDay(
+            b
+        )} UTC · advertised range, exact dates unknown${
+            row.failed ? ' (its data days could not be fetched; retrying)' : ''
+        }`
+    }
+    if (row.kind === 'unknown')
+        return `${row.label} · no coverage information (no data range configured)`
+    if (row.failed)
+        return `${row.label} · coverage could not be fetched; retrying`
+    if (!row.spans.length) return `${row.label} · no data in this window`
+    const gaps = row.spans.length - 1
+    return `${row.label} · ${isoDay(row.spans[0][0])} → ${isoDay(
+        row.spans[gaps][1] - DAY_MS
+    )} UTC · ${plural(row.days, 'day')}${
+        gaps ? ` · ${plural(gaps, 'gap')}` : ''
+    }${dayLevel ? ' · day resolution' : ''}`
+}
+
+/**
+ * For each row (members of a 'more' row in its place), whether it has data
+ * at `ms`: 'data', 'approx' (inside an advertised range only) or 'none'.
+ */
+export function rowsAt(rows, ms) {
+    const inside = (spans) => (spans || []).some(([s, e]) => ms >= s && ms < e)
+    const out = []
+    rows.forEach((row) => {
+        if (row.kind === 'more') return out.push(...rowsAt(row.members, ms))
+        out.push({
+            row,
+            state: inside(row.spans)
+                ? 'data'
+                : inside(row.approxSpans)
+                ? 'approx'
+                : 'none',
+        })
+    })
+    return out
 }

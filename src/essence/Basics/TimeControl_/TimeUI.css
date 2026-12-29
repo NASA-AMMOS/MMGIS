@@ -649,14 +649,35 @@
     font-weight: bold;
 }
 
-/* Start/End pickers: a day or month that at least one on, time-enabled layer has data
-   for (from its type's time.availability). Same dot-under-the-day mark as
-   mmgis-lite's calendar, plus a light tint so the days read at a glance. */
+/* Coverage lane colors: Okabe-Ito, which stays distinguishable with color
+   vision deficiencies, less its yellow (the selected range's color). Each is
+   at least 3:1 against the theme's surface; light themes get darker shades.
+   --coverage-more is the lane the layers past the first few share. */
+:root {
+    --coverage-1: #56b4e9;
+    --coverage-2: #e69f00;
+    --coverage-3: #009e73;
+    --coverage-4: #d55e00;
+    --coverage-5: #cc79a7;
+    --coverage-6: #0072b2;
+    --coverage-more: #c8ccd0;
+}
+html[data-theme-tone='light'] {
+    --coverage-1: #2f8ac4;
+    --coverage-2: #a87400;
+    --coverage-3: #009e73;
+    --coverage-4: #d55e00;
+    --coverage-5: #b8608f;
+    --coverage-6: #0072b2;
+    --coverage-more: #4a4f54;
+}
+
+/* Start/End pickers: a day or month that at least one on, time-enabled layer
+   has data for (from its type's time.availability): a dot under the day, in
+   the cell's own text color so it never reads as part of the selection. */
 .tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData:not(.no-highlight),
 .tempus-dominus-widget .date-container-months div.mmgisTimeUIHasData:not(.no-highlight) {
     position: relative;
-    background: color-mix(in srgb, var(--color-c) 18%, transparent);
-    color: var(--color-f);
     font-weight: bold;
 }
 .tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData:not(.no-highlight)::after,
@@ -670,26 +691,24 @@
     height: 4px !important;
     margin-left: -2px;
     border-radius: 50%;
-    background: var(--color-c);
-}
-.tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData.active:not(.no-highlight)::after,
-.tempus-dominus-widget .date-container-months div.mmgisTimeUIHasData.active:not(.no-highlight)::after {
-    background: var(--color-f);
+    background: currentColor;
 }
 .tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData.old:not(.no-highlight),
 .tempus-dominus-widget .date-container-days div.mmgisTimeUIHasData.new:not(.no-highlight) {
     opacity: 0.6;
 }
 
-/* Per-layer coverage lanes along the bottom of the timeline (as in mmgis-lite).
-   Solid = the layer really has data; hatched = only an advertised range. */
+/* Per-layer coverage lanes along the bottom of the timeline.
+   Solid = the layer really has data; hatched = only an advertised range (or,
+   zoomed in to hours, a data day whose hours aren't known). */
 #mmgisTimeUITimelineLanes {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
     overflow: hidden;
-    background: rgba(0, 0, 0, 0.55);
+    background: color-mix(in srgb, var(--color-a-5) 80%, transparent);
+    box-shadow: 0 -1px 0 color-mix(in srgb, var(--color-a7) 25%, transparent);
     pointer-events: none;
 }
 .mmgisTimeUILane {
@@ -704,19 +723,32 @@
     background-color: var(--lane-color, var(--color-h));
 }
 .mmgisTimeUILane > div.approx {
-    opacity: 0.45;
+    box-sizing: border-box;
+    border-top: 1px solid var(--lane-color, var(--color-h));
+    background-color: color-mix(in srgb, var(--lane-color, var(--color-h)) 35%, transparent);
     background-image: repeating-linear-gradient(
-        90deg,
-        rgba(0, 0, 0, 0.5) 0 2px,
-        transparent 2px 4px
+        45deg,
+        var(--lane-color, var(--color-h)) 0 1px,
+        transparent 1px 4px
     );
+}
+/* Too thin to hatch: just dimmer */
+#mmgisTimeUITimelineLanes.thin .mmgisTimeUILane > div.approx {
+    border-top: 0;
+    background-image: none;
+    background-color: color-mix(in srgb, var(--lane-color, var(--color-h)) 50%, transparent);
 }
 
 /* Expanded panel: named lanes, or the Years/Months/Days/Hours rows. The rows are
-   hidden with visibility so their scroll positions keep being measurable. */
+   hidden with visibility so their scroll positions keep being measurable. The
+   per-button strips use physical positions, so the panel stays left-to-right. */
 #mmgisTimeUIExpandedContent {
     position: relative;
     padding-right: 32px;
+    direction: ltr;
+}
+#mmgisTimeUIExpandedContent.coverageView {
+    background: var(--color-a);
 }
 #mmgisTimeUIExpandedContent.coverageView .mmgisTimeUIExpandedRow {
     visibility: hidden;
@@ -732,6 +764,13 @@
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--color-a3) transparent;
+    /* Shadows at the top/bottom edge while there is more to scroll to */
+    background:
+        linear-gradient(var(--color-a) 30%, transparent) top / 100% 14px no-repeat local,
+        linear-gradient(transparent, var(--color-a) 70%) bottom / 100% 14px no-repeat local,
+        radial-gradient(farthest-side at 50% 0, color-mix(in srgb, var(--color-a7) 30%, transparent), transparent) top / 100% 6px no-repeat scroll,
+        radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--color-a7) 30%, transparent), transparent) bottom / 100% 6px no-repeat scroll,
+        var(--color-a);
 }
 #mmgisTimeUIExpandedContent.coverageView #mmgisTimeUICoverage {
     display: block;
@@ -741,7 +780,7 @@
     height: 15px;
 }
 .mmgisTimeUICoverageRow:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: color-mix(in srgb, var(--color-a7) 8%, transparent);
 }
 .mmgisTimeUICoverageName {
     position: absolute;
@@ -750,11 +789,23 @@
     line-height: 15px;
     font-size: 11px;
     font-weight: 600;
-    text-align: right;
+    text-align: left;
     color: var(--color-a7);
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+}
+.mmgisTimeUICoverageName .swatch {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 2px;
+    vertical-align: -1px;
+    background: var(--lane-color);
+}
+.mmgisTimeUICoverageRow.unknown .mmgisTimeUICoverageName {
+    color: var(--color-a5);
+    font-style: italic;
 }
 .mmgisTimeUICoverageRow .mmgisTimeUILane {
     left: var(--track-left);
@@ -762,16 +813,78 @@
     width: var(--track-width);
     top: 1px;
     height: 13px;
-    background: rgba(255, 255, 255, 0.05);
+    background: color-mix(in srgb, var(--color-a7) 7%, transparent);
 }
 .mmgisTimeUICoverageRow .mmgisTimeUILane > div {
     border-radius: 2px;
+}
+.mmgisTimeUICoverageLegend {
+    position: sticky;
+    bottom: 0;
+    height: 15px;
+    padding-left: 6px;
+    line-height: 15px;
+    font-size: 10px;
+    color: var(--color-a5);
+    background: var(--color-a);
+    white-space: nowrap;
+    overflow: hidden;
+}
+.mmgisTimeUICoverageLegend > span {
+    display: inline-block;
+    width: 14px;
+    height: 8px;
+    margin: 0 4px 0 10px;
+    vertical-align: -1px;
+    --lane-color: var(--color-a5);
+}
+.mmgisTimeUICoverageLegend > span:first-child {
+    margin-left: 0;
+}
+.mmgisTimeUICoverageLegend > span.solid {
+    background: var(--lane-color);
+}
+.mmgisTimeUICoverageLegend > span.approx {
+    box-sizing: border-box;
+    border-top: 1px solid var(--lane-color);
+    background-color: color-mix(in srgb, var(--lane-color) 35%, transparent);
+    background-image: repeating-linear-gradient(
+        45deg,
+        var(--lane-color) 0 1px,
+        transparent 1px 4px
+    );
+}
+.mmgisTimeUICoverageLegend > span.note {
+    width: auto;
+    height: auto;
+    margin-left: 16px;
 }
 .mmgisTimeUICoverageEmpty {
     padding-top: 50px;
     text-align: center;
     font-size: 12px;
     color: var(--color-a5);
+}
+/* The timeline's "which layers have data here" tooltip */
+.mmgisTimeUICoverageTip {
+    font-size: 12px;
+    line-height: 17px;
+}
+.mmgisTimeUICoverageTipTime {
+    opacity: 0.8;
+    margin-bottom: 2px;
+}
+.mmgisTimeUICoverageTip > div > span {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 2px;
+    vertical-align: 0;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+.mmgisTimeUICoverageTip > div.none {
+    opacity: 0.6;
 }
 /* Coverage lanes on the Year/Month/Day/Hour buttons */
 .mmgisTimeUIItemLanes {
@@ -781,7 +894,7 @@
     bottom: 0;
     display: flex;
     flex-direction: column;
-    background: rgba(0, 0, 0, 0.45);
+    background: color-mix(in srgb, var(--color-a-5) 70%, transparent);
     pointer-events: none;
 }
 .mmgisTimeUIItemLanes .mmgisTimeUILane {
@@ -789,25 +902,40 @@
     right: auto;
     flex: none;
 }
+.mmgisTimeUIItemLanes .mmgisTimeUILane > div.approx {
+    border-top: 0;
+    background-image: none;
+    background-color: color-mix(in srgb, var(--lane-color) 50%, transparent);
+}
 #mmgisTimeUIExpandedViews {
     position: absolute;
     top: 5px;
     right: 4px;
     width: 24px;
 }
-#mmgisTimeUIExpandedViews > div {
+#mmgisTimeUIExpandedViews > button {
+    display: block;
+    width: 24px;
     height: 24px;
+    padding: 0;
+    margin: 0 0 2px 0;
+    border: 0;
     line-height: 24px;
-    margin-bottom: 2px;
     text-align: center;
     border-radius: 4px;
+    font: inherit;
+    background: transparent;
     color: var(--color-a5);
     cursor: pointer;
 }
-#mmgisTimeUIExpandedViews > div:hover {
+#mmgisTimeUIExpandedViews > button:hover {
     background: var(--color-a1);
 }
-#mmgisTimeUIExpandedViews > div.active {
+#mmgisTimeUIExpandedViews > button:focus-visible {
+    outline: 2px solid var(--color-c);
+    outline-offset: 1px;
+}
+#mmgisTimeUIExpandedViews > button.active {
     background: var(--color-a2);
     color: var(--color-h);
 }
