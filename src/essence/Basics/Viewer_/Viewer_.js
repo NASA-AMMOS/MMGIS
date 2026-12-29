@@ -597,57 +597,8 @@ async function zoomToLayerExtent(layerName, layerData) {
     }
 }
 
-function resolveLayerKey(nameOrKey) {
-    if (!nameOrKey || !L_.layers?.data) return nameOrKey
-    if (L_.layers.data[nameOrKey]) return nameOrKey
-    for (const [key, ld] of Object.entries(L_.layers.data)) {
-        if (!ld || typeof ld !== 'object') continue
-        if (ld.name === nameOrKey || ld.display_name === nameOrKey) {
-            return key
-        }
-    }
-    return nameOrKey
-}
-
-function collectMultiLayerGraphs() {
+function collectAllGraphableLayers() {
     if (!L_.layers?.data) return []
-    const results = []
-    for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
-        if (!layerData || typeof layerData !== 'object') continue
-        const graphs = layerGraphsToItems(layerData, layerName)
-        graphs.forEach((g, graphIdx) => {
-            const overlays = Array.isArray(g.config?.overlayLayers)
-                ? g.config.overlayLayers.filter(Boolean).map(resolveLayerKey)
-                : []
-            if (overlays.length === 0) return
-            const layerNames = Array.from(new Set([layerName, ...overlays]))
-            const layerDisplayNames = layerNames.map(
-                (n) =>
-                    L_.layers?.data?.[n]?.display_name ||
-                    L_.layers?.data?.[n]?.name ||
-                    n
-            )
-            results.push({
-                id: `${layerName}::${g.graphId || graphIdx}`,
-                primaryLayerName: layerName,
-                primaryLayerData: layerData,
-                graphIndex: graphIdx,
-                graph: g,
-                layerNames,
-                layerDisplayNames,
-            })
-        })
-    }
-    return results
-}
-
-function collectAllGraphableLayers(multiLayerGraphs = null) {
-    if (!L_.layers?.data) return []
-    const multi = multiLayerGraphs || collectMultiLayerGraphs()
-    const multiParticipantSet = new Set()
-    multi.forEach((mg) =>
-        mg.layerNames.forEach((n) => multiParticipantSet.add(n))
-    )
 
     const results = []
     for (const [layerName, layerData] of Object.entries(L_.layers.data)) {
@@ -656,8 +607,7 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
         const isVector = LayerTypeRegistry.category(layerData.type) === 'vector'
         if (!isVector && graphs.length === 0) continue
         const isOn = Boolean(L_.layers.on?.[layerName])
-        const hasPrebuilt =
-            graphs.length > 0 || multiParticipantSet.has(layerName)
+        const hasPrebuilt = graphs.length > 0
         const customGraphsEnabled = isLayerCustomGraphsEnabled(layerData)
         // Show only layers with preset graphs or Custom Graphs enabled
         if (!hasPrebuilt && !customGraphsEnabled) continue
@@ -689,42 +639,6 @@ function collectAllGraphableLayers(multiLayerGraphs = null) {
         return a.displayName.localeCompare(b.displayName)
     })
     return results
-}
-
-async function activateMultiLayerGraph(mg) {
-    if (!mg) return
-    const token = ++navRequestToken
-    navSelectedLayerName = mg.primaryLayerName
-    for (const ln of mg.layerNames) {
-        const ld = L_.layers?.data?.[ln]
-        if (ld && !L_.layers.on?.[ln] && typeof L_.toggleLayer === 'function') {
-            try {
-                await L_.toggleLayer(ld)
-            } catch (e) {}
-            if (token !== navRequestToken) return
-        }
-    }
-    await zoomToLayerExtent(mg.primaryLayerName, mg.primaryLayerData)
-    if (token !== navRequestToken) return
-    const graphItems = layerGraphsToItems(
-        mg.primaryLayerData,
-        mg.primaryLayerName
-    )
-    if (graphItems.length > 0) {
-        const preservedMedia = (Viewer_.items || []).filter(
-            (it) => classifyItemMode(it) !== 'graph'
-        )
-        const nextItems = [...preservedMedia, ...graphItems]
-        const activeFeat = Viewer_.feature || L_.activeFeature?.feature || null
-        const activeLayer = Viewer_.layer || L_.activeFeature?.layer || null
-        Viewer_.setItems(nextItems, {
-            feature: activeFeat,
-            layer: activeLayer,
-            initialIndex:
-                preservedMedia.length +
-                Math.min(mg.graphIndex || 0, graphItems.length - 1),
-        })
-    }
 }
 
 async function activateGraphLayer(entry, initialIndex = 0) {
@@ -871,9 +785,7 @@ function isCustomGraphOnlyLayer(layerName) {
     if (!layerName) return false
     const layerData = L_.layers?.data?.[layerName]
     if (!isLayerCustomGraphsEnabled(layerData)) return false
-    if (layerGraphsToItems(layerData, layerName).length > 0) return false
-    const multiLayerGraphs = collectMultiLayerGraphs()
-    return !multiLayerGraphs.some((mg) => mg.layerNames.includes(layerName))
+    return layerGraphsToItems(layerData, layerName).length === 0
 }
 
 async function openCustomGraphForLayer(layerName, opts = {}) {
@@ -1168,8 +1080,7 @@ function openBuilderOverlay(opts = {}) {
 
 function renderGraphsLanding() {
     if (!Viewer_.imageIntro) return
-    const multiLayerGraphs = collectMultiLayerGraphs()
-    const layers = collectAllGraphableLayers(multiLayerGraphs)
+    const layers = collectAllGraphableLayers()
     const selectedLayer = navSelectedLayerName
         ? layers.find((l) => l.layerName === navSelectedLayerName) || null
         : null
@@ -1183,7 +1094,6 @@ function renderGraphsLanding() {
     landingRoot.render(
         React.createElement(ViewerGraphsLanding, {
             layers,
-            multiLayerGraphs,
             selectedLayer,
             onSelectLayer: async (entry) => {
                 navSelectedLayerName = entry.layerName
@@ -1198,11 +1108,6 @@ function renderGraphsLanding() {
             onSelectGraphSolo: async (entry, idx) => {
                 await soloVectorLayers([entry.layerName])
                 await activateGraphLayer(entry, idx)
-            },
-            onSelectMultiLayerGraph: (mg) => activateMultiLayerGraph(mg),
-            onSelectMultiLayerGraphSolo: async (mg) => {
-                await soloVectorLayers(mg.layerNames || [])
-                await activateMultiLayerGraph(mg)
             },
             onOpenAdhoc: (layerName) => openCustomGraphForLayer(layerName),
             onOpenAdhocSolo: async (layerName) => {

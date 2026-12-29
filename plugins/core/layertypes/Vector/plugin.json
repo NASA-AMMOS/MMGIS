@@ -2009,8 +2009,8 @@
                     }
                   },
                   {
-                    "name": "Multi-Layer & Advanced",
-                    "description": "Graph identifier, multi-layer overlays, or raw ECharts option overrides.",
+                    "name": "Advanced",
+                    "description": "Graph identifier or raw ECharts option overrides.",
                     "type": "subheading",
                     "width": 12
                   },
@@ -2019,14 +2019,7 @@
                     "name": "Graph ID",
                     "description": "Stable identifier for deep-linking and saved state. Auto-generated when adding or cloning.",
                     "type": "text",
-                    "width": 4
-                  },
-                  {
-                    "field": "overlayLayers",
-                    "name": "Overlay Layers (comma-separated layer names)",
-                    "description": "Optional comma-separated names of additional Vector layers to overlay on this graph (e.g. Other Layer A, Other Layer B).",
-                    "type": "textarray",
-                    "width": 8
+                    "width": 12
                   },
                   {
                     "field": "echartsOverrides",

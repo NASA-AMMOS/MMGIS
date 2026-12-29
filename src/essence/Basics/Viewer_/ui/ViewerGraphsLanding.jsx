@@ -35,65 +35,20 @@ function SoloLayerButton({ onClick, label }) {
     )
 }
 
-function MultiLayerGraphRow({ entry, onClick, onSoloClick }) {
-    const chartType =
-        entry.graph?.config?.chartType || entry.graph?.config?.type || 'scatter'
-    const iconSvg = CHART_ICONS[chartType] || CHART_ICONS.scatter
-    const layerNames = (entry.layerDisplayNames || []).join(' + ')
-
-    return (
-        <div className="viewerLtCardRowWrap">
-            <Button
-                variant="ghost"
-                size="md"
-                className="viewerLandingRowBtn viewerLtCardRow"
-                onClick={() => onClick(entry)}
-            >
-                <span className="viewerLtCardRowLeft">
-                    <span
-                        className="viewerLtChartIconBox gold"
-                        dangerouslySetInnerHTML={{ __html: iconSvg }}
-                    />
-                    <span className="viewerLtCardRowMeta">
-                        <span className="viewerLtCardRowName">
-                            {entry.graph?.name ||
-                                entry.graph?.config?.title ||
-                                `${chartType} Graph`}
-                        </span>
-                        <span className="viewerLtCardRowSub">{layerNames}</span>
-                    </span>
-                </span>
-                <span className="viewerLtCardRowRight">
-                    <i className="mdi mdi-chevron-right mdi-16px viewerLandingChevron" />
-                </span>
-            </Button>
-            {onSoloClick && (
-                <SoloLayerButton
-                    onClick={() => onSoloClick(entry)}
-                    label="Open multi-layer graph & turn off all other vector layers"
-                />
-            )}
-        </div>
-    )
-}
-
 /**
  * Two-step drill-down landing screen for the Viewer Graph workflow
  * styled with LayersTool Section Cards (.viewerLtSectionCard):
  *   Step 1 (selectedLayer == null): Neutral hero with search + All|ON filter
- *                                   + Graphable Layers card + Multi-Layer Graphs card
- *   Step 2 (selectedLayer != null): Preset Graphs card + Multi-Layer card + Custom Graph card
+ *                                   + Graphable Layers card
+ *   Step 2 (selectedLayer != null): Preset Graphs card + Custom Graph card
  *                                   (header is rendered by ViewerTopBar's tinted .viewerGraphHero)
  */
 export default function ViewerGraphsLanding({
     layers = [],
-    multiLayerGraphs = [],
     selectedLayer = null,
     onSelectLayer,
     onSelectGraph,
     onSelectGraphSolo,
-    onSelectMultiLayerGraph,
-    onSelectMultiLayerGraphSolo,
     onOpenAdhoc,
     onOpenAdhocSolo,
 }) {
@@ -125,24 +80,9 @@ export default function ViewerGraphsLanding({
         })
     }, [layers, visibilityFilter, normalizedQuery])
 
-    const filteredMultiLayerGraphs = useMemo(() => {
-        if (!normalizedQuery) return multiLayerGraphs
-        return multiLayerGraphs.filter((mg) => {
-            const hay = `${mg.graph?.name || ''} ${
-                mg.graph?.config?.title || ''
-            } ${(mg.layerDisplayNames || []).join(' ')}`.toLowerCase()
-            return hay.includes(normalizedQuery)
-        })
-    }, [multiLayerGraphs, normalizedQuery])
-
     // Step 2: Layer's available graphs + optional Custom Graph card
     if (selectedLayer) {
-        const singleGraphs = (selectedLayer.graphs || []).filter(
-            (g) => !(g.config?.overlayLayers?.length > 0)
-        )
-        const layerMultiGraphs = multiLayerGraphs.filter((mg) =>
-            mg.layerNames.includes(selectedLayer.layerName)
-        )
+        const singleGraphs = selectedLayer.graphs || []
         const customEnabled = Boolean(selectedLayer.customGraphsEnabled)
 
         return (
@@ -234,32 +174,6 @@ export default function ViewerGraphsLanding({
                                         </div>
                                     )
                                 })}
-                            </div>
-                        </div>
-                    )}
-
-                    {layerMultiGraphs.length > 0 && (
-                        <div className="viewerLtSectionCard">
-                            <div className="viewerLtSectionHead">
-                                <h4 className="viewerLtSectionTitle">
-                                    <i className="mdi mdi-chart-multiple mdi-14px viewerLtSectionIcon" />
-                                    <span>Multi-Layer</span>
-                                </h4>
-                                <span className="viewerLtCountPill">
-                                    {layerMultiGraphs.length}
-                                </span>
-                            </div>
-                            <div className="viewerLtCardList">
-                                {layerMultiGraphs.map((mg) => (
-                                    <MultiLayerGraphRow
-                                        key={mg.id}
-                                        entry={mg}
-                                        onClick={onSelectMultiLayerGraph}
-                                        onSoloClick={
-                                            onSelectMultiLayerGraphSolo
-                                        }
-                                    />
-                                ))}
                             </div>
                         </div>
                     )}
@@ -387,16 +301,7 @@ export default function ViewerGraphsLanding({
                         {filteredLayers.length > 0 ? (
                             <div className="viewerLtCardList">
                                 {filteredLayers.map((entry) => {
-                                    const ownCount = entry.graphs?.length || 0
-                                    const multiCount = multiLayerGraphs.filter(
-                                        (mg) =>
-                                            mg.primaryLayerName !==
-                                                entry.layerName &&
-                                            mg.layerNames.includes(
-                                                entry.layerName
-                                            )
-                                    ).length
-                                    const graphCount = ownCount + multiCount
+                                    const graphCount = entry.graphs?.length || 0
                                     const isLoading =
                                         loadingLayerName === entry.layerName
                                     const presetPart =
@@ -511,30 +416,6 @@ export default function ViewerGraphsLanding({
                     <div className="viewerLandingEmpty">
                         No layers with preset graphs or Custom Graphs enabled.
                         Enable them in Configure → Layer → Graphs.
-                    </div>
-                )}
-
-                {filteredMultiLayerGraphs.length > 0 && (
-                    <div className="viewerLtSectionCard">
-                        <div className="viewerLtSectionHead">
-                            <h4 className="viewerLtSectionTitle">
-                                <i className="mdi mdi-chart-multiple mdi-14px viewerLtSectionIcon" />
-                                <span>Multi-Layer Graphs</span>
-                            </h4>
-                            <span className="viewerLtCountPill">
-                                {filteredMultiLayerGraphs.length}
-                            </span>
-                        </div>
-                        <div className="viewerLtCardList">
-                            {filteredMultiLayerGraphs.map((mg) => (
-                                <MultiLayerGraphRow
-                                    key={mg.id}
-                                    entry={mg}
-                                    onClick={onSelectMultiLayerGraph}
-                                    onSoloClick={onSelectMultiLayerGraphSolo}
-                                />
-                            ))}
-                        </div>
                     </div>
                 )}
             </div>
