@@ -407,7 +407,7 @@ No `any` types without explicit justification in comments.
 **Impact**:
 - New files: .ts/.tsx only
 - Existing files: Gradual migration, no requirement to refactor
-- Tests: TypeScript preferred but Jest allows .js
+- Tests: TypeScript preferred; the existing Playwright suite uses .spec.js
 
 **Vote Required**: Yes (team discussion needed)
 ```

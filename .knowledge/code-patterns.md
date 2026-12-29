@@ -73,7 +73,7 @@ MMGIS/
 │   └── middleware.js             # Request middleware (path validation, auth)
 ├── tests/                        # Test suite
 │   ├── e2e/                     # Playwright E2E tests
-│   ├── unit/                    # Jest unit tests
+│   ├── unit/                    # Playwright unit tests
 │   ├── pages/                   # Page object models
 │   ├── fixtures/                # Test data
 │   ├── helpers/                 # Test utilities

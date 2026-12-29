@@ -44,7 +44,7 @@ Docker: `docker build -t mmgis . && docker-compose up -d`
 
 ## Architecture at a Glance
 
-Express 5.2 backend (Node.js 26+) with PostgreSQL/PostGIS, Sequelize ORM, and WebSocket real-time collaboration. React + jQuery frontend built with Webpack 5. Tri-renderer: Leaflet (2D) + Cesium/LithoSphere (3D) + Viewer panel (OpenSeadragon, Photosphere, Model, PDF, Video). Playwright E2E tests, Jest unit tests, GitHub Actions CI/CD, Docker deployment.
+Express 5.2 backend (Node.js 26+) with PostgreSQL/PostGIS, Sequelize ORM, and WebSocket real-time collaboration. React + jQuery frontend built with Webpack 5. Tri-renderer: Leaflet (2D) + Cesium/LithoSphere (3D) + Viewer panel (OpenSeadragon, Photosphere, Model, PDF, Video). Playwright unit and E2E tests, GitHub Actions CI/CD, Docker deployment.
 
 ## Key Patterns
 
@@ -63,7 +63,7 @@ MMGIS/
 ├── src/design-system/    # Generic reusable UI components & theming
 ├── configure/            # Separate React admin app (own npm install + build)
 ├── scripts/              # server.js, init-db.js, build.js, middleware.js
-├── tests/                # Playwright E2E + Jest unit tests
+├── tests/                # Playwright E2E and unit tests
 ├── .knowledge/           # Agent context: setup, conventions, gotchas, code patterns
 ├── .specify/             # Spec-kit infrastructure + constitution
 ├── specs/                # Feature specifications (spec-kit)
