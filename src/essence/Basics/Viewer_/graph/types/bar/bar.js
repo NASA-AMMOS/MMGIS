@@ -206,7 +206,6 @@ export function buildBarOption(data, selection = {}, config = {}) {
               ]
         : undefined
 
-    const hasSubtitle = Boolean(config.subtitle)
     const baseOpt = baseThemeOption(config)
     return {
         ...baseOpt,
@@ -230,7 +229,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
             seriesList.length > 1
                 ? {
                       type: 'scroll',
-                      top: config.title ? (hasSubtitle ? 44 : 30) : 8,
+                      top: config.title ? 30 : 8,
                       textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
@@ -239,11 +238,7 @@ export function buildBarOption(data, selection = {}, config = {}) {
             right: enableZoom && isHorizontal ? 34 : 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? hasSubtitle
-                        ? 76
-                        : 66
-                    : hasSubtitle
-                    ? 56
+                    ? 66
                     : 44
                 : seriesList.length > 1
                 ? 44

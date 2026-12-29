@@ -75,7 +75,6 @@ export function getGraphThemeColors() {
         return {
             isLight: true,
             title: cssVar('--color-f') || '#0f172a',
-            subtitle: cssVar('--color-a5') || '#475569',
             text: cssVar('--color-a6') || '#334155',
             mutedText: cssVar('--color-a5') || '#475569',
             axisLabel: cssVar('--color-a5') || '#475569',
@@ -91,7 +90,6 @@ export function getGraphThemeColors() {
     return {
         isLight: false,
         title: cssVar('--color-f') || '#e5e5e5',
-        subtitle: cssVar('--color-a5') || '#9ca3af',
         text: cssVar('--color-a6') || '#ccc',
         mutedText: cssVar('--color-a5') || '#aaa',
         axisLabel: cssVar('--color-a5') || '#bbb',
@@ -452,22 +450,6 @@ export function getColorRampSwatch(name, samples = 16) {
     return { name: normalized, label: normalized, colors }
 }
 
-export const SEQUENTIAL_COLORS = resolveColorRamp(DEFAULT_COLOR_RAMP, false, 7)
-
-export const DIVERGING_COLORS = resolveColorRamp('coolwarm', false, 7)
-
-export const COLOR_RAMPS = GRAPH_COLOR_RAMPS.reduce(
-    (acc, name) => {
-        acc[name] = resolveColorRamp(name, false, 7)
-        return acc
-    },
-    {
-        default: SEQUENTIAL_COLORS,
-        diverging: DIVERGING_COLORS,
-        coolWarm: DIVERGING_COLORS,
-    }
-)
-
 /**
  * Builds a dashed threshold `markLine` from `config.referenceLine` or `config.referenceY`/`referenceX`.
  */
@@ -734,31 +716,4 @@ export function defaultResolveMatchIds(params) {
         ids.add(String(params.data.featureId))
     }
     return ids
-}
-
-/**
- * Normalizes pinned/multi-selection comparison groups if present on `selection.comparisonGroups`.
- * Returns null when no comparison groups are active so single-selection builders take their fast path.
- */
-export function resolveComparisonGroups(data, selection = {}) {
-    const pinned = selection?.comparisonGroups
-    if (!Array.isArray(pinned) || pinned.length === 0) return null
-    const groups = pinned
-        .filter((g) => g && Array.isArray(g.rows))
-        .map((g, i) => ({
-            id: g.id || `group-${i + 1}`,
-            label: g.label || `Selection ${i + 1}`,
-            color: g.color || DEFAULT_PALETTE[(i + 1) % DEFAULT_PALETTE.length],
-            rows: g.rows,
-        }))
-    if (groups.length === 0) return null
-    if (selection.includeCurrent !== false && Array.isArray(data?.rows) && data.rows.length > 0) {
-        groups.push({
-            id: '__current__',
-            label: selection.currentLabel || 'Current',
-            color: DEFAULT_PALETTE[0],
-            rows: data.rows,
-        })
-    }
-    return groups
 }

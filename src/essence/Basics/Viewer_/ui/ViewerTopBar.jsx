@@ -1,7 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react'
 import {
-    Button,
-    Chip,
     IconButton,
     Select,
     Tooltip,
@@ -26,9 +24,7 @@ export default function ViewerTopBar({
     activeMode = 'graph',
     savedPreferredMode = null,
     showModeChooser = false,
-    modeFallbackInfo = null,
     onSelectMode,
-    breadcrumbs = [],
     onBack,
     modeItems = [],
     activeIndex = 0,
@@ -167,23 +163,6 @@ export default function ViewerTopBar({
         activeMode !== 'graph' &&
         Boolean(mediaHeroMeta) &&
         modeItems.length > 0
-    const showItemPicker = modeItems.length > 1
-    const singleGraphTitle =
-        activeMode === 'graph' && modeItems.length === 1
-            ? modeItems[0]?.item?.name || null
-            : null
-    const hasInteractiveBreadcrumbs =
-        Boolean(onBack) ||
-        breadcrumbs.length > 1 ||
-        breadcrumbs.some((c) => typeof c.onClick === 'function')
-    const hasBreadcrumbs =
-        breadcrumbs.length > 0 &&
-        (hasInteractiveBreadcrumbs || showItemPicker || Boolean(singleGraphTitle))
-    const showSubBar =
-        !showModeChooser &&
-        !showGraphHero &&
-        !showMediaHero &&
-        (hasBreadcrumbs || showItemPicker || Boolean(modeFallbackInfo))
 
     const itemOptions = modeItems.map(({ item, idx }, pos) => ({
         value: String(idx),
@@ -202,8 +181,6 @@ export default function ViewerTopBar({
                   { value: '__custom_graph__', label: 'Custom Graph' },
               ]
             : itemOptions
-
-    const activePosInMode = modeItems.findIndex(({ idx }) => idx === activeIndex)
 
     return (
         <div className="viewerChromeStack">
@@ -801,119 +778,6 @@ export default function ViewerTopBar({
                                 </div>
                             )}
                         </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Band 2 (Fallback Sub-Bar) */}
-            {showSubBar && (
-                <div className="viewerTopBarInner">
-                    <div className="viewerTopBarLeft">
-                        {hasBreadcrumbs && (
-                            <nav
-                                className="viewerBreadcrumbNav"
-                                aria-label="Graph navigation"
-                            >
-                                {onBack && (
-                                    <Tooltip content="Go back">
-                                        <IconButton
-                                            size="sm"
-                                            aria-label="Go back"
-                                            onClick={onBack}
-                                        >
-                                            <i className="mdi mdi-arrow-left mdi-16px" />
-                                        </IconButton>
-                                    </Tooltip>
-                                )}
-                                {breadcrumbs.map((crumb, idx) => {
-                                    const isLast =
-                                        idx === breadcrumbs.length - 1
-                                    return (
-                                        <React.Fragment
-                                            key={`${crumb.label}-${idx}`}
-                                        >
-                                            {idx > 0 && (
-                                                <span className="viewerBreadcrumbSep">
-                                                    /
-                                                </span>
-                                            )}
-                                            {crumb.onClick ? (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="viewerBreadcrumbBtn"
-                                                    onClick={crumb.onClick}
-                                                >
-                                                    {crumb.label}
-                                                </Button>
-                                            ) : (
-                                                <span
-                                                    className={
-                                                        isLast
-                                                            ? 'viewerBreadcrumbCurrent'
-                                                            : 'viewerBreadcrumbText'
-                                                    }
-                                                    title={crumb.label}
-                                                >
-                                                    {crumb.label}
-                                                </span>
-                                            )}
-                                        </React.Fragment>
-                                    )
-                                })}
-                                {singleGraphTitle && (
-                                    <>
-                                        <span className="viewerBreadcrumbSep">
-                                            /
-                                        </span>
-                                        <span
-                                            className="viewerBreadcrumbCurrent"
-                                            title={singleGraphTitle}
-                                        >
-                                            {singleGraphTitle}
-                                        </span>
-                                    </>
-                                )}
-                                {showItemPicker && (
-                                    <span className="viewerBreadcrumbSep">/</span>
-                                )}
-                            </nav>
-                        )}
-
-                        {!hasBreadcrumbs && modeItems.length > 1 && (
-                            <Chip size="sm" variant="default">
-                                {(activePosInMode >= 0 ? activePosInMode : 0) +
-                                    1}{' '}
-                                / {modeItems.length}
-                            </Chip>
-                        )}
-
-                        {showItemPicker && (
-                            <div className="viewerItemSelectWrap">
-                                <Select
-                                    value={String(activeIndex)}
-                                    onValueChange={(val) => {
-                                        if (val != null)
-                                            onSelectItem(Number(val))
-                                    }}
-                                    options={itemOptions}
-                                    aria-label="Select viewer item"
-                                />
-                            </div>
-                        )}
-
-                        {modeFallbackInfo && (
-                            <Tooltip
-                                content={`This feature has no ${modeFallbackInfo.preferredLabel}. Your ${modeFallbackInfo.preferredLabel} preference is kept for the next matching feature.`}
-                            >
-                                <span>
-                                    <Chip size="sm" variant="warning">
-                                        No {modeFallbackInfo.preferredLabel} ·
-                                        showing {modeFallbackInfo.fallbackLabel}
-                                    </Chip>
-                                </span>
-                            </Tooltip>
-                        )}
                     </div>
                 </div>
             )}

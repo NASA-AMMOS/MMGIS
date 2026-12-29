@@ -354,7 +354,6 @@ const META_LABELS = {
   geojson: "GeoJSON",
   dataset: "Dataset",
   geodataset: "Geodataset",
-  imageOverlay: "Image Overlay",
   boxplot: "Box Plot",
   layer: "Layer",
   viewport: "Viewport",

@@ -8,7 +8,6 @@ import {
     toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
-    resolveComparisonGroups,
     buildReferenceMarkLine,
     getGraphThemeColors,
 } from '../../GraphHelpers.js'
@@ -65,7 +64,6 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
     const showOutliers = Boolean(config.showOutliers)
     const showCounts = Boolean(config.showCounts)
     const activeIds = getActiveFeatureIdSet(selection, config)
-    const compGroups = resolveComparisonGroups(data, selection)
     const theme = getGraphThemeColors()
     const refMarkLine = buildReferenceMarkLine(config)
 
@@ -82,62 +80,39 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
     const activeOverlay = []
     const outlierOverlay = []
 
-    if (compGroups) {
-        const groups = new Map()
-        for (const g of compGroups) {
-            const items = []
-            for (const row of g.rows) {
-                const val = validVal(getProp(row.values, valField))
-                if (val == null) continue
-                items.push({ val, featureId: row.featureId })
-            }
-            if (items.length > 0) groups.set(g.label, items)
-        }
-        categories.push(...groups.keys())
-        const boxData = []
-        categories.forEach((cat, idx) => {
-            const entries = groups.get(cat)
-            categoryCounts.set(cat, entries.length)
-            const res = showOutliers
-                ? computeTukeyStats(entries)
-                : { stats: computeBoxStats(entries.map((e) => e.val)), outliers: [] }
-            boxData.push({
-                value: res.stats,
-                featureIds: entries.map((e) => e.featureId),
+    const buildBoxDatum = (entries, catIdx, outlierColor) => {
+        if (entries.length === 0) return { value: [], featureIds: [] }
+        const res = showOutliers
+            ? computeTukeyStats(entries)
+            : { stats: computeBoxStats(entries.map((e) => e.val)), outliers: [] }
+        for (const o of res.outliers) {
+            outlierOverlay.push({
+                value: isHorizontal ? [o.val, catIdx] : [catIdx, o.val],
+                featureId: o.featureId,
+                ...(outlierColor ? { itemStyle: { color: outlierColor } } : {}),
             })
-            for (const o of res.outliers) {
-                outlierOverlay.push({
-                    value: isHorizontal ? [o.val, idx] : [idx, o.val],
-                    featureId: o.featureId,
+        }
+        for (const e of entries) {
+            if (activeIds.has(e.featureId)) {
+                activeOverlay.push({
+                    value: isHorizontal ? [e.val, catIdx] : [catIdx, e.val],
+                    featureId: e.featureId,
+                    symbolSize: 12,
+                    itemStyle: {
+                        color: HIGHLIGHT_COLOR,
+                        borderColor: theme.highlightBorder,
+                        borderWidth: 2,
+                    },
                 })
             }
-            for (const e of entries) {
-                if (activeIds.has(e.featureId)) {
-                    activeOverlay.push({
-                        value: isHorizontal ? [e.val, idx] : [idx, e.val],
-                        featureId: e.featureId,
-                        symbolSize: 12,
-                        itemStyle: {
-                            color: HIGHLIGHT_COLOR,
-                            borderColor: theme.highlightBorder,
-                            borderWidth: 2,
-                        },
-                    })
-                }
-            }
-        })
-        series.push({
-            name: valField || 'Distribution',
-            type: 'boxplot',
-            markLine: refMarkLine,
-            itemStyle: {
-                color: 'rgba(8, 174, 234, 0.25)',
-                borderColor: '#08aeea',
-                borderWidth: 1.5,
-            },
-            data: boxData,
-        })
-    } else if (seriesField) {
+        }
+        return {
+            value: res.stats,
+            featureIds: entries.map((e) => e.featureId),
+        }
+    }
+
+    if (seriesField) {
         const catSet = new Set()
         const splitMap = new Map()
         for (const row of rows) {
@@ -156,38 +131,9 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
         let sIdx = 0
         for (const [splitName, byCat] of splitMap.entries()) {
             const col = getPaletteColor(sIdx)
-            const boxData = categories.map((cat, cIdx) => {
-                const entries = byCat.get(cat) || []
-                if (entries.length === 0) return { value: [], featureIds: [] }
-                const res = showOutliers
-                    ? computeTukeyStats(entries)
-                    : { stats: computeBoxStats(entries.map((e) => e.val)), outliers: [] }
-                for (const o of res.outliers) {
-                    outlierOverlay.push({
-                        value: isHorizontal ? [o.val, cIdx] : [cIdx, o.val],
-                        featureId: o.featureId,
-                        itemStyle: { color: col },
-                    })
-                }
-                for (const e of entries) {
-                    if (activeIds.has(e.featureId)) {
-                        activeOverlay.push({
-                            value: isHorizontal ? [e.val, cIdx] : [cIdx, e.val],
-                            featureId: e.featureId,
-                            symbolSize: 12,
-                            itemStyle: {
-                                color: HIGHLIGHT_COLOR,
-                                borderColor: theme.highlightBorder,
-                                borderWidth: 2,
-                            },
-                        })
-                    }
-                }
-                return {
-                    value: res.stats,
-                    featureIds: entries.map((e) => e.featureId),
-                }
-            })
+            const boxData = categories.map((cat, cIdx) =>
+                buildBoxDatum(byCat.get(cat) || [], cIdx, col)
+            )
             series.push({
                 name: splitName,
                 type: 'boxplot',
@@ -211,37 +157,10 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
             groups.get(cat).push({ val, featureId: row.featureId })
         }
         categories.push(...groups.keys())
-        const boxData = []
-        categories.forEach((cat, idx) => {
+        const boxData = categories.map((cat, idx) => {
             const entries = groups.get(cat)
             categoryCounts.set(cat, entries.length)
-            const res = showOutliers
-                ? computeTukeyStats(entries)
-                : { stats: computeBoxStats(entries.map((e) => e.val)), outliers: [] }
-            boxData.push({
-                value: res.stats,
-                featureIds: entries.map((e) => e.featureId),
-            })
-            for (const o of res.outliers) {
-                outlierOverlay.push({
-                    value: isHorizontal ? [o.val, idx] : [idx, o.val],
-                    featureId: o.featureId,
-                })
-            }
-            for (const e of entries) {
-                if (activeIds.has(e.featureId)) {
-                    activeOverlay.push({
-                        value: isHorizontal ? [e.val, idx] : [idx, e.val],
-                        featureId: e.featureId,
-                        symbolSize: 12,
-                        itemStyle: {
-                            color: HIGHLIGHT_COLOR,
-                            borderColor: theme.highlightBorder,
-                            borderWidth: 2,
-                        },
-                    })
-                }
-            }
+            return buildBoxDatum(entries, idx, null)
         })
         series.push({
             name: valField || 'Distribution',
@@ -304,7 +223,7 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
         legend: hasLegend
             ? {
                   type: 'scroll',
-                  top: config.title ? (config.subtitle ? 44 : 30) : 8,
+                  top: config.title ? 30 : 8,
                   textStyle: { color: theme.text, fontSize: 11 },
               }
             : undefined,

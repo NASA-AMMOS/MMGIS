@@ -35,8 +35,6 @@ import useUIStore from '../UserInterface_/store/uiStore'
 
 import './Viewer_.css'
 
-let L = window.L
-
 const VIEWER_MODES = [
     {
         id: 'image',
@@ -125,7 +123,6 @@ function applySessionOverridesToGraphItems(graphItems, layerName, layerData) {
 
 let host = null
 let graphRenderer = null
-let resizeObserver = null
 let topBarRoot = null
 let graphHeroActions = null
 let mediaHeroActions = null
@@ -139,7 +136,6 @@ let navRequestToken = 0
 let savedPreferredMode = null
 let activeMode = 'graph'
 let showModeChooser = false
-let modeFallbackInfo = null
 let showingGraphLandingWithItems = false
 
 function classifyItemMode(item) {
@@ -155,13 +151,9 @@ function classifyItemMode(item) {
     if (item.isGif) return 'gif'
     const ext = item.url ? F_.getExtension(item.url).toLowerCase() : ''
     if (ext === 'pdf') return 'pdf'
-    if (['mp4', 'webm'].includes(ext)) return 'video'
+    if (['webm', 'mp4', 'ogg', 'mov'].includes(ext)) return 'video'
     if (ext === 'gif') return 'gif'
     return 'image'
-}
-
-function getModeMeta(modeId) {
-    return VIEWER_MODES.find((m) => m.id === modeId) || VIEWER_MODES[0]
 }
 
 function hasAnyGraphableLayer() {
@@ -214,9 +206,6 @@ function createHostApi() {
     return {
         getMap: () => Viewer_.Map_,
         getLookupPath: () => Viewer_.lookupPath,
-        getOverlay: () => Viewer_.imageViewerOverlay,
-        getBounds: () => Viewer_.bounds,
-        calculateBounds: () => Viewer_.calculateBounds(),
         setLoading: (text, visible) => {
             if (!Viewer_.toolBarLoading) return
             if (text != null) Viewer_.toolBarLoading.html(text)
@@ -342,35 +331,9 @@ function createHostApi() {
                 return JSON.parse(JSON.stringify(match.config))
             }
             if (graphId === `custom-${layerName}` || sessionCustomGraphs.has(layerName)) {
-                const allVec = collectMissionVectorLayers()
-                const layerEntry = allVec.find((l) => l.name === layerName)
-                const fieldInfo = inspectLayerFields(
-                    layerEntry?.features || [],
-                    layerData
-                )
-                const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
-                    chartType: 'scatter',
-                }
-                const normalizedCfg = {
-                    ...defCfg,
-                    chartType: defCfg.chartType || 'scatter',
-                    type: defCfg.chartType || 'scatter',
-                    source: 'geojson',
-                    scope: defCfg.scope || 'layer',
-                    enableBrush:
-                        (defCfg.chartType || 'scatter') === 'scatter'
-                            ? true
-                            : defCfg.enableBrush,
-                }
-                sessionCustomGraphs.set(layerName, {
-                    type: 'graph',
-                    graphId: `custom-${layerName}`,
-                    name: normalizedCfg.title || 'Custom Graph',
-                    layerName,
-                    config: normalizedCfg,
-                    custom: true,
-                })
-                return JSON.parse(JSON.stringify(normalizedCfg))
+                const customItem = createDefaultCustomGraphItem(layerName, layerData)
+                sessionCustomGraphs.set(layerName, customItem)
+                return JSON.parse(JSON.stringify(customItem.config))
             }
             return null
         },
@@ -679,7 +642,6 @@ async function activateGraphLayer(entry, initialIndex = 0) {
 function hideActiveRendererForOverlay() {
     if (host) host.hideActive()
     imageHudVisible = false
-    renderImageHud()
 }
 
 function renderModeChooserOverlay() {
@@ -728,7 +690,6 @@ function selectViewerMode(modeId) {
     }
     activeMode = modeId
     showModeChooser = false
-    modeFallbackInfo = null
     showingGraphLandingWithItems = false
     closeBuilderOverlay()
 
@@ -769,7 +730,6 @@ function selectViewerMode(modeId) {
 function navigateToLayersList() {
     navSelectedLayerName = null
     showModeChooser = false
-    modeFallbackInfo = null
     activeMode = 'graph'
     closeBuilderOverlay()
     showingGraphLandingWithItems = Boolean(
@@ -788,6 +748,55 @@ function isCustomGraphOnlyLayer(layerName) {
     return layerGraphsToItems(layerData, layerName).length === 0
 }
 
+function createDefaultCustomGraphItem(layerName, layerData) {
+    const allVec = collectMissionVectorLayers()
+    const layerEntry = allVec.find((l) => l.name === layerName)
+    const fieldInfo = inspectLayerFields(
+        layerEntry?.features || [],
+        layerData
+    )
+    const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
+        chartType: 'scatter',
+    }
+    const layerTime = layerData?.time
+    const isTimeEnabled = Boolean(layerTime && layerTime.enabled === true)
+    const layerTimeField = isTimeEnabled
+        ? layerTime.startProp || layerTime.endProp || undefined
+        : undefined
+    const layerEndTimeField =
+        isTimeEnabled &&
+        layerTime.endProp &&
+        layerTime.endProp !== layerTimeField
+            ? layerTime.endProp
+            : undefined
+    const normalizedCfg = {
+        ...defCfg,
+        chartType: defCfg.chartType || 'scatter',
+        type: defCfg.chartType || 'scatter',
+        source: 'geojson',
+        scope: defCfg.scope || 'layer',
+        enableBrush:
+            (defCfg.chartType || 'scatter') === 'scatter'
+                ? true
+                : defCfg.enableBrush,
+        ...(isTimeEnabled
+            ? {
+                  layerTimeEnabled: true,
+                  timeField: layerTimeField,
+                  endTimeField: layerEndTimeField,
+              }
+            : {}),
+    }
+    return {
+        type: 'graph',
+        graphId: `custom-${layerName}`,
+        name: normalizedCfg.title || 'Custom Graph',
+        layerName,
+        config: normalizedCfg,
+        custom: true,
+    }
+}
+
 async function openCustomGraphForLayer(layerName, opts = {}) {
     if (!layerName) return
     const token = ++navRequestToken
@@ -803,54 +812,9 @@ async function openCustomGraphForLayer(layerName, opts = {}) {
         } catch (e) {}
         if (token !== navRequestToken) return
     }
-    const allVec = collectMissionVectorLayers()
-    const layerEntry = allVec.find((l) => l.name === layerName)
     let customItem = sessionCustomGraphs.get(layerName)
     if (!customItem) {
-        const fieldInfo = inspectLayerFields(
-            layerEntry?.features || [],
-            layerData
-        )
-        const defCfg = buildDefaultConfigForType('scatter', fieldInfo) || {
-            chartType: 'scatter',
-        }
-        const layerTime = layerData?.time
-        const isTimeEnabled = Boolean(layerTime && layerTime.enabled === true)
-        const layerTimeField = isTimeEnabled
-            ? layerTime.startProp || layerTime.endProp || undefined
-            : undefined
-        const layerEndTimeField =
-            isTimeEnabled &&
-            layerTime.endProp &&
-            layerTime.endProp !== layerTimeField
-                ? layerTime.endProp
-                : undefined
-        const normalizedCfg = {
-            ...defCfg,
-            chartType: defCfg.chartType || 'scatter',
-            type: defCfg.chartType || 'scatter',
-            source: 'geojson',
-            scope: defCfg.scope || 'layer',
-            enableBrush:
-                (defCfg.chartType || 'scatter') === 'scatter'
-                    ? true
-                    : defCfg.enableBrush,
-            ...(isTimeEnabled
-                ? {
-                      layerTimeEnabled: true,
-                      timeField: layerTimeField,
-                      endTimeField: layerEndTimeField,
-                  }
-                : {}),
-        }
-        customItem = {
-            type: 'graph',
-            graphId: `custom-${layerName}`,
-            name: normalizedCfg.title || 'Custom Graph',
-            layerName,
-            config: normalizedCfg,
-            custom: true,
-        }
+        customItem = createDefaultCustomGraphItem(layerName, layerData)
         sessionCustomGraphs.set(layerName, customItem)
     }
     const itemToShow = {
@@ -911,7 +875,6 @@ async function soloVectorLayers(keepLayerNames = []) {
 function navigateToLayerGraphs(layerName) {
     navSelectedLayerName = layerName || null
     showModeChooser = false
-    modeFallbackInfo = null
     activeMode = 'graph'
     closeBuilderOverlay()
     if (layerName && isCustomGraphOnlyLayer(layerName)) {
@@ -1125,34 +1088,20 @@ var Viewer_ = {
     items: [],
     feature: null,
     layer: null,
-    imageDiv: null,
-    url: null,
-    ext: null,
-    img: null,
     masterImg: null,
-    w: null,
-    h: null,
-    northEast: null,
-    southWest: null,
-    bounds: null,
-    zoomDiff: 3,
     imageViewer: null,
-    imageViewerOverlay: null,
     imageViewerMap: null,
     imagePanorama: null,
     imageModel: null,
     imageIntro: null,
     photosphere: null,
     modelviewer: null,
-    baseToolbar: null,
     chromeTop: null,
     canvasArea: null,
     primaryPane: null,
     lookupPath: null,
     toolBar: null,
-    toolBarSelector: null,
     toolBarLoading: null,
-    toolBarhelp: null,
     lastImageId: null,
     Map_: null,
     _pendingRenderers: [],
@@ -1250,13 +1199,6 @@ var Viewer_ = {
         // the first image is loaded.
         host.mountRenderer('image')
 
-        if (typeof ResizeObserver !== 'undefined' && this.viewer[0]) {
-            resizeObserver = new ResizeObserver(() => {
-                Viewer_.invalidateSize()
-            })
-            resizeObserver.observe(this.viewer[0])
-        }
-
         if (typeof L_.subscribeOnLayerToggle === 'function') {
             L_.subscribeOnLayerToggle('viewer_graphs_landing', () => {
                 const isShowingLanding =
@@ -1344,14 +1286,12 @@ var Viewer_ = {
         this.lastImageId = null
         showModeChooser = false
         showingGraphLandingWithItems = false
-        modeFallbackInfo = null
         activeMode = 'graph'
         closeBuilderOverlay()
         if (host) {
             host.clear()
         } else {
             imageHudVisible = false
-            renderImageHud()
             renderGraphsLanding()
             if (this.imageIntro) this.imageIntro.css('display', 'block')
         }
@@ -1426,8 +1366,7 @@ var Viewer_ = {
         const activeItem =
             this.lastImageId != null ? this.items?.[this.lastImageId] : null
         const isActiveGraph = activeItem?.type === 'graph'
-        const hasAdhoc = (this.items || []).some((it) => it?.adhoc)
-        if (!hasAdhoc && !isActiveGraph) {
+        if (!isActiveGraph) {
             this.clearImage()
         } else {
             this.highlight(null)
@@ -1475,7 +1414,6 @@ var Viewer_ = {
             Math.max(0, Number(mediaIndex) || 0),
             images.length - 1
         )
-        modeFallbackInfo = null
         showModeChooser = false
         showingGraphLandingWithItems = false
         activeMode = classifyItemMode(images[safeIdx])
@@ -1610,7 +1548,6 @@ var Viewer_ = {
 
         // Case 1: 0 or 1 mode actually applies to this feature (skip chooser)
         if (featureModes.length <= 1) {
-            modeFallbackInfo = null
             showModeChooser = false
             showingGraphLandingWithItems = false
             const soleMode = featureModes[0]?.id || 'graph'
@@ -1663,7 +1600,6 @@ var Viewer_ = {
             showModeChooser = true
             showingGraphLandingWithItems = false
             activeMode = null
-            modeFallbackInfo = null
             hideActiveRendererForOverlay()
             renderModeChooserOverlay()
             updateDropdown(combined, 0)
@@ -1675,23 +1611,9 @@ var Viewer_ = {
         const hasSavedMode = featureModes.some(
             (m) => m.id === savedPreferredMode
         )
-        let targetMode = savedPreferredMode
-        if (hasSavedMode) {
-            modeFallbackInfo = null
-        } else {
-            const fallbackEntry =
-                featureModes.find((m) => m.count > 0) || featureModes[0]
-            targetMode = fallbackEntry.id
-            modeFallbackInfo =
-                savedPreferredMode === 'graph'
-                    ? null
-                    : {
-                          preferredMode: savedPreferredMode,
-                          preferredLabel: getModeMeta(savedPreferredMode).label,
-                          fallbackMode: targetMode,
-                          fallbackLabel: getModeMeta(targetMode).label,
-                      }
-        }
+        const targetMode = hasSavedMode
+            ? savedPreferredMode
+            : (featureModes.find((m) => m.count > 0) || featureModes[0]).id
 
         const targetIdx = findBestIndexForMode(targetMode)
         if (targetIdx >= 0) {
@@ -1736,7 +1658,6 @@ var Viewer_ = {
             closeBuilderOverlay()
         }
         Viewer_.lastImageId = imageId
-        modeFallbackInfo = null
         showModeChooser = false
         showingGraphLandingWithItems = false
         if (Viewer_.items?.[imageId]) {
@@ -1749,18 +1670,6 @@ var Viewer_ = {
             layer: Viewer_.layer,
             setLocAfter: Boolean(setLocAfter),
         })
-    },
-
-    calculateBounds: function () {
-        this.southWest = this.imageViewerMap.unproject(
-            [0, this.h],
-            this.imageViewerMap.getMaxZoom() - this.zoomDiff
-        )
-        this.northEast = this.imageViewerMap.unproject(
-            [this.w, 0],
-            this.imageViewerMap.getMaxZoom() - this.zoomDiff
-        )
-        this.bounds = new L.LatLngBounds(this.southWest, this.northEast)
     },
 
     highlight: function (layer) {
@@ -1799,10 +1708,6 @@ var Viewer_ = {
         if (host) return host.getLocation()
         return false
     },
-}
-
-function renderImageHud() {
-    // Image controls are rendered inline inside the Media Hero in ViewerTopBar
 }
 
 function getImageHeroCallbacks() {
@@ -1851,32 +1756,10 @@ function buildToolBar() {
     $('#viewerToolBar').append(toolBarContainer)
     Viewer_.toolBar = toolBarContainer
 
-    Viewer_.baseToolbar = $('<div>').attr('class', 'viewerImageHudMount')
-    if (Viewer_.primaryPane) {
-        Viewer_.primaryPane.append(Viewer_.baseToolbar)
-    } else {
-        Viewer_.toolBar.append(Viewer_.baseToolbar)
-    }
-    renderImageHud()
-
-    Viewer_.toolBarSelector = $('<div>')
-        .attr('id', 'viewer_dropdownselector')
-        .css('display', 'none')
-    if (Viewer_.chromeTop) {
-        Viewer_.chromeTop.find('#viewerChromeRight').prepend(Viewer_.toolBarSelector)
-    } else {
-        Viewer_.toolBar.prepend(Viewer_.toolBarSelector)
-    }
-
     Viewer_.toolBarLoading = $('<div>')
         .attr('id', 'viewer_loading')
         .html('Loading')
     $('#viewer').append(Viewer_.toolBarLoading)
-
-    Viewer_.toolBarhelp = $('<div>')
-        .attr('id', 'viewer_Help')
-        .html('Rotate - Left Click and Drag<br>Zoom - Mouse Wheel')
-    Viewer_.toolBar.append(Viewer_.toolBarhelp)
 }
 
 function getLayerDisplayLabel(layerName) {
@@ -1918,21 +1801,11 @@ function updateDropdown(items, selectedIndex) {
     //   Step 1 (Pick Layer):          Layers
     //   Step 2 (Layer's Graphs):      ←  Layers / <Layer>
     //   Step 3 (Active Graph item):   ←  Layers / <Layer>   + [Graph Select]
-    let breadcrumbs = []
     let onBack = null
 
     if (!showModeChooser && effectiveMode === 'graph') {
         if (!hasItems || showingGraphLandingWithItems) {
-            if (navSelectedLayerName) {
-                breadcrumbs = [
-                    { label: 'Layers', onClick: navigateToLayersList },
-                    { label: getLayerDisplayLabel(navSelectedLayerName) },
-                ]
-                onBack = navigateToLayersList
-            } else {
-                breadcrumbs = [{ label: 'Layers' }]
-                onBack = null
-            }
+            onBack = navSelectedLayerName ? navigateToLayersList : null
         } else if (activeItem?.type === 'graph') {
             const activeLayerName =
                 activeItem.layerName ||
@@ -1940,17 +1813,7 @@ function updateDropdown(items, selectedIndex) {
                 navSelectedLayerName ||
                 null
             const customOnly = isCustomGraphOnlyLayer(activeLayerName)
-            breadcrumbs = [{ label: 'Layers', onClick: navigateToLayersList }]
             if (activeLayerName) {
-                breadcrumbs.push(
-                    customOnly
-                        ? { label: getLayerDisplayLabel(activeLayerName) }
-                        : {
-                              label: getLayerDisplayLabel(activeLayerName),
-                              onClick: () =>
-                                  navigateToLayerGraphs(activeLayerName),
-                          }
-                )
                 onBack = customOnly
                     ? navigateToLayersList
                     : () => navigateToLayerGraphs(activeLayerName)
@@ -1989,8 +1852,7 @@ function updateDropdown(items, selectedIndex) {
             graphHeroMeta = {
                 layerName: heroLayerName,
                 layerDisplayName:
-                    getLayerDisplayLabel(heroLayerName) ||
-                    (activeItem?.name ? 'Multi-Layer' : 'Layer'),
+                    getLayerDisplayLabel(heroLayerName) || 'Layer',
                 layerColor: typeCfg?.color || 'var(--color-vector, #245980)',
                 layerIcon: typeCfg?.icon || 'mdi-vector-polygon',
                 layerTypeLabel:
@@ -2063,9 +1925,7 @@ function updateDropdown(items, selectedIndex) {
             activeMode: effectiveMode,
             savedPreferredMode,
             showModeChooser,
-            modeFallbackInfo,
             onSelectMode: (modeId) => selectViewerMode(modeId),
-            breadcrumbs,
             onBack,
             modeItems,
             activeIndex: selectedIndex,

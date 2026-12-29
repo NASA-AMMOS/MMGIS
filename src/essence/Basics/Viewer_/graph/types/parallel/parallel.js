@@ -10,7 +10,6 @@ import {
     getHoveredFeatureIdSet,
     resolveFieldList,
     defaultResolveMatchIds,
-    resolveComparisonGroups,
     buildContinuousVisualMap,
     ensureVisibleColor,
     getGraphThemeColors,
@@ -51,7 +50,6 @@ export function buildParallelOption(data, selection = {}, config = {}) {
     const dims = dimSpecs.map((d) => d.field)
     const activeIds = getActiveFeatureIdSet(selection, config)
     const hoveredIds = getHoveredFeatureIdSet(selection, config)
-    const compGroups = resolveComparisonGroups(data, selection)
     const colorField = config.colorField || null
     const seriesField = config.seriesField || null
     const labelField = config.labelField || null
@@ -83,13 +81,12 @@ export function buildParallelOption(data, selection = {}, config = {}) {
     // Determine whether colorField / seriesField is numeric (continuous visualMap) or categorical (grouped series)
     let isNumericColor = false
     let colorVals = []
-    if (colorField && !compGroups) {
+    if (colorField) {
         colorVals = rows.map((r) => toFiniteNumber(getProp(r.values, colorField)))
         isNumericColor = colorVals.some((v) => v != null)
     }
-    const groupField = !compGroups
-        ? seriesField || (colorField && !isNumericColor ? colorField : null)
-        : null
+    const groupField =
+        seriesField || (colorField && !isNumericColor ? colorField : null)
 
     const mapRow = (row, colorOverride) => {
         const isActive = activeIds.has(row.featureId)
@@ -102,7 +99,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                 if (spec.type === 'log' && num <= 0) return null
                 return num
             }
-            return spec.type === 'category' ? raw : null
+            return null
         })
         if (isNumericColor && colorDimIndex === -1) {
             vals.push(toFiniteNumber(getProp(row.values, colorField)))
@@ -125,33 +122,25 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                     ? {
                           color: colorOverride,
                           width: 1.3,
-                          opacity: activeIds.size > 0 && !compGroups ? dimOpacity : baseOpacity,
+                          opacity: activeIds.size > 0 ? dimOpacity : baseOpacity,
                       }
                     : isNumericColor
                     ? {
                           width: 1.3,
-                          opacity: activeIds.size > 0 && !compGroups ? dimOpacity : baseOpacity,
+                          opacity: activeIds.size > 0 ? dimOpacity : baseOpacity,
                       }
                     : {
                           color: row.mapColor
                               ? ensureVisibleColor(row.mapColor)
                               : '#08aeea',
                           width: 1.3,
-                          opacity: activeIds.size > 0 && !compGroups ? dimOpacity : baseOpacity,
+                          opacity: activeIds.size > 0 ? dimOpacity : baseOpacity,
                       },
         }
     }
 
     let seriesList
-    if (compGroups) {
-        seriesList = compGroups.map((g) => ({
-            name: g.label,
-            type: 'parallel',
-            smooth: Boolean(config.smooth),
-            lineStyle: { color: g.color, width: 1.5, opacity: 0.7 },
-            data: g.rows.map((row) => mapRow(row, g.color)),
-        }))
-    } else if (groupField) {
+    if (groupField) {
         const grouped = new Map()
         for (const row of rows) {
             const raw = getProp(row.values, groupField)
@@ -202,7 +191,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
     }
 
     let visualMap
-    if (isNumericColor && !compGroups && !groupField) {
+    if (isNumericColor && !groupField) {
         const dimIdx = colorDimIndex >= 0 ? colorDimIndex : dims.length
         visualMap = buildContinuousVisualMap(colorVals, config, dimIdx)
     }
@@ -228,7 +217,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
             seriesList.length > 1
                 ? {
                       type: 'scroll',
-                      top: config.title ? (config.subtitle ? 44 : 28) : 6,
+                      top: config.title ? 28 : 6,
                       left: 12,
                       right: 12,
                       textStyle: { color: theme.text, fontSize: 11 },
@@ -240,11 +229,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
             right: visualMap ? 68 : 44,
             top: config.title
                 ? seriesList.length > 1
-                    ? config.subtitle
-                        ? 102
-                        : 84
-                    : config.subtitle
-                    ? 72
+                    ? 84
                     : 56
                 : seriesList.length > 1
                 ? 56

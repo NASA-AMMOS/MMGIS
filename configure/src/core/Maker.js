@@ -1954,58 +1954,22 @@ const getComponent = (
             items={items}
             itemValue={itemValue}
             passesShowIf={passesShowIf}
-            renderField={(icom, _idx2, selectedItem, selectedIdx) => {
-              let fieldVal = itemValue(selectedItem, icom.field);
-              if (
-                fieldVal == null &&
-                icom.field === "id" &&
-                selectedItem?.graphId != null
-              ) {
-                fieldVal = selectedItem.graphId;
-              } else if (
-                fieldVal == null &&
-                icom.field === "title" &&
-                selectedItem?.name != null
-              ) {
-                fieldVal = selectedItem.name;
-              }
-              const fieldUpdate =
-                (icom.field === "id" &&
-                  selectedItem &&
-                  "graphId" in selectedItem) ||
-                (icom.field === "title" &&
-                  selectedItem &&
-                  "name" in selectedItem)
-                  ? (_fieldPath, val) => {
-                      commitArray((next) => {
-                        if (selectedIdx < 0 || selectedIdx >= next.length) {
-                          return;
-                        }
-                        const updated = {
-                          ...next[selectedIdx],
-                          [icom.field]: val,
-                        };
-                        if (icom.field === "id") delete updated.graphId;
-                        if (icom.field === "title") delete updated.name;
-                        next[selectedIdx] = updated;
-                      });
-                    }
-                  : updateConfiguration;
-              return getComponent(
+            renderField={(icom, _idx2, selectedItem, selectedIdx) =>
+              getComponent(
                 icom,
                 configuration,
                 layer,
                 tool,
                 component,
-                fieldUpdate,
+                updateConfiguration,
                 c,
                 inlineHelp,
-                fieldVal,
+                itemValue(selectedItem, icom.field),
                 `${arrayField}.${selectedIdx}.${icom.field}`,
                 dispatch,
                 fieldDefaults
-              );
-            }}
+              )
+            }
             onAdd={() => {
               commitArray((next) => {
                 next.push(newItem());
@@ -2031,9 +1995,6 @@ const getComponent = (
                   cloned[com.idField] = `${prefix}_${Date.now().toString(
                     36
                   )}_${Math.random().toString(36).slice(2, 6)}`;
-                  if (com.idField === "id" && "graphId" in cloned) {
-                    delete cloned.graphId;
-                  }
                 }
                 const labelKey =
                   com.itemLabelField ||
@@ -2052,9 +2013,6 @@ const getComponent = (
                   (typeof cloned.title === "string" ? cloned.title : null);
                 if (labelKey && baseLabel) {
                   cloned[labelKey] = `${baseLabel} (copy)`;
-                  if (labelKey === "title" && "name" in cloned) {
-                    delete cloned.name;
-                  }
                 }
                 next.splice(idx + 1, 0, cloned);
               });

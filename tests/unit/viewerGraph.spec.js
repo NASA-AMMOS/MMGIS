@@ -11,9 +11,6 @@ import {
 } from '../../src/essence/Basics/Viewer_/graph/GraphDataAdapters.js'
 import defaultGraphRegistry, {
     createGraphRegistry,
-    findAncestorPath,
-    collectDescendantIds,
-    styleTreeForHighlight,
 } from '../../src/essence/Basics/Viewer_/graph/GraphRegistry.js'
 import {
     normalizeGraphSpec,
@@ -208,7 +205,7 @@ test.describe('Viewer GraphDataAdapters', () => {
         expect(url).toContain('limit=500')
     })
 
-    test('acquireGraphData queries dataset search, geodataset, and caches tree JSON', async () => {
+    test('acquireGraphData queries dataset search and geodataset', async () => {
         const calls = []
         const mockFetch = async (url, init) => {
             calls.push({ url, init })
@@ -258,54 +255,11 @@ test.describe('Viewer GraphDataAdapters', () => {
             { fetchFn: mockFetch }
         )
         expect(geoResult.rows).toHaveLength(3)
-
-        const cache = new Map()
-        const tree1 = await acquireGraphData(
-            { source: 'tree', treeUrl: 'Data/phylo.json', scope: 'layer' },
-            { layerFeatures: SAMPLE_FEATURES, fetchFn: mockFetch, treeCache: cache }
-        )
-        const tree2 = await acquireGraphData(
-            { source: 'tree', treeUrl: 'Data/phylo.json', scope: 'layer' },
-            { layerFeatures: SAMPLE_FEATURES, fetchFn: mockFetch, treeCache: cache }
-        )
-        expect(tree1.kind).toBe('tree')
-        expect(tree1.root.id).toBe('root')
-        expect(tree2.root).toBe(tree1.root)
-        expect(calls.filter((c) => c.url.includes('phylo.json'))).toHaveLength(1)
     })
 })
 
-test.describe('Viewer GraphRegistry & Radial Phylogenetic Tree', () => {
-    test('findAncestorPath and collectDescendantIds walk phylogenetic tree accurately', () => {
-        const { pathIds, matchedTargets } = findAncestorPath(
-            SAMPLE_TREE,
-            ['bac_a'],
-            'id'
-        )
-        expect(Array.from(matchedTargets)).toEqual(['bac_a'])
-        expect(pathIds.has('root')).toBe(true)
-        expect(pathIds.has('bacteria')).toBe(true)
-        expect(pathIds.has('bac_a')).toBe(true)
-        expect(pathIds.has('bac_b')).toBe(false)
-        expect(pathIds.has('archaea')).toBe(false)
-
-        const clade = collectDescendantIds(SAMPLE_TREE, 'bacteria', 'id')
-        expect(Array.from(clade).sort()).toEqual(['bac_a', 'bac_b', 'bacteria'])
-    })
-
-    test('styleTreeForHighlight highlights active root-to-leaf path and dims sibling branches', () => {
-        const styled = styleTreeForHighlight(SAMPLE_TREE, ['arch_b'], { nodeKey: 'id' })
-        expect(styled.lineStyle.width).toBe(3)
-        const bacteria = styled.children.find((c) => c.id === 'bacteria')
-        const archaea = styled.children.find((c) => c.id === 'archaea')
-        const archLeaf = archaea.children[0]
-
-        expect(bacteria.lineStyle.opacity).toBeLessThan(0.5)
-        expect(archaea.lineStyle.width).toBe(3)
-        expect(archLeaf.symbolSize).toBe(12)
-    })
-
-    test('builds valid ECharts options for line, scatter, bar, tree, and custom registered types', () => {
+test.describe('Viewer GraphRegistry', () => {
+    test('builds valid ECharts options for line, scatter, bar, and custom registered types', () => {
         const registry = createGraphRegistry()
         const rows = featuresToRows(SAMPLE_FEATURES, { idField: 'site_id' })
 
@@ -337,18 +291,6 @@ test.describe('Viewer GraphRegistry & Radial Phylogenetic Tree', () => {
         expect(barOpt.series).toHaveLength(2)
         expect(barOpt.animationDuration).toBe(0)
 
-        const treeOpt = registry.buildOption(
-            'tree',
-            { kind: 'tree', root: SAMPLE_TREE, rows },
-            { activeFeature: SAMPLE_FEATURES[0] },
-            { layout: 'radial', nodeIdField: 'taxon_id', nodeKey: 'id' }
-        )
-        expect(treeOpt.series[0].type).toBe('tree')
-        expect(treeOpt.series[0].layout).toBe('radial')
-        expect(treeOpt.series[0].emphasis.focus).toBe('descendant')
-        const bacNode = treeOpt.series[0].data[0].children[0]
-        expect(bacNode.lineStyle.width).toBe(3)
-
         // Custom type registration
         registry.registerGraphType({
             id: 'radar-custom',
@@ -361,19 +303,13 @@ test.describe('Viewer GraphRegistry & Radial Phylogenetic Tree', () => {
 })
 
 test.describe('Viewer GraphConfig', () => {
-    test('layerGraphsToItems combines variables.graphs and viewerGraph interaction config', () => {
+    test('layerGraphsToItems normalizes variables.graphs entries', () => {
         const layerData = {
             variables: {
                 graphs: [
                     { title: 'Temp Trend', chartType: 'line', xField: 'sol', yField: 'temp' },
+                    { title: 'Depth Scatter', chartType: 'scatter', xField: 'sol', yField: 'humidity', scope: 'viewport' },
                 ],
-                interactions: {
-                    viewerGraph: {
-                        title: 'Phylogeny',
-                        chartType: 'tree',
-                        treeUrl: 'Data/phylo.json',
-                    },
-                },
             },
         }
         const items = layerGraphsToItems(layerData, 'Samples')
@@ -381,9 +317,9 @@ test.describe('Viewer GraphConfig', () => {
         expect(items[0].type).toBe('graph')
         expect(items[0].name).toBe('Temp Trend')
         expect(items[0].config.scope).toBe('layer')
-        expect(items[1].name).toBe('Phylogeny')
-        expect(items[1].config.source).toBe('tree')
-        expect(items[1].config.scope).toBe('layer')
+        expect(items[1].name).toBe('Depth Scatter')
+        expect(items[1].config.source).toBe('geojson')
+        expect(items[1].config.scope).toBe('viewport')
 
         expect(normalizeGraphSpec(null, 0, 'Samples')).toBeNull()
     })
@@ -418,12 +354,10 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
                 'line',
                 'scatter',
                 'bar',
-                'tree',
                 'histogram',
                 'boxplot',
                 'heatmap',
                 'parallel',
-                'image-overlay',
                 'sunburst',
                 'sankey',
             ])
@@ -431,6 +365,8 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(ids).not.toContain('pie')
         expect(ids).not.toContain('polar')
         expect(ids).not.toContain('radar')
+        expect(ids).not.toContain('tree')
+        expect(ids).not.toContain('image-overlay')
         for (const t of types) {
             expect(typeof t.label).toBe('string')
             expect(Array.isArray(t.supportedSources)).toBe(true)
@@ -522,17 +458,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         })
         expect(parallel.series[0].type).toBe('parallel')
         expect(parallel.parallelAxis).toHaveLength(3)
-
-        const overlay = defaultGraphRegistry.buildOption('image-overlay', data, sel, {
-            imageUrl: 'Data/backbone.png',
-            xField: 'x',
-            yField: 'y',
-            idField: 'site_id',
-            nodePaths: { S1: [[0.5, 0.5], [0.2, 0.8]] },
-        })
-        expect(overlay.graphic[0].style.image).toBe('Data/backbone.png')
-        expect(overlay.series[0].type).toBe('scatter')
-        expect(overlay.series).toHaveLength(2)
     })
 
     test('line chart builds continuous time axis, sorts chronologically, and renders TimeControl markLine/markArea', () => {
@@ -564,51 +489,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
         expect(xs[1]).toBeLessThan(xs[2])
         expect(opt.series[0].markLine.data[0].xAxis).toBe(Date.parse('2026-01-02T00:00:00Z'))
         expect(opt.series[0].markArea.data[0][0].xAxis).toBe(Date.parse('2026-01-01T12:00:00Z'))
-    })
-
-    test('comparisonGroups enables multi-selection comparisons across histogram, scatter, line, boxplot, and parallel', () => {
-        const groupA = [
-            { featureId: 'A1', values: { sol: 100, temp: -40, pressure: 710 } },
-            { featureId: 'A2', values: { sol: 105, temp: -35, pressure: 720 } },
-        ]
-        const groupB = [
-            { featureId: 'B1', values: { sol: 100, temp: -10, pressure: 750 } },
-            { featureId: 'B2', values: { sol: 105, temp: -5, pressure: 760 } },
-        ]
-        const sel = {
-            comparisonGroups: [{ id: 'pin-1', label: 'Site A', rows: groupA }],
-            currentLabel: 'Site B',
-        }
-        const data = { kind: 'table', rows: groupB }
-
-        const hist = defaultGraphRegistry.buildOption('histogram', data, sel, {
-            valueField: 'temp',
-            bins: 4,
-        })
-        expect(hist.series).toHaveLength(2)
-        expect(hist.series.map((s) => s.name)).toEqual(['Site A', 'Site B'])
-
-        const scatter = defaultGraphRegistry.buildOption('scatter', data, sel, {
-            xField: 'sol',
-            yField: 'temp',
-        })
-        expect(scatter.series).toHaveLength(2)
-
-        const line = defaultGraphRegistry.buildOption('line', data, sel, {
-            xField: 'sol',
-            yField: 'temp',
-        })
-        expect(line.series).toHaveLength(2)
-
-        const box = defaultGraphRegistry.buildOption('boxplot', data, sel, {
-            valueField: 'temp',
-        })
-        expect(box.xAxis.data).toEqual(['Site A', 'Site B'])
-
-        const parallel = defaultGraphRegistry.buildOption('parallel', data, sel, {
-            dimensions: ['sol', 'temp', 'pressure'],
-        })
-        expect(parallel.series).toHaveLength(2)
     })
 
     test('null/missing values are never coerced to 0 across scatter, parallel, and histogram', () => {
@@ -729,13 +609,6 @@ test.describe('Extended Graph Types, Time-Series, and Comparison Groups', () => 
             {}
         )
         expect(matched.has('leaf1')).toBe(true)
-
-        // styleTreeForHighlight preserves per-node color
-        const styled = styleTreeForHighlight(
-            { id: 'r', name: 'R', children: [{ id: 'a', name: 'A', color: '#e11d48' }, { id: 'b', name: 'B', color: '#10b981' }] },
-            ['a']
-        )
-        expect(styled.children[1].itemStyle.color).toBe('#10b981')
     })
 
     test('GraphBuilder inspects fields, evaluates compatibility, and generates default configs', async () => {

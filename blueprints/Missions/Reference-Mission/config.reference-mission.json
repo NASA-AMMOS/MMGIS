@@ -3165,10 +3165,8 @@
               "variables": {
                 "graphs": [
                   {
-                    "graphId": "cas-geojson-taxonomic-sunburst",
-                    "name": "Taxonomic Hierarchy Sunburst",
+                    "id": "cas-geojson-taxonomic-sunburst",
                     "title": "CAS Invertebrate Taxonomic Hierarchy",
-                    "subtitle": "Click a taxon wedge to drill down & focus map · CC0 1.0 Public Domain",
                     "chartType": "sunburst",
                     "source": "geojson",
                     "scope": "layer",
@@ -3189,16 +3187,12 @@
                       "#4f46e5",
                       "#312e81"
                     ],
-                    "nodeClick": "rootToNode",
-                    "emphasisFocus": "ancestor",
                     "panOnClick": true,
                     "dimOthers": true
                   },
                   {
-                    "graphId": "cas-geojson-depth-profile-scatter",
-                    "name": "Vertical Depth Profile Scatter",
+                    "id": "cas-geojson-depth-profile-scatter",
                     "title": "CAS Vertical Depth Profile (Inverted Y-Axis)",
-                    "subtitle": "Depth vs oceanographic gradient · Click or hover to link with map",
                     "chartType": "scatter",
                     "source": "geojson",
                     "scope": "layer",
@@ -3211,28 +3205,12 @@
                     "invertY": true,
                     "seriesField": "phylum",
                     "labelField": "scientificName",
-                    "xFieldOptions": [
-                      {
-                        "field": "shoredistance_km",
-                        "label": "Shore Distance (km)"
-                      },
-                      {
-                        "field": "bathymetry_m",
-                        "label": "Bathymetry (m)"
-                      },
-                      {
-                        "field": "sst_c",
-                        "label": "SST (°C)"
-                      }
-                    ],
                     "panOnClick": true,
                     "dimOthers": true
                   },
                   {
-                    "graphId": "cas-geojson-niche-parallel",
-                    "name": "Oceanographic Niche Parallel Coordinates",
+                    "id": "cas-geojson-niche-parallel",
                     "title": "CAS Oceanographic Niche Parallel Coordinates",
-                    "subtitle": "Drag along any axis to brush & filter occurrences on the 2D map",
                     "chartType": "parallel",
                     "source": "geojson",
                     "scope": "layer",
@@ -3268,16 +3246,6 @@
                     ],
                     "colorField": "depth_zone",
                     "labelField": "scientificName",
-                    "colorFieldOptions": [
-                      {
-                        "field": "depth_zone",
-                        "label": "Depth Zone"
-                      },
-                      {
-                        "field": "phylum",
-                        "label": "Phylum"
-                      }
-                    ],
                     "seriesOrder": [
                       "Epipelagic Shallow (0-50m)",
                       "Epipelagic Deep (50-200m)",
@@ -3326,10 +3294,8 @@
                 "getFeaturePropertiesOnClick": false,
                 "graphs": [
                   {
-                    "graphId": "cas-geodataset-taxonomic-sunburst",
-                    "name": "Taxonomic Hierarchy Sunburst",
+                    "id": "cas-geodataset-taxonomic-sunburst",
                     "title": "CAS Invertebrate Taxonomic Hierarchy",
-                    "subtitle": "Click a taxon wedge to drill down & focus map · CC0 1.0 Public Domain",
                     "chartType": "sunburst",
                     "source": "geodataset",
                     "geodataset": "reference_mission_cas_invertebrate_zoology",
@@ -3351,16 +3317,12 @@
                       "#4f46e5",
                       "#312e81"
                     ],
-                    "nodeClick": "rootToNode",
-                    "emphasisFocus": "ancestor",
                     "panOnClick": true,
                     "dimOthers": true
                   },
                   {
-                    "graphId": "cas-geodataset-depth-profile-scatter",
-                    "name": "Vertical Depth Profile Scatter",
+                    "id": "cas-geodataset-depth-profile-scatter",
                     "title": "CAS Vertical Depth Profile (Inverted Y-Axis)",
-                    "subtitle": "Depth vs oceanographic gradient · Click or hover to link with map",
                     "chartType": "scatter",
                     "source": "geodataset",
                     "geodataset": "reference_mission_cas_invertebrate_zoology",
@@ -3374,28 +3336,12 @@
                     "invertY": true,
                     "seriesField": "phylum",
                     "labelField": "scientificName",
-                    "xFieldOptions": [
-                      {
-                        "field": "shoredistance_km",
-                        "label": "Shore Distance (km)"
-                      },
-                      {
-                        "field": "bathymetry_m",
-                        "label": "Bathymetry (m)"
-                      },
-                      {
-                        "field": "sst_c",
-                        "label": "SST (°C)"
-                      }
-                    ],
                     "panOnClick": true,
                     "dimOthers": true
                   },
                   {
-                    "graphId": "cas-geodataset-niche-parallel",
-                    "name": "Oceanographic Niche Parallel Coordinates",
+                    "id": "cas-geodataset-niche-parallel",
                     "title": "CAS Oceanographic Niche Parallel Coordinates",
-                    "subtitle": "Drag along any axis to brush & filter occurrences on the 2D map",
                     "chartType": "parallel",
                     "source": "geodataset",
                     "geodataset": "reference_mission_cas_invertebrate_zoology",
@@ -3432,16 +3378,6 @@
                     ],
                     "colorField": "depth_zone",
                     "labelField": "scientificName",
-                    "colorFieldOptions": [
-                      {
-                        "field": "depth_zone",
-                        "label": "Depth Zone"
-                      },
-                      {
-                        "field": "phylum",
-                        "label": "Phylum"
-                      }
-                    ],
                     "seriesOrder": [
                       "Epipelagic Shallow (0-50m)",
                       "Epipelagic Deep (50-200m)",
@@ -3493,10 +3429,8 @@
                 ],
                 "graphs": [
                   {
-                    "graphId": "cas-dataset-layer-scatter",
-                    "name": "Depth vs SST (Postgres Dataset)",
+                    "id": "cas-dataset-layer-scatter",
                     "title": "CAS Depth vs Sea Surface Temperature (Postgres Dataset)",
-                    "subtitle": "Queried from MMGIS PostgreSQL Dataset reference_mission_cas_invertebrate_zoology",
                     "chartType": "scatter",
                     "source": "dataset",
                     "dataset": "reference_mission_cas_invertebrate_zoology",
@@ -3510,27 +3444,11 @@
                     "yLabel": "Depth (m)",
                     "invertY": true,
                     "seriesField": "phylum",
-                    "labelField": "scientificName",
-                    "xFieldOptions": [
-                      {
-                        "field": "sst_c",
-                        "label": "SST (°C)"
-                      },
-                      {
-                        "field": "shoredistance_km",
-                        "label": "Shore Distance (km)"
-                      },
-                      {
-                        "field": "bathymetry_m",
-                        "label": "Bathymetry (m)"
-                      }
-                    ]
+                    "labelField": "scientificName"
                   },
                   {
-                    "graphId": "cas-dataset-feature-phylum",
-                    "name": "Phylum Depth Profile (Linked Dataset)",
+                    "id": "cas-dataset-feature-phylum",
                     "title": "Selected Phylum Depth Profile (Postgres Dataset)",
-                    "subtitle": "Click a phylum centroid on the map to plot its linked PostgreSQL rows",
                     "chartType": "scatter",
                     "source": "geojson",
                     "scope": "feature",
@@ -3582,10 +3500,8 @@
                 "hideMainFeature": true,
                 "graphs": [
                   {
-                    "graphId": "cas-coord-transect-depth",
-                    "name": "Depth-Zone Transect Profile (coord_properties)",
+                    "id": "cas-coord-transect-depth",
                     "title": "CAS Depth-Zone Transect Profile ($coord_properties)",
-                    "subtitle": "Select a transect on the map to plot per-vertex depth vs shore distance",
                     "chartType": "line",
                     "source": "geojson",
                     "scope": "feature",

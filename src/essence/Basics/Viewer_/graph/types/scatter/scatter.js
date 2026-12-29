@@ -9,7 +9,6 @@ import {
     getHoveredFeatureIdSet,
     resolveYFields,
     defaultResolveMatchIds,
-    resolveComparisonGroups,
     buildContinuousVisualMap,
     buildReferenceMarkLine,
     ensureVisibleColor,
@@ -33,12 +32,10 @@ export function buildScatterOption(data, selection = {}, config = {}) {
     const yType = config.yType || 'value'
     const activeIds = getActiveFeatureIdSet(selection, config)
     const hoveredIds = getHoveredFeatureIdSet(selection, config)
-    const compGroups = resolveComparisonGroups(data, selection)
 
     // Detect whether colorField is continuous numeric (and no explicit categorical mode)
     const useContinuousColor =
         Boolean(colorField) &&
-        !compGroups &&
         !seriesField &&
         config.colorMode !== 'categorical' &&
         rows.some((r) => toFiniteNumber(getProp(r.values, colorField)) != null)
@@ -46,11 +43,10 @@ export function buildScatterOption(data, selection = {}, config = {}) {
     const effectiveSeriesField =
         seriesField || (!useContinuousColor ? colorField : null)
 
-    const allRows = compGroups ? compGroups.flatMap((g) => g.rows) : rows
     let sizeMin = Infinity
     let sizeMax = -Infinity
     if (sizeField) {
-        for (const row of allRows) {
+        for (const row of rows) {
             const s = toFiniteNumber(getProp(row.values, sizeField))
             if (s == null) continue
             if (s < sizeMin) sizeMin = s
@@ -71,27 +67,18 @@ export function buildScatterOption(data, selection = {}, config = {}) {
 
     const theme = getGraphThemeColors()
     const groups = new Map()
-    if (compGroups) {
-        for (const g of compGroups) {
-            groups.set(g.label, {
-                rows: g.rows,
-                color: g.color,
-            })
-        }
-    } else {
-        for (const row of rows) {
-            const g = effectiveSeriesField
-                ? String(getProp(row.values, effectiveSeriesField) ?? 'Other')
-                : config.title || 'Features'
-            if (!groups.has(g)) groups.set(g, { rows: [], color: null })
-            groups.get(g).rows.push(row)
-        }
+    for (const row of rows) {
+        const g = effectiveSeriesField
+            ? String(getProp(row.values, effectiveSeriesField) ?? 'Other')
+            : config.title || 'Features'
+        if (!groups.has(g)) groups.set(g, { rows: [], color: null })
+        groups.get(g).rows.push(row)
     }
 
     let markLine = buildReferenceMarkLine(config)
     if (config.referenceLine === 'diagonal' || config.referenceLine === 'y=x') {
-        const finiteXs = allRows.map((r) => toFiniteNumber(getProp(r.values, xField))).filter((v) => v != null)
-        const finiteYs = allRows.map((r) => toFiniteNumber(getProp(r.values, yField))).filter((v) => v != null)
+        const finiteXs = rows.map((r) => toFiniteNumber(getProp(r.values, xField))).filter((v) => v != null)
+        const finiteYs = rows.map((r) => toFiniteNumber(getProp(r.values, yField))).filter((v) => v != null)
         if (finiteXs.length > 0 && finiteYs.length > 0) {
             const lo = Math.max(Math.min(...finiteXs), Math.min(...finiteYs))
             const hi = Math.min(Math.max(...finiteXs), Math.max(...finiteYs))
@@ -110,7 +97,6 @@ export function buildScatterOption(data, selection = {}, config = {}) {
 
     const seriesList = []
     let firstSeries = true
-    let totalPlotted = 0
     for (const [groupName, groupEntry] of groups.entries()) {
         const points = []
         for (const row of groupEntry.rows) {
@@ -121,7 +107,6 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             if (x == null || y == null) continue
             if (xType === 'log' && x <= 0) continue
             if (yType === 'log' && y <= 0) continue
-            totalPlotted++
 
             const baseSize = computeSymbolSize(row)
             const isActive = activeIds.has(row.featureId)
@@ -131,7 +116,6 @@ export function buildScatterOption(data, selection = {}, config = {}) {
                 : null
 
             const useFeatureMapColor =
-                !compGroups &&
                 !groupEntry.color &&
                 !useContinuousColor &&
                 !effectiveSeriesField &&
@@ -139,9 +123,9 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             const baseItemStyle = useFeatureMapColor
                 ? {
                       color: ensureVisibleColor(row.mapColor),
-                      opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.9,
+                      opacity: activeIds.size > 0 ? 0.55 : 0.9,
                   }
-                : { opacity: activeIds.size > 0 && !compGroups ? 0.55 : 0.85 }
+                : { opacity: activeIds.size > 0 ? 0.55 : 0.85 }
 
             points.push({
                 name: labelField
@@ -186,16 +170,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
     const colorLabelText = colorField
         ? formatFieldLabel(colorField, config.colorLabel || colorField, config)
         : ''
-    const droppedNote =
-        !compGroups && rows.length > 0 && totalPlotted < rows.length
-            ? `${totalPlotted} of ${rows.length} plotted`
-            : ''
-    const effectiveSubtitle = [config.subtitle, droppedNote].filter(Boolean).join(' · ')
-    const effectiveConfig = effectiveSubtitle
-        ? { ...config, subtitle: effectiveSubtitle }
-        : config
-    const hasSubtitle = Boolean(effectiveSubtitle)
-    const baseOpt = baseThemeOption(effectiveConfig)
+    const baseOpt = baseThemeOption(config)
 
     return {
         ...baseOpt,
@@ -242,7 +217,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             seriesList.length > 1
                 ? {
                       type: 'scroll',
-                      top: config.title ? (hasSubtitle ? 44 : 32) : 8,
+                      top: config.title ? 32 : 8,
                       textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
@@ -251,11 +226,7 @@ export function buildScatterOption(data, selection = {}, config = {}) {
             right: visualMap ? 64 : 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? hasSubtitle
-                        ? 76
-                        : 66
-                    : hasSubtitle
-                    ? 56
+                    ? 66
                     : 44
                 : seriesList.length > 1
                 ? 44

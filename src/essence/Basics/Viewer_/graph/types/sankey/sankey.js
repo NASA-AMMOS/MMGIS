@@ -180,7 +180,7 @@ export function buildSankeyOption(data, selection = {}, config = {}) {
                 name: config.title || 'Flow',
                 type: 'sankey',
                 orient: isVertical ? 'vertical' : 'horizontal',
-                top: config.title ? (config.subtitle ? 52 : 40) : 16,
+                top: config.title ? 40 : 16,
                 bottom: 16,
                 left: 14,
                 right: 16,

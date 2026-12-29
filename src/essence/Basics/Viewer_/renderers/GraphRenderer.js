@@ -392,11 +392,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let hoveredFeature = null
     let brushedIds = new Set()
     let brushedRowFilter = null
-    let brushedPointCount = 0
     let clearingSelection = false
     let clearSuppressTimer = null
     let hoverHighlightActive = false
-    let mapFocusActive = false
     const dimmedSublayers = new Map()
     let requestToken = 0
     let moveEndHandler = null
@@ -409,7 +407,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let chartResizeObserver = null
     let themeObserver = null
     let layerDataUpdatedHandler = null
-    const treeCache = new Map()
     const datasetCache = new Map()
 
     function activateBrushCursor(enabled) {
@@ -588,16 +585,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 'nodeIdField',
                 'arrayProperty',
                 'layer',
-                'layers',
-                'subtitle',
                 'units',
                 'timeField',
                 'temporalMode',
                 'colorMap',
                 'seriesOrder',
                 'tooltipFields',
-                'xFieldOptions',
-                'colorFieldOptions',
             ]) {
                 if (prevCfg[key] !== undefined && nextCfg[key] === undefined) {
                     merged[key] = prevCfg[key]
@@ -789,7 +782,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 sub.bringToFront()
             }
         }
-        mapFocusActive = true
     }
 
     function restoreMapHighlight(force = false) {
@@ -807,7 +799,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             return
         }
 
-        mapFocusActive = false
         restoreDimmedSublayers()
         const resetKey = resolveResetLayerKey(layerName)
         L_.resetLayerFills(resetKey)
@@ -824,10 +815,9 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
     }
 
-    function handleBrushSelection(ids, rowFilter = null, pointCount = 0) {
+    function handleBrushSelection(ids, rowFilter = null) {
         brushedIds = new Set(ids)
         brushedRowFilter = rowFilter
-        brushedPointCount = pointCount || 0
         const layerName = getCurrentLayerName()
         if (layerName) {
             if (brushedIds.size > 0) {
@@ -841,7 +831,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
     }
 
-    function clearAllBrushesAndSelection() {
+    function clearAllBrushesAndSelection({ rerender = true } = {}) {
         clearingSelection = true
         if (clearSuppressTimer) clearTimeout(clearSuppressTimer)
         clearSuppressTimer = setTimeout(() => {
@@ -852,7 +842,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const layerName = getCurrentLayerName()
         brushedIds = new Set()
         brushedRowFilter = null
-        brushedPointCount = 0
+        hoveredFeature = null
         if (layerName) {
             layerSelectionStore.delete(layerName)
         }
@@ -879,7 +869,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             }
         }
         restoreMapHighlight(true)
-        renderOption()
+        if (rerender) renderOption()
     }
 
     function ensureChart() {
@@ -926,10 +916,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 const cfg = currentItem?.config || {}
                 const ct = cfg.chartType || cfg.type || ''
                 const isXYPointChart =
-                    ct === 'scatter' ||
-                    ct === 'line' ||
-                    ct === 'image-overlay' ||
-                    ct === 'imageOverlay'
+                    ct === 'scatter' || ct === 'line'
                 const xKey = cfg.xField || cfg.timeField
                 const yKey = cfg.yField
                 const exactCoords = new Set()
@@ -967,7 +954,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                     }
                 }
             }
-            handleBrushSelection(ids, rowFilter, brushedDatums.length)
+            handleBrushSelection(ids, rowFilter)
         })
         chart.on('axisareaselected', () => {
             if (clearingSelection || !chart || !currentData?.rows?.length) return
@@ -1131,7 +1118,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
 
         if (isClick && matchedLayers.length === 1) {
             hoverHighlightActive = false
-            mapFocusActive = false
             restoreDimmedSublayers()
             L_.setActiveFeature(matchedLayers[0])
             if (typeof matchedLayers[0].bringToFront === 'function') {
@@ -1432,7 +1418,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 bounds,
                 timeState,
                 rootPath,
-                treeCache,
                 datasetCache,
                 resolveUrl: resolveMissionUrl,
             })
@@ -1625,13 +1610,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             ? { ...ctx, feature: null, featureLayerName: null }
             : ctx
         brushedRowFilter = null
-        brushedPointCount = 0
         if (nextLayerName && layerSelectionStore.has(nextLayerName)) {
             brushedIds = new Set(layerSelectionStore.get(nextLayerName))
         } else if (prevLayerName !== nextLayerName) {
             brushedIds = new Set()
         }
-        activeFeature = ctx.feature || null
+        activeFeature = currentCtx.feature || null
         hoveredFeature = null
 
         ensureChart()
@@ -1700,18 +1684,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     }
 
     function clearSelection() {
-        brushedIds = new Set()
-        brushedRowFilter = null
-        brushedPointCount = 0
-        hoveredFeature = null
-        restoreMapHighlight(true)
-        if (chart) {
-            try {
-                chart.dispatchAction({ type: 'brush', areas: [] })
-            } catch {
-                // Ignore if chart does not support brush actions
-            }
-        }
+        clearAllBrushesAndSelection({ rerender: false })
     }
 
     function hide() {
@@ -1720,7 +1693,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         hostApi?.setGraphHeroActions?.(null)
         brushedIds = new Set()
         brushedRowFilter = null
-        brushedPointCount = 0
         hoveredFeature = null
         restoreMapHighlight(true)
         teardownListeners()
@@ -1736,7 +1708,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     function dispose() {
         hide()
         datasetCache.clear()
-        treeCache.clear()
         if (chartResizeObserver) {
             chartResizeObserver.disconnect()
             chartResizeObserver = null

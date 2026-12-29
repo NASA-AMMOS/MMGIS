@@ -3,7 +3,6 @@ import L_ from '../../Layers_/Layers_'
 import {
     Button,
     Checkbox,
-    Chip,
     Collapsible,
     IconButton,
     Select,
@@ -168,7 +167,6 @@ export default function GraphBuilderView({
     initialConfig = null,
     hasFeature = false,
     selectedFeature = null,
-    featureLabel = null,
     featureLayerName = null,
     isEditMode = true,
     isCustomGraph = false,
@@ -643,7 +641,6 @@ export default function GraphBuilderView({
         if (
             key === 'xField' ||
             key === 'groupBy' ||
-            key === 'categoryField' ||
             (chartType === 'histogram' && key === 'valueField')
         ) {
             delete nextCfg.xLabel
@@ -683,34 +680,8 @@ export default function GraphBuilderView({
         if (chartType === 'bar' && key === 'aggregate') {
             nextCfg.aggregate = cleanVal || 'mean'
         }
-        if (chartType === 'sunburst') {
-            const prevH = Array.isArray(nextCfg.hierarchyFields)
-                ? [...nextCfg.hierarchyFields]
-                : [nextCfg.categoryField, nextCfg.subCategoryField].filter(Boolean)
-            if (key === 'categoryField') {
-                prevH[0] = cleanVal
-            } else if (key === 'subCategoryField') {
-                if (cleanVal) prevH[1] = cleanVal
-                else prevH.splice(1, 1)
-            }
-            const cleaned = prevH.filter(Boolean)
-            if (cleaned.length > 0) nextCfg.hierarchyFields = cleaned
-        }
-        if (chartType === 'sankey') {
-            const prevS = Array.isArray(nextCfg.stageFields)
-                ? [...nextCfg.stageFields]
-                : [nextCfg.sourceField, nextCfg.targetField].filter(Boolean)
-            if (key === 'sourceField') prevS[0] = cleanVal
-            else if (key === 'targetField') prevS[1] = cleanVal
-            nextCfg.stageFields = prevS.filter(Boolean)
-            nextCfg.hierarchyFields = nextCfg.stageFields
-        }
         if (key === 'groupBy') {
             nextCfg.categoryField = cleanVal
-            nextCfg.xField = cleanVal
-        }
-        if (key === 'categoryField' && chartType !== 'sunburst') {
-            nextCfg.groupBy = cleanVal
             nextCfg.xField = cleanVal
         }
         // Keep title synced for default ad-hoc titles
@@ -775,24 +746,7 @@ export default function GraphBuilderView({
             }
             setConfig(nextCfg)
             pushLive(nextCfg, scope)
-            return
         }
-        const current = Array.isArray(config.fields)
-            ? config.fields
-            : Array.isArray(config.indicators)
-            ? config.indicators
-            : (fields.numeric || []).slice(0, 6)
-        let next = checked
-            ? Array.from(new Set([...current, fieldName]))
-            : current.filter((f) => f !== fieldName)
-        const minAxes = 2
-        if (next.length < minAxes) return
-        const nextCfg = {
-            ...config,
-            fields: next,
-        }
-        setConfig(nextCfg)
-        pushLive(nextCfg, scope)
     }
 
     const fieldSpec = getChartFieldSpec(chartType)
@@ -935,14 +889,10 @@ export default function GraphBuilderView({
     const activeMultiAxes = useMemo(() => {
         if (!fieldSpec.isMultiAxis) return []
         const raw =
-            chartType === 'parallel' && Array.isArray(config.dimensions)
+            Array.isArray(config.dimensions)
                 ? config.dimensions
                 : Array.isArray(config.fields)
                 ? config.fields
-                : Array.isArray(config.indicators)
-                ? config.indicators
-                : Array.isArray(config.dimensions)
-                ? config.dimensions
                 : (fields.numeric || []).slice(0, 6)
         return raw
             .map((item) =>
@@ -955,9 +905,7 @@ export default function GraphBuilderView({
             .filter(Boolean)
     }, [
         fieldSpec.isMultiAxis,
-        chartType,
         config.fields,
-        config.indicators,
         config.dimensions,
         fields.numeric,
     ])
@@ -1600,7 +1548,6 @@ export default function GraphBuilderView({
                                         config={config}
                                         scope={scope}
                                         fields={fields}
-                                        buildFieldOptions={buildFieldOptions}
                                         formatFieldLabel={formatFieldLabel}
                                         onUpdateConfig={(nextCfg) => {
                                             setConfig(nextCfg)

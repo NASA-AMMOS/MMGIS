@@ -1,6 +1,6 @@
 import $ from 'jquery'
-import F_ from '../../Formulae_/Formulae_'
 import L_ from '../../Layers_/Layers_'
+import { getUrlExtension } from '../ViewerHost'
 
 export function createImageRenderer() {
     let container = null
@@ -48,14 +48,10 @@ export function createImageRenderer() {
         hostApi.setBaseToolbarVisible(true)
         hostApi.setIntroVisible(false)
 
-        if (hostApi.getOverlay() != null) {
-            osdMap.removeLayer(hostApi.getOverlay())
-        }
-
         hostApi.setLoading('Loading', true)
 
         const url = item.url
-        const isDzi = item.isDZI || F_.getExtension(url).toLowerCase() === 'xml'
+        const isDzi = item.isDZI || getUrlExtension(url) === 'xml'
 
         clearWorldItems()
         if (isDzi) {
@@ -100,11 +96,6 @@ export function createImageRenderer() {
 
     function resize() {
         if (!container || !osdMap) return
-        if (hostApi && hostApi.getOverlay() != null) {
-            osdMap.invalidateSize()
-            hostApi.calculateBounds()
-            osdMap.setMaxBounds(hostApi.getBounds())
-        }
         setTimeout(() => {
             if (osdMap && osdMap.viewport) {
                 osdMap.viewport.applyConstraints(true)
@@ -130,11 +121,5 @@ export function createImageRenderer() {
         hide,
         resize,
         getLocation,
-        getMap() {
-            return osdMap
-        },
-        getContainer() {
-            return container
-        },
     }
 }

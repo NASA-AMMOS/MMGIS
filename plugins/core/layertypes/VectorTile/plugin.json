@@ -84,7 +84,7 @@
         "geodatasets:{name}"
       ],
       "description": "A PostGIS geodataset (uploaded via 'Manage Geodatasets') served as MVT vector tiles through the internal API.",
-      "procurement": "Upload vectors in Configure \u2192 Manage Geodatasets, then reference via geodatasets:{name}.",
+      "procurement": "Upload vectors in Configure → Manage Geodatasets, then reference via geodatasets:{name}.",
       "requiresServices": [
         "postgis"
       ]

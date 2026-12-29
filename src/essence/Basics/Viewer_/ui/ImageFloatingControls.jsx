@@ -17,7 +17,6 @@ const QUICK_ROTATIONS = [0, 90, 180, 270]
 
 export default function ImageFloatingControls({
     visible = false,
-    variant = 'floating',
     resetToken = 0,
     onZoomIn,
     onZoomOut,
@@ -118,45 +117,34 @@ export default function ImageFloatingControls({
         applyFilters(brightness, contrast, next)
     }
 
-    const isHero = variant === 'hero'
-    const tooltipPlacement = isHero ? 'bottom' : 'left'
-
     return (
         <div
             ref={rootRef}
-            className={
-                isHero ? 'viewerImageHudRoot viewerImageHudHero' : 'viewerImageHudRoot'
-            }
+            className="viewerImageHudRoot viewerImageHudHero"
             role="region"
             aria-label="Image controls"
         >
-            <div
-                className={
-                    isHero
-                        ? 'viewerMediaActionBar'
-                        : 'viewerImageHudRail'
-                }
-            >
-                <Tooltip content="Reset view (fit image)" placement={tooltipPlacement}>
+            <div className="viewerMediaActionBar">
+                <Tooltip content="Reset view (fit image)" placement="bottom">
                     <IconButton
                         id="osd-home"
                         size="sm"
                         aria-label="Reset image view"
-                        className={isHero ? 'viewerMediaActionBtn' : 'viewerImageHudBtn'}
+                        className="viewerMediaActionBtn"
                         onClick={onHome}
                     >
                         <i className="mdi mdi-home-variant-outline mdi-16px" />
                     </IconButton>
                 </Tooltip>
 
-                <Tooltip content="Image adjustments" placement={tooltipPlacement}>
+                <Tooltip content="Image adjustments" placement="bottom">
                     <span className="viewerImageHudBtnWrap">
                         <IconButton
                             id="osd-settings"
                             size="sm"
                             aria-label="Image adjustments"
                             aria-expanded={open}
-                            className={`${isHero ? 'viewerMediaActionBtn' : 'viewerImageHudBtn'}${open ? ' active' : ''}${isModified ? ' modified' : ''}`}
+                            className={`viewerMediaActionBtn${open ? ' active' : ''}${isModified ? ' modified' : ''}`}
                             onClick={() => setOpen((prev) => !prev)}
                         >
                             <i className="mdi mdi-tune mdi-16px" />
@@ -170,24 +158,24 @@ export default function ImageFloatingControls({
                     </span>
                 </Tooltip>
 
-                <Tooltip content="Zoom in" placement={tooltipPlacement}>
+                <Tooltip content="Zoom in" placement="bottom">
                     <IconButton
                         id="osd-zoomin"
                         size="sm"
                         aria-label="Zoom in"
-                        className={isHero ? 'viewerMediaActionBtn' : 'viewerImageHudBtn'}
+                        className="viewerMediaActionBtn"
                         onClick={onZoomIn}
                     >
                         <i className="mdi mdi-plus mdi-16px" />
                     </IconButton>
                 </Tooltip>
 
-                <Tooltip content="Zoom out" placement={tooltipPlacement}>
+                <Tooltip content="Zoom out" placement="bottom">
                     <IconButton
                         id="osd-zoomout"
                         size="sm"
                         aria-label="Zoom out"
-                        className={isHero ? 'viewerMediaActionBtn' : 'viewerImageHudBtn'}
+                        className="viewerMediaActionBtn"
                         onClick={onZoomOut}
                     >
                         <i className="mdi mdi-minus mdi-16px" />
@@ -198,11 +186,7 @@ export default function ImageFloatingControls({
             {open && (
                 <div
                     id="Viewer_SettingsSettingsPanel"
-                    className={
-                        isHero
-                            ? 'viewerImageAdjustPopover viewerImageAdjustPopoverHero'
-                            : 'viewerImageAdjustPopover'
-                    }
+                    className="viewerImageAdjustPopover viewerImageAdjustPopoverHero"
                     role="dialog"
                     aria-label="Image adjustments"
                 >

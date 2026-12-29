@@ -2,62 +2,30 @@
  * Pure ECharts graph type registry.
  *
  * Each built-in graph type lives in its own standalone folder under `./types/<id>/`
- * with `<id>.json` (declarative metadata + Configure field schema) and `<id>.js`
+ * with `<id>.json` (declarative metadata) and `<id>.js`
  * (`buildOption` + optional `resolveMatchIds` hook).
  */
 
 import { isPlainObject, deepMerge, defaultResolveMatchIds } from './GraphHelpers.js'
 
-import lineType, { buildLineOption } from './types/line/line.js'
-import scatterType, { buildScatterOption } from './types/scatter/scatter.js'
-import barType, { buildBarOption } from './types/bar/bar.js'
-import treeType, {
-    getTreeNodeId,
-    findAncestorPath,
-    collectDescendantIds,
-    styleTreeForHighlight,
-    buildTreeOption,
-} from './types/tree/tree.js'
-import histogramType, { buildHistogramOption } from './types/histogram/histogram.js'
-import boxplotType, { buildBoxplotOption, computeBoxStats } from './types/boxplot/boxplot.js'
-import heatmapType, { buildHeatmapOption } from './types/heatmap/heatmap.js'
-import parallelType, { buildParallelOption } from './types/parallel/parallel.js'
-import imageOverlayType, {
-    buildImageOverlayOption,
-} from './types/image-overlay/image-overlay.js'
-import sunburstType, { buildSunburstOption } from './types/sunburst/sunburst.js'
-import sankeyType, { buildSankeyOption } from './types/sankey/sankey.js'
+import lineType from './types/line/line.js'
+import scatterType from './types/scatter/scatter.js'
+import barType from './types/bar/bar.js'
+import histogramType from './types/histogram/histogram.js'
+import boxplotType from './types/boxplot/boxplot.js'
+import heatmapType from './types/heatmap/heatmap.js'
+import parallelType from './types/parallel/parallel.js'
+import sunburstType from './types/sunburst/sunburst.js'
+import sankeyType from './types/sankey/sankey.js'
 
-export {
-    deepMerge,
-    buildLineOption,
-    buildScatterOption,
-    buildBarOption,
-    getTreeNodeId,
-    findAncestorPath,
-    collectDescendantIds,
-    styleTreeForHighlight,
-    buildTreeOption,
-    buildHistogramOption,
-    buildBoxplotOption,
-    computeBoxStats,
-    buildHeatmapOption,
-    buildParallelOption,
-    buildImageOverlayOption,
-    buildSunburstOption,
-    buildSankeyOption,
-}
-
-export const BUILTIN_GRAPH_TYPES = [
+const BUILTIN_GRAPH_TYPES = [
     lineType,
     scatterType,
     barType,
-    treeType,
     histogramType,
     boxplotType,
     heatmapType,
     parallelType,
-    imageOverlayType,
     sunburstType,
     sankeyType,
 ]

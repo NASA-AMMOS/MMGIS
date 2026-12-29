@@ -11,7 +11,6 @@ import {
     resolveYFields,
     inferXType,
     defaultResolveMatchIds,
-    resolveComparisonGroups,
     buildReferenceMarkLine,
     getGraphThemeColors,
     formatFieldLabel,
@@ -156,7 +155,6 @@ export function buildLineOption(data, selection = {}, config = {}) {
               }
             : timeMarkLine || refMarkLine
     const theme = getGraphThemeColors()
-    const compGroups = resolveComparisonGroups(data, selection)
     const seriesList = []
     const isLogY = config.yType === 'log'
     const connectNulls = Boolean(config.connectNulls)
@@ -166,7 +164,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
             : undefined
     const samplingMode =
         config.sampling === 'lttb' || rows.length > 2000 ? 'lttb' : undefined
-    const useDualY = Boolean(config.dualYAxis) && yFields.length >= 2 && !compGroups && !seriesField
+    const useDualY = Boolean(config.dualYAxis) && yFields.length >= 2 && !seriesField
 
     const distinctFeatureIds = new Set(
         rows.map((r) => r.featureId).filter((id) => id != null)
@@ -206,27 +204,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
         }
     }
 
-    if (compGroups && yFields.length > 0) {
-        const yKey = yFields[0]
-        compGroups.forEach((g, idx) => {
-            const ordered = sortRowsForAxis(g.rows, xField, xType)
-            seriesList.push({
-                name: g.label,
-                type: 'line',
-                smooth: Boolean(config.smooth),
-                step: stepMode,
-                connectNulls,
-                sampling: samplingMode,
-                areaStyle: config.area ? { opacity: 0.14 } : undefined,
-                lineStyle: g.color ? { color: g.color } : undefined,
-                itemStyle: g.color ? { color: g.color } : undefined,
-                showSymbol: ordered.length <= 80,
-                markLine: idx === 0 ? markLine : undefined,
-                markArea: idx === 0 ? markArea : undefined,
-                data: ordered.map((row) => toPoint(row, yKey)),
-            })
-        })
-    } else if (seriesField && yFields.length > 0) {
+    if (seriesField && yFields.length > 0) {
         const yKey = yFields[0]
         const groups = new Map()
         for (const row of rows) {
@@ -352,7 +330,6 @@ export function buildLineOption(data, selection = {}, config = {}) {
         config.yLabel || yFields[0],
         config
     )
-    const hasSubtitle = Boolean(config.subtitle)
     const baseOpt = baseThemeOption(config)
     return {
         ...baseOpt,
@@ -383,7 +360,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
             seriesList.length > 1
                 ? {
                       type: 'scroll',
-                      top: config.title ? (hasSubtitle ? 44 : 32) : 8,
+                      top: config.title ? 32 : 8,
                       textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
@@ -392,11 +369,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
             right: useDualY ? 64 : 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? hasSubtitle
-                        ? 76
-                        : 66
-                    : hasSubtitle
-                    ? 56
+                    ? 66
                     : 44
                 : seriesList.length > 1
                 ? 44

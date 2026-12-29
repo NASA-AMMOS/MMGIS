@@ -12,7 +12,47 @@ import {
     buildContinuousVisualMap,
     formatFieldLabel,
 } from '../../GraphHelpers.js'
-import { resolveTreeMatchIds } from '../tree/tree.js'
+
+function getNodeId(node, nodeKey = 'id') {
+    if (!node || typeof node !== 'object') return null
+    if (nodeKey && node[nodeKey] != null) return String(node[nodeKey])
+    if (node.id != null) return String(node.id)
+    if (node.name != null) return String(node.name)
+    return null
+}
+
+function collectDescendantIds(root, targetNodeId, nodeKey = 'id') {
+    const result = new Set()
+    if (!root || targetNodeId == null) return result
+    const targetStr = String(targetNodeId)
+
+    function gather(node) {
+        if (!node || typeof node !== 'object') return
+        const id = getNodeId(node, nodeKey)
+        if (id != null) result.add(id)
+        if (Array.isArray(node.children)) {
+            for (const child of node.children) gather(child)
+        }
+    }
+
+    function find(node) {
+        if (!node || typeof node !== 'object') return false
+        const id = getNodeId(node, nodeKey)
+        if (id === targetStr) {
+            gather(node)
+            return true
+        }
+        if (Array.isArray(node.children)) {
+            for (const child of node.children) {
+                if (find(child)) return true
+            }
+        }
+        return false
+    }
+
+    find(root)
+    return result
+}
 
 function decorateSunburstNode(
     node,
@@ -246,9 +286,25 @@ export function buildSunburstOption(data, selection = {}, config = {}) {
     }
 }
 
-export function resolveSunburstMatchIds(params, data, config = {}) {
+function resolveSunburstMatchIds(params, data, config = {}) {
     if (data?.root) {
-        return resolveTreeMatchIds(params, data, config)
+        const matchedIds = new Set()
+        if (Array.isArray(params?.data?.featureIds)) {
+            for (const id of params.data.featureIds) {
+                if (id != null) matchedIds.add(String(id))
+            }
+        }
+        const nodeId = params?.data?.nodeId ?? params?.data?.id ?? params?.name
+        if (nodeId != null) {
+            const ids = collectDescendantIds(
+                data.root,
+                nodeId,
+                config.nodeKey || 'id'
+            )
+            for (const id of ids) matchedIds.add(id)
+            matchedIds.add(String(nodeId))
+        }
+        return matchedIds
     }
     return defaultResolveMatchIds(params, data, config)
 }

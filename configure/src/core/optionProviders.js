@@ -108,7 +108,7 @@ async function layerProperties({ layer, missionPath }) {
       )
       for (const feature of (data?.features || []).slice(0, 50)) {
         const props = feature?.properties || {}
-        Object.keys(props).forEach((k) => {
+        for (const k of Object.keys(props)) {
           if (k === "coord_properties") {
             if (_collectCoordPropertyKeys(props.coord_properties, keys)) {
               hasCoordProps = true
@@ -116,7 +116,7 @@ async function layerProperties({ layer, missionPath }) {
           } else {
             keys.add(k)
           }
-        })
+        }
       }
       hasVectorData = true
     } catch (err) {
@@ -145,13 +145,11 @@ async function layerProperties({ layer, missionPath }) {
   for (const dsName of datasetNames) {
     try {
       const res = await _postJson(`${_domain()}api/datasets/get`, {
-        layer: dsName,
-        limit: 1,
+        queries: JSON.stringify([{ dataset: dsName, limit: 1 }]),
       })
-      const rows = Array.isArray(res?.body)
-        ? res.body
-        : Array.isArray(res?.body?.results)
-        ? res.body.results
+      const firstResult = Array.isArray(res?.body) ? res.body[0] : null
+      const rows = Array.isArray(firstResult?.results)
+        ? firstResult.results
         : []
       if (rows[0] && typeof rows[0] === "object") {
         Object.keys(rows[0]).forEach((k) => keys.add(k))

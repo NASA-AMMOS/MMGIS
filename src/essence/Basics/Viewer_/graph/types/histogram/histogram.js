@@ -7,7 +7,6 @@ import {
     toFiniteNumber,
     getActiveFeatureIdSet,
     defaultResolveMatchIds,
-    resolveComparisonGroups,
     buildReferenceMarkLine,
     getGraphThemeColors,
 } from '../../GraphHelpers.js'
@@ -16,13 +15,12 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
     const rows = data?.rows || []
     const field = config.valueField || config.xField || config.yField
     const activeIds = getActiveFeatureIdSet(selection, config)
-    const compGroups = resolveComparisonGroups(data, selection)
     const theme = getGraphThemeColors()
     const usePercent = Boolean(config.percent)
 
     const seriesField = config.seriesField || null
     let splitGroups = null
-    if (!compGroups && !config.showCatalogOverlay && seriesField) {
+    if (!config.showCatalogOverlay && seriesField) {
         const counts = new Map()
         const tagged = []
         for (const row of rows) {
@@ -60,16 +58,15 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
         }
     }
 
-    const allGroups = compGroups
-        ? compGroups
-        : config.showCatalogOverlay && Array.isArray(data?.allRows) && data.allRows.length > rows.length
-        ? [
-              { id: '__catalog__', label: `Full Catalog (${data.allRows.length})`, color: 'rgba(148, 163, 184, 0.45)', rows: data.allRows },
-              { id: '__current__', label: `Selection (${rows.length})`, color: '#08aeea', rows },
-          ]
-        : splitGroups
-        ? splitGroups
-        : [{ id: '__single__', label: field || 'Count', rows }]
+    const allGroups =
+        config.showCatalogOverlay && Array.isArray(data?.allRows) && data.allRows.length > rows.length
+            ? [
+                  { id: '__catalog__', label: `Full Catalog (${data.allRows.length})`, color: 'rgba(148, 163, 184, 0.45)', rows: data.allRows },
+                  { id: '__current__', label: `Selection (${rows.length})`, color: '#08aeea', rows },
+              ]
+            : splitGroups
+            ? splitGroups
+            : [{ id: '__single__', label: field || 'Count', rows }]
 
     let min = Infinity
     let max = -Infinity
@@ -216,16 +213,7 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
         axes.yAxis.minInterval = 1
     }
 
-    const droppedNote =
-        !compGroups && rows.length > 0 && totalValid < rows.length
-            ? `${totalValid} of ${rows.length} plotted`
-            : ''
-    const effectiveSubtitle = [config.subtitle, droppedNote].filter(Boolean).join(' · ')
-    const effectiveConfig = effectiveSubtitle
-        ? { ...config, subtitle: effectiveSubtitle }
-        : config
-    const hasSubtitle = Boolean(effectiveSubtitle)
-    const baseOpt = baseThemeOption(effectiveConfig)
+    const baseOpt = baseThemeOption(config)
     return {
         ...baseOpt,
         tooltip: {
@@ -246,7 +234,7 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
         legend:
             seriesList.length > 1
                 ? {
-                      top: config.title ? (hasSubtitle ? 44 : 30) : 8,
+                      top: config.title ? 30 : 8,
                       textStyle: { color: theme.text, fontSize: 11 },
                   }
                 : undefined,
@@ -255,11 +243,7 @@ export function buildHistogramOption(data, selection = {}, config = {}) {
             right: 20,
             top: config.title
                 ? seriesList.length > 1
-                    ? hasSubtitle
-                        ? 70
-                        : 58
-                    : hasSubtitle
-                    ? 52
+                    ? 58
                     : 40
                 : seriesList.length > 1
                 ? 38

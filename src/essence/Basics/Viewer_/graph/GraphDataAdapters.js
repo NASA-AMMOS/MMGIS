@@ -489,7 +489,6 @@ export function buildHierarchyFromRows(rows, config = {}) {
 
         bump(root)
         let cur = root
-        const pathParts = []
         for (let i = 0; i < fields.length; i++) {
             const rank = fields[i]
             const rawVal = getProp(row.values, rank)
@@ -498,7 +497,6 @@ export function buildHierarchyFromRows(rows, config = {}) {
                 if (skipNullRanks) continue
             }
             const label = isEmpty ? `Unknown ${rank}` : String(rawVal).trim()
-            pathParts.push(`${rank}:${label}`)
             const nodeId = i === fields.length - 1 && config.nodeIdField
                 ? String(getProp(row.values, config.nodeIdField) ?? label)
                 : label
@@ -506,7 +504,6 @@ export function buildHierarchyFromRows(rows, config = {}) {
             if (!cur._childrenMap.has(label)) {
                 cur._childrenMap.set(label, {
                     id: nodeId,
-                    pathId: pathParts.join(' > '),
                     name: label,
                     rank,
                     value: 0,
@@ -530,20 +527,16 @@ export function buildHierarchyFromRows(rows, config = {}) {
             count: node.count,
             featureIds: node.featureIds,
         }
-        if (node._catCounts.size > 0) {
-            const countsObj = {}
+        if (node._catCounts.size > 0 && colorMap) {
             let topCat = null
             let topCount = -1
             for (const [k, v] of node._catCounts.entries()) {
-                countsObj[k] = v
                 if (v > topCount) {
                     topCount = v
                     topCat = k
                 }
             }
-            out.categoryCounts = countsObj
-            out.modalCategory = topCat
-            if (colorMap && topCat && colorMap[topCat]) {
+            if (topCat && colorMap[topCat]) {
                 out.color = colorMap[topCat]
             }
         }
@@ -630,8 +623,6 @@ export async function acquireGraphData(config = {}, ctx = {}) {
             ? 'dataset'
             : config.geodataset
             ? 'geodataset'
-            : config.chartType === 'tree'
-            ? 'tree'
             : 'geojson')
     const scope = config.scope || 'layer'
     const fetchFn = ctx.fetchFn || (typeof fetch === 'function' ? fetch : null)
@@ -643,34 +634,6 @@ export async function acquireGraphData(config = {}, ctx = {}) {
         layerFeatures: ctx.layerFeatures,
         bounds: ctx.bounds,
     })
-
-    if (source === 'tree') {
-        let root = config.treeData || null
-        const rows = featuresToRows(scopedFeatures, config)
-        if (!root && config.hierarchyFields) {
-            root = buildHierarchyFromRows(rows, config)
-        }
-        if (!root && config.treeProperty && ctx.activeFeature?.properties) {
-            root = getProp(ctx.activeFeature.properties, config.treeProperty)
-        }
-        if (!root && config.treeUrl) {
-            const cache = ctx.treeCache
-            const resolvedUrl = ctx.resolveUrl
-                ? ctx.resolveUrl(config.treeUrl)
-                : config.treeUrl
-            if (cache && cache.has(resolvedUrl)) {
-                root = cache.get(resolvedUrl)
-            } else if (fetchFn) {
-                const res = await fetchFn(resolvedUrl, { credentials: 'include' })
-                if (!res.ok) {
-                    throw new Error(`Failed to fetch tree data (${res.status})`)
-                }
-                root = await res.json()
-                if (cache) cache.set(resolvedUrl, root)
-            }
-        }
-        return { kind: 'tree', root, rows, totalCount: (ctx.layerFeatures || []).length || rows.length }
-    }
 
     if (source === 'geojson') {
         if (

@@ -481,8 +481,6 @@ export function buildDefaultConfigForType(type, fields, base = {}) {
             'featureJoinKey',
             'idField',
             'nodeIdField',
-            'layer',
-            'layers',
             'arrayProperty',
             'includeZero',
             'scope',

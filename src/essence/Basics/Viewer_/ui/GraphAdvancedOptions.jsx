@@ -258,7 +258,6 @@ export default function GraphAdvancedOptions({
     config,
     scope,
     fields = {},
-    buildFieldOptions,
     formatFieldLabel = (k) => k,
     onUpdateConfig,
 }) {

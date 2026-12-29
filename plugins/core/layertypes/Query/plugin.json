@@ -13,18 +13,10 @@
   "description": "Runtime-populated vector layer (features supplied by tools rather than a static URL). A thin specialization of the Vector map renderer seeded with empty GeoJSON.",
   "capabilities": {
     "renderers": {
-      "map": {
-        "engines": [
-          "leaflet"
-        ]
-      },
+      "map": { "engines": ["leaflet"] },
       "globe": false
     },
-    "map": {
-      "stacking": "overlay",
-      "picking": true,
-      "styling": true
-    },
+    "map": { "stacking": "overlay", "picking": true, "styling": true },
     "time": false
   },
   "fileTypes": [],
@@ -32,11 +24,9 @@
     {
       "label": "Runtime-populated features (no procured data)",
       "category": "vector",
-      "standards": [
-        "GeoJSON"
-      ],
-      "description": "A query layer holds no configured data source \u2014 it is seeded empty and populated at runtime by tools (e.g. an Elasticsearch-backed search). Renders as a vector layer on the map; features are supplied programmatically.",
-      "procurement": "None \u2014 data is produced at runtime by the querying tool/service."
+      "standards": ["GeoJSON"],
+      "description": "A query layer holds no configured data source — it is seeded empty and populated at runtime by tools (e.g. an Elasticsearch-backed search). Renders as a vector layer on the map; features are supplied programmatically.",
+      "procurement": "None — data is produced at runtime by the querying tool/service."
     }
   ],
   "config": {

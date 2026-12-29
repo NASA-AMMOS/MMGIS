@@ -47,8 +47,6 @@ export function normalizeGraphSpec(
             ? 'dataset'
             : geodataset
             ? 'geodataset'
-            : chartType === 'tree'
-            ? 'tree'
             : 'geojson')
     const scope = spec.scope || 'layer'
     const idField = spec.idField || layerData?.variables?.useKeyAsId || undefined
@@ -103,9 +101,7 @@ export function normalizeGraphSpec(
 
 /**
  * Extracts configured graphs from a layer's config object (`L_.layers.data[layerName]`).
- * Supports:
- * 1. `layerData.variables.graphs` (array of graph specs)
- * 2. `layerData.variables.interactions.viewerGraph` (single declarative graph config or `.graphs` JSON/array)
+ * Reads `layerData.variables.graphs` (array of graph specs).
  */
 export function layerGraphsToItems(layerData, layerName) {
     if (!layerData || typeof layerData !== 'object') return []
@@ -118,43 +114,6 @@ export function layerGraphsToItems(layerData, layerName) {
             const item = normalizeGraphSpec(spec, i, layerName, layerTime, layerData)
             if (item) items.push(item)
         })
-    }
-
-    const vg = vars.interactions?.viewerGraph
-    if (vg && typeof vg === 'object') {
-        if (Array.isArray(vg.graphs)) {
-            vg.graphs.forEach((spec, i) => {
-                const item = normalizeGraphSpec(
-                    spec,
-                    items.length + i,
-                    layerName,
-                    layerTime,
-                    layerData
-                )
-                if (item) items.push(item)
-            })
-        } else if (typeof vg.graphs === 'string' && vg.graphs.trim()) {
-            try {
-                const parsed = JSON.parse(vg.graphs)
-                if (Array.isArray(parsed)) {
-                    parsed.forEach((spec, i) => {
-                        const item = normalizeGraphSpec(
-                            spec,
-                            items.length + i,
-                            layerName,
-                            layerTime,
-                            layerData
-                        )
-                        if (item) items.push(item)
-                    })
-                }
-            } catch (e) {
-                // Ignore malformed JSON in partial Configure edits
-            }
-        } else if (vg.chartType) {
-            const item = normalizeGraphSpec(vg, items.length, layerName, layerTime, layerData)
-            if (item) items.push(item)
-        }
     }
 
     return items
