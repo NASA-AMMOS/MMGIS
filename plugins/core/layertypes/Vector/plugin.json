@@ -1785,7 +1785,7 @@
                   {
                     "field": "aggregate",
                     "name": "Aggregation",
-                    "description": "Aggregation function applied per bar group or heatmap cell.",
+                    "description": "Aggregation function applied per bar group or heatmap cell. Without a value field, rows are counted regardless of this setting.",
                     "type": "dropdown",
                     "default": "mean",
                     "options": [
