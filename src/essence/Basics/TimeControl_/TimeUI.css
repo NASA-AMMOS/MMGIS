@@ -749,7 +749,7 @@ html[data-theme-tone='light'] {
     direction: ltr;
 }
 /* Room for the view switcher, which only the desktop panel has */
-#mmgisTimeUIExpandedContent:has(> #mmgisTimeUIExpandedViews) {
+#mmgisTimeUIExpandedContent.hasViewSwitcher {
     padding-right: 32px;
 }
 #mmgisTimeUIExpandedContent.coverageView {

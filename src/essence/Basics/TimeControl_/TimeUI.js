@@ -253,7 +253,7 @@ const TimeUI = {
                         `</div>`,
                         */
                     `</div>`,
-                    `<div id="mmgisTimeUIExpandedContent">`,
+                    `<div id="mmgisTimeUIExpandedContent" class="hasViewSwitcher">`,
                         `<div id="mmgisTimeUICoverage"></div>`,
                         `<div id="mmgisTimeUIExpandedViews" role="group" aria-label="Expanded time view">`,
                             `<button type="button" data-view="lanes" title="Layer coverage" aria-label="Layer coverage" aria-pressed="false"><i class='mdi mdi-layers-outline mdi-18px' aria-hidden="true"></i></button>`,
