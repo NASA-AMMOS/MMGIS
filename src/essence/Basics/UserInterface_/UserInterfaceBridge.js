@@ -383,6 +383,7 @@ const UserInterfaceBridge = {
         if (l_.configData.look && l_.configData.look.defaultToolEnabled) {
             if (l_.configData.look.defaultTool && l_.configData.look.defaultTool !== 'None') {
                 requestAnimationFrame(() => {
+                    if (useUIStore.getState().activeToolName) return
                     const defaultToolBtn = document.getElementById(`toolButton${l_.configData.look.defaultTool}`)
                     if (defaultToolBtn) {
                         defaultToolBtn.click()
