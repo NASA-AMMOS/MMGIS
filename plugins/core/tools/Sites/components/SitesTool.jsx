@@ -91,15 +91,15 @@ function applyStopTime(site, stop) {
     if (timeUI?.now === true && typeof timeUI.toggleTimeNow === 'function') {
         timeUI.toggleTimeNow(false)
     }
+    const targetMode = timeSpec.isRange ? 'Range' : 'Point'
     if (
-        timeSpec.isRange &&
         Array.isArray(timeUI?.modes) &&
-        timeUI.modes[timeUI.modeIndex] !== 'Range' &&
+        timeUI.modes[timeUI.modeIndex] !== targetMode &&
         typeof timeUI.changeMode === 'function'
     ) {
-        const rangeIdx = timeUI.modes.indexOf('Range')
-        if (rangeIdx >= 0) {
-            timeUI.changeMode(rangeIdx)
+        const modeIdx = timeUI.modes.indexOf(targetMode)
+        if (modeIdx >= 0) {
+            timeUI.changeMode(modeIdx)
         }
     }
     tc.setTime(
