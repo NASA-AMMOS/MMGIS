@@ -1233,10 +1233,11 @@ var Viewer_ = {
         if (host) {
             return host.unregisterRenderer(id)
         }
+        const before = this._pendingRenderers.length
         this._pendingRenderers = this._pendingRenderers.filter(
             (r) => r.id !== id
         )
-        return true
+        return this._pendingRenderers.length !== before
     },
 
     getRenderer: function (id) {
@@ -1319,7 +1320,11 @@ var Viewer_ = {
         let setLocAfter = Boolean(ctx.setLocAfter)
 
         if (L_.FUTURES.viewerImg !== null) {
-            initialIndex = L_.FUTURES.viewerImg
+            // Deep links carry the index as a string
+            const futureIndex = Number(L_.FUTURES.viewerImg)
+            if (Number.isInteger(futureIndex) && futureIndex >= 0) {
+                initialIndex = futureIndex
+            }
             setLocAfter = true
             L_.FUTURES.viewerImg = null
         }
@@ -1654,6 +1659,9 @@ var Viewer_ = {
 
     changeImage: function (imageId, setLocAfter) {
         if (!this.wasInitialized || !host) return
+        if (typeof imageId === 'string' && imageId.trim() !== '') {
+            imageId = Number(imageId)
+        }
         if (isBuilderOpen()) {
             closeBuilderOverlay()
         }
