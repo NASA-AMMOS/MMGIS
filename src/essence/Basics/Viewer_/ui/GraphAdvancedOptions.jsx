@@ -369,17 +369,21 @@ export default function GraphAdvancedOptions({
                 />
             </div>
             <div className="viewerAdvCheckGrid">
-                <Checkbox
-                    checked={Boolean(config.colorRampReverse)}
-                    onCheckedChange={(checked) =>
-                        onPatch({
-                            colorRampReverse: Boolean(checked)
-                                ? true
-                                : undefined,
-                        })
-                    }
-                    label="Reverse Ramp"
-                />
+                <span title="Flip the color ramp from high to low">
+                    <Checkbox
+                        showCheck
+                        checked={Boolean(config.colorRampReverse)}
+                        onCheckedChange={(checked) =>
+                            onPatch({
+                                colorRampReverse: Boolean(checked)
+                                    ? true
+                                    : undefined,
+                            })
+                        }
+                    >
+                        Reverse Ramp
+                    </Checkbox>
+                </span>
             </div>
             <div className="viewerAdvNumGrid viewerAdvThreeCol">
                 <label
