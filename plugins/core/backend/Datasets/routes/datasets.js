@@ -130,8 +130,36 @@ defineRoute(router, {
     },
   },
 });
+const MAX_GET_QUERIES = 100;
+
+// Returns the table's real column matching `requested`, or null. Identifiers
+// can't be bound as parameters, so only a name read back from the catalog is
+// ever placed in a statement.
+async function resolveColumn(table, requested) {
+  const name = String(requested == null ? "" : requested).trim();
+  if (!name) return null;
+  const [rows] = await sequelize.query(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = :tableName;",
+    { replacements: { tableName: table } }
+  );
+  const match = (rows || []).find((r) => r && r.column_name === name);
+  return match ? Utils.forceAlphaNumUnder(match.column_name) : null;
+}
+
 function get(req, res, next) {
-  const queries = JSON.parse(req.body.queries);
+  let queries;
+  try {
+    queries = JSON.parse(req.body.queries);
+  } catch (err) {
+    queries = null;
+  }
+  if (!Array.isArray(queries) || queries.length > MAX_GET_QUERIES) {
+    res.send({
+      status: "failure",
+      message: `'queries' must be a JSON array of at most ${MAX_GET_QUERIES} queries.`,
+    });
+    return;
+  }
 
   let results = [];
   loopedGet(0);
@@ -156,20 +184,20 @@ function get(req, res, next) {
           const rowOffset = Math.max(parseInt(queries[i].offset, 10) || 0, 0);
           const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
           const queryPromise = column
-            ? sequelize.query(
-                "SELECT * FROM " +
-                  safeTable +
-                  ' WHERE "' +
-                  Utils.forceAlphaNumUnder(column) +
-                  '"=:search ORDER BY id ASC LIMIT :rowLimit OFFSET :rowOffset',
-                {
-                  replacements: {
-                    search: queries[i].search,
-                    rowLimit,
-                    rowOffset,
-                  },
-                }
-              )
+            ? resolveColumn(safeTable, column).then((verifiedCol) => {
+                if (!verifiedCol) throw new Error("Unknown column");
+                const search = queries[i].search;
+                return sequelize.query(
+                  `SELECT * FROM "${safeTable}" WHERE "${verifiedCol}"::text = :search ORDER BY id ASC LIMIT :rowLimit OFFSET :rowOffset`,
+                  {
+                    replacements: {
+                      search: search == null ? null : String(search),
+                      rowLimit,
+                      rowOffset,
+                    },
+                  }
+                );
+              })
             : sequelize.query(
                 "SELECT * FROM " +
                   safeTable +
@@ -408,30 +436,18 @@ router.post("/search", authorize("data.datasets.read"), function (req, res, next
           return null;
         }
 
-        sequelize
-          .query(
-            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = :tableName;",
-            {
-              replacements: { tableName: safeTable },
-            }
-          )
-          .then(([colRows]) => {
-            const matchedCol = (colRows || []).find(
-              (r) => r && r.column_name === requestedKey
-            );
-            if (!matchedCol) {
+        resolveColumn(safeTable, requestedKey)
+          .then((verifiedCol) => {
+            if (!verifiedCol) {
               res.send({
                 status: "failure",
                 message: "Invalid search key.",
               });
               return null;
             }
-            const verifiedCol = Utils.forceAlphaNumUnder(
-              matchedCol.column_name
-            );
             return sequelize
               .query(
-                `SELECT * FROM "${safeTable}" WHERE "${verifiedCol}" = :value ORDER BY id ASC LIMIT :rowLimit;`,
+                `SELECT * FROM "${safeTable}" WHERE "${verifiedCol}"::text = :value ORDER BY id ASC LIMIT :rowLimit;`,
                 {
                   replacements: {
                     value:

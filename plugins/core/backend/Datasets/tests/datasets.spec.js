@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { getLongTermToken, revokeLongTermToken } from '../../../../../tests/helpers/auth.js';
+import { getLongTermToken, revokeLongTermToken, loginAsAdmin } from '../../../../../tests/helpers/auth.js';
 
 /**
  * E2E tests for the Datasets API.
@@ -214,6 +214,110 @@ test.describe.serial('Datasets API — upload', () => {
     expect(response.status()).not.toBe(500);
     const body = await response.json();
     expect(body).toHaveProperty('status');
+  });
+});
+
+test.describe.serial('Datasets API — search and get contract', () => {
+  const baseURL = process.env.TEST_BASE_URL || 'http://localhost:18888';
+  const name = `test_dataset_contract_${Date.now()}`;
+  const ROWS = 250;
+  let created = null;
+
+  const search = async (request, data) =>
+    (await request.post(`${baseURL}/api/datasets/search`, { data: { layer: name, ...data } })).json();
+  const get = async (request, queries) =>
+    (
+      await request.post(`${baseURL}/api/datasets/get`, {
+        data: { queries: typeof queries === 'string' ? queries : JSON.stringify(queries) },
+      })
+    ).json();
+
+  // Writing a dataset needs an admin session; the request fixture is per-test.
+  test.beforeEach(async ({ request }) => {
+    await loginAsAdmin(request);
+    if (created === null) {
+      const csvRows = [];
+      for (let i = 0; i < ROWS; i++) {
+        csvRows.push({ name: `Point ${i}`, group: i % 2 === 0 ? 'even' : 'odd', value: String(i) });
+      }
+      const response = await request.post(`${baseURL}/api/datasets/recreate`, {
+        data: {
+          name,
+          header: ['name', 'group', 'value'],
+          mode: 'full',
+          csv: JSON.stringify(csvRows),
+        },
+      });
+      created = (await response.json()).status === 'success';
+    }
+    test.skip(!created, 'SKIP: Dataset recreate requires admin privileges');
+  });
+
+  test('search returns the matching rows as plain row objects', async ({ request }) => {
+    const data = await search(request, { key: 'name', value: 'Point 7' });
+    expect(data.status).toBe('success');
+    expect(data.body).toHaveLength(1);
+    expect(data.body[0]).toMatchObject({ name: 'Point 7', group: 'odd', value: '7' });
+  });
+
+  test('search matches a numeric id by its text value', async ({ request }) => {
+    const data = await search(request, { key: 'id', value: 3 });
+    expect(data.status).toBe('success');
+    expect(data.body).toHaveLength(1);
+    expect(data.body[0].id).toBe(3);
+  });
+
+  test('search with a non-numeric value on id returns no rows, not an error', async ({ request }) => {
+    const data = await search(request, { key: 'id', value: 'abc' });
+    expect(data.status).toBe('success');
+    expect(data.body).toEqual([]);
+  });
+
+  test('search honours limit and orders by id', async ({ request }) => {
+    const data = await search(request, { key: 'group', value: 'even', limit: 5 });
+    expect(data.status).toBe('success');
+    expect(data.body.map((r) => r.value)).toEqual(['0', '2', '4', '6', '8']);
+  });
+
+  test('search rejects a missing or unknown key', async ({ request }) => {
+    expect((await search(request, { value: 'x' })).status).toBe('failure');
+    const unknown = await search(request, { key: 'not_a_column', value: 'x' });
+    expect(unknown).toMatchObject({ status: 'failure', message: 'Invalid search key.' });
+    const injected = await search(request, { key: 'name" = name OR 1=1 --', value: 'x' });
+    expect(injected).toMatchObject({ status: 'failure', message: 'Invalid search key.' });
+  });
+
+  test('get filters by column and pages with limit and offset', async ({ request }) => {
+    const filtered = await get(request, [{ dataset: name, column: 'group', search: 'odd', limit: 3 }]);
+    expect(filtered.status).toBe('success');
+    expect(filtered.body[0].results.map((r) => r.value)).toEqual(['1', '3', '5']);
+
+    const paged = await get(request, [{ dataset: name, limit: 4, offset: 10 }]);
+    expect(paged.body[0].results.map((r) => r.value)).toEqual(['10', '11', '12', '13']);
+
+    const all = await get(request, [{ dataset: name, limit: 10000 }]);
+    expect(all.body[0].results).toHaveLength(ROWS);
+
+    const byDefault = await get(request, [{ dataset: name }]);
+    expect(byDefault.body[0].results).toHaveLength(100);
+  });
+
+  test('get skips a query on an unknown or injected column', async ({ request }) => {
+    const data = await get(request, [
+      { dataset: name, column: 'name" OR 1=1 --', search: 'x' },
+      { dataset: name, column: 'not_a_column', search: 'x' },
+      { dataset: name, column: 'name', search: 'Point 1' },
+    ]);
+    expect(data.status).toBe('success');
+    expect(data.body).toHaveLength(1);
+    expect(data.body[0].results).toHaveLength(1);
+  });
+
+  test('get rejects malformed or oversized query lists', async ({ request }) => {
+    expect((await get(request, 'not json')).status).toBe('failure');
+    expect((await get(request, '{}')).status).toBe('failure');
+    const tooMany = Array.from({ length: 101 }, () => ({ dataset: name, limit: 1 }));
+    expect((await get(request, tooMany)).status).toBe('failure');
   });
 });
 
