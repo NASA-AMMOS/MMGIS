@@ -162,7 +162,6 @@
     "proj4-fully-loaded": "^0.1.0",
     "pug": "^3.0.1",
     "react": "^18.2.0",
-    "react-app-polyfill": "^3.0.0",
     "react-chartjs-2": "^4.3.1",
     "react-dom": "^18.2.0",
     "react-pdf": "^10.4.1",
@@ -178,7 +177,6 @@
     "sortablejs": "^1.15.0",
     "swagger-ui-express": "5.0.1",
     "tippy.js": "^6.3.7",
-    "ts-pnp": "1.1.6",
     "util": "^0.12.3",
     "utm-utils": "^0.1.0",
     "uuid": "^11.1.1",
@@ -188,7 +186,58 @@
     "zustand": "^4.5.7"
   },
   "eslintConfig": {
-    "extends": "react-app"
+    "root": true,
+    "env": {
+      "browser": true,
+      "node": true,
+      "es2022": true
+    },
+    "parser": "@babel/eslint-parser",
+    "parserOptions": {
+      "sourceType": "module",
+      "requireConfigFile": false,
+      "babelOptions": {
+        "presets": ["@babel/preset-react"]
+      }
+    },
+    "extends": ["eslint:recommended", "plugin:react-hooks/recommended"],
+    "plugins": ["import", "jsx-a11y", "react"],
+    "settings": {
+      "react": { "version": "detect" }
+    },
+    "rules": {
+      "no-empty": ["error", { "allowEmptyCatch": true }],
+      "no-unused-expressions": ["error", { "allowShortCircuit": true, "allowTernary": true, "allowTaggedTemplates": true }],
+      "no-unused-vars": ["warn", { "args": "none", "ignoreRestSiblings": true }],
+      "import/first": "error",
+      "import/no-amd": "error",
+      "import/no-anonymous-default-export": "warn",
+      "import/no-webpack-loader-syntax": "error",
+      "jsx-a11y/alt-text": "warn",
+      "jsx-a11y/anchor-has-content": "warn",
+      "jsx-a11y/anchor-is-valid": ["warn", { "aspects": ["noHref", "invalidHref"] }],
+      "jsx-a11y/aria-activedescendant-has-tabindex": "warn",
+      "jsx-a11y/aria-props": "warn",
+      "jsx-a11y/aria-proptypes": "warn",
+      "jsx-a11y/aria-role": ["warn", { "ignoreNonDOM": true }],
+      "jsx-a11y/aria-unsupported-elements": "warn",
+      "jsx-a11y/heading-has-content": "warn",
+      "jsx-a11y/iframe-has-title": "warn",
+      "jsx-a11y/img-redundant-alt": "warn",
+      "jsx-a11y/no-access-key": "warn",
+      "jsx-a11y/no-distracting-elements": "warn",
+      "jsx-a11y/no-redundant-roles": "warn",
+      "jsx-a11y/role-has-required-aria-props": "warn",
+      "jsx-a11y/role-supports-aria-props": "warn",
+      "jsx-a11y/scope": "warn",
+      "react/jsx-no-duplicate-props": "warn",
+      "react/jsx-no-target-blank": "warn",
+      "react/jsx-no-undef": "error",
+      "react/jsx-uses-react": "warn",
+      "react/jsx-uses-vars": "warn",
+      "react/no-direct-mutation-state": "warn",
+      "react/require-render-return": "error"
+    }
   },
   "browserslist": {
     "production": [
@@ -202,39 +251,28 @@
       "last 1 safari version"
     ]
   },
-  "babel": {
-    "presets": [
-      "react-app"
-    ]
-  },
   "devDependencies": {
     "@babel/core": "7.29.17",
     "@babel/eslint-parser": "7.28.6",
-    "@babel/plugin-proposal-private-property-in-object": "7.21.11",
     "@babel/plugin-transform-nullish-coalescing-operator": "7.28.6",
     "@babel/plugin-transform-optional-chaining": "7.28.6",
-    "@babel/plugin-transform-private-property-in-object": "7.28.6",
+    "@babel/plugin-transform-runtime": "7.23.2",
+    "@babel/preset-env": "7.23.2",
+    "@babel/preset-react": "7.22.15",
+    "@babel/preset-typescript": "7.23.2",
     "@playwright/test": "1.61.1",
-    "@svgr/webpack": "8.1.0",
-    "@typescript-eslint/eslint-plugin": "5.62.0",
-    "@typescript-eslint/parser": "5.62.0",
     "babel-loader": "9.2.1",
-    "babel-plugin-named-asset-import": "0.3.8",
-    "babel-preset-react-app": "10.0.1",
     "browserslist": "4.29.6",
     "case-sensitive-paths-webpack-plugin": "2.4.0",
     "copy-webpack-plugin": "14.0.0",
     "css-loader": "7.1.4",
     "css-minimizer-webpack-plugin": "8.0.0",
     "eslint": "8.57.1",
-    "eslint-config-react-app": "7.0.1",
-    "eslint-plugin-flowtype": "8.0.3",
     "eslint-plugin-import": "2.32.0",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "4.6.2",
     "file-loader": "6.2.0",
-    "fork-ts-checker-webpack-plugin": "9.1.0",
     "gzip-size": "6.0.0",
     "html-inline-script-webpack-plugin": "3.2.1",
     "html-webpack-plugin": "5.6.6",
