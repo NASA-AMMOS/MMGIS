@@ -1693,6 +1693,45 @@
                     "noOptionsText": "No properties found - type one"
                   },
                   {
+                    "field": "colorRamp",
+                    "name": "Default Color Ramp",
+                    "description": "Default continuous colormap for numeric Color By or Heatmap values. Defaults to viridis.",
+                    "type": "colorramp",
+                    "options": [
+                      "viridis",
+                      "plasma",
+                      "inferno",
+                      "magma",
+                      "cividis",
+                      "turbo",
+                      "Blues",
+                      "Greens",
+                      "Oranges",
+                      "Reds",
+                      "Purples",
+                      "YlGnBu",
+                      "YlOrRd",
+                      "RdYlGn",
+                      "RdYlBu",
+                      "RdBu",
+                      "BrBG",
+                      "PiYG",
+                      "coolwarm",
+                      "Spectral",
+                      "Greys"
+                    ],
+                    "width": 4,
+                    "showIf": {
+                      "field": "chartType",
+                      "in": [
+                        "scatter",
+                        "heatmap",
+                        "parallel",
+                        "sunburst"
+                      ]
+                    }
+                  },
+                  {
                     "field": "sizeField",
                     "name": "Size By Field",
                     "description": "Optional numeric property scaling point marker radius.",

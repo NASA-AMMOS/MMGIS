@@ -1,19 +1,21 @@
 import React, { useMemo } from 'react'
 import {
     Checkbox,
+    ColorRampPicker,
     IconButton,
     Select,
     TextInput,
 } from '../../../../design-system/components'
+import {
+    DEFAULT_COLOR_RAMP,
+    GRAPH_COLOR_RAMPS,
+    getColorRampSwatch,
+    normalizeColorRampName,
+} from '../graph/GraphHelpers'
 
-const COLOR_RAMP_OPTIONS = [
-    { value: 'default', label: 'Default (Blue → Yellow)' },
-    { value: 'viridis', label: 'Viridis' },
-    { value: 'plasma', label: 'Plasma' },
-    { value: 'magma', label: 'Magma' },
-    { value: 'diverging', label: 'Diverging (Blue–White–Red)' },
-    { value: 'coolWarm', label: 'Cool–Warm' },
-]
+const GRAPH_COLOR_RAMP_SWATCHES = GRAPH_COLOR_RAMPS.map((name) =>
+    getColorRampSwatch(name)
+).filter(Boolean)
 
 function parseOptionalNumber(raw) {
     if (raw === '' || raw == null) return undefined
@@ -196,7 +198,13 @@ export function countActiveMoreOptions(chartType, config = {}) {
     if (isNum(config.referenceY)) n++
     if (config.referenceLine === 'y=x' && chartType === 'scatter') n++
 
-    if (config.colorRamp && config.colorRamp !== 'default') n++
+    if (
+        config.colorRamp &&
+        config.colorRamp !== 'default' &&
+        config.colorRamp !== DEFAULT_COLOR_RAMP
+    )
+        n++
+    if (config.colorRampReverse) n++
     if (isNum(config.centerAt)) n++
     if (isNum(config.colorMin)) n++
     if (isNum(config.colorMax)) n++
@@ -333,16 +341,44 @@ export default function GraphAdvancedOptions({
                 >
                     Ramp
                 </span>
-                <Select
-                    value={config.colorRamp || 'default'}
+                <ColorRampPicker
+                    value={normalizeColorRampName(config.colorRamp)}
                     onValueChange={(val) =>
                         onPatch({
-                            colorRamp: val === 'default' ? undefined : val,
+                            colorRamp: val,
                             colorRange: undefined,
                         })
                     }
-                    options={COLOR_RAMP_OPTIONS}
+                    ramps={(() => {
+                        const active = normalizeColorRampName(config.colorRamp)
+                        if (
+                            GRAPH_COLOR_RAMP_SWATCHES.some(
+                                (r) => r.name === active
+                            )
+                        ) {
+                            return GRAPH_COLOR_RAMP_SWATCHES
+                        }
+                        const extra = getColorRampSwatch(active)
+                        return extra
+                            ? [extra, ...GRAPH_COLOR_RAMP_SWATCHES]
+                            : GRAPH_COLOR_RAMP_SWATCHES
+                    })()}
+                    showNames
+                    portal
                     aria-label="Color Ramp"
+                />
+            </div>
+            <div className="viewerAdvCheckGrid">
+                <Checkbox
+                    checked={Boolean(config.colorRampReverse)}
+                    onCheckedChange={(checked) =>
+                        onPatch({
+                            colorRampReverse: Boolean(checked)
+                                ? true
+                                : undefined,
+                        })
+                    }
+                    label="Reverse Ramp"
                 />
             </div>
             <div className="viewerAdvNumGrid viewerAdvThreeCol">

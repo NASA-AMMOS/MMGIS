@@ -4,6 +4,10 @@
  */
 
 import { getProp, getFeatureId, parseTimestamp } from './GraphDataAdapters.js'
+import {
+    data as colormapData,
+    evaluate_cmap,
+} from '../../../../external/js-colormaps/js-colormaps.js'
 
 export const DEFAULT_PALETTE = [
     '#08aeea',
@@ -356,30 +360,113 @@ export function getHoveredFeatureIdSet(selection = {}, config = {}) {
     return ids
 }
 
-export const SEQUENTIAL_COLORS = [
-    '#1e3a5f',
-    '#08aeea',
-    '#2af598',
-    '#f6c85f',
-    '#ff6b6b',
+export const DEFAULT_COLOR_RAMP = 'viridis'
+
+export const GRAPH_COLOR_RAMPS = [
+    'viridis',
+    'plasma',
+    'inferno',
+    'magma',
+    'cividis',
+    'turbo',
+    'Blues',
+    'Greens',
+    'Oranges',
+    'Reds',
+    'Purples',
+    'YlGnBu',
+    'YlOrRd',
+    'RdYlGn',
+    'RdYlBu',
+    'RdBu',
+    'BrBG',
+    'PiYG',
+    'coolwarm',
+    'Spectral',
+    'Greys',
 ]
 
-export const DIVERGING_COLORS = [
-    '#2563eb',
-    '#38bdf8',
-    '#e5e7eb',
-    '#fb923c',
-    '#dc2626',
-]
-
-export const COLOR_RAMPS = {
-    default: SEQUENTIAL_COLORS,
-    viridis: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
-    plasma: ['#0d0887', '#7e03a8', '#cc4778', '#f89540', '#f0f921'],
-    magma: ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
-    diverging: DIVERGING_COLORS,
-    coolWarm: ['#1d4ed8', '#60a5fa', '#f3f4f6', '#f97316', '#b91c1c'],
+const LEGACY_RAMP_ALIASES = {
+    default: DEFAULT_COLOR_RAMP,
+    diverging: 'coolwarm',
+    coolWarm: 'coolwarm',
 }
+
+const COLORMAP_LOOKUP = Object.keys(colormapData).reduce((acc, key) => {
+    acc[key.toLowerCase()] = key
+    return acc
+}, {})
+
+function rgbToHex(r, g, b) {
+    const hex = (n) =>
+        Math.max(0, Math.min(255, Math.round(n)))
+            .toString(16)
+            .padStart(2, '0')
+    return `#${hex(r)}${hex(g)}${hex(b)}`
+}
+
+export function normalizeColorRampName(name) {
+    if (typeof name !== 'string' || !name.trim()) return DEFAULT_COLOR_RAMP
+    const trimmed = name.trim()
+    const mapped = LEGACY_RAMP_ALIASES[trimmed] || trimmed
+    const isRev = mapped.endsWith('_r')
+    const base = isRev ? mapped.slice(0, -2) : mapped
+    const canonical =
+        base in colormapData ? base : COLORMAP_LOOKUP[base.toLowerCase()]
+    if (!canonical) return DEFAULT_COLOR_RAMP
+    return isRev ? `${canonical}_r` : canonical
+}
+
+export function resolveColorRamp(name, reverse = false, samples = 9) {
+    const normalized = normalizeColorRampName(name)
+    const suffixReverse = normalized.endsWith('_r')
+    const baseName = suffixReverse ? normalized.slice(0, -2) : normalized
+    const effectiveReverse = suffixReverse ? !reverse : Boolean(reverse)
+    const count = Math.max(2, samples)
+    const stops = []
+    for (let i = 0; i < count; i++) {
+        const [r, g, b] = evaluate_cmap(
+            i / (count - 1),
+            baseName,
+            effectiveReverse
+        )
+        stops.push(rgbToHex(r, g, b))
+    }
+    return stops
+}
+
+export function getColorRampSwatch(name, samples = 16) {
+    const normalized = normalizeColorRampName(name)
+    const suffixReverse = normalized.endsWith('_r')
+    const baseName = suffixReverse ? normalized.slice(0, -2) : normalized
+    if (!(baseName in colormapData)) return null
+    const colors = []
+    for (let i = 0; i < samples; i++) {
+        const [r, g, b] = evaluate_cmap(
+            i / (samples - 1),
+            baseName,
+            suffixReverse
+        )
+        colors.push([r / 255, g / 255, b / 255])
+    }
+    return { name: normalized, label: normalized, colors }
+}
+
+export const SEQUENTIAL_COLORS = resolveColorRamp(DEFAULT_COLOR_RAMP, false, 7)
+
+export const DIVERGING_COLORS = resolveColorRamp('coolwarm', false, 7)
+
+export const COLOR_RAMPS = GRAPH_COLOR_RAMPS.reduce(
+    (acc, name) => {
+        acc[name] = resolveColorRamp(name, false, 7)
+        return acc
+    },
+    {
+        default: SEQUENTIAL_COLORS,
+        diverging: DIVERGING_COLORS,
+        coolWarm: DIVERGING_COLORS,
+    }
+)
 
 /**
  * Builds a dashed threshold `markLine` from `config.referenceLine` or `config.referenceY`/`referenceX`.
@@ -459,20 +546,26 @@ export function buildContinuousVisualMap(values, config = {}, dimension = 2) {
     const explicitMin = toFiniteNumber(config.colorMin)
     const explicitMax = toFiniteNumber(config.colorMax)
     const centerAt = toFiniteNumber(config.centerAt)
-    const rampFromName =
-        typeof config.colorRamp === 'string' && COLOR_RAMPS[config.colorRamp]
-            ? COLOR_RAMPS[config.colorRamp]
-            : null
+    const reverseRamp = Boolean(config.colorRampReverse)
+    const hasExplicitRamp =
+        typeof config.colorRamp === 'string' && config.colorRamp.trim() !== ''
     let colors = Array.isArray(config.colorRange)
-        ? config.colorRange
-        : rampFromName || SEQUENTIAL_COLORS
+        ? reverseRamp
+            ? [...config.colorRange].reverse()
+            : config.colorRange
+        : resolveColorRamp(
+              hasExplicitRamp
+                  ? config.colorRamp
+                  : centerAt != null
+                  ? 'coolwarm'
+                  : DEFAULT_COLOR_RAMP,
+              reverseRamp,
+              9
+          )
     if (centerAt != null) {
         const maxDist = Math.max(Math.abs(max - centerAt), Math.abs(min - centerAt), 0.001)
         min = Number((centerAt - maxDist).toFixed(4))
         max = Number((centerAt + maxDist).toFixed(4))
-        if (!Array.isArray(config.colorRange) && !rampFromName) {
-            colors = DIVERGING_COLORS
-        }
     }
     if (explicitMin != null) min = explicitMin
     if (explicitMax != null) max = explicitMax
