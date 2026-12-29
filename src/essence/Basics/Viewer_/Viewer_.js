@@ -1330,11 +1330,25 @@ var Viewer_ = {
         if (L_.FUTURES.viewerImg !== null) {
             // Deep links carry the index as a string
             const futureIndex = Number(L_.FUTURES.viewerImg)
-            if (Number.isInteger(futureIndex) && futureIndex >= 0) {
+            if (
+                Number.isInteger(futureIndex) &&
+                futureIndex >= 0 &&
+                futureIndex < list.length
+            ) {
                 initialIndex = futureIndex
+                setLocAfter = true
+            } else {
+                L_.FUTURES.viewerLoc = null
             }
-            setLocAfter = true
             L_.FUTURES.viewerImg = null
+        }
+
+        if (
+            !Number.isInteger(initialIndex) ||
+            initialIndex < 0 ||
+            initialIndex >= list.length
+        ) {
+            initialIndex = 0
         }
 
         showModeChooser = false
@@ -1347,7 +1361,6 @@ var Viewer_ = {
         if (Viewer_.imageIntro && list.length > 0) {
             Viewer_.imageIntro.css('display', 'none')
         }
-
         updateDropdown(list, initialIndex)
 
         Viewer_.lastImageId = initialIndex
