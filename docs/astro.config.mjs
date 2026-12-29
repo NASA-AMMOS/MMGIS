@@ -1,4 +1,5 @@
 import { defineConfig } from "astro/config";
+import { unified } from "@astrojs/markdown-remark";
 import starlight from "@astrojs/starlight";
 import { buildSidebar } from "./scripts/build-sidebar.mjs";
 import { rehypeIndentSubsections } from "./scripts/rehype-indent-subsections.mjs";
@@ -16,7 +17,7 @@ export default defineConfig({
     "/setup/veloserver": "/MMGIS/adjacent-servers/veloserver",
   },
   markdown: {
-    rehypePlugins: [rehypeIndentSubsections],
+    processor: unified({ rehypePlugins: [rehypeIndentSubsections] }),
   },
   integrations: [
     starlight({
@@ -29,14 +30,27 @@ export default defineConfig({
         replacesTitle: true,
       },
       favicon: "/favicon.ico",
-      social: {
-        github: "https://github.com/NASA-AMMOS/MMGIS",
-        slack: "https://nasa-ammos.slack.com/archives/C076L0Q1P4H",
-      },
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/NASA-AMMOS/MMGIS",
+        },
+        {
+          icon: "slack",
+          label: "Slack",
+          href: "https://nasa-ammos.slack.com/archives/C076L0Q1P4H",
+        },
+      ],
       editLink: {
         baseUrl: "https://github.com/NASA-AMMOS/MMGIS/edit/development/docs/",
       },
       customCss: ["./src/styles/custom.css"],
+      // Docs live outside src/content/docs, so name their folders for asides to render
+      markdown: {
+        headingLinks: false,
+        processedDirs: ["./pages", "./generated-plugin-docs"],
+      },
       components: {
         Sidebar: "./src/components/Sidebar.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
