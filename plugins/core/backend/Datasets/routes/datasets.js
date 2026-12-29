@@ -395,12 +395,12 @@ router.post("/search", authorize("data.datasets.read"), function (req, res, next
     .then((result) => {
       if (result) {
         const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
-        const safeKey = Utils.forceAlphaNumUnder(req.body.key || "");
+        const requestedKey = String(req.body.key || "").trim();
         const rowLimit = Math.min(
           Math.max(parseInt(req.body.limit, 10) || 5000, 1),
           10000
         );
-        if (!safeKey) {
+        if (!requestedKey) {
           res.send({
             status: "failure",
             message: "Missing search key.",
@@ -410,26 +410,44 @@ router.post("/search", authorize("data.datasets.read"), function (req, res, next
 
         sequelize
           .query(
-            "SELECT * FROM " +
-              safeTable +
-              ' WHERE "' +
-              safeKey +
-              '" = :value ORDER BY id ASC LIMIT :rowLimit;',
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = :tableName;",
             {
-              replacements: {
-                value:
-                  req.body.value != null ? String(req.body.value) : "",
-                rowLimit,
-              },
+              replacements: { tableName: safeTable },
             }
           )
-          .then(([results]) => {
-            res.send({
-              status: "success",
-              body: results || [],
-            });
+          .then(([colRows]) => {
+            const matchedCol = (colRows || []).find(
+              (r) => r && r.column_name === requestedKey
+            );
+            if (!matchedCol) {
+              res.send({
+                status: "failure",
+                message: "Invalid search key.",
+              });
+              return null;
+            }
+            const verifiedCol = Utils.forceAlphaNumUnder(
+              matchedCol.column_name
+            );
+            return sequelize
+              .query(
+                `SELECT * FROM "${safeTable}" WHERE "${verifiedCol}" = :value ORDER BY id ASC LIMIT :rowLimit;`,
+                {
+                  replacements: {
+                    value:
+                      req.body.value != null ? String(req.body.value) : "",
+                    rowLimit,
+                  },
+                }
+              )
+              .then(([results]) => {
+                res.send({
+                  status: "success",
+                  body: results || [],
+                });
 
-            return null;
+                return null;
+              });
           })
           .catch((err) => {
             logger(
