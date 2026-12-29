@@ -821,6 +821,9 @@
     border-top-right-radius: 10px;
     overflow: hidden;
     position: relative;
+    /* Room for the view picker's column */
+    padding-right: 32px;
+    box-sizing: border-box;
 }
 #mmgisTimeUIExpandedContent.show {
     display: flex;
@@ -849,12 +852,17 @@
     background: var(--color-c);
 }
 
-/* View picker: a column at the drawer's top right corner */
+/* View picker: its own column down the drawer's right edge, in both views */
 #mmgisTimeUIExpandedViews {
     position: absolute;
-    top: 9px;
-    right: 4px;
-    width: 24px;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 32px;
+    box-sizing: border-box;
+    padding: 6px 3px 0 4px;
+    border-left: 1px solid var(--color-a1);
+    background: var(--color-a);
     z-index: 3;
 }
 #mmgisTimeUIExpandedViews > button {
@@ -884,18 +892,18 @@
     color: var(--color-h);
 }
 
-/* Tracks toolbar: over the top of the Inspector's column, left of the view
-   picker (its width follows the Inspector's, see syncRailWidths) */
+/* Tracks toolbar: over the top of the Inspector's column (its width follows
+   the Inspector's, see syncRailWidths) */
 #mmgisTimeUIDrawerTools {
     position: absolute;
     top: 7px;
-    right: 0;
+    right: 32px;
     z-index: 2;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    padding: 4px 32px 4px 10px;
+    padding: 4px 10px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--color-a1);
 }
@@ -1334,7 +1342,9 @@
     margin-top: auto;
 }
 .mmgisInspBtn {
-    flex: 1;
+    flex: 1 1 auto;
+    padding: 0 4px;
+    white-space: nowrap;
     height: 24px;
     border-radius: 5px;
     border: 1px solid var(--color-a1);
@@ -1359,7 +1369,7 @@
    CALENDAR TAB (THEME-AWARE WITH LEFT ROW LABELS)
    ========================================================= */
 #mmgisTimeUICalendarRoot {
-    padding: 6px 34px 8px 10px;
+    padding: 6px 10px 8px;
 }
 .mmgisTimeUIExpandedRow {
     display: flex;
