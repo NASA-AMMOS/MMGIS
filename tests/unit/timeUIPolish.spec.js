@@ -149,6 +149,6 @@ test.describe('Polished TimeUI feature parity and layout structure', () => {
         expect(TRACKS_JS).toContain('--coverage-')
         expect(TRACKS_JS).not.toContain('LAYER_PALETTE')
         expect(TRACKS_JS).not.toContain("'availability'")
-        expect(TIMEUI_JS).not.toContain('mmgisTimeUIExpandedViews')
+        expect(TIMEUI_JS).not.toContain('_renderLabelledLanes')
     })
 })

@@ -945,6 +945,12 @@ const TimeUITracks = {
                 el.style.width = `${lw}px`
             })
         if (insp) insp.style.width = `${rw}px`
+        // The toolbar sits over the top of the Inspector's column
+        const tools = document.getElementById('mmgisTimeUIDrawerTools')
+        if (tools) {
+            tools.style.width = `${rw}px`
+            if (insp) insp.style.paddingTop = `${tools.offsetHeight + 6}px`
+        }
     },
 
     setCrosshair(pct) {
@@ -1320,8 +1326,16 @@ const TimeUITracks = {
         const allExpanded =
             expandable.length > 0 &&
             expandable.every((t) => this._expandedLayers.has(t.name))
-        btn.textContent = allExpanded ? 'Collapse All' : 'Expand All'
+        const label = allExpanded ? 'Collapse All layers' : 'Expand All layers'
+        btn.title = label
+        btn.setAttribute('aria-label', label)
+        btn.setAttribute('aria-pressed', allExpanded ? 'true' : 'false')
         btn.classList.toggle('active', allExpanded)
+        const icon = btn.querySelector('i')
+        if (icon) {
+            icon.classList.toggle('mdi-unfold-more-horizontal', !allExpanded)
+            icon.classList.toggle('mdi-unfold-less-horizontal', allExpanded)
+        }
     },
 
     _buildInspectorHtml(activeEntry, isItemInActive) {

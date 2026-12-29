@@ -171,19 +171,17 @@ const TimeUI = {
             markup += [
                 `<div id="mmgisTimeUIExpandedContent" class="mmgisTimeUIDrawerUp">`,
                     `<div id="mmgisTimeUIResizeBar" title="Drag to resize drawer"></div>`,
-                    `<div id="mmgisTimeUIDrawerHeader">`,
-                        `<div id="mmgisTimeUIDrawerTabs">`,
-                            `<button type="button" id="mmgisTimeUITabTracks" class="mmgisTimeUIDrawerTab active" data-tab="tracks">Tracks</button>`,
-                            `<button type="button" id="mmgisTimeUITabCalendar" class="mmgisTimeUIDrawerTab" data-tab="calendar">Calendar</button>`,
-                        `</div>`,
-                        `<div id="mmgisTimeUIDrawerTools">`,
-                            `<div id="mmgisTracksSearchWrap" class="mmgisTracksSearchWrap" style="display:none;">`,
-                                `<i class="mdi mdi-magnify mdi-14px"></i>`,
-                                `<input id="mmgisTracksSearch" type="text" placeholder="Filter layers…"/>`,
-                            `</div>`,
-                            `<button type="button" id="mmgisTracksHasDataBtn" class="mmgisTimeUIDrawerChip" title="Only show layers with data in the current window">Has Data</button>`,
-                            `<button type="button" id="mmgisTracksInViewBtn" class="mmgisTimeUIDrawerChip" title="Only show features intersecting the current map viewport">Map Viewport</button>`,
-                            `<button type="button" id="mmgisTracksExpandAllBtn" class="mmgisTimeUIDrawerChip" title="Expand or collapse all layers">Expand All</button>`,
+                    `<div id="mmgisTimeUIExpandedViews" role="group" aria-label="Expanded time view">`,
+                        `<button type="button" data-tab="tracks" title="Tracks: layers and their features" aria-label="Tracks: layers and their features" aria-pressed="false"><i class='mdi mdi-layers-outline mdi-18px' aria-hidden="true"></i></button>`,
+                        `<button type="button" data-tab="calendar" title="Years, months, days and hours" aria-label="Years, months, days and hours" aria-pressed="false"><i class='mdi mdi-calendar-month-outline mdi-18px' aria-hidden="true"></i></button>`,
+                    `</div>`,
+                    `<div id="mmgisTimeUIDrawerTools" role="toolbar" aria-label="Tracks filters">`,
+                        `<button type="button" id="mmgisTracksHasDataBtn" class="mmgisTimeUIDrawerChip" title="Has Data: only show layers with data in the current window" aria-label="Has Data: only show layers with data in the current window" aria-pressed="false"><i class='mdi mdi-filter-outline mdi-14px' aria-hidden="true"></i></button>`,
+                        `<button type="button" id="mmgisTracksInViewBtn" class="mmgisTimeUIDrawerChip" title="Map Viewport: only show features intersecting the current map viewport" aria-label="Map Viewport: only show features intersecting the current map viewport" aria-pressed="false"><i class='mdi mdi-map-search-outline mdi-14px' aria-hidden="true"></i></button>`,
+                        `<button type="button" id="mmgisTracksExpandAllBtn" class="mmgisTimeUIDrawerChip" title="Expand All layers" aria-label="Expand All layers" aria-pressed="false"><i class='mdi mdi-unfold-more-horizontal mdi-14px' aria-hidden="true"></i></button>`,
+                        `<div id="mmgisTracksSearchWrap" class="mmgisTracksSearchWrap" style="display:none;">`,
+                            `<i class="mdi mdi-magnify mdi-14px"></i>`,
+                            `<input id="mmgisTracksSearch" type="text" placeholder="Filter layers…" aria-label="Filter layers"/>`,
                         `</div>`,
                     `</div>`,
                     `<div id="mmgisTimeUITracksRoot"></div>`,
@@ -626,8 +624,8 @@ const TimeUI = {
             }
         })
 
-        // Drawer tabs (Tracks | Calendar)
-        $('.mmgisTimeUIDrawerTab').on('click', function () {
+        // Drawer view picker (Tracks | Calendar)
+        $('#mmgisTimeUIExpandedViews > button').on('click', function () {
             TimeUI._setExpandedTab($(this).attr('data-tab'), true)
         })
         let storedTab = null
@@ -643,18 +641,15 @@ const TimeUI = {
 
         // Tracks drawer toolbar chips & search
         $('#mmgisTracksExpandAllBtn').on('click', function () {
-            const isNowExpanded = TimeUITracks.toggleExpandAll()
-            $(this)
-                .text(isNowExpanded ? 'Collapse All' : 'Expand All')
-                .toggleClass('active', isNowExpanded)
+            TimeUITracks.toggleExpandAll()
         })
         $('#mmgisTracksInViewBtn').on('click', function () {
             const active = TimeUITracks.toggleInViewOnly()
-            $(this).toggleClass('active', active)
+            $(this).toggleClass('active', active).attr('aria-pressed', active)
         })
         $('#mmgisTracksHasDataBtn').on('click', function () {
             const active = TimeUITracks.toggleHasDataOnly()
-            $(this).toggleClass('active', active)
+            $(this).toggleClass('active', active).attr('aria-pressed', active)
         })
         $('#mmgisTracksSearch').on('input', function () {
             TimeUITracks.setSearchQuery($(this).val())
@@ -3319,7 +3314,7 @@ const TimeUI = {
                 // lasts for this page only
             }
         }
-        $('.mmgisTimeUIDrawerTab').each(function () {
+        $('#mmgisTimeUIExpandedViews > button').each(function () {
             const on = this.dataset.tab === TimeUI._expandedTab
             this.classList.toggle('active', on)
             this.setAttribute('aria-pressed', on ? 'true' : 'false')

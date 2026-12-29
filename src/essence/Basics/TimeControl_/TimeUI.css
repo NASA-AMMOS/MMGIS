@@ -104,7 +104,6 @@
 }
 .mmgisTimeUIButton:focus-visible,
 .mmgisTimeUIModeBadge:focus-visible,
-.mmgisTimeUIDrawerTab:focus-visible,
 .mmgisTimeUIDrawerChip:focus-visible,
 .mmgisInspBtn:focus-visible,
 .mmgisTrackChev:focus-visible,
@@ -821,6 +820,7 @@
     border-top-left-radius: 10px;
     border-top-right-radius: 10px;
     overflow: hidden;
+    position: relative;
 }
 #mmgisTimeUIExpandedContent.show {
     display: flex;
@@ -849,46 +849,55 @@
     background: var(--color-c);
 }
 
-#mmgisTimeUIDrawerHeader {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 3px 10px 6px;
-    border-bottom: 1px solid var(--color-a1);
-    flex-shrink: 0;
+/* View picker: a column at the drawer's top right corner */
+#mmgisTimeUIExpandedViews {
+    position: absolute;
+    top: 9px;
+    right: 4px;
+    width: 24px;
+    z-index: 3;
 }
-#mmgisTimeUIDrawerTabs {
-    display: inline-flex;
-    background: var(--color-a);
-    border: 1px solid var(--color-a1);
-    border-radius: 6px;
-    padding: 2px;
-    gap: 2px;
-}
-.mmgisTimeUIDrawerTab {
-    border: none;
-    background: transparent;
-    color: var(--color-a4);
-    font-family: inherit;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 11px;
+#mmgisTimeUIExpandedViews > button {
+    display: block;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    margin: 0 0 2px 0;
+    border: 0;
+    line-height: 24px;
+    text-align: center;
     border-radius: 4px;
+    font: inherit;
+    background: transparent;
+    color: var(--color-a5);
     cursor: pointer;
 }
-.mmgisTimeUIDrawerTab:hover {
-    color: var(--color-a7);
-}
-.mmgisTimeUIDrawerTab.active {
+#mmgisTimeUIExpandedViews > button:hover {
     background: var(--color-a1);
-    color: var(--color-a7);
+}
+#mmgisTimeUIExpandedViews > button:focus-visible {
+    outline: 2px solid var(--color-c);
+    outline-offset: 1px;
+}
+#mmgisTimeUIExpandedViews > button.active {
+    background: var(--color-a2);
+    color: var(--color-h);
 }
 
+/* Tracks toolbar: over the top of the Inspector's column, left of the view
+   picker (its width follows the Inspector's, see syncRailWidths) */
 #mmgisTimeUIDrawerTools {
+    position: absolute;
+    top: 7px;
+    right: 0;
+    z-index: 2;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+    padding: 4px 32px 4px 10px;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--color-a1);
 }
 .mmgisTimeUIDrawerChip {
     border: 1px solid var(--color-a1);
@@ -897,7 +906,10 @@
     font-family: inherit;
     font-size: 10.5px;
     font-weight: 600;
-    padding: 3px 8px;
+    width: 26px;
+    height: 22px;
+    line-height: 20px;
+    padding: 0;
     border-radius: 5px;
     cursor: pointer;
 }
@@ -919,6 +931,8 @@
     border-radius: 5px;
     padding: 0 6px;
     height: 22px;
+    flex: 1 1 100%;
+    min-width: 0;
     color: var(--color-a4);
 }
 #mmgisTracksSearch {
@@ -927,7 +941,8 @@
     outline: none;
     color: var(--color-a7);
     font-size: 11px;
-    width: 110px;
+    width: 100%;
+    min-width: 0;
 }
 
 /* =========================================================
@@ -1344,7 +1359,7 @@
    CALENDAR TAB (THEME-AWARE WITH LEFT ROW LABELS)
    ========================================================= */
 #mmgisTimeUICalendarRoot {
-    padding: 6px 10px 8px;
+    padding: 6px 34px 8px 10px;
 }
 .mmgisTimeUIExpandedRow {
     display: flex;
