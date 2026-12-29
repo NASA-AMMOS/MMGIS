@@ -1,7 +1,7 @@
 import meta from './line.json'
 import { getProp, parseTimestamp } from '../../GraphDataAdapters.js'
 import {
-    DEFAULT_PALETTE,
+    getPaletteColor,
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
@@ -280,7 +280,7 @@ export function buildLineOption(data, selection = {}, config = {}) {
         for (const g of groups.values()) {
             const ordered = sortRowsForAxis(g.rows, xField, xType)
             const seriesColor = usePalette
-                ? DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length]
+                ? getPaletteColor(idx)
                 : ensureVisibleColor(g.color)
             seriesList.push({
                 name: g.label,

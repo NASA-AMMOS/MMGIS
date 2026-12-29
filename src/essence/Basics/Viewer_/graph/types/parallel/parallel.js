@@ -1,7 +1,7 @@
 import meta from './parallel.json'
 import { getProp } from '../../GraphDataAdapters.js'
 import {
-    DEFAULT_PALETTE,
+    getPaletteColor,
     HIGHLIGHT_COLOR,
     baseThemeOption,
     toFiniteNumber,
@@ -177,7 +177,7 @@ export function buildParallelOption(data, selection = {}, config = {}) {
                 : {}
         seriesList = keys.map((key, idx) => {
             const col = ensureVisibleColor(
-                colorMap[key] || DEFAULT_PALETTE[idx % DEFAULT_PALETTE.length]
+                colorMap[key] || getPaletteColor(idx)
             )
             return {
                 name: key,

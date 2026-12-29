@@ -933,7 +933,32 @@ export async function acquireGraphData(config = {}, ctx = {}) {
             throw new Error(`Geodataset query failed (${res.status})`)
         }
         const geojson = await res.json()
-        const features = Array.isArray(geojson?.features) ? geojson.features : []
+        const rawFeatures = Array.isArray(geojson?.features) ? geojson.features : []
+        const layerFeatures = Array.isArray(ctx.layerFeatures) ? ctx.layerFeatures : []
+        const colorById = new Map()
+        let fallbackLayerColor = null
+        for (const lf of layerFeatures) {
+            const mc =
+                lf?._mapColor ||
+                lf?.properties?.style?.fillColor ||
+                lf?.properties?.style?.color ||
+                null
+            if (!mc) continue
+            if (!fallbackLayerColor) fallbackLayerColor = mc
+            const fid = getFeatureId(lf, config.idField)
+            if (fid != null) colorById.set(String(fid), mc)
+        }
+        const features =
+            colorById.size > 0 || fallbackLayerColor
+                ? rawFeatures.map((f) => {
+                      const fid = getFeatureId(f, config.idField)
+                      const mc =
+                          f?._mapColor ||
+                          (fid != null ? colorById.get(String(fid)) : null) ||
+                          fallbackLayerColor
+                      return mc ? { ...f, _mapColor: mc } : f
+                  })
+                : rawFeatures
         const rawRows = featuresToRows(features, config)
         const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
         const totalCount = rows.length

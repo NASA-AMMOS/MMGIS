@@ -14,7 +14,37 @@ export const DEFAULT_PALETTE = [
     '#fb923c',
     '#38bdf8',
     '#f472b6',
+    '#14b8a6',
+    '#a3e635',
+    '#f59e0b',
+    '#ef4444',
+    '#818cf8',
+    '#fb7185',
+    '#22d3ee',
+    '#e879f9',
+    '#10b981',
+    '#eab308',
+    '#6366f1',
+    '#f97316',
+    '#06b6d4',
+    '#ec4899',
+    '#84cc16',
+    '#c084fc',
 ]
+
+/**
+ * Returns a distinct color for any non-negative series/category index.
+ * Uses DEFAULT_PALETTE for the first 24 items, then golden-angle HSL hues
+ * so legends with 25+ categories never wrap onto duplicate colors.
+ */
+export function getPaletteColor(index) {
+    const i = Math.max(0, Math.floor(Number(index) || 0))
+    if (i < DEFAULT_PALETTE.length) return DEFAULT_PALETTE[i]
+    const hue = Math.round(((i - DEFAULT_PALETTE.length + 1) * 137.508) % 360)
+    const sat = 70 + (i % 2) * 8
+    const light = 58 + (i % 3) * 6
+    return `hsl(${hue}, ${sat}%, ${light}%)`
+}
 
 export const HIGHLIGHT_COLOR = '#ff4d4f'
 export const PATH_HIGHLIGHT_COLOR = '#08aeea'

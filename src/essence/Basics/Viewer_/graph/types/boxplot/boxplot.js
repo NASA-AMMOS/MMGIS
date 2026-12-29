@@ -1,7 +1,7 @@
 import meta from './boxplot.json'
 import { getProp } from '../../GraphDataAdapters.js'
 import {
-    DEFAULT_PALETTE,
+    getPaletteColor,
     HIGHLIGHT_COLOR,
     baseThemeOption,
     cartesianAxes,
@@ -155,7 +155,7 @@ export function buildBoxplotOption(data, selection = {}, config = {}) {
         categories.push(...catSet)
         let sIdx = 0
         for (const [splitName, byCat] of splitMap.entries()) {
-            const col = DEFAULT_PALETTE[sIdx % DEFAULT_PALETTE.length]
+            const col = getPaletteColor(sIdx)
             const boxData = categories.map((cat, cIdx) => {
                 const entries = byCat.get(cat) || []
                 if (entries.length === 0) return { value: [], featureIds: [] }

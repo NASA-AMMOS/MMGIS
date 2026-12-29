@@ -1,7 +1,7 @@
 import meta from './sunburst.json'
 import { buildHierarchyFromRows, getProp } from '../../GraphDataAdapters.js'
 import {
-    DEFAULT_PALETTE,
+    getPaletteColor,
     HIGHLIGHT_COLOR,
     baseThemeOption,
     toFiniteNumber,
@@ -10,28 +10,17 @@ import {
     getHoveredFeatureIdSet,
     defaultResolveMatchIds,
     buildContinuousVisualMap,
+    formatFieldLabel,
 } from '../../GraphHelpers.js'
 import { resolveTreeMatchIds } from '../tree/tree.js'
 
-function interpolateRampColor(t, ramp) {
-    const clamped = Math.max(0, Math.min(1, t))
-    const scaled = clamped * (ramp.length - 1)
-    const idx = Math.min(ramp.length - 2, Math.floor(scaled))
-    const frac = scaled - idx
-    const parseHex = (h) => [
-        parseInt(h.slice(1, 3), 16),
-        parseInt(h.slice(3, 5), 16),
-        parseInt(h.slice(5, 7), 16),
-    ]
-    const a = parseHex(ramp[idx])
-    const b = parseHex(ramp[idx + 1])
-    const r = Math.round(a[0] + (b[0] - a[0]) * frac)
-    const g = Math.round(a[1] + (b[1] - a[1]) * frac)
-    const bl = Math.round(a[2] + (b[2] - a[2]) * frac)
-    return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${bl.toString(16).padStart(2, '0')}`
-}
-
-function decorateSunburstNode(node, activeIds, hoveredIds, colorResolver) {
+function decorateSunburstNode(
+    node,
+    activeIds,
+    hoveredIds,
+    colorResolver,
+    numericValueResolver
+) {
     if (!node || typeof node !== 'object') return node
     const hasActive =
         (node.id != null && activeIds.has(String(node.id))) ||
@@ -39,22 +28,49 @@ function decorateSunburstNode(node, activeIds, hoveredIds, colorResolver) {
     const hasHover =
         (node.id != null && hoveredIds.has(String(node.id))) ||
         (Array.isArray(node.featureIds) && node.featureIds.some((fid) => hoveredIds.has(String(fid))))
+
+    const sizeVal = typeof node.value === 'number' ? node.value : 0
+    const colorNum = numericValueResolver ? numericValueResolver(node) : null
     const resolvedColor = colorResolver ? colorResolver(node) : null
     const baseColor = resolvedColor || node.color || node.itemStyle?.color || undefined
+
+    // When numeric colorField is active, encode [sizeVal, colorNum] so ECharts
+    // sizes wedges by dimension 0 (Size By) and colors them via visualMap
+    // dimension 1 (Color By) completely independently.
+    const nodeValue =
+        numericValueResolver != null
+            ? [sizeVal, colorNum != null ? Number(colorNum.toFixed(4)) : null]
+            : sizeVal
+
     const out = {
         ...node,
+        value: nodeValue,
         nodeId: node.id ?? node.name,
         itemStyle: hasActive
-            ? { color: baseColor, borderColor: HIGHLIGHT_COLOR, borderWidth: 2.5 }
+            ? {
+                  ...(baseColor ? { color: baseColor } : {}),
+                  borderColor: HIGHLIGHT_COLOR,
+                  borderWidth: 2.5,
+              }
             : hasHover
-            ? { color: baseColor, borderColor: '#f6c85f', borderWidth: 2 }
+            ? {
+                  ...(baseColor ? { color: baseColor } : {}),
+                  borderColor: '#f6c85f',
+                  borderWidth: 2,
+              }
             : baseColor
             ? { color: baseColor }
             : node.itemStyle,
     }
     if (Array.isArray(node.children) && node.children.length > 0) {
         out.children = node.children.map((c) =>
-            decorateSunburstNode(c, activeIds, hoveredIds, colorResolver)
+            decorateSunburstNode(
+                c,
+                activeIds,
+                hoveredIds,
+                colorResolver,
+                numericValueResolver
+            )
         )
     }
     return out
@@ -76,58 +92,73 @@ export function buildSunburstOption(data, selection = {}, config = {}) {
         : []
 
     let colorResolver = null
+    let numericValueResolver = null
     let visualMap
     const colorField = config.colorField || null
     if (colorField && Array.isArray(data?.rows) && data.rows.length > 0) {
-        const byFeature = new Map()
+        const numByFeature = new Map()
+        const catByFeature = new Map()
         const numericVals = []
         const catPalette = new Map()
         for (const row of data.rows) {
             const raw = getProp(row.values, colorField)
             if (raw == null || raw === '') continue
+            const fid = String(row.featureId)
             const num = toFiniteNumber(raw)
             if (num != null) {
-                byFeature.set(String(row.featureId), num)
+                if (!numByFeature.has(fid)) numByFeature.set(fid, [])
+                numByFeature.get(fid).push(num)
                 numericVals.push(num)
             } else {
                 const s = String(raw)
-                byFeature.set(String(row.featureId), s)
+                if (!catByFeature.has(fid)) catByFeature.set(fid, [])
+                catByFeature.get(fid).push(s)
                 if (!catPalette.has(s)) {
                     const mapped = config.colorMap?.[s]
-                    catPalette.set(
-                        s,
-                        mapped || DEFAULT_PALETTE[catPalette.size % DEFAULT_PALETTE.length]
-                    )
+                    catPalette.set(s, mapped || getPaletteColor(catPalette.size))
                 }
             }
         }
         if (numericVals.length > 0) {
-            visualMap = buildContinuousVisualMap(numericVals, config, 0)
-            const ramp = visualMap.inRange.color
-            const vMin = visualMap.min
-            const vMax = visualMap.max
-            const span = vMax - vMin || 1
-            colorResolver = (node) => {
-                if (!Array.isArray(node.featureIds) || !node.featureIds.length) return null
+            visualMap = buildContinuousVisualMap(numericVals, config, 1)
+            numericValueResolver = (node) => {
+                if (!Array.isArray(node.featureIds) || !node.featureIds.length) {
+                    return null
+                }
+                const seen = new Set()
                 let sum = 0
                 let cnt = 0
-                for (const fid of node.featureIds) {
-                    const v = byFeature.get(String(fid))
-                    if (typeof v === 'number') {
-                        sum += v
-                        cnt++
+                for (const rawFid of node.featureIds) {
+                    const fid = String(rawFid)
+                    if (seen.has(fid)) continue
+                    seen.add(fid)
+                    const vals = numByFeature.get(fid)
+                    if (vals) {
+                        for (const v of vals) {
+                            sum += v
+                            cnt++
+                        }
                     }
                 }
-                if (cnt === 0) return null
-                return interpolateRampColor((sum / cnt - vMin) / span, ramp)
+                return cnt > 0 ? sum / cnt : null
             }
         } else if (catPalette.size > 0) {
             colorResolver = (node) => {
-                if (!Array.isArray(node.featureIds) || !node.featureIds.length) return null
+                if (!Array.isArray(node.featureIds) || !node.featureIds.length) {
+                    return null
+                }
+                const seen = new Set()
                 const counts = new Map()
-                for (const fid of node.featureIds) {
-                    const c = byFeature.get(String(fid))
-                    if (typeof c === 'string') counts.set(c, (counts.get(c) || 0) + 1)
+                for (const rawFid of node.featureIds) {
+                    const fid = String(rawFid)
+                    if (seen.has(fid)) continue
+                    seen.add(fid)
+                    const vals = catByFeature.get(fid)
+                    if (vals) {
+                        for (const c of vals) {
+                            counts.set(c, (counts.get(c) || 0) + 1)
+                        }
+                    }
                 }
                 let best = null
                 let bestCnt = 0
@@ -143,13 +174,46 @@ export function buildSunburstOption(data, selection = {}, config = {}) {
     }
 
     const nodes = rawNodes.map((n) =>
-        decorateSunburstNode(n, activeIds, hoveredIds, colorResolver)
+        decorateSunburstNode(
+            n,
+            activeIds,
+            hoveredIds,
+            colorResolver,
+            numericValueResolver
+        )
     )
     const minAngle = toFiniteNumber(config.minLabelAngle)
     const sortVal = config.sort === 'none' ? null : config.sort || 'desc'
+    const baseOpt = baseThemeOption(config)
+    const sizeLabel = config.valueField
+        ? formatFieldLabel(config.valueField, config.valueField, config)
+        : 'Count'
+    const colorLabel = colorField
+        ? formatFieldLabel(colorField, config.colorLabel || colorField, config)
+        : ''
 
     return {
-        ...baseThemeOption(config),
+        ...baseOpt,
+        tooltip: {
+            ...baseOpt.tooltip,
+            trigger: 'item',
+            formatter: (params) => {
+                const d = params?.data
+                if (!d) return ''
+                const lines = [`<strong>${String(d.name ?? '')}</strong>`]
+                if (Array.isArray(d.value)) {
+                    if (d.value[0] != null) {
+                        lines.push(`${sizeLabel}: ${d.value[0]}`)
+                    }
+                    if (d.value[1] != null && colorLabel) {
+                        lines.push(`${colorLabel} (mean): ${d.value[1]}`)
+                    }
+                } else if (d.value != null) {
+                    lines.push(`${sizeLabel}: ${d.value}`)
+                }
+                return lines.join('<br/>')
+            },
+        },
         visualMap,
         series: [
             {

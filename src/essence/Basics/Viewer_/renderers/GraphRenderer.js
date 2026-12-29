@@ -113,31 +113,70 @@ function walkFeatureSublayers(group, visitor, visited = new Set()) {
     }
 }
 
-function resolveSublayerMapColor(sub, layerData) {
+function extractMarkerIconColor(sub) {
+    const html = sub?.options?.icon?.options?.html
+    if (typeof html !== 'string' || !html) return null
+    const fillMatch = /\bfill\s*=\s*["']([^"']+)["']/i.exec(html)
+    if (fillMatch && fillMatch[1]) return fillMatch[1].trim()
+    const colorMatch = /\bcolor\s*:\s*([^;"']+)/i.exec(html)
+    if (colorMatch && colorMatch[1]) return colorMatch[1].trim()
+    return null
+}
+
+function resolveSublayerMapColor(sub, layerData, parentGroup = null) {
     const isActiveSelected =
         Boolean(sub && L_.activeFeature?.layer && sub === L_.activeFeature.layer)
     const highlightColor = (
         L_.configData?.look?.highlightcolor || 'red'
     ).toLowerCase()
+
+    let computedStyle = null
+    if (
+        typeof parentGroup?.options?.style === 'function' &&
+        sub?.feature
+    ) {
+        try {
+            computedStyle = parentGroup.options.style(sub.feature)
+        } catch (e) {
+            computedStyle = null
+        }
+    }
+    const iconColor = !isActiveSelected ? extractMarkerIconColor(sub) : null
+
     const candidates = isActiveSelected
         ? [
+              computedStyle?.fillColor,
               sub?.feature?.properties?.style?.fillColor,
-              sub?.feature?.properties?.style?.color,
+              sub?.feature?.style?.fill,
               layerData?.style?.fillColor,
+              computedStyle?.color,
+              sub?.feature?.properties?.style?.color,
+              sub?.feature?.style?.stroke,
               layerData?.style?.color,
           ]
         : [
               sub?.options?.fillColor,
-              sub?.options?.color,
+              iconColor,
+              computedStyle?.fillColor,
               sub?.feature?.properties?.style?.fillColor,
-              sub?.feature?.properties?.style?.color,
+              sub?.feature?.style?.fill,
               layerData?.style?.fillColor,
+              sub?.options?.color,
+              computedStyle?.color,
+              sub?.feature?.properties?.style?.color,
+              sub?.feature?.style?.stroke,
               layerData?.style?.color,
           ]
     for (const c of candidates) {
-        if (typeof c === 'string' && c.trim() && c.trim().toLowerCase() !== 'none') {
+        if (typeof c === 'string' && c.trim()) {
             const norm = c.trim().toLowerCase()
-            if (norm !== highlightColor && norm !== '#ff0000' && norm !== 'red') {
+            if (
+                norm !== 'none' &&
+                norm !== 'transparent' &&
+                norm !== highlightColor &&
+                norm !== '#ff0000' &&
+                norm !== 'red'
+            ) {
                 return c.trim()
             }
         }
@@ -180,7 +219,7 @@ export function getLeafletLayerFeatures(layerName) {
     const globalCoordProps = getLayerGlobalCoordProperties(layerName, group)
     const features = []
     walkFeatureSublayers(group, (sub) => {
-        const mapColor = resolveSublayerMapColor(sub, layerData)
+        const mapColor = resolveSublayerMapColor(sub, layerData, group)
         const needsCoord =
             globalCoordProps && !Array.isArray(sub.feature?.properties?.coord_properties)
         if (mapColor || needsCoord) {
