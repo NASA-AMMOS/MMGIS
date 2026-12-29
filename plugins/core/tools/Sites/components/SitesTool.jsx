@@ -344,6 +344,15 @@ export default function SitesToolApp({
             hasSubsites ? activeStop.code : null
         )
         const url = new URL(window.location.href)
+        if (url.searchParams.has('s')) {
+            url.searchParams.delete('s')
+            if (!url.searchParams.has('mission') && L_.mission) {
+                url.searchParams.set('mission', L_.mission)
+            }
+        }
+        url.searchParams.delete('mapLat')
+        url.searchParams.delete('mapLon')
+        url.searchParams.delete('mapZoom')
         url.searchParams.set('tools', `SitesTool$${token}`)
         const link = url.toString()
 
