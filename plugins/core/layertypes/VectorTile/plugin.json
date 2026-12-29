@@ -13,81 +13,41 @@
   "description": "Mapbox Vector Tile (MVT/PBF) layer rendered with L.vectorGrid on the map, with optional 3D building extrusion on the globe.",
   "capabilities": {
     "renderers": {
-      "map": {
-        "engines": [
-          "leaflet"
-        ]
-      },
-      "globe": {
-        "engines": [
-          "cesium",
-          "lithosphere"
-        ]
-      }
+      "map": { "engines": ["leaflet"] },
+      "globe": { "engines": ["cesium", "lithosphere"] }
     },
-    "map": {
-      "stacking": "raster"
-    },
+    "map": { "stacking": "raster" },
     "time": false
   },
-  "fileTypes": [
-    "mvt",
-    "pbf"
-  ],
+  "fileTypes": ["mvt", "pbf"],
   "supportedData": [
     {
       "label": "Mapbox Vector Tiles (MVT / PBF)",
       "category": "vector-tile",
-      "standards": [
-        "MVT",
-        "Mapbox Vector Tile"
-      ],
-      "formats": [
-        "pbf",
-        "mvt"
-      ],
-      "extensions": [
-        ".pbf",
-        ".mvt"
-      ],
-      "urlSchemes": [
-        "{z}/{x}/{y}.pbf template",
-        "geodatasets:{name}"
-      ],
+      "standards": ["MVT", "Mapbox Vector Tile"],
+      "formats": ["pbf", "mvt"],
+      "extensions": [".pbf", ".mvt"],
+      "urlSchemes": ["{z}/{x}/{y}.pbf template", "geodatasets:{name}"],
       "description": "Templated protobuf vector tiles addressed by z/x/y. Per-sublayer styling via style.vtLayer; feature identify via style.vtId/vtKey. PostGIS geodatasets can be served as MVT through the internal API.",
       "procurement": "Generate MVT with tippecanoe or serve from a vector-tile server; upload vectors as a geodataset for API-served MVT.",
-      "requiresServices": [
-        "postgis"
-      ]
+      "requiresServices": ["postgis"]
     },
     {
       "label": "Extrudable building tiles (3D)",
       "category": "vector-tile",
-      "standards": [
-        "MVT"
-      ],
-      "formats": [
-        "pbf",
-        "mvt"
-      ],
+      "standards": ["MVT"],
+      "formats": ["pbf", "mvt"],
       "description": "MVT tiles carrying a height property (e.g. OSM buildings) extruded into 3D polygons on the globe. Configure extrudeHeightProperty/extrudeColor/etc.",
       "procurement": "MVT tiles that include a per-feature height attribute."
     },
     {
       "label": "GeoDataset-served vector tiles",
       "category": "vector-tile",
-      "standards": [
-        "Geodataset (MMGIS)",
-        "MVT"
-      ],
-      "urlSchemes": [
-        "geodatasets:{name}"
-      ],
+      "standards": ["Geodataset (MMGIS)", "MVT"],
+      "urlSchemes": ["geodatasets:{name}"],
       "description": "A PostGIS geodataset (uploaded via 'Manage Geodatasets') served as MVT vector tiles through the internal API.",
       "procurement": "Upload vectors in Configure → Manage Geodatasets, then reference via geodatasets:{name}.",
-      "requiresServices": [
-        "postgis"
-      ]
+      "requiresServices": ["postgis"]
     }
   ],
   "config": {
@@ -485,10 +445,7 @@
                 "itemNoun": "Rule",
                 "addLabel": "Add Rule",
                 "itemLabelField": "property",
-                "itemMetaFields": [
-                  "attribute",
-                  "type"
-                ],
+                "itemMetaFields": ["attribute", "type"],
                 "width": 12,
                 "object": [
                   {
@@ -880,6 +837,10 @@
                     "name": "Categorical Mappings",
                     "description": "For a categorical rule: what each value of the property looks like.",
                     "type": "objectarray",
+                    "itemNoun": "Mapping",
+                    "addLabel": "Add Mapping",
+                    "itemLabelField": "label",
+                    "itemMetaFields": ["value", "to"],
                     "width": 12,
                     "object": [
                       {
@@ -914,14 +875,7 @@
                     "showIf": {
                       "field": "type",
                       "equals": "categorical"
-                    },
-                    "itemNoun": "Mapping",
-                    "addLabel": "Add Mapping",
-                    "itemLabelField": "label",
-                    "itemMetaFields": [
-                      "value",
-                      "to"
-                    ]
+                    }
                   }
                 ]
               }
@@ -1133,10 +1087,7 @@
                 "itemNoun": "Entry",
                 "addLabel": "Add Legend Entry",
                 "itemLabelField": "value",
-                "itemMetaFields": [
-                  "shape",
-                  "propertyName"
-                ],
+                "itemMetaFields": ["shape", "propertyName"],
                 "width": 12,
                 "object": [
                   {

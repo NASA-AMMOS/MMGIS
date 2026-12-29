@@ -142,7 +142,6 @@ const MetadataCapturer = {
                 function (data) {
                     const d = data.body || []
                     let mergedDataset = null
-                    const datasetsByName = {}
                     for (let i = 0; i < d.length; i++) {
                         if (d[i].type == 'images') {
                             layer.feature.properties.images =
@@ -163,12 +162,6 @@ const MetadataCapturer = {
                             const rows = Array.isArray(d[i].results)
                                 ? d[i].results
                                 : []
-                            if (d[i].dataset) {
-                                datasetsByName[d[i].dataset] = {
-                                    prop: propKey,
-                                    results: rows,
-                                }
-                            }
                             if (!mergedDataset) {
                                 mergedDataset = {
                                     prop: propKey,
@@ -182,9 +175,6 @@ const MetadataCapturer = {
                     }
                     if (mergedDataset) {
                         layer.feature.properties._dataset = mergedDataset
-                        if (Object.keys(datasetsByName).length > 1) {
-                            layer.feature.properties._datasets = datasetsByName
-                        }
                     }
                     if (cb != null && typeof cb === 'function') cb()
                 },

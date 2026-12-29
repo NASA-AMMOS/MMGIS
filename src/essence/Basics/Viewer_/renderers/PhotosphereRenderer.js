@@ -91,9 +91,14 @@ export function createPhotosphereRenderer() {
         }
 
         if (ocButton) {
-            ocButton.style.display = photosphere.hasOrientationSupport?.()
-                ? 'flex'
-                : 'none'
+            const syncTiltButton = () => {
+                if (!ocButton || !photosphere) return
+                ocButton.style.display = photosphere.hasOrientationSupport?.()
+                    ? 'flex'
+                    : 'none'
+            }
+            syncTiltButton()
+            photosphere.onOrientationSupport?.(syncTiltButton)
         }
 
         photosphere.resize()

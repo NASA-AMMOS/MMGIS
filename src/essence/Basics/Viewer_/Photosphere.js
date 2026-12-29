@@ -237,11 +237,19 @@ export default function (domEl, lookupPath, options, Map_) {
         })
     }
 
+    // iOS only delivers orientation events after a permission prompt, which
+    // has to be opened from a user gesture (the tilt button click).
+    const needsOrientationPermission =
+        typeof window !== 'undefined' &&
+        typeof window.DeviceOrientationEvent?.requestPermission === 'function'
+    let onOrientationSupport = null
+
     if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
         const onOrientCheck = (e) => {
             if (e && (e.alpha != null || e.beta != null || e.gamma != null)) {
                 hasOrientationSensor = true
                 window.removeEventListener('deviceorientation', onOrientCheck)
+                onOrientationSupport?.()
             }
         }
         window.addEventListener('deviceorientation', onOrientCheck, {
@@ -249,13 +257,28 @@ export default function (domEl, lookupPath, options, Map_) {
         })
     }
 
+    function useOrientationControls() {
+        isOrbitControls = false
+        controls = orientationControls
+    }
+
     function toggleControls() {
         if (isOrbitControls && !hasOrientationSensor) {
-            return false
+            if (!needsOrientationPermission) return false
+            window.DeviceOrientationEvent.requestPermission()
+                .then((state) => {
+                    if (state === 'granted' && isOrbitControls)
+                        useOrientationControls()
+                })
+                .catch(() => {})
+            return true
         }
-        isOrbitControls = !isOrbitControls
-        if (isOrbitControls) controls = orbitControls
-        else controls = orientationControls
+        if (isOrbitControls) {
+            useOrientationControls()
+        } else {
+            isOrbitControls = true
+            controls = orbitControls
+        }
         return true
     }
 
@@ -922,6 +945,11 @@ export default function (domEl, lookupPath, options, Map_) {
         pause: pause,
         resume: resume,
         resetView: resetView,
-        hasOrientationSupport: () => hasOrientationSensor,
+        hasOrientationSupport: () =>
+            hasOrientationSensor || needsOrientationPermission,
+        // The first orientation event can arrive after the viewer is shown
+        onOrientationSupport: (cb) => {
+            onOrientationSupport = cb
+        },
     }
 }

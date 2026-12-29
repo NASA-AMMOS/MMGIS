@@ -1108,6 +1108,14 @@ var Viewer_ = {
 
     init: function () {
         this.viewer = $('#viewer')
+        // Unmount before emptying so a re-init doesn't orphan the old roots
+        for (const root of [topBarRoot, landingRoot, builderRoot]) {
+            try {
+                root?.unmount()
+            } catch (err) {
+                console.warn('Viewer_: failed to unmount a React root', err)
+            }
+        }
         this.viewer.empty()
         topBarRoot = null
         imageHudVisible = false

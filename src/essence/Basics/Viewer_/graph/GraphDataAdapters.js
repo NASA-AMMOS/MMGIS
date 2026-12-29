@@ -2,7 +2,9 @@
  * Pure data adapters, scope filters, and temporal filters for Viewer graphs.
  *
  * Keeps all vector/dataset/geodataset/tree acquisition and normalization logic
- * free of DOM/jQuery globals so it can be unit-tested directly in Node.
+ * free of jQuery and app globals so it can be unit-tested directly in Node.
+ * The one DOM read is in `getMapViewportBounds`, which subtracts the `#timeUI`
+ * overlay when a document exists.
  */
 
 export function extractRepresentativeCoords(geometry) {
