@@ -102,8 +102,11 @@ function applyStopTime(site, stop) {
             timeUI.changeMode(modeIdx)
         }
     }
+    const startTime = timeSpec.isRange
+        ? timeSpec.startTime
+        : new Date(0).toISOString()
     tc.setTime(
-        timeSpec.startTime,
+        startTime,
         timeSpec.endTime,
         false,
         '00:00:00',
