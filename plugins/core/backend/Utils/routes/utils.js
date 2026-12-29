@@ -55,7 +55,7 @@ const proj4 = require("proj4");
 const Sequelize = require("sequelize");
 const { sequelizeSTAC } = require("../../../../../API/connection");
 const logger = require("../../../../../API/logger");
-const { apilimiter, computeLimiter } = require("../../../../../scripts/rateLimiters");
+const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const validateGdalDatasetPath = require("../../../../../API/validateGdalDatasetPath");
 const { parseTilesetTimeDir } = require("./timeTiles");
@@ -257,10 +257,24 @@ function queryTilesetTimesStac(req, res) {
     binBy = "second";
   }
 
+  // overlap=true counts every item that overlaps the window, one that began
+  // before it in the window's first bin; by default only items wholly inside
+  // the window count. The Time UI's per-year coverage asks with overlap, so an
+  // item running from December into January shows in both years.
+  const overlap = req.query.overlap === "true" || req.query.overlap === true;
+
   // prettier-ignore
   sequelizeSTAC
   .query(
-    `SELECT
+    overlap
+      ? `SELECT
+      date_trunc (:binBy, GREATEST(datetime, CAST(:starttime AS timestamptz))) AS t,
+      COUNT(*) AS total
+    FROM pgstac.items
+    WHERE collection = :collection_id AND datetime <= :endtime AND end_datetime >= :starttime
+    GROUP BY 1
+    ORDER BY t`
+      : `SELECT
       date_trunc (:binBy, datetime) AS t,
       COUNT(*) AS total
     FROM pgstac.items
@@ -300,7 +314,8 @@ defineRoute(router, {
   method: "get",
   path: "/queryTilesetTimes",
   capability: "site.view",
-  middleware: [apilimiter],
+  // Rate-limited by the apilimiter on all of /api (scripts/server.js); a
+  // second one here would count each request twice
   surfaces: {
     mcp: {
       name: "query_tileset_times",
@@ -320,6 +335,10 @@ defineRoute(router, {
           .describe("STAC collection ID (when querying times from STAC instead of a directory)"),
         starttime: z.string().optional().describe("ISO start time filter (required for directory-based tilesets)"),
         endtime: z.string().optional().describe("ISO end time filter (required for directory-based tilesets)"),
+        overlap: z
+          .boolean()
+          .optional()
+          .describe("STAC only: count items that overlap the window rather than only those wholly inside it"),
       }),
       beforeExecute: (args) => rejectNullBytePath(args.path),
       toRequest(args) {
@@ -328,6 +347,7 @@ defineRoute(router, {
         if (args.stacCollection != null) query.stacCollection = args.stacCollection;
         if (args.starttime != null) query.starttime = args.starttime;
         if (args.endtime != null) query.endtime = args.endtime;
+        if (args.overlap != null) query.overlap = String(args.overlap);
         return { query };
       },
       formatResult(res) {
