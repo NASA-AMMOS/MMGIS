@@ -257,7 +257,7 @@ export default function (domEl, lookupPath, options, Map_) {
         })
     }
 
-    function useOrientationControls() {
+    function switchToOrientationControls() {
         isOrbitControls = false
         controls = orientationControls
     }
@@ -268,13 +268,13 @@ export default function (domEl, lookupPath, options, Map_) {
             window.DeviceOrientationEvent.requestPermission()
                 .then((state) => {
                     if (state === 'granted' && isOrbitControls)
-                        useOrientationControls()
+                        switchToOrientationControls()
                 })
                 .catch(() => {})
             return true
         }
         if (isOrbitControls) {
-            useOrientationControls()
+            switchToOrientationControls()
         } else {
             isOrbitControls = true
             controls = orbitControls
