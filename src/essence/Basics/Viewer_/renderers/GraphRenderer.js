@@ -14,10 +14,7 @@ import {
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
 import { getGraphThemeColors } from '../graph/GraphHelpers'
-import {
-    GraphStatusActions,
-    GraphEmptyState,
-} from '../ui/GraphControls'
+import { GraphEmptyState } from '../ui/GraphControls'
 
 let rendererInstanceSeq = 0
 const layerSelectionStore = new Map() // layerName -> Set<string> (persists brushed subset across presets)
@@ -379,11 +376,8 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     const timeSubscriptionId = `viewer_graph_renderer_${++rendererInstanceSeq}`
     let container = null
     let chartEl = null
-    let selectionBarEl = null
     let statusEl = null
     let statusRoot = null
-    let selectionActionsRoot = null
-    let selectionActionsDiv = null
     let layerUpdateDebounceTimer = null
     let dataZoomDebounceTimer = null
     let syncingTimeFromZoom = false
@@ -495,24 +489,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 attributeFilter: ['data-theme-tone', 'data-theme'],
             })
         }
-
-        selectionBarEl = $('<div>')
-            .attr('id', 'viewerGraphSelectionBar')
-            .attr('class', 'viewerGraphFloatingSelectionBar')
-            .css({
-                position: 'absolute',
-                top: '36px',
-                right: '12px',
-                display: 'none',
-                'align-items': 'center',
-                'justify-content': 'center',
-                'z-index': 45,
-                'pointer-events': 'auto',
-            })
-            .on('mousedown pointerdown click', (e) => {
-                e.stopPropagation()
-            })
-        container.append(selectionBarEl)
 
         statusEl = $('<div>')
             .attr('id', 'viewerGraphStatus')
@@ -863,7 +839,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 restoreMapHighlight(true)
             }
         }
-        updateSelectionBar()
     }
 
     function clearAllBrushesAndSelection() {
@@ -905,7 +880,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
         restoreMapHighlight(true)
         renderOption()
-        updateSelectionBar()
     }
 
     function ensureChart() {
@@ -1178,63 +1152,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
     }
 
-    function updateSelectionBar() {
-        if (!currentData) {
-            if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
-            return
-        }
-
-        const shownCount = Array.isArray(currentData.rows) ? currentData.rows.length : 0
-        const totalCount =
-            typeof currentData.totalCount === 'number' && currentData.totalCount > 0
-                ? currentData.totalCount
-                : shownCount
-        const selectedCount =
-            brushedRowFilter && brushedPointCount > 0
-                ? brushedPointCount
-                : brushedIds.size
-
-        if (selectedCount === 0 && !mapFocusActive) {
-            if (selectionBarEl) selectionBarEl.css('display', 'none').empty()
-            if (chartEl) chartEl.css('bottom', '0px')
-            return
-        }
-        if (chartEl) chartEl.css('bottom', '0px')
-
-        if (!selectionActionsDiv) {
-            selectionActionsDiv = document.createElement('div')
-            selectionActionsRoot = createRoot(selectionActionsDiv)
-        }
-        const onZoom =
-            selectedCount > 0
-                ? () => {
-                      const layerName = getCurrentLayerName()
-                      if (!layerName) return
-                      const { matched } = findLayersByIds(layerName, brushedIds)
-                      fitMapToLayers(hostApi?.getMap(), matched)
-                  }
-                : () => restoreMapHighlight(true)
-        const onClear =
-            selectedCount > 0
-                ? () => clearAllBrushesAndSelection()
-                : () => {
-                      restoreMapHighlight(true)
-                      updateSelectionBar()
-                  }
-        selectionActionsRoot.render(
-            React.createElement(GraphStatusActions, {
-                selectedCount,
-                totalCount,
-                onZoom,
-                onClear,
-            })
-        )
-
-        if (!selectionBarEl) return
-        selectionBarEl.css('display', 'flex').empty()
-        selectionBarEl.append(selectionActionsDiv)
-    }
-
     function updateActionBar() {
         const hasRows =
             currentData?.kind === 'table'
@@ -1365,7 +1282,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         const chartType = config.chartType || config.type || 'line'
 
         updateActionBar()
-        updateSelectionBar()
 
         if (
             (currentData.kind === 'table' &&
@@ -1426,6 +1342,37 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
             },
             resolvedConfig
         )
+        if (option.brush || option.toolbox) {
+            const theme = getGraphThemeColors()
+            const strokeColor = theme.isLight ? '#334155' : '#e2e8f0'
+            const hoverColor = '#08aeea'
+            if (option.brush) {
+                option.brush = {
+                    ...option.brush,
+                    toolbox: ['rect', 'polygon', 'clear'],
+                }
+            }
+            option.toolbox = {
+                right: 12,
+                top: 6,
+                itemSize: 16,
+                itemGap: 10,
+                ...(option.toolbox || {}),
+                iconStyle: {
+                    borderColor: strokeColor,
+                    borderWidth: 1.6,
+                    ...(option.toolbox?.iconStyle || {}),
+                },
+                emphasis: {
+                    ...(option.toolbox?.emphasis || {}),
+                    iconStyle: {
+                        borderColor: hoverColor,
+                        borderWidth: 1.8,
+                        ...(option.toolbox?.emphasis?.iconStyle || {}),
+                    },
+                },
+            }
+        }
         instance.setOption(option, { notMerge: true })
         instance.resize()
         if (
@@ -1444,7 +1391,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                     applyMapFocus(layerName, matched, all)
                 }
             }
-            updateSelectionBar()
         }
     }
 
@@ -1753,18 +1699,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         renderOption()
     }
 
-    function unmountAuxRoots() {
-        if (selectionActionsRoot) {
-            try {
-                selectionActionsRoot.unmount()
-            } catch {
-                // Ignore unmount errors
-            }
-            selectionActionsRoot = null
-            selectionActionsDiv = null
-        }
-    }
-
     function clearSelection() {
         brushedIds = new Set()
         brushedRowFilter = null
@@ -1778,7 +1712,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 // Ignore if chart does not support brush actions
             }
         }
-        updateSelectionBar()
     }
 
     function hide() {
@@ -1791,7 +1724,6 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         hoveredFeature = null
         restoreMapHighlight(true)
         teardownListeners()
-        unmountAuxRoots()
         if (container) container.css('display', 'none')
     }
 

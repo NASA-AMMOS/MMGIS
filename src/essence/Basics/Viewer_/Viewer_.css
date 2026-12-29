@@ -628,12 +628,6 @@
     flex-shrink: 0;
 }
 
-.viewerBuilderStatusRow {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
 .viewerBuilderTwoCol {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1815,57 +1809,6 @@
     min-width: 34px;
     text-align: center;
     user-select: none;
-}
-
-/* Floating top-right graph brush/selection pill */
-.viewerFloatingSelectionPill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 6px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--color-a, #16191b) 96%, transparent);
-    border: 1.5px solid var(--color-c, #08aeea);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(8, 174, 234, 0.25);
-    backdrop-filter: blur(8px);
-}
-
-.viewerFloatingSelectionCount {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--color-f, #e5e7eb);
-    padding: 0 4px 0 6px;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-    user-select: none;
-}
-
-.viewerFloatingSelectionBtn {
-    width: 30px !important;
-    height: 30px !important;
-    min-width: 30px !important;
-    border-radius: 999px !important;
-    border: none !important;
-    background: var(--color-a1, #2f3335) !important;
-    color: var(--color-l, #ffffff) !important;
-    padding: 0 !important;
-    transition: transform 0.12s ease, background 0.12s ease, filter 0.12s ease;
-}
-
-.viewerFloatingSelectionZoom {
-    background: var(--color-c, #08aeea) !important;
-    color: #0b161c !important;
-}
-
-.viewerFloatingSelectionZoom:hover {
-    filter: brightness(1.14);
-    transform: scale(1.05);
-}
-
-.viewerFloatingSelectionClear:hover {
-    background: var(--color-p4, #c43541) !important;
-    color: #ffffff !important;
-    transform: scale(1.05);
 }
 
 /* ── Advanced Graph Options inside More Options collapsible ── */

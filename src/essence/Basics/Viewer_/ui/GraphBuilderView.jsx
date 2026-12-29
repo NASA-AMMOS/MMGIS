@@ -1012,12 +1012,12 @@ export default function GraphBuilderView({
                     </div>
                 </div>
 
-                {/* Card 2: Axes & Encoding */}
+                {/* Card 2: General Options */}
                 <div className="viewerLtSectionCard">
                     <div className="viewerLtSectionHead">
                         <h4 className="viewerLtSectionTitle">
                             <i className="mdi mdi-tune-variant mdi-14px viewerLtSectionIcon" />
-                            <span>Axes &amp; Encoding</span>
+                            <span>General Options</span>
                         </h4>
                     </div>
                     <div className="viewerLtSectionBody">
@@ -1514,22 +1514,6 @@ export default function GraphBuilderView({
                                 </div>
                             )
                         })()}
-
-                        {hasLayerFeature && featureLabel && (
-                            <div className="viewerBuilderStatusRow">
-                                <Chip size="sm" variant="accent">
-                                    Selected: {featureLabel}
-                                    {featureLayerName
-                                        ? ` (${
-                                              L_.layers?.data?.[
-                                                  featureLayerName
-                                              ]?.display_name ||
-                                              featureLayerName
-                                          })`
-                                        : ''}
-                                </Chip>
-                            </div>
-                        )}
                     </div>
                 </div>
 
