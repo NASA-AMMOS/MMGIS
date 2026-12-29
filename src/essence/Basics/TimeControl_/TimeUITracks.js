@@ -193,6 +193,7 @@ const TimeUITracks = {
     _remoteErrors: new Map(), // cacheKey -> { at, tries, message }; retried up to REMOTE_MAX_TRIES
     _remoteRetryTimer: null,
     _localParseCache: new Map(), // name -> { srcRef, len, startProp, endProp, parsed }
+    _loadedIndexCache: new Map(), // name -> { group, index: { byId, byName } }
     _renderRaf: null,
     _renderThrottleTimer: null,
     _lastRenderAt: 0,
@@ -433,15 +434,26 @@ const TimeUITracks = {
         // and startProp-only layers work even if endProp is empty.
         const parsedUnfiltered = this._getParsedLocalFeatures(name, layerObj)
         if (parsedUnfiltered) {
-            const loaded = this._indexLoadedLeafletLayers(name, layerObj)
+            const viewOnly = Boolean(this._inViewOnly && bounds)
+            const hits = []
             for (let i = 0; i < parsedUnfiltered.length; i++) {
                 const p = parsedUnfiltered[i]
                 if (p.end < winStart || p.start > winEnd) continue
+                hits.push(p)
+            }
+            // Above the bins threshold only start/end are drawn: skip the Leaflet
+            // sublayer lookup and the per-item objects
+            if (!viewOnly && hits.length > TIER1_THRESHOLD) return hits
+            const loaded = this._indexLoadedLeafletLayers(name, layerObj)
+            const matches = []
+            const kept = []
+            for (let i = 0; i < hits.length; i++) {
+                const p = hits[i]
                 const match =
                     (p.fid != null && loaded.byId.get(String(p.fid))) ||
                     loaded.byName.get(p.name) ||
                     null
-                if (this._inViewOnly && bounds) {
+                if (viewOnly) {
                     if (match?.leafletLayer) {
                         if (
                             !this._isLeafletLayerInBounds(
@@ -454,6 +466,13 @@ const TimeUITracks = {
                         continue
                     }
                 }
+                kept.push(p)
+                matches.push(match)
+            }
+            if (kept.length > TIER1_THRESHOLD) return kept
+            for (let i = 0; i < kept.length; i++) {
+                const p = kept[i]
+                const match = matches[i]
                 items.push({
                     key: `${name}::${p.fid ?? p.idx}`,
                     id: p.fid ?? p.idx,
@@ -739,6 +758,26 @@ const TimeUITracks = {
         const leafletGroup = L_?.layers?.layer?.[name]
         if (!leafletGroup || typeof leafletGroup.eachLayer !== 'function') {
             return { byId, byName }
+        }
+        // Reuse the index until the group's sublayers change
+        // (the count covers groups that do not fire layeradd/layerremove)
+        const count =
+            typeof leafletGroup.getLayers === 'function'
+                ? leafletGroup.getLayers().length
+                : -1
+        const cached = this._loadedIndexCache.get(name)
+        if (cached && cached.group === leafletGroup && cached.count === count)
+            return cached.index
+        if (typeof leafletGroup.once === 'function') {
+            this._loadedIndexCache.set(name, {
+                group: leafletGroup,
+                count,
+                index: { byId, byName },
+            })
+            leafletGroup.once('layeradd layerremove', () => {
+                if (this._loadedIndexCache.get(name)?.group === leafletGroup)
+                    this._loadedIndexCache.delete(name)
+            })
         }
         let idx = 0
         const visit = (sub) => {
@@ -1107,13 +1146,14 @@ const TimeUITracks = {
                 totalInActive += inCount
                 totalLoaded += t.total
 
-                t.items.forEach((it) => {
-                    this._itemIndex.set(it.key, {
-                        layerName: t.displayName,
-                        layerColor: t.color,
-                        item: it,
+                if (t.mode !== 'bins')
+                    t.items.forEach((it) => {
+                        this._itemIndex.set(it.key, {
+                            layerName: t.displayName,
+                            layerColor: t.color,
+                            item: it,
+                        })
                     })
-                })
 
                 const canExpand = t.mode === 'rows' && t.items.length > 0
                 const isExp = canExpand && this._expandedLayers.has(t.name)
@@ -1546,6 +1586,7 @@ const TimeUITracks = {
         this._remoteCache.clear()
         this._remoteErrors.clear()
         this._localParseCache.clear()
+        this._loadedIndexCache.clear()
     },
 }
 

@@ -3150,6 +3150,8 @@ async function getTimes(req, res, options) {
   if (
     !Number.isFinite(start_time) ||
     !Number.isFinite(end_time) ||
+    Math.abs(start_time) > Number.MAX_SAFE_INTEGER ||
+    Math.abs(end_time) > Number.MAX_SAFE_INTEGER ||
     start_time > end_time
   ) {
     return res.send({
@@ -3205,13 +3207,20 @@ async function getTimes(req, res, options) {
     const hasFeatureId = result.dataValues.feature_id_field != null;
 
     const whereClauses = [
+      // Index-served range overlap (<table>_trange_idx); the OR below is the exact test
+      `${geodatasets.TIME_RANGE_EXPR} && int8range(:range_start::bigint, :range_end::bigint, '[]')`,
       `(` +
         `(start_time IS NOT NULL AND end_time IS NOT NULL AND start_time <= :end_time AND end_time >= :start_time)` +
         ` OR (start_time IS NULL AND end_time IS NOT NULL AND end_time >= :start_time AND end_time <= :end_time)` +
         ` OR (start_time IS NOT NULL AND end_time IS NULL AND start_time >= :start_time AND start_time <= :end_time)` +
         `)`,
     ];
-    const replacements = { start_time, end_time };
+    const replacements = {
+      start_time,
+      end_time,
+      range_start: Math.floor(start_time),
+      range_end: Math.ceil(end_time),
+    };
 
     if (hasBounds) {
       whereClauses.push(
@@ -3225,11 +3234,28 @@ async function getTimes(req, res, options) {
 
     const whereSql = `WHERE ${whereClauses.join(" AND ")}`;
 
-    const [countRows] = await sequelize.query(
-      `SELECT COUNT(*)::int AS total FROM ${safeTable} ${whereSql}`,
-      { replacements }
+    const span = Math.max(1, end_time - start_time);
+    const binWidth = span / bins;
+
+    // One scan gives the total and the histogram of how many features are active in
+    // each bin: a feature counts in every bin it overlaps. Rows are grouped by
+    // (first bin, last bin) and turned into per-bin +1/-1 deltas summed cumulatively,
+    // so cost does not grow with feature duration. No geom is serialized.
+    const binExpr = (col) =>
+      `LEAST(:bins - 1, GREATEST(0, FLOOR((${col} - :start_time) / :binWidth)))::int`;
+    const [groups] = await sequelize.query(
+      `SELECT ${binExpr("COALESCE(start_time, end_time)")} AS sb, ` +
+        `${binExpr("COALESCE(end_time, start_time)")} AS eb, COUNT(*)::int AS n ` +
+        `FROM ${safeTable} ${whereSql} GROUP BY 1, 2`,
+      { replacements: { ...replacements, bins, binWidth } }
     );
-    const total = countRows?.[0]?.total || 0;
+    const delta = new Array(bins + 1).fill(0);
+    let total = 0;
+    for (const g of groups || []) {
+      delta[g.sb] += g.n;
+      delta[g.eb + 1] -= g.n;
+      total += g.n;
+    }
 
     if (total === 0) {
       return res.send({
@@ -3238,35 +3264,12 @@ async function getTimes(req, res, options) {
       });
     }
 
-    const span = Math.max(1, end_time - start_time);
-    const binWidth = span / bins;
-
-    // Histogram of how many features are active in each bin: a feature counts in every
-    // bin it overlaps. Per-bin +1/-1 deltas summed cumulatively, so cost does not grow
-    // with feature duration. No geom is serialized.
-    const binExpr = (col) =>
-      `LEAST(:bins - 1, GREATEST(0, FLOOR((${col} - :start_time) / :binWidth)))::int`;
-    const [binRows] = await sequelize.query(
-      `WITH f AS (` +
-        `SELECT ${binExpr("COALESCE(start_time, end_time)")} AS sb, ` +
-        `${binExpr("COALESCE(end_time, start_time)")} AS eb ` +
-        `FROM ${safeTable} ${whereSql}` +
-        `), d AS (` +
-        `SELECT b, SUM(c) AS c FROM (` +
-        `SELECT sb AS b, COUNT(*) AS c FROM f GROUP BY 1 ` +
-        `UNION ALL SELECT eb + 1 AS b, -COUNT(*) AS c FROM f GROUP BY 1` +
-        `) x GROUP BY b` +
-        `) ` +
-        `SELECT g.b, (SUM(COALESCE(d.c, 0)) OVER (ORDER BY g.b))::int AS n ` +
-        `FROM generate_series(0, :bins - 1) AS g(b) LEFT JOIN d ON d.b = g.b ORDER BY g.b`,
-      { replacements: { ...replacements, bins, binWidth } }
-    );
-    const times = (binRows || [])
-      .filter((r) => r.n > 0)
-      .map((r) => ({
-        t: Math.round(start_time + (r.b + 0.5) * binWidth),
-        n: r.n,
-      }));
+    const times = [];
+    for (let b = 0, active = 0; b < bins; b++) {
+      active += delta[b];
+      if (active > 0)
+        times.push({ t: Math.round(start_time + (b + 0.5) * binWidth), n: active });
+    }
 
     if (total > maxFeatures || maxFeatures === 0) {
       return res.send({
