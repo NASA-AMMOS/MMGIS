@@ -1094,7 +1094,7 @@ const getComponent = (
             if (e.target.value == null || e.target.value == "") newValue = null;
             else newValue = e.target.value.split(",");
 
-            updateConfiguration(com.field, newValue, layer);
+            updateConfiguration(forceField || com.field, newValue, layer);
           }}
         />
       );
