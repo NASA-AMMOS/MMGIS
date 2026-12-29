@@ -31,6 +31,9 @@ test.describe('GeoDatasets /api/geodatasets/times endpoint', () => {
         expect(fnBody).toContain('mode: "bins"')
         expect(fnBody).toContain('mode: "features"')
         expect(fnBody).toContain('ST_MakeEnvelope(:minx, :miny, :maxx, :maxy, 4326)')
+        // A feature counts in every bin it overlaps; nameProp falls back to the default names
+        expect(fnBody).toContain('binning: "overlap"')
+        expect(fnBody).toContain('COALESCE(${nameAcc.text}, ${nameExpr})')
     })
 })
 
@@ -124,5 +127,24 @@ test.describe('Polished TimeUI feature parity and layout structure', () => {
         expect(TIMEUI_JS).toContain('role="button" tabindex="0"')
         expect(TIMEUI_JS).toContain("ev.key === 'Escape'")
         expect(TIMEUI_JS).toContain('mmgisTimeUIModeBadge')
+    })
+
+    test('typed dates parse in the displayed format', () => {
+        expect(TIMEUI_JS).toContain("const FORMAT = 'YYYY-MM-DD HH:mm:ss'")
+        expect(TIMEUI_JS).toMatch(
+            /localization:\s*{\s*format: 'yyyy-MM-dd HH:mm:ss',\s*hourCycle: 'h23'/
+        )
+    })
+
+    test('Tracks selects by Leaflet layer, shows request errors, and has no double-click action', () => {
+        expect(TRACKS_JS).toContain(
+            'L_.setActiveFeature(entry.item.leafletLayer)'
+        )
+        expect(TRACKS_JS).not.toContain('dblclick')
+        expect(TRACKS_JS).toContain('mmgisTrackError')
+        expect(TRACKS_JS).toContain('REMOTE_MAX_TRIES')
+        expect(TRACKS_JS).not.toContain('isExpanded')
+        expect(TRACKS_JS).toContain('data-tstack')
+        expect(TRACKS_JS).toContain('_isSafeCssColor')
     })
 })

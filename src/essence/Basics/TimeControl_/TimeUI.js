@@ -964,6 +964,11 @@ const TimeUI = {
                     close: 'mdi mdi-check-bold mdi-18px',
                 },
             },
+            // Typed input is parsed with this; keep it in step with FORMAT
+            localization: {
+                format: 'yyyy-MM-dd HH:mm:ss',
+                hourCycle: 'h23',
+            },
             useCurrent: false,
             //promptTimeOnDateChange: true,
             promptTimeOnDateChangeTransitionDelay: 200,

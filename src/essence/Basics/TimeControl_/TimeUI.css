@@ -1105,6 +1105,15 @@
     font-style: italic;
 }
 
+.mmgisTrackError {
+    color: var(--color-red2);
+    font-style: normal;
+    right: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .mmgisTrackGanttBar {
     position: absolute;
     top: 5px;
@@ -1191,6 +1200,21 @@
 .mmgisTrackDiamond.selected {
     box-shadow: 0 0 0 2px var(--color-h);
     z-index: 7;
+}
+.mmgisTrackDiamond.stacked {
+    top: 5px;
+}
+.mmgisTrackStackChev {
+    position: absolute;
+    top: 13px;
+    width: 14px;
+    margin-left: -7px;
+    text-align: center;
+    font-size: 14px;
+    line-height: 14px;
+    color: var(--color-a6);
+    pointer-events: none;
+    z-index: 4;
 }
 
 .mmgisTrackHeatmap {

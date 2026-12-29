@@ -3135,11 +3135,13 @@ async function getTimes(req, res, options) {
 
   const rawStart = req.query.starttime;
   const rawEnd = req.query.endtime;
+  // Epoch milliseconds or a date string; exactly four digits ("2024") is a year, not milliseconds
   const parseTs = (v) => {
     if (v == null || v === "") return NaN;
-    const asNum = Number(v);
-    if (Number.isFinite(asNum)) return asNum;
-    const parsed = new Date(String(v)).getTime();
+    const str = String(v).trim();
+    const asNum = Number(str);
+    if (Number.isFinite(asNum) && !/^\d{4}$/.test(str)) return asNum;
+    const parsed = new Date(str).getTime();
     return Number.isFinite(parsed) ? parsed : NaN;
   };
 
@@ -3232,31 +3234,44 @@ async function getTimes(req, res, options) {
     if (total === 0) {
       return res.send({
         status: "success",
-        body: { mode: "features", total: 0, times: [], features: [] },
+        body: { mode: "features", binning: "overlap", total: 0, times: [], features: [] },
       });
     }
 
     const span = Math.max(1, end_time - start_time);
     const binWidth = span / bins;
 
-    // Always compute lightweight histogram bins using indexed start_time / end_time (no geom serialized)
+    // Histogram of how many features are active in each bin: a feature counts in every
+    // bin it overlaps. Per-bin +1/-1 deltas summed cumulatively, so cost does not grow
+    // with feature duration. No geom is serialized.
+    const binExpr = (col) =>
+      `LEAST(:bins - 1, GREATEST(0, FLOOR((${col} - :start_time) / :binWidth)))::int`;
     const [binRows] = await sequelize.query(
-      `SELECT ` +
-        `LEAST(:bins - 1, GREATEST(0, FLOOR((COALESCE(start_time, end_time) - :start_time) / :binWidth)))::int AS b, ` +
-        `COUNT(*)::int AS n ` +
-        `FROM ${safeTable} ${whereSql} ` +
-        `GROUP BY 1 ORDER BY 1`,
+      `WITH f AS (` +
+        `SELECT ${binExpr("COALESCE(start_time, end_time)")} AS sb, ` +
+        `${binExpr("COALESCE(end_time, start_time)")} AS eb ` +
+        `FROM ${safeTable} ${whereSql}` +
+        `), d AS (` +
+        `SELECT b, SUM(c) AS c FROM (` +
+        `SELECT sb AS b, COUNT(*) AS c FROM f GROUP BY 1 ` +
+        `UNION ALL SELECT eb + 1 AS b, -COUNT(*) AS c FROM f GROUP BY 1` +
+        `) x GROUP BY b` +
+        `) ` +
+        `SELECT g.b, (SUM(COALESCE(d.c, 0)) OVER (ORDER BY g.b))::int AS n ` +
+        `FROM generate_series(0, :bins - 1) AS g(b) LEFT JOIN d ON d.b = g.b ORDER BY g.b`,
       { replacements: { ...replacements, bins, binWidth } }
     );
-    const times = (binRows || []).map((r) => ({
-      t: Math.round(start_time + (r.b + 0.5) * binWidth),
-      n: r.n,
-    }));
+    const times = (binRows || [])
+      .filter((r) => r.n > 0)
+      .map((r) => ({
+        t: Math.round(start_time + (r.b + 0.5) * binWidth),
+        n: r.n,
+      }));
 
     if (total > maxFeatures || maxFeatures === 0) {
       return res.send({
         status: "success",
-        body: { mode: "bins", total, times, features: [] },
+        body: { mode: "bins", binning: "overlap", total, times, features: [] },
       });
     }
 
@@ -3269,7 +3284,7 @@ async function getTimes(req, res, options) {
         : null;
     if (rawNameProp && /^[A-Za-z0-9_.\- ]+$/.test(rawNameProp)) {
       const nameAcc = jsonbAccessor(rawNameProp, "name_prop");
-      nameExpr = nameAcc.text;
+      nameExpr = `COALESCE(${nameAcc.text}, ${nameExpr})`;
       Object.assign(featReplacements, nameAcc.replacements);
     }
 
@@ -3291,7 +3306,7 @@ async function getTimes(req, res, options) {
 
     return res.send({
       status: "success",
-      body: { mode: "features", total, times, features },
+      body: { mode: "features", binning: "overlap", total, times, features },
     });
   } catch (err) {
     logger(

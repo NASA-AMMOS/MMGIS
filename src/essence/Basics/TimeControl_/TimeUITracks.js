@@ -10,8 +10,13 @@ import calls from '../../../pre/calls'
 const TIER1_THRESHOLD = 200
 const TIER2_THRESHOLD = 25
 const DEFAULT_MAX_HEIGHT = 240
+// Tall enough for the Inspector's item view (title, 3 rows, action buttons)
+const MIN_AUTO_HEIGHT = 158
+// Point marks closer than this (% of the timeline) are drawn as one stacked mark
+const STACK_PCT = 0.6
 const MAX_REMOTE_CACHE = 120
 const REMOTE_ERROR_COOLDOWN_MS = 4000
+const REMOTE_MAX_TRIES = 3
 const MIN_LEFT_RAIL_WIDTH = 165
 
 const LAYER_PALETTE = [
@@ -87,13 +92,17 @@ function _contrastTextColor(cssColor) {
     return lum < 0.52 ? '#ffffff' : '#0b1117'
 }
 
+// Colors go into style attributes, so only plain CSS color syntax is let through
+function _isSafeCssColor(c) {
+    return typeof c === 'string' && /^[#\w\s(),.%/-]{1,64}$/.test(c)
+}
+
 function _layerColor(layerObj, idx) {
     const style = layerObj?.style || {}
     return (
-        style.color ||
-        style.fillColor ||
-        style.strokeColor ||
-        LAYER_PALETTE[idx % LAYER_PALETTE.length]
+        [style.color, style.fillColor, style.strokeColor].find(
+            _isSafeCssColor
+        ) || LAYER_PALETTE[idx % LAYER_PALETTE.length]
     )
 }
 
@@ -181,7 +190,7 @@ const TimeUITracks = {
     _remoteInflight: new Set(),
     _remoteDebounceTimer: null,
     _remotePending: new Map(), // cacheKey -> { name, layerObj, winStart, winEnd, bounds }
-    _remoteErrors: new Map(), // cacheKey -> failedAtMs (transient cooldown, never cached permanently)
+    _remoteErrors: new Map(), // cacheKey -> { at, tries, message }; retried up to REMOTE_MAX_TRIES
     _remoteRetryTimer: null,
     _localParseCache: new Map(), // name -> { srcRef, len, startProp, endProp, parsed }
     _renderRaf: null,
@@ -190,6 +199,7 @@ const TimeUITracks = {
     _delegatedRoot: null,
     _mapViewportBound: false,
     _mapViewportTimer: null,
+    _hoverClearTimer: null,
     _windowResizeBound: false,
     _lastSummary: null,
     _customHeight: null,
@@ -520,22 +530,34 @@ const TimeUITracks = {
         }, 180)
     },
 
-    _recordRemoteError(cacheKey) {
-        this._remoteErrors.set(cacheKey, Date.now())
-        if (!this._remoteRetryTimer) {
-            this._remoteRetryTimer = setTimeout(() => {
-                this._remoteRetryTimer = null
-                const now = Date.now()
-                for (const [k, ts] of this._remoteErrors.entries()) {
-                    if (now - ts >= REMOTE_ERROR_COOLDOWN_MS) {
-                        this._remoteErrors.delete(k)
-                    }
-                }
-                if (this._timeUI?.isExpanded && this._timeUI?.activeTab === 'tracks') {
-                    this.renderThrottled()
-                }
-            }, REMOTE_ERROR_COOLDOWN_MS + 100)
-        }
+    _recordRemoteError(cacheKey, message) {
+        const tries = (this._remoteErrors.get(cacheKey)?.tries || 0) + 1
+        if (this._remoteErrors.size >= MAX_REMOTE_CACHE) this._remoteErrors.clear()
+        this._remoteErrors.set(cacheKey, {
+            at: Date.now(),
+            tries,
+            message: typeof message === 'string' ? message : null,
+        })
+        this._scheduleRemoteRetry()
+    },
+
+    _scheduleRemoteRetry() {
+        if (this._remoteRetryTimer) return
+        const retryable = () =>
+            Array.from(this._remoteErrors.values()).some(
+                (e) => e.tries < REMOTE_MAX_TRIES
+            )
+        if (!retryable()) return
+        this._remoteRetryTimer = setTimeout(() => {
+            this._remoteRetryTimer = null
+            if (
+                this._timeUI?.expanded &&
+                this._timeUI?._expandedTab === 'tracks'
+            ) {
+                this.render()
+                this._scheduleRemoteRetry()
+            }
+        }, REMOTE_ERROR_COOLDOWN_MS + 100)
     },
 
     _executeRemoteFetch(cacheKey, { name, layerObj, winStart, winEnd, bounds }) {
@@ -562,12 +584,12 @@ const TimeUITracks = {
                 params,
                 (res) => {
                     this._remoteInflight.delete(cacheKey)
-                    this._remoteErrors.delete(cacheKey)
                     if (res?.status === 'failure') {
-                        this._recordRemoteError(cacheKey)
+                        this._recordRemoteError(cacheKey, res.message)
                         this.renderThrottled()
                         return
                     }
+                    this._remoteErrors.delete(cacheKey)
                     const body = res?.body || {
                         mode: 'bins',
                         total: 0,
@@ -577,10 +599,10 @@ const TimeUITracks = {
                     this._setRemoteCache(cacheKey, body)
                     this.renderThrottled()
                 },
-                () => {
-                    // Never poison _remoteCache on transient errors or HTTP 429
+                (res) => {
+                    // Never poison _remoteCache on errors or HTTP 429
                     this._remoteInflight.delete(cacheKey)
-                    this._recordRemoteError(cacheKey)
+                    this._recordRemoteError(cacheKey, res?.message)
                     this.renderThrottled()
                 }
             )
@@ -665,12 +687,20 @@ const TimeUITracks = {
         if (this._remoteInflight.has(cacheKey)) {
             return { loading: true, mode: 'bins', total: 0, times: [], features: [] }
         }
-        const failedAt = this._remoteErrors.get(cacheKey)
-        if (failedAt != null) {
-            if (Date.now() - failedAt < REMOTE_ERROR_COOLDOWN_MS) {
-                return { loading: false, mode: 'bins', total: 0, times: [], features: [], error: true }
+        const failed = this._remoteErrors.get(cacheKey)
+        if (
+            failed &&
+            (failed.tries >= REMOTE_MAX_TRIES ||
+                Date.now() - failed.at < REMOTE_ERROR_COOLDOWN_MS)
+        ) {
+            return {
+                loading: false,
+                mode: 'bins',
+                total: 0,
+                times: [],
+                features: [],
+                error: failed.message || 'Request failed',
             }
-            this._remoteErrors.delete(cacheKey)
         }
 
         const isGd = _isGeodatasetLayer(layerObj)
@@ -775,6 +805,8 @@ const TimeUITracks = {
                     color,
                     pinned,
                     loading: !!remote.loading,
+                    error: remote.error || null,
+                    binning: remote.binning || null,
                     total: remote.total || items.length,
                     mode:
                         remote.mode === 'features' && items.length <= TIER1_THRESHOLD
@@ -803,12 +835,15 @@ const TimeUITracks = {
             const NUM = 48
             const span = Math.max(1, winEnd - winStart)
             const counts = new Array(NUM).fill(0)
-            items.forEach((it) => {
-                const bi = Math.min(
+            const binOf = (ts) =>
+                Math.min(
                     NUM - 1,
-                    Math.max(0, Math.floor(((it.start - winStart) / span) * NUM))
+                    Math.max(0, Math.floor(((ts - winStart) / span) * NUM))
                 )
-                counts[bi]++
+            // A feature counts in every bin it overlaps
+            items.forEach((it) => {
+                const last = binOf(it.end)
+                for (let bi = binOf(it.start); bi <= last; bi++) counts[bi]++
             })
             times = counts
                 .map((n, bi) => ({
@@ -825,6 +860,7 @@ const TimeUITracks = {
             color,
             pinned,
             loading: false,
+            binning: 'overlap',
             total,
             mode,
             times,
@@ -835,7 +871,8 @@ const TimeUITracks = {
     highlightMapFeature(item) {
         this.clearMapHighlight()
         const ll = item?.leafletLayer
-        if (!ll) return
+        // The selected feature keeps its selection styling
+        if (!ll || L_.activeFeature?.layer === ll) return
         try {
             if (typeof ll.setStyle === 'function') {
                 this._highlightedLeafletLayer = ll
@@ -846,7 +883,7 @@ const TimeUITracks = {
                     radius: ll.options?.radius,
                 }
                 ll.setStyle({
-                    weight: Math.max((ll.options?.weight || 2) + 3, 5),
+                    weight: Math.max((Number(ll.options?.weight) || 2) + 3, 5),
                     color: '#ffffff',
                     fillOpacity: 0.9,
                 })
@@ -869,6 +906,9 @@ const TimeUITracks = {
                 typeof ll.setStyle === 'function'
             ) {
                 ll.setStyle(this._highlightedOrigStyle)
+                // L_.highlight paints the selection without keeping it in
+                // layer.options, so restoring from options would erase it
+                if (L_.activeFeature?.layer === ll) L_.highlight(ll)
             } else if (ll._icon) {
                 ll._icon.classList.remove('mmgisTimeUITrackMapHighlight')
             }
@@ -1018,7 +1058,10 @@ const TimeUITracks = {
                     l.name.toLowerCase().includes(q)
             )
             .map((l) => this._buildTrackData(l, winStart, winEnd, bounds))
-            .filter((t) => !this._hasDataOnly || t.total > 0 || t.loading)
+            .filter(
+                (t) =>
+                    !this._hasDataOnly || t.total > 0 || t.loading || t.error
+            )
 
         const isItemInActive = (it) => {
             if (isPointMode) {
@@ -1047,11 +1090,16 @@ const TimeUITracks = {
                 let inCount = 0
                 if (t.mode === 'bins' && t.items.length === 0) {
                     // Count binned items whose bin timestamp falls in the active range
+                    // 'overlap' bins count a feature once per bin it spans, so the
+                    // busiest bin is used rather than a sum that would count it twice
                     inCount = t.times.reduce((acc, b) => {
                         const inRange = isPointMode
                             ? Math.abs(b.t - activeEnd) <= span * 0.03
                             : b.t >= activeStart && b.t <= activeEnd
-                        return acc + (inRange ? b.n || 1 : 0)
+                        if (!inRange) return acc
+                        return t.binning === 'overlap'
+                            ? Math.max(acc, b.n || 1)
+                            : acc + (b.n || 1)
                     }, 0)
                 } else {
                     inCount = t.items.filter(isItemInActive).length
@@ -1087,6 +1135,8 @@ const TimeUITracks = {
                 let marksHtml = ''
                 if (t.loading) {
                     marksHtml = `<div class="mmgisTrackLoading">Loading availability…</div>`
+                } else if (t.error) {
+                    marksHtml = `<div class="mmgisTrackLoading mmgisTrackError"><i class="mdi mdi-alert-circle-outline mdi-14px"></i> Couldn't load availability: ${_escapeHtml(t.error)}</div>`
                 } else if (!hasAvailabilitySource && t.total === 0) {
                     marksHtml = `<div class="mmgisTrackLoading">No availability info</div>`
                 } else if (t.mode === 'bins') {
@@ -1122,6 +1172,22 @@ const TimeUITracks = {
                         .join('')
                 } else {
                     // Summary strip on collapsed/expanded header row
+                    // Point marks at (nearly) the same time are drawn once, with a
+                    // chevron under the diamond; clicking it expands the layer
+                    const stacks = []
+                    t.items
+                        .filter((it) => it.isPoint)
+                        .sort((a, b) => a.start - b.start)
+                        .forEach((it) => {
+                            const p = pct(it.start)
+                            const top = stacks[stacks.length - 1]
+                            if (top && p - top.pct <= STACK_PCT) top.items.push(it)
+                            else stacks.push({ pct: p, items: [it] })
+                        })
+                    const stackOf = new Map()
+                    stacks.forEach((st) =>
+                        st.items.forEach((it) => stackOf.set(it.key, st))
+                    )
                     marksHtml = t.items
                         .map((it) => {
                             const sP = pct(it.start)
@@ -1131,6 +1197,15 @@ const TimeUITracks = {
                             const sel =
                                 this._selectedKey === it.key ? 'selected' : ''
                             if (it.isPoint) {
+                                const st = stackOf.get(it.key)
+                                if (st.items.length > 1) {
+                                    if (st.items[0] !== it) return ''
+                                    const keys = st.items.map((s) => s.key)
+                                    const dP = Math.max(1.2, Math.min(98.8, st.pct))
+                                    const stHl = keys.includes(this._hoveredKey) ? 'hovered' : ''
+                                    const stSel = keys.includes(this._selectedKey) ? 'selected' : ''
+                                    return `<div class="mmgisTrackDiamond stacked ${stHl} ${stSel}" data-tstack="${_escapeHtml(t.name)}" style="left:${dP}%;background:${t.color}" title="${st.items.length} items at this time — click to expand the layer"></div><i class="mdi mdi-chevron-down mmgisTrackStackChev" style="left:${dP}%"></i>`
+                                }
                                 const dP = Math.max(1.2, Math.min(98.8, sP))
                                 return `<div class="mmgisTrackDiamond ${hl} ${sel}" data-tkey="${_escapeHtml(it.key)}" style="left:${dP}%;background:${t.color}" title="${_escapeHtml(it.name)}"></div>`
                             }
@@ -1139,8 +1214,9 @@ const TimeUITracks = {
                         .join('')
                 }
 
-                const badgeText =
-                    !hasAvailabilitySource && t.total === 0
+                const badgeText = t.error
+                    ? '!'
+                    : !hasAvailabilitySource && t.total === 0
                         ? '—'
                         : t.mode === 'bins'
                           ? t.total >= 1000
@@ -1226,7 +1302,7 @@ const TimeUITracks = {
         const scrollH =
             this._customHeight != null
                 ? `${this._customHeight}px`
-                : `${Math.min(DEFAULT_MAX_HEIGHT, Math.max(126, rowsHtml.length * 29 + 10))}px`
+                : `${Math.min(DEFAULT_MAX_HEIGHT, Math.max(MIN_AUTO_HEIGHT, rowsHtml.length * 29 + 10))}px`
 
         root.innerHTML = `
             <div class="mmgisTracksSplit" style="height:${scrollH}">
@@ -1317,7 +1393,22 @@ const TimeUITracks = {
             this.render()
         })
 
+        $root.on('click.mmgisTracks', '[data-tstack]', (e) => {
+            this._expandedLayers.add(e.currentTarget.dataset.tstack)
+            this.render()
+        })
+
+        const clearHover = () => {
+            clearTimeout(this._hoverClearTimer)
+            this._hoverClearTimer = null
+            if (this._hoveredKey == null) return
+            this._hoveredKey = null
+            this.clearMapHighlight()
+            this._updateInspectorOnly()
+        }
+
         $root.on('mouseenter.mmgisTracks', '[data-tkey]', (e) => {
+            clearTimeout(this._hoverClearTimer)
             const key = e.currentTarget.dataset.tkey
             this._hoveredKey = key
             const entry = this._itemIndex.get(key)
@@ -1325,11 +1416,16 @@ const TimeUITracks = {
             this._updateInspectorOnly()
         })
 
+        // Keep the hovered item's Inspector (Pan Map / Snap Time) up long enough
+        // for the pointer to travel to it, and for as long as it stays there
         $root.on('mouseleave.mmgisTracks', '[data-tkey]', () => {
-            this._hoveredKey = null
-            this.clearMapHighlight()
-            this._updateInspectorOnly()
+            clearTimeout(this._hoverClearTimer)
+            this._hoverClearTimer = setTimeout(clearHover, 400)
         })
+        $root.on('mouseenter.mmgisTracks', '.mmgisTracksInspector', () => {
+            clearTimeout(this._hoverClearTimer)
+        })
+        $root.on('mouseleave.mmgisTracks', '.mmgisTracksInspector', clearHover)
 
         $root.on('click.mmgisTracks', '[data-tkey]', (e) => {
             const key = e.currentTarget.dataset.tkey
@@ -1337,21 +1433,12 @@ const TimeUITracks = {
             const entry = this._itemIndex.get(key)
             if (entry?.item?.leafletLayer && entry.item.feature) {
                 try {
-                    L_.setActiveFeature({
-                        feature: entry.item.feature,
-                        layer: entry.item.leafletLayer,
-                    })
+                    L_.setActiveFeature(entry.item.leafletLayer)
                 } catch (_err) {
                     // ignore
                 }
             }
             this.render()
-        })
-
-        $root.on('dblclick.mmgisTracks', '[data-tkey]', (e) => {
-            const key = e.currentTarget.dataset.tkey
-            const entry = this._itemIndex.get(key)
-            if (entry) this.snapToItem(entry.item)
         })
 
         $root.on('mousemove.mmgisTracks', '.mmgisTrackCanvas', (e) => {

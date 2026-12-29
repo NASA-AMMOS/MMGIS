@@ -170,6 +170,39 @@ Returns histograms/aggregations of feature `properties` values for a single geod
 
 ---
 
+### GET /times
+
+Returns when a geodataset's features occur within a time window, without their geometry or properties. Used by the TimeUI Tracks drawer. A feature is in the window when its `start_time`..`end_time` span overlaps it; features with no time at all are left out.
+
+|   Parameter   |   Type    | Required | Default |                                                        Description                                                         |
+| :-----------: | :-------: | :------: | :-----: | :------------------------------------------------------------------------------------------------------------------------: |
+|   **layer**   | _string_  |   true   |   N/A   |                                                   Geodataset layer name                                                    |
+| **starttime** |  _time_   |   true   |   N/A   | Start of the window: epoch milliseconds or a date string. Exactly four digits (`2024`) is read as a year, not milliseconds |
+|  **endtime**  |  _time_   |   true   |   N/A   |                                         End of the window, same forms as starttime                                         |
+|   **bins**    | _integer_ |  false   |   60    |                                    Number of histogram bins across the window (8 to 240)                                    |
+| **maxFeatures** | _integer_ | false  |   200   |       Per-feature times are returned only when at most this many features match (0 to 500; 0 always returns bins only)       |
+| **nameProp**  | _string_  |  false   |   N/A   |    Property (dot notation for nested) to use as each feature's `name`; falls back to `name`, `Name`, `title`, then `id`     |
+| **minx/miny/maxx/maxy** | _number_ | false | N/A |                                    Optional bounding-box extent (EPSG:4326, all four)                                     |
+
+The response `body` has:
+
+- `mode`: `"features"` when `total <= maxFeatures`, otherwise `"bins"`.
+- `total`: number of features overlapping the window.
+- `times`: non-empty histogram bins as `{ t, n }`, where `t` is the bin's center in epoch milliseconds and `n` is how many features are active during that bin. A feature is counted in every bin it overlaps (`binning: "overlap"`), so the `n` values can add up to more than `total`.
+- `features`: in `"features"` mode, `{ id, feature_id, name, start_time, end_time }` per feature (times in epoch milliseconds), ordered by start; otherwise empty.
+
+#### Example
+
+`curl -X GET -H "Authorization:Bearer <token>" "http://localhost:8889/api/geodatasets/times?layer=my_geodataset&starttime=2024-01-01T00:00:00Z&endtime=2024-02-01T00:00:00Z"`
+
+---
+
+### GET /times/:layer
+
+Same as `GET /times`, with the layer name in the path.
+
+---
+
 ### GET /bulk_aggregations
 
 Like [GET /aggregations](#get-aggregations) but aggregates across multiple layers in one call.
