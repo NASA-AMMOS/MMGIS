@@ -3124,6 +3124,7 @@ defineRoute(router, {
   },
 });
 
+const MAX_TIME_BINS = 240;
 async function getTimes(req, res, options) {
   const layer = (options && options.layer) || req.query.layer;
   if (!layer || typeof layer !== "string") {
@@ -3162,7 +3163,7 @@ async function getTimes(req, res, options) {
 
   const parsedBins = parseInt(req.query.bins, 10);
   const bins = Number.isFinite(parsedBins)
-    ? Math.min(Math.max(parsedBins, 8), 240)
+    ? Math.min(Math.max(parsedBins, 8), MAX_TIME_BINS)
     : 60;
 
   const parsedMax = parseInt(req.query.maxFeatures, 10);
@@ -3249,7 +3250,7 @@ async function getTimes(req, res, options) {
         `FROM ${safeTable} ${whereSql} GROUP BY 1, 2`,
       { replacements: { ...replacements, bins, binWidth } }
     );
-    const delta = new Array(bins + 1).fill(0);
+    const delta = new Array(MAX_TIME_BINS + 1).fill(0);
     let total = 0;
     for (const g of groups || []) {
       delta[g.sb] += g.n;
