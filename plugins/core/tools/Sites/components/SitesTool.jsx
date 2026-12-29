@@ -189,7 +189,7 @@ export default function SitesToolApp({
     )
 
     const visitSiteStop = useCallback(
-        (site, stopIdx) => {
+        (site, stopIdx, options = {}) => {
             if (!site) return
             const subs = site.subsites || []
             const safeIdx = subs.length
@@ -201,7 +201,9 @@ export default function SitesToolApp({
             setActiveStopIdx(safeIdx)
             setDrawerOpen(true)
 
-            navigateMapAndGlobe(stop, flyToEnabled)
+            if (!options.skipNavigate) {
+                navigateMapAndGlobe(stop, flyToEnabled)
+            }
             applyStopLayers(site, stop)
             applyStopTime(site, stop)
 
@@ -227,7 +229,9 @@ export default function SitesToolApp({
         const site = sites.find((s) => s.code === initialSelection.siteCode)
         if (site) {
             appliedInitialRef.current = true
-            visitSiteStop(site, initialSelection.stopIndex || 0)
+            visitSiteStop(site, initialSelection.stopIndex || 0, {
+                skipNavigate: Boolean(initialSelection.preserveMapView),
+            })
         }
     }, [initialSelection, sites, visitSiteStop])
 

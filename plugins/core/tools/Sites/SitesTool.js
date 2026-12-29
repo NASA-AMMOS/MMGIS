@@ -46,7 +46,12 @@ const SitesTool = {
             const sites = normalizeSites(vars.sites, L_.configData?.msv?.view)
             const decoded = decodeToolState(entry[1], sites)
             if (decoded) {
-                currentSelection = decoded
+                const params = new URLSearchParams(window.location.search)
+                const preserveMapView =
+                    params.has('mapLat') ||
+                    params.has('mapLon') ||
+                    params.has('mapZoom')
+                currentSelection = { ...decoded, preserveMapView }
                 const openTool = () => {
                     const idx =
                         ToolController_.toolModuleNames.indexOf('SitesTool')
