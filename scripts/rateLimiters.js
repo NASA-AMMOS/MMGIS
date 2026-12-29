@@ -108,6 +108,12 @@ const computeLimiter = rateLimit({
   message: { status: 'failure', message: 'Rate limit exceeded.' },
 });
 
+const nginxAuthLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 30000,
+  message: { status: 'failure', message: 'Rate limit exceeded.' },
+});
+
 // The users table stores usernames in 255 characters; anything longer is refused before any lookup or limiter works on it
 const MAX_USERNAME = 255;
 // Counted as PostgreSQL does, in characters: an emoji is one, though its JS .length is 2
@@ -119,4 +125,4 @@ function rejectLongUsername(req, res, next) {
   next();
 }
 
-module.exports = { MAX_USERNAME, usernameTooLong, rejectLongUsername, apilimiter, authLimiter, failedLoginLimit, accountLimiter, accountLimiterFor, resetFailedLogins, accountKey, signupLimiter, resetLimiter, computeLimiter };
+module.exports = { MAX_USERNAME, usernameTooLong, rejectLongUsername, apilimiter, authLimiter, failedLoginLimit, accountLimiter, accountLimiterFor, resetFailedLogins, accountKey, signupLimiter, resetLimiter, computeLimiter, nginxAuthLimiter };

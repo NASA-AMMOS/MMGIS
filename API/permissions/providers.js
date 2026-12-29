@@ -277,7 +277,12 @@ function accountModels() {
     isSuperAdmin: async (userId) => (await require("./bindings").superAdminUserIds()).includes(Number(userId)),
     // connect-pg-simple's session table has no model; Local's password reset ends sessions the same way
     endSessionsOf: (userId) =>
-      sequelize.query(`DELETE FROM "session" WHERE sess->>'uid' = :uid`, { replacements: { uid: String(userId) } }),
+      sequelize
+        .query(`DELETE FROM "session" WHERE sess->>'uid' = :uid`, { replacements: { uid: String(userId) } })
+        .then((res) => {
+          require("./principal").invalidate();
+          return res;
+        }),
   };
 }
 
