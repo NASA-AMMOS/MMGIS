@@ -746,8 +746,11 @@ html[data-theme-tone='light'] {
    per-button strips use physical positions, so the panel stays left-to-right. */
 #mmgisTimeUIExpandedContent {
     position: relative;
-    padding-right: 32px;
     direction: ltr;
+}
+/* Room for the view switcher, which only the desktop panel has */
+#mmgisTimeUIExpandedContent:has(> #mmgisTimeUIExpandedViews) {
+    padding-right: 32px;
 }
 #mmgisTimeUIExpandedContent.coverageView {
     background: var(--color-a);

@@ -3213,7 +3213,9 @@ const TimeUI = {
             container != null && t0 != null && t1 != null && t1 > t0
         const isMobile = _getUIStore().getState().isMobile === true
         const expanded = content?.classList.contains('show') === true
-        const view = TimeUI._expandedViewName()
+        // Mobile has no lanes panel and no switcher, so it always shows the
+        // dates, whatever was chosen on a desktop visit
+        const view = isMobile ? 'dates' : TimeUI._expandedViewName()
 
         const signature = [
             hasTimeline ? `${t0}-${t1}` : '',
