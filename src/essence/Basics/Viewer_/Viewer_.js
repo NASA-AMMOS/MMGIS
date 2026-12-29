@@ -1707,6 +1707,13 @@ var Viewer_ = {
         }
     },
 
+    // Map hover; pass null when the pointer leaves the feature
+    hoverFeature: function (layer) {
+        if (host) {
+            host.hoverFeature(layer)
+        }
+    },
+
     clearGraphSelection: function () {
         if (graphRenderer && typeof graphRenderer.clearSelection === 'function') {
             graphRenderer.clearSelection()

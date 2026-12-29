@@ -23,7 +23,11 @@ import {
     evaluateChartCompatibility,
     buildDefaultConfigForType,
 } from '../../src/essence/Basics/Viewer_/graph/GraphBuilder.js'
-import { groupAndAggregateRows } from '../../src/essence/Basics/Viewer_/graph/GraphHelpers.js'
+import {
+    findDatumIndicesByIds,
+    getHoveredFeatureIdSet,
+    groupAndAggregateRows,
+} from '../../src/essence/Basics/Viewer_/graph/GraphHelpers.js'
 
 const SAMPLE_FEATURES = [
     {
@@ -1302,4 +1306,46 @@ test.describe('Viewer graph tooltips', () => {
             }
         })
     }
+})
+
+test.describe('Viewer graph map-hover lookup', () => {
+    const series = [
+        {
+            data: [
+                { value: [1, 2], featureId: 'a' },
+                { value: [3, 4], featureId: 'b::2' },
+                [5, 6],
+            ],
+        },
+        { data: [{ value: 3, featureIds: ['a', 'c'] }, { value: 1 }] },
+        { type: 'custom' },
+    ]
+
+    test('finds single-feature and aggregated data items', () => {
+        expect(findDatumIndicesByIds(series, new Set(['a']))).toEqual([
+            { seriesIndex: 0, dataIndex: [0] },
+            { seriesIndex: 1, dataIndex: [0] },
+        ])
+    })
+
+    test('matches vertex ids and numeric ids', () => {
+        const ids = getHoveredFeatureIdSet({
+            hoveredFeature: { id: 'b', properties: { _vertexIndex: 2 } },
+        })
+        expect(findDatumIndicesByIds(series, ids)).toEqual([
+            { seriesIndex: 0, dataIndex: [1] },
+        ])
+        expect(
+            findDatumIndicesByIds(
+                [{ data: [{ featureId: 7 }] }],
+                new Set(['7'])
+            )
+        ).toEqual([{ seriesIndex: 0, dataIndex: [0] }])
+    })
+
+    test('returns nothing for empty or unknown ids', () => {
+        expect(findDatumIndicesByIds(series, new Set())).toEqual([])
+        expect(findDatumIndicesByIds(series, new Set(['zzz']))).toEqual([])
+        expect(findDatumIndicesByIds(undefined, new Set(['a']))).toEqual([])
+    })
 })

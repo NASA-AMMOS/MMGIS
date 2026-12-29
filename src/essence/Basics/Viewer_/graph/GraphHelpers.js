@@ -375,6 +375,31 @@ export function getHoveredFeatureIdSet(selection = {}, config = {}) {
     return ids
 }
 
+/**
+ * Locates the data items of an ECharts series list that belong to any of
+ * the given feature ids, as `{ seriesIndex, dataIndex: [] }` batches.
+ */
+export function findDatumIndicesByIds(seriesList, ids) {
+    const out = []
+    if (!Array.isArray(seriesList) || !ids || ids.size === 0) return out
+    const has = (id) => id != null && (ids.has(id) || ids.has(String(id)))
+    seriesList.forEach((series, seriesIndex) => {
+        if (!Array.isArray(series?.data)) return
+        const dataIndex = []
+        series.data.forEach((datum, i) => {
+            if (!datum || typeof datum !== 'object') return
+            if (
+                has(datum.featureId) ||
+                (Array.isArray(datum.featureIds) && datum.featureIds.some(has))
+            ) {
+                dataIndex.push(i)
+            }
+        })
+        if (dataIndex.length > 0) out.push({ seriesIndex, dataIndex })
+    })
+    return out
+}
+
 export const DEFAULT_COLOR_RAMP = 'viridis'
 
 export const GRAPH_COLOR_RAMPS = [

@@ -218,3 +218,19 @@ test.describe('ViewerHost', () => {
         ).toThrow()
     })
 })
+
+test('hoverFeature is forwarded to the active renderer only', () => {
+    const host = createViewerHost()
+    const seen = []
+    const renderer = {
+        ...makeSpyRenderer('custom'),
+        hoverFeature: (layer) => seen.push(layer),
+    }
+    host.hoverFeature({ id: 'ignored' })
+    host.registerRenderer(renderer)
+    host.setItems([{ type: 'custom' }])
+    const layer = { feature: { id: 1 } }
+    host.hoverFeature(layer)
+    host.hoverFeature(null)
+    expect(seen).toEqual([layer, null])
+})

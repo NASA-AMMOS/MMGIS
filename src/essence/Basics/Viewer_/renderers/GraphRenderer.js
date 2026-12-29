@@ -13,7 +13,11 @@ import {
     getProp,
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
-import { getGraphThemeColors } from '../graph/GraphHelpers'
+import {
+    findDatumIndicesByIds,
+    getGraphThemeColors,
+    getHoveredFeatureIdSet,
+} from '../graph/GraphHelpers'
 import { GraphEmptyState } from '../ui/GraphControls'
 
 const TIME_REFRESH_DEBOUNCE_MS = 150
@@ -391,6 +395,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let currentData = null
     let activeFeature = null
     let hoveredFeature = null
+    let mapHoverBatches = []
     let brushedIds = new Set()
     let brushedRowFilter = null
     let clearingSelection = false
@@ -741,6 +746,25 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         return layerName
     }
 
+    // L_.highlight re-applies its style 100ms later, which would undo a
+    // reset that lands in between (e.g. clearing a brush)
+    function highlightSublayer(sub) {
+        const props = sub?.feature?.properties
+        if (
+            typeof sub?.setStyle !== 'function' ||
+            !sub.options ||
+            props?.annotation === true ||
+            props?.arrow === true
+        ) {
+            L_.highlight(sub)
+            return
+        }
+        const color = L_.configData?.look?.highlightcolor || 'red'
+        const savedOptions = { ...sub.options }
+        sub.setStyle({ color, stroke: color, weight: 4 })
+        sub.options = savedOptions
+    }
+
     function applyMapFocus(layerName, matchedLayers, allLayers) {
         if (!layerName) return
         const config = currentItem?.config || {}
@@ -779,7 +803,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         }
 
         for (const sub of matchedLayers) {
-            L_.highlight(sub)
+            highlightSublayer(sub)
             if (typeof sub.bringToFront === 'function') {
                 sub.bringToFront()
             }
@@ -1361,6 +1385,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
                 },
             }
         }
+        mapHoverBatches = []
         instance.setOption(option, { notMerge: true })
         instance.resize()
         if (
@@ -1694,6 +1719,54 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         renderOption()
     }
 
+    function clearMapHover() {
+        if (mapHoverBatches.length === 0) return
+        const batches = mapHoverBatches
+        mapHoverBatches = []
+        if (!chart) return
+        for (const b of batches) {
+            try {
+                chart.dispatchAction({ type: 'downplay', ...b })
+            } catch {
+                // Series may have been replaced since the hover
+            }
+        }
+        chart.dispatchAction({ type: 'hideTip' })
+    }
+
+    // Map hover -> chart: emphasize the hovered feature's data items
+    function hoverFeature(layer) {
+        clearMapHover()
+        const feat = layer?.feature
+        if (!feat || !chart || !currentItem || !currentData) return
+        const layerName = getCurrentLayerName()
+        const normLayer = (n) =>
+            typeof L_.asLayerUUID === 'function' ? L_.asLayerUUID(n) || n : n
+        if (
+            layerName &&
+            layer.options?.layerName &&
+            normLayer(layer.options.layerName) !== normLayer(layerName)
+        ) {
+            return
+        }
+        const ids = getHoveredFeatureIdSet(
+            { hoveredFeature: feat },
+            currentItem.config || {}
+        )
+        const batches = findDatumIndicesByIds(chart.getOption()?.series, ids)
+        for (const b of batches) {
+            chart.dispatchAction({ type: 'highlight', ...b })
+        }
+        if (batches.length > 0) {
+            chart.dispatchAction({
+                type: 'showTip',
+                seriesIndex: batches[0].seriesIndex,
+                dataIndex: batches[0].dataIndex[0],
+            })
+        }
+        mapHoverBatches = batches
+    }
+
     function clearSelection() {
         clearAllBrushesAndSelection({ rerender: false })
     }
@@ -1757,6 +1830,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         canReuse,
         updateSelection,
         highlight,
+        hoverFeature,
         clearSelection,
         resize,
         dispose,

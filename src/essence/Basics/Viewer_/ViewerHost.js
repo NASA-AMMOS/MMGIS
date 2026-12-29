@@ -221,6 +221,10 @@ export function createViewerHost(callbacks = {}) {
         activeRenderer.highlight?.(layer)
     }
 
+    function hoverFeature(layer) {
+        activeRenderer?.hoverFeature?.(layer)
+    }
+
     function resize() {
         if (!activeRenderer) return
         activeRenderer.resize?.()
@@ -269,6 +273,7 @@ export function createViewerHost(callbacks = {}) {
         hideActive,
         clear,
         highlight,
+        hoverFeature,
         resize,
         getLocation,
         getLastItemIndex,
