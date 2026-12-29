@@ -663,13 +663,15 @@
     --coverage-more: #c8ccd0;
 }
 html[data-theme-tone='light'] {
-    --coverage-1: #2f8ac4;
+    /* Okabe-Ito's black stands in for the sky blue, which is too light for
+       a light surface and too close to the blue when darkened */
+    --coverage-1: #2b2f33;
     --coverage-2: #a87400;
     --coverage-3: #009e73;
     --coverage-4: #d55e00;
     --coverage-5: #b8608f;
     --coverage-6: #0072b2;
-    --coverage-more: #4a4f54;
+    --coverage-more: #8a9199;
 }
 
 /* Start/End pickers: a day or month that at least one on, time-enabled layer
