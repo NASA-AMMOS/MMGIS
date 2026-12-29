@@ -82,6 +82,22 @@
 #timeUI:not(.expanded) #mmgisTimeUIActionsRight {
     border-top-right-radius: 10px;
 }
+/* The expand toggle fills its section, which lines up with the drawer's view
+   picker column (31px + the 1px divider = the picker's 32px) */
+#mmgisTimeUIActionsRight {
+    width: 31px;
+    padding: 0;
+    overflow: hidden;
+}
+#mmgisTimeUIActionsRight > #mmgisTimeUIExpand {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+}
+#mmgisTimeUIActionsRight > #mmgisTimeUIExpand:focus-visible {
+    outline-offset: -2px;
+}
 
 .mmgisTimeUIButton {
     width: 28px;
