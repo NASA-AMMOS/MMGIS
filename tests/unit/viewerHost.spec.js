@@ -188,6 +188,26 @@ test.describe('ViewerHost', () => {
         expect(host.getRenderer('custom')).toBeNull()
     })
 
+    test('re-registering an id hides and disposes the previous renderer', () => {
+        const host = createViewerHost()
+        const first = makeSpyRenderer('custom')
+        const second = makeSpyRenderer('custom')
+        host.registerRenderer(first)
+        host.setItems([{ type: 'custom' }])
+
+        host.registerRenderer(second)
+        expect(first.calls.map((c) => c[0])).toEqual([
+            'mount',
+            'show',
+            'hide',
+            'dispose',
+        ])
+        expect(host.getRenderer('custom')).toBe(second)
+
+        host.activateIndex(0)
+        expect(second.calls.map((c) => c[0])).toEqual(['mount', 'show'])
+    })
+
     test('validates renderer contract on registerRenderer', () => {
         const host = createViewerHost()
         expect(() => host.registerRenderer(null)).toThrow()
