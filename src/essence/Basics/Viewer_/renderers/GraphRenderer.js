@@ -2,7 +2,7 @@ import $ from 'jquery'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import L from 'leaflet'
-import * as echarts from 'echarts'
+import echarts from '../graph/echartsCore'
 import F_ from '../../Formulae_/Formulae_'
 import L_ from '../../Layers_/Layers_'
 import TimeControl from '../../TimeControl_/TimeControl'
@@ -16,6 +16,7 @@ import defaultGraphRegistry from '../graph/GraphRegistry'
 import { getGraphThemeColors } from '../graph/GraphHelpers'
 import { GraphEmptyState } from '../ui/GraphControls'
 
+const TIME_REFRESH_DEBOUNCE_MS = 150
 let rendererInstanceSeq = 0
 const layerSelectionStore = new Map() // layerName -> Set<string> (persists brushed subset across presets)
 
@@ -399,6 +400,7 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
     let requestToken = 0
     let moveEndHandler = null
     let moveEndDebounceTimer = null
+    let timeDebounceTimer = null
     let mapResizeObserver = null
     let timeUIObserver = null
     let timeUIResizeObserver = null
@@ -1448,6 +1450,10 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         if (TimeControl?.unsubscribe) {
             TimeControl.unsubscribe(timeSubscriptionId)
         }
+        if (timeDebounceTimer) {
+            clearTimeout(timeDebounceTimer)
+            timeDebounceTimer = null
+        }
         if (moveEndDebounceTimer) {
             clearTimeout(moveEndDebounceTimer)
             moveEndDebounceTimer = null
@@ -1498,7 +1504,12 @@ export function createGraphRenderer(registry = defaultGraphRegistry) {
         if ((temporalMode !== 'none' || config.layerTimeEnabled) && TimeControl?.subscribe) {
             TimeControl.subscribe(timeSubscriptionId, () => {
                 if (syncingTimeFromZoom) return
-                loadAndRender()
+                // Time playback and slider drags fire in bursts
+                if (timeDebounceTimer) clearTimeout(timeDebounceTimer)
+                timeDebounceTimer = setTimeout(() => {
+                    timeDebounceTimer = null
+                    loadAndRender()
+                }, TIME_REFRESH_DEBOUNCE_MS)
             })
         }
 
