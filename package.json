@@ -1,6 +1,6 @@
 {
   "name": "mmgis",
-  "version": "5.6.3-20261227",
+  "version": "5.6.4-20261229",
   "description": "A web-based mapping and localization solution for science operation on planetary missions.",
   "homepage": "build",
   "repository": {
@@ -140,7 +140,6 @@
     "helmet": "8.1.0",
     "hotkeys-js": "^3.12.0",
     "html2canvas": "^1.4.1",
-    "html2pug": "^4.0.0",
     "http-proxy-middleware": "3.0.11",
     "isomorphic-ws": "5.0.0",
     "jquery": "^3.5.1",
@@ -341,7 +340,16 @@
     "ajv@^6": "^6.14.0",
     "ajv@^8": "^8.18.0",
     "dottie": "^2.0.7",
-    "svgo": "3.3.4",
+    "@svgr/plugin-svgo": {
+      "svgo": "^3.3.5"
+    },
+    "postcss-svgo": {
+      "svgo": "^4.1.0"
+    },
+    "websocket-driver": "^0.8.3",
+    "domutils": "^4.1.2",
+    "css-select": "^7.0.0",
+    "htmlparser2": "^12.0.0",
     "underscore": "^1.13.8",
     "diff": "^4.0.4",
     "yaml": "^2.8.3",

@@ -18,7 +18,7 @@ const path = require("path");
 const chalk = require("chalk");
 const fs = require("fs-extra");
 const webpack = require("webpack");
-const html2pug = require("html2pug");
+const htmlToPug = require("./html-to-pug");
 const configFactory = require("../configuration/webpack.config");
 const paths = require("../configuration/paths");
 const {
@@ -143,10 +143,7 @@ checkBrowsers(paths.appPath, isInteractive)
       );
       fs.writeFileSync(
         path.join(__dirname, "..", "build/index.pug"),
-        html2pug(htmlStr, {}).replace(
-          "'#{LINK_PREVIEW_DESCRIPTION}'",
-          "LINK_PREVIEW_DESCRIPTION"
-        )
+        htmlToPug(htmlStr)
       );
 
       console.log(chalk.green(`Build output is in ${buildFolder}\n`));
