@@ -177,6 +177,7 @@ const TimeUITracks = {
     _windowResizeBound: false,
     _layerReloadBound: false,
     _lastSummary: null,
+    _lastExpandableNames: null,
     _customHeight: null,
     _itemIndex: new Map(), // key -> { layerName, layerColor, item }
 
@@ -1361,11 +1362,12 @@ const TimeUITracks = {
     },
 
     _syncExpandAllButton(trackModels) {
-        const btn = document.getElementById('mmgisTracksExpandAllBtn')
-        if (!btn) return
         const expandable = trackModels.filter(
             (t) => t.mode === 'rows' && t.items.length > 0
         )
+        this._lastExpandableNames = expandable.map((t) => t.name)
+        const btn = document.getElementById('mmgisTracksExpandAllBtn')
+        if (!btn) return
         const allExpanded =
             expandable.length > 0 &&
             expandable.every((t) => this._expandedLayers.has(t.name))
@@ -1557,16 +1559,19 @@ const TimeUITracks = {
     },
 
     toggleExpandAll() {
-        const layers = this.getActiveTimeLayers()
+        const names =
+            this._lastExpandableNames != null
+                ? this._lastExpandableNames
+                : this.getActiveTimeLayers().map((l) => l.name)
         const allExpanded =
-            layers.length > 0 &&
-            layers.every((l) => this._expandedLayers.has(l.name))
+            names.length > 0 &&
+            names.every((name) => this._expandedLayers.has(name))
         if (allExpanded) {
-            this._expandedLayers.clear()
+            names.forEach((name) => this._expandedLayers.delete(name))
             // Reset custom drag height on Collapse All so drawer doesn't leave large empty space
             this._customHeight = null
         } else {
-            layers.forEach((l) => this._expandedLayers.add(l.name))
+            names.forEach((name) => this._expandedLayers.add(name))
         }
         this.render()
         return !allExpanded
