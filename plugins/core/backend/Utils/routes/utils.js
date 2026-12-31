@@ -4,7 +4,7 @@
  **********************************************************/
 const express = require("express");
 const router = express.Router();
-const { resolvers } = require("../../../../../API/permissions/authorize");
+const { resolvers, can } = require("../../../../../API/permissions/authorize");
 const { defineRoute } = require("../../../../../API/routeBuilder");
 
 const SAFE_SPICE_NAME_RE = /^[A-Za-z0-9_-]+$/;
@@ -56,6 +56,13 @@ const Sequelize = require("sequelize");
 const { sequelizeSTAC } = require("../../../../../API/connection");
 const logger = require("../../../../../API/logger");
 const { apilimiter, computeLimiter } = require("../../../../../scripts/rateLimiters");
+const {
+  runWithSlot,
+  computeEnv,
+  DEFAULT_TIMEOUT_MS,
+} = require("../../../../../API/computeQueue");
+const COMPUTE_TIMEOUT_MS =
+  parseInt(process.env.COMPUTE_TIMEOUT_MS, 10) || DEFAULT_TIMEOUT_MS;
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const validateGdalDatasetPath = require("../../../../../API/validateGdalDatasetPath");
 const { canReadMissionPath } = require("../../Config/routes/configs");
@@ -76,6 +83,39 @@ const PYTHON_CANDIDATES = [
 const PYTHON_BIN =
   PYTHON_CANDIDATES.find((candidate) => fs.existsSync(candidate)) ||
   "/usr/bin/python3";
+
+function execPython(res, args, callback, opts = {}) {
+  return runWithSlot(res.req || null, res, (release) => {
+    let released = false;
+    const done = () => {
+      if (released) return;
+      released = true;
+      res.removeListener("close", onClose);
+      release();
+    };
+    const child = execFile(
+      PYTHON_BIN,
+      args,
+      {
+        timeout: opts.timeout || COMPUTE_TIMEOUT_MS,
+        maxBuffer: opts.maxBuffer || 10 * 1024 * 1024,
+        env: computeEnv(),
+      },
+      (error, stdout, stderr) => {
+        done();
+        if (!res.writableEnded) {
+          callback(error, stdout, stderr);
+        }
+      }
+    );
+    const onClose = () => {
+      if (!res.writableEnded && child && !child.killed) {
+        child.kill("SIGTERM");
+      }
+    };
+    res.on("close", onClose);
+  });
+}
 
 const dirStore = {};
 const DIR_STORE_MAX_AGE = 3600000 / 2; // 1hours / 2
@@ -353,9 +393,19 @@ defineRoute(router, {
       },
     },
   },
-  handler(req, res) {
-    if (req.query.stacCollection != null) queryTilesetTimesStac(req, res);
-    else queryTilesetTimesDir(req, res);
+  async handler(req, res) {
+    if (req.query.stacCollection != null) {
+      queryTilesetTimesStac(req, res);
+      return;
+    }
+    const pathResult = validateMissionsPath(req.query?.path);
+    if (
+      pathResult.error ||
+      !(await canReadMissionPath(req, pathResult.resolved))
+    ) {
+      return res.status(403).send({ status: "failure", message: "Unauthorized" });
+    }
+    queryTilesetTimesDir(req, res);
   },
 });
 
@@ -383,6 +433,13 @@ defineRoute(router, {
 
 // TODO: Remove or move to Setup structure. Some are definitely still used.
 
+function extractRasterMissionArg(args) {
+  if (!args || !args.path) return null;
+  const mission = extractMissionFromPath(args.path);
+  if (mission) return mission;
+  return validateGdalDatasetPath(args.path).remote ? null : "__unknown_mission__";
+}
+
 //utils getprofile
 defineRoute(router, {
   method: "post",
@@ -395,7 +452,7 @@ defineRoute(router, {
       description:
         "Sample an elevation or raster profile between two coordinates (lat1, lon1) and (lat2, lon2) from a mission raster dataset.",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
+      missionArg: extractRasterMissionArg,
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         lat1: z.number().describe("Start latitude"),
@@ -448,8 +505,8 @@ defineRoute(router, {
     const steps = encodeURIComponent(req.body.steps);
     const axes = encodeURIComponent(req.body.axes);
 
-    execFile(
-      "python",
+    execPython(
+      res,
       [
         "private/api/2ptsToProfile.py",
         rasterPath,
@@ -488,7 +545,7 @@ defineRoute(router, {
       description:
         "Sample raster band values at one (x, y) point ('ll' or 'xy') under '/Missions/...' (GDAL). Prefer sample_raster_points for batches.",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
+      missionArg: extractRasterMissionArg,
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster path under '/Missions/'"),
         x: z.number().describe("X or lon"),
@@ -535,8 +592,8 @@ defineRoute(router, {
     const xyorll = encodeURIComponent(req.body.xyorll);
     const bands = encodeURIComponent(req.body.bands);
 
-    execFile(
-      "python",
+    execPython(
+      res,
       ["private/api/BandsToProfile.py", rasterPath, x, y, xyorll, bands],
       function (error, stdout, stderr) {
         if (error) {
@@ -565,7 +622,7 @@ defineRoute(router, {
       description:
         "Compute basic min/max statistics for bands of a mission raster via GDAL (requires Python/GDAL).",
       mutating: false,
-      missionArg: (args) => extractMissionFromPath(args && args.path) || "__unknown_mission__",
+      missionArg: extractRasterMissionArg,
       inputSchema: (z) => ({
         path: z.string().min(1).describe("Raster dataset path starting with '/Missions/' (e.g. '/Missions/MarsDemo/Layers/dem.tif')"),
         bands: z.string().optional().describe("Optional band selector (default '1')"),
@@ -600,8 +657,8 @@ defineRoute(router, {
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const bands = encodeURIComponent(req.body.bands);
 
-    execFile(
-      "python",
+    execPython(
+      res,
       ["private/api/gdalinfoMinMax.py", rasterPath, bands],
       function (error, stdout, stderr) {
         if (error) {
@@ -706,8 +763,8 @@ defineRoute(router, {
     const customEl = encodeURIComponent(req.body.customEl);
     const customRange = encodeURIComponent(req.body.customRange);
 
-    execFile(
-      "python",
+    execPython(
+      res,
       [
         "private/api/ll2aerll.py",
         lng,
@@ -819,28 +876,50 @@ defineRoute(router, {
       customRange: req.body.customRange || 0,
     };
 
-    const child = spawn("python", ["private/api/ll2aerll.py", "--bulk"]);
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (data) => { stdout += data.toString(); });
-    child.stderr.on("data", (data) => { stderr += data.toString(); });
-    child.on("error", (err) => {
-      logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
-      if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+    runWithSlot(req, res, (release) => {
+      const child = spawn(PYTHON_BIN, ["private/api/ll2aerll.py", "--bulk"], {
+        env: computeEnv(),
+      });
+      let stdout = "";
+      let stderr = "";
+      let finished = false;
+      const timer = setTimeout(() => {
+        if (!child.killed) child.kill("SIGTERM");
+      }, COMPUTE_TIMEOUT_MS);
+      const onClose = () => {
+        if (!res.writableEnded && !child.killed) child.kill("SIGTERM");
+      };
+      res.on("close", onClose);
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        res.removeListener("close", onClose);
+        release();
+      };
+      child.stdout.on("data", (data) => { stdout += data.toString(); });
+      child.stderr.on("data", (data) => { stderr += data.toString(); });
+      child.on("error", (err) => {
+        logger("error", "ll2aerll_bulk spawn failure:", "server", null, err);
+        if (!res.headersSent) res.status(500).json({ error: true, message: "Failed to start Python process" });
+        finish();
+      });
+      child.on("close", (code) => {
+        if (code !== 0) {
+          logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
+          if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
+          finish();
+          return;
+        }
+        if (!res.headersSent) res.send(stdout);
+        finish();
+      });
+      child.stdin.on("error", (err) => {
+        logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
+      });
+      child.stdin.write(JSON.stringify(inputData));
+      child.stdin.end();
     });
-    child.on("close", (code) => {
-      if (code !== 0) {
-        logger("error", "ll2aerll_bulk failure:", "server", null, stderr || stdout);
-        if (!res.headersSent) res.status(500).json({ error: true, message: "Python process exited with code " + code });
-        return;
-      }
-      if (!res.headersSent) res.send(stdout);
-    });
-    child.stdin.on("error", (err) => {
-      logger("error", "ll2aerll_bulk stdin error:", "server", null, err);
-    });
-    child.stdin.write(JSON.stringify(inputData));
-    child.stdin.end();
   },
 });
 
@@ -914,8 +993,8 @@ defineRoute(router, {
       args.push(encodeURIComponent(String(req.body.lng)));
     }
 
-    execFile(
-      "python",
+    execPython(
+      res,
       args,
       function (error, stdout, stderr) {
         if (error) {
@@ -965,8 +1044,8 @@ defineRoute(router, {
   handler(req, res) {
     const proj4 = encodeURIComponent(req.query.proj4);
 
-    execFile(
-      "python",
+    execPython(
+      res,
       ["private/api/proj42wkt.py", proj4],
       function (error, stdout, stderr) {
         if (error) {
@@ -1307,36 +1386,41 @@ const SAFE_SPICE_IDENT_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const PYTHON_EXEC_OPTS = { timeout: 20000, maxBuffer: 2 * 1024 * 1024 };
 
 function runPythonJson(scriptPath, args, res, failMessage) {
-  execFile(PYTHON_BIN, [scriptPath, ...args], PYTHON_EXEC_OPTS, function (error, stdout) {
-    if (error) {
-      logger("warn", error);
-      if (typeof stdout === "string" && stdout.trim()) {
-        try {
-          const parsed = JSON.parse(stdout);
-          if (
-            parsed &&
-            parsed.status === "failure" &&
-            typeof parsed.message === "string" &&
-            parsed.message.length > 0 &&
-            parsed.message.length <= 300
-          ) {
-            return res.status(400).json({ status: "failure", message: parsed.message });
+  execPython(
+    res,
+    [scriptPath, ...args],
+    function (error, stdout) {
+      if (error) {
+        logger("warn", error);
+        if (typeof stdout === "string" && stdout.trim()) {
+          try {
+            const parsed = JSON.parse(stdout);
+            if (
+              parsed &&
+              parsed.status === "failure" &&
+              typeof parsed.message === "string" &&
+              parsed.message.length > 0 &&
+              parsed.message.length <= 300
+            ) {
+              return res.status(400).json({ status: "failure", message: parsed.message });
+            }
+          } catch (_ignore) {
+            // Fall back to sanitized generic message
           }
-        } catch (_ignore) {
-          // Fall back to sanitized generic message
         }
+        return res.status(400).json({ status: "failure", message: failMessage });
       }
-      return res.status(400).json({ status: "failure", message: failMessage });
-    }
-    try {
-      return res.json(JSON.parse(stdout));
-    } catch (_parseErr) {
-      return res.status(502).json({
-        status: "failure",
-        message: "Failed to parse utility output.",
-      });
-    }
-  });
+      try {
+        return res.json(JSON.parse(stdout));
+      } catch (_parseErr) {
+        return res.status(502).json({
+          status: "failure",
+          message: "Failed to parse utility output.",
+        });
+      }
+    },
+    PYTHON_EXEC_OPTS
+  );
 }
 
 function resolveSafeMissionsRealpath(resolvedPath, expectedMission) {

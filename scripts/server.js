@@ -61,7 +61,7 @@ process.on("uncaughtException", (err) => {
   );
   if (!survivable) process.exit(1);
 });
-const { apilimiter, authLimiter, computeLimiter, rejectLongUsername } = require("./rateLimiters");
+const { apilimiter, authLimiter, computeLimiter, nginxAuthLimiter, rejectLongUsername } = require("./rateLimiters");
 const compression = require("compression");
 
 const session = require("express-session");
@@ -187,17 +187,26 @@ const cookieOptions = {
   maxAge: 86400000,
   sameSite: thirdPartyCookies ? "None" : "Lax",
   secure:
-    sessionCookieSecure === "true" ||
-    (sessionCookieSecure !== "false" &&
-      (process.env.HTTPS === "true" || thirdPartyCookies)),
+    sessionCookieSecure === "true"
+      ? true
+      : sessionCookieSecure === "false"
+        ? false
+        : process.env.HTTPS === "true" || thirdPartyCookies
+          ? true
+          : "auto",
 };
 
+const sessionPoolMax =
+  process.env.DB_POOL_MAX != null
+    ? parseInt(process.env.DB_POOL_MAX, 10) || 10
+    : 10;
 const pool = new Pool({
   user: process.env.DB_USER,
   host: process.env.DB_HOST,
   database: process.env.DB_NAME,
   password: process.env.DB_PASS,
   port: process.env.DB_PORT || "5432",
+  max: sessionPoolMax,
   ssl:
     process.env.DB_SSL === "true"
       ? {
@@ -240,6 +249,32 @@ if (sessionSecret.length < 24) {
   );
   process.exit(1);
 }
+const helmet = require("helmet");
+let helmetConfig = {
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
+      scriptSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
+      scriptSrcAttr: null,
+      imgSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
+      styleSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
+      fontSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
+      connectSrc: ["*"],
+      mediaSrc: ["*", "data:", "blob:"],
+      frameAncestors: process.env.FRAME_ANCESTORS
+        ? JSON.parse(process.env.FRAME_ANCESTORS)
+        : "'none'",
+      frameSrc: process.env.FRAME_SRC
+        ? JSON.parse(process.env.FRAME_SRC)
+        : "'none'",
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+  crossOriginOpenerPolicy: false,
+  crossOriginResourcePolicy: false,
+};
+app.use(helmet(helmetConfig));
+
 // Public static assets - served before session middleware to avoid unnecessary cookies
 app.use(`${ROOT_PATH}/public`, express.static(path.join(rootDir, "/public")));
 app.use(
@@ -252,16 +287,99 @@ if (process.argv.includes("--with_examples"))
     express.static(path.join(rootDir, "/examples")),
   );
 
+const pgSessionStore = new (require("connect-pg-simple")(session))({
+  pool,
+});
+// Short-TTL read cache + touch throttle in front of connect-pg-simple so tile bursts
+// don't hit Postgres on every request; mutations (set/destroy) immediately evict.
+const SESSION_CACHE_TTL = 5 * 1000;
+const SESSION_TOUCH_INTERVAL = 60 * 1000;
+const SESSION_CACHE_MAX_ENTRIES = 10000;
+const sessionReadCache = new Map();
+const sessionLastTouch = new Map();
+let sessionCacheGen = 0;
+const origGet = pgSessionStore.get.bind(pgSessionStore);
+const origSet = pgSessionStore.set.bind(pgSessionStore);
+const origDestroy = pgSessionStore.destroy.bind(pgSessionStore);
+const origTouch = pgSessionStore.touch
+  ? pgSessionStore.touch.bind(pgSessionStore)
+  : null;
+pgSessionStore.get = (sid, cb) => {
+  const hit = sessionReadCache.get(sid);
+  if (hit && Date.now() - hit.ts < SESSION_CACHE_TTL) {
+    if (hit.expiresAt && hit.expiresAt <= Date.now()) {
+      sessionReadCache.delete(sid);
+    } else {
+      // Return a shallow clone so per-request mutations don't corrupt the cached copy
+      return cb(null, hit.val ? JSON.parse(hit.val) : null);
+    }
+  }
+  const gen = sessionCacheGen;
+  return origGet(sid, (err, sess) => {
+    if (!err && gen === sessionCacheGen) {
+      if (sessionReadCache.size >= SESSION_CACHE_MAX_ENTRIES) {
+        sessionReadCache.clear();
+      }
+      const exp =
+        sess && sess.cookie && sess.cookie.expires
+          ? new Date(sess.cookie.expires).getTime()
+          : 0;
+      sessionReadCache.set(sid, {
+        ts: Date.now(),
+        expiresAt: Number.isFinite(exp) ? exp : 0,
+        val: sess ? JSON.stringify(sess) : null,
+      });
+    }
+    cb(err, sess);
+  });
+};
+pgSessionStore.set = (sid, sess, cb) => {
+  sessionCacheGen++;
+  sessionReadCache.delete(sid);
+  return origSet(sid, sess, cb);
+};
+pgSessionStore.destroy = (sid, cb) => {
+  sessionCacheGen++;
+  sessionReadCache.delete(sid);
+  sessionLastTouch.delete(sid);
+  // Invalidate only this session's WebSocket viewer cache immediately so logged-out
+  // sockets stop receiving restricted broadcasts with a 0 ms window without flushing other clients.
+  require("../API/permissions/principal").invalidateSession(sid);
+  return origDestroy(sid, cb);
+};
+require("../API/permissions/principal").onInvalidate(() => {
+  sessionCacheGen++;
+  sessionReadCache.clear();
+  sessionLastTouch.clear();
+});
+require("../API/permissions/principal").onSessionInvalidate(({ sessionId } = {}) => {
+  if (sessionId) {
+    sessionReadCache.delete(sessionId);
+    sessionLastTouch.delete(sessionId);
+  }
+});
+if (origTouch) {
+  pgSessionStore.touch = (sid, sess, cb) => {
+    const now = Date.now();
+    const last = sessionLastTouch.get(sid) || 0;
+    if (now - last < SESSION_TOUCH_INTERVAL) {
+      return cb && cb();
+    }
+    if (sessionLastTouch.size >= SESSION_CACHE_MAX_ENTRIES) {
+      sessionLastTouch.clear();
+    }
+    sessionLastTouch.set(sid, now);
+    return origTouch(sid, sess, cb);
+  };
+}
+
 const sessionMiddleware = session({
   secret: sessionSecret,
   name: "MMGISSession",
-  proxy: true,
   resave: false,
   cookie: cookieOptions,
   saveUninitialized: false,
-  store: new (require("connect-pg-simple")(session))({
-    pool,
-  }),
+  store: pgSessionStore,
 });
 app.use(sessionMiddleware);
 app.use(connections.carryGuestConnections);
@@ -541,9 +659,11 @@ function ensureUser(options = {}) {
         }
         if (options.forbid) sendForbidden(req, res);
         // Sites with no login form or login links sign in through their authenticating proxy
-        else if (providers.loginForms().length === 0 && providers.loginLinks().length === 0)
+        else if (providers.loginForms().length === 0 && providers.loginLinks().length === 0) {
+          res.setHeader("Cache-Control", "private, no-store");
           res.render("unauthorized", { user: null, PROXY_LOGOUT_URL: proxyUrls().logout });
-        else
+        } else {
+          res.setHeader("Cache-Control", "private, no-store");
           res.render("login", {
             user: req.user,
             LOGIN_FORMS: providers.loginForms(),
@@ -558,28 +678,31 @@ function ensureUser(options = {}) {
                 ? process.env.ROOT_PATH + "/"
                 : "",
           });
+        }
       })
       .catch(next);
   };
 }
 
 // Site gate for adjacent server proxies. Reads follow the site gate; other methods
-// need an admin. Tokens also need the capability for that server and method.
+// need an admin + same-origin check (CSRF guard when THIRD_PARTY_COOKIES=true).
+// Tokens also need the capability for that server and method.
+const { sameOriginOnly: adjacentSameOriginOnly } = require("../API/connections/routes");
 function ensureUserForAdjacentServers(server) {
-  const gate = ensureUser();
+  const gate = ensureUser({ forbid: true });
   const admin = ensureAdmin();
   const tokenAllowed = (req, res, next) =>
     ensurePrincipal(req)
       .then((p) =>
         policy.canUseAdjacentServer(p, req.method, server, req.path)
           ? next()
-          : res.send({ status: "failure", message: "Unauthorized!" }),
+          : res.status(403).send({ status: "failure", message: "Unauthorized!" }),
       )
       .catch(next);
   return (req, res, next) => {
     const then = () => tokenAllowed(req, res, next);
     if (req.method === "GET" || req.method === "HEAD") return gate(req, res, then);
-    return admin(req, res, then);
+    return adjacentSameOriginOnly(req, res, () => admin(req, res, then));
   };
 }
 
@@ -594,16 +717,7 @@ const useSwaggerSchema =
     swaggerUi.setup(schema, swaggerOptions)(...args);
 
 ///
-// Ensure identity and principal resolution run before adjacent-server proxies (e.g. proxy auth on /titiler)
-app.use(identityHandler);
-app.use(principalMiddleware);
 adjacentServers();
-initAdjacentServersProxy(
-  app,
-  isDocker,
-  ensureAdmin,
-  ensureUserForAdjacentServers,
-);
 //
 
 let s = {
@@ -649,7 +763,7 @@ function trustProxySetting(v) {
 }
 app.set("trust proxy", trustProxySetting(process.env.TRUST_PROXY));
 
-app.use("/api/", apilimiter);
+app.use(`${ROOT_PATH}/api/`, apilimiter);
 
 // gzip!!
 app.use(compression({ filter: shouldCompress }));
@@ -670,42 +784,9 @@ function shouldCompress(req, res) {
  * This part is for setting up the express framework and its
  * configuration for having more security
  **********************************************************/
-const helmet = require("helmet");
-let helmetConfig = {
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
-      scriptSrc: ["'self'", "blob:", "'unsafe-inline'", "'unsafe-eval'"],
-      scriptSrcAttr: null,
-      imgSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
-      styleSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
-      fontSrc: ["*", "data:", "blob:", "'unsafe-inline'"],
-      connectSrc: ["*"],
-      mediaSrc: ["*", "data:", "blob:"],
-      frameAncestors: process.env.FRAME_ANCESTORS
-        ? JSON.parse(process.env.FRAME_ANCESTORS)
-        : "'none'",
-      frameSrc: process.env.FRAME_SRC
-        ? JSON.parse(process.env.FRAME_SRC)
-        : "'none'",
-    },
-  },
-  crossOriginEmbedderPolicy: false,
-  crossOriginOpenerPolicy: false,
-  crossOriginResourcePolicy: false,
-};
-
-app.use(helmet(helmetConfig));
-
 app.set("etag", false);
 app.disable("x-powered-by");
 app.disable("Origin");
-
-app.use(
-  `${ROOT_PATH}/api/docs`,
-  swaggerUi.serve,
-  useSwaggerSchema(swaggerDocumentMain),
-);
 
 // Pug is used to render pages.
 app.set("view engine", "pug");
@@ -729,6 +810,25 @@ app.use((req, res, next) => {
   })(req, res, next);
 });
 
+// Ensure the identity handler runs on every request.
+app.use(identityHandler);
+app.use(principalMiddleware);
+
+app.use(
+  `${ROOT_PATH}/api/docs`,
+  authorize("site.view"),
+  swaggerUi.serve,
+  useSwaggerSchema(swaggerDocumentMain),
+);
+
+// Mount adjacent server proxies after identity/principal middleware so proxy-auth
+// and session principals are populated before ensureUserForAdjacentServers runs.
+initAdjacentServersProxy(
+  app,
+  isDocker,
+  ensureAdmin,
+  ensureUserForAdjacentServers,
+);
 //app.use(logger('dev'));
 //app.use(express.json());
 
@@ -810,27 +910,54 @@ setups.getBackendSetups(function (setups) {
     );
 
   // Authenticated static routes - must remain after session middleware
+  const staticCacheHeaders = (maxAgeSec) => ({
+    etag: true,
+    setHeaders: (res) => {
+      const visibility = siteAccess.guestsAllowed() ? "public" : "private";
+      res.setHeader("Cache-Control", `${visibility}, max-age=${maxAgeSec}`);
+    },
+  });
 
   app.use(
     `${ROOT_PATH}/build`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/build")),
+    express.static(path.join(rootDir, "/build"), staticCacheHeaders(3600)),
   );
   app.use(
     `${ROOT_PATH}/docs`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/docs")),
+    express.static(path.join(rootDir, "/docs"), staticCacheHeaders(3600)),
   );
   app.use(
     `${ROOT_PATH}/configure/build`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/configure/build")),
+    express.static(
+      path.join(rootDir, "/configure/build"),
+      staticCacheHeaders(3600),
+    ),
   );
   app.use(
     `${ROOT_PATH}/configure/public`,
     ensureUser({ forbid: true }),
-    express.static(path.join(rootDir, "/configure/public")),
+    express.static(
+      path.join(rootDir, "/configure/public"),
+      staticCacheHeaders(3600),
+    ),
   );
+
+  const missionCacheHeaders = (maxAgeSec) => ({
+    etag: true,
+    setHeaders: (res) => {
+      // Only allow shared public caching when the request itself was served anonymously;
+      // authenticated responses (which may be for restricted missions even under SITE_ACCESS=public)
+      // stay private for external CDNs while Nginx auth_request can still cache them safely.
+      const isAnon =
+        siteAccess.guestsAllowed() &&
+        !(res.req && res.req.principal && res.req.principal.authenticated);
+      const visibility = isAnon ? "public" : "private";
+      res.setHeader("Cache-Control", `${visibility}, max-age=${maxAgeSec}`);
+    },
+  });
 
   app.use(
     `${ROOT_PATH}/Missions`,
@@ -845,13 +972,44 @@ setups.getBackendSetups(function (setups) {
     },
     middleware.missions(ROOT_PATH),
     express.static(path.join(rootDir, "/Missions"), {
+      etag: true,
       setHeaders: (res) => {
         if (!siteAccess.bypassMissionAccessRestrictions()) {
-          res.set("Cache-Control", "private, no-store");
+          res.setHeader("Cache-Control", "private, no-store");
           res.vary("Cookie, Authorization");
+        } else {
+          const isAnon =
+            siteAccess.guestsAllowed() &&
+            !(res.req && res.req.principal && res.req.principal.authenticated);
+          const visibility = isAnon ? "public" : "private";
+          res.setHeader("Cache-Control", `${visibility}, max-age=300`);
         }
       },
     }),
+  );
+
+  // Lightweight internal auth subrequest endpoint for Nginx auth_request.
+  // Runs MMGIS's exact site, mission-file (including symlinks & shared folder), and
+  // adjacent-server / TiTiler RBAC checks on every request (including cache hits).
+  const { evaluateNginxAuthRequest } = require("../API/permissions/nginxAuth");
+  const { canReadMissionPath } = require("../plugins/core/backend/Config/routes/configs");
+  app.get(
+    `${ROOT_PATH}/_internal/nginx-auth`,
+    nginxAuthLimiter,
+    authorize.public("internal Nginx auth_request; enforces RBAC in handler"),
+    (req, res, next) => {
+      res.setHeader("Cache-Control", "private, no-store");
+      evaluateNginxAuthRequest(req, {
+        rootPath: ROOT_PATH,
+        ensurePrincipal,
+        siteAccess,
+        policy,
+        isAdminPrincipal,
+        canReadMissionPath,
+      })
+        .then((status) => res.sendStatus(status))
+        .catch(next);
+    },
   );
   app.get(s.ROOT_PATH + "/resetPassword", (req, res) => {
     const user = req.proxyAuthenticated ? req.user : req.user || "";

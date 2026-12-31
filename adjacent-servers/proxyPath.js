@@ -17,11 +17,21 @@ function routedPath(originalUrl) {
 }
 
 // Upstream servers never receive the caller's MMGIS token, session cookies or proxy identity headers
-const MMGIS_COOKIES = /^(MMGISSession|MMGISUser)=/;
-const DEFAULT_IDENTITY_HEADERS = ["authorization", "x-mmgis-proxy-secret", "x-sub", "x-groups", "x-session"];
+const MMGIS_COOKIES = /^(MMGISSession|MMGISUser)\s*=/;
+const DEFAULT_IDENTITY_HEADERS = [
+  "authorization",
+  "proxy-authorization",
+  "x-mmgis-proxy-secret",
+  "x-mmgis-internal-auth",
+  "x-mmgis-token",
+  "x-sub",
+  "x-groups",
+  "x-session",
+];
 const identityHeaders = () =>
   new Set([...DEFAULT_IDENTITY_HEADERS, ...require("../plugins/core/auth/Proxy/plugin.js").identityHeaders()]);
 function stripCredentials(proxyReq) {
+  if (proxyReq.headersSent) return;
   for (const h of identityHeaders()) proxyReq.removeHeader(h);
   const cookie = proxyReq.getHeader("cookie");
   if (cookie == null) return;
@@ -33,13 +43,34 @@ function stripCredentials(proxyReq) {
   else proxyReq.removeHeader("cookie");
 }
 
+// Strips credentials from the incoming Express request before http-proxy builds proxyReq,
+// avoiding ERR_HTTP_HEADERS_SENT if the keep-alive agent queues requests under high concurrency.
+function stripRequestCredentials(req) {
+  if (!req || !req.headers) return;
+  for (const h of identityHeaders()) delete req.headers[h];
+  const cookie = req.headers.cookie;
+  if (cookie == null) return;
+  const kept = String(cookie)
+    .split(";")
+    .map((c) => c.trim())
+    .filter((c) => c && !MMGIS_COOKIES.test(c));
+  if (kept.length > 0) req.headers.cookie = kept.join("; ");
+  else delete req.headers.cookie;
+}
+
 // Re-sends a body that bodyParser already read. fixRequestBody sets Content-Length,
 // so a chunked Transfer-Encoding from the caller must go or upstream rejects the request.
 function forwardParsedBody(proxyReq, req) {
+  if (proxyReq.headersSent) return;
   const type = String(proxyReq.getHeader("content-type") || "");
   if (req.readableEnded && req.body && /json|x-www-form-urlencoded|multipart\/form-data/.test(type))
     proxyReq.removeHeader("transfer-encoding");
   fixRequestBody(proxyReq, req);
 }
 
-module.exports = { routedPath, stripCredentials, forwardParsedBody };
+module.exports = {
+  routedPath,
+  stripCredentials,
+  stripRequestCredentials,
+  forwardParsedBody,
+};
