@@ -1064,9 +1064,14 @@ const TimeUITracks = {
         if (searchBar) {
             searchBar.style.display = showSearch ? 'inline-flex' : 'none'
         }
+        if (!showSearch && this._searchQuery) {
+            this._searchQuery = ''
+            const searchInput = document.getElementById('mmgisTracksSearch')
+            if (searchInput) searchInput.value = ''
+        }
 
         const bounds = this._inViewOnly ? this._getMapBounds() : null
-        const q = this._searchQuery.trim().toLowerCase()
+        const q = showSearch ? this._searchQuery.trim().toLowerCase() : ''
 
         this._itemIndex.clear()
         const trackModels = allActive
