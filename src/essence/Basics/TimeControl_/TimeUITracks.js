@@ -1025,7 +1025,10 @@ const TimeUITracks = {
         }
 
         const activeStart = _toMs(ui.removeOffset(ui._startTimestamp))
-        const activeEnd = _toMs(ui.removeOffset(ui._endTimestamp))
+        const activeEnd =
+            ui.play === true
+                ? _toMs(ui.getCurrentTimestamp(true))
+                : _toMs(ui.removeOffset(ui._endTimestamp))
         const isPointMode = ui.modes[ui.modeIndex] === 'Point'
         const span = winEnd - winStart
         const pct = (ts) =>
@@ -1523,7 +1526,10 @@ const TimeUITracks = {
         if (!insp || !this._timeUI) return
         const ui = this._timeUI
         const activeStart = _toMs(ui.removeOffset(ui._startTimestamp))
-        const activeEnd = _toMs(ui.removeOffset(ui._endTimestamp))
+        const activeEnd =
+            ui.play === true
+                ? _toMs(ui.getCurrentTimestamp(true))
+                : _toMs(ui.removeOffset(ui._endTimestamp))
         const winStart = _toMs(ui._timelineStartTimestamp)
         const winEnd = _toMs(ui._timelineEndTimestamp)
         const isPointMode = ui.modes[ui.modeIndex] === 'Point'
