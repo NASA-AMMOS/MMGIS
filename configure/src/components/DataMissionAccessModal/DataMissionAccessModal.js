@@ -390,7 +390,7 @@ export default function DataMissionAccessModal({
         <Button onClick={handleClose} variant="outlined" size="small">
           Cancel
         </Button>
-        {!loadingPermissions && !readOnlyAll && (
+        {!loadingPermissions && !readOnlyAll && modal.entry?.can_edit_missions !== false && (
           <Button
             onClick={handleSave}
             variant="contained"
