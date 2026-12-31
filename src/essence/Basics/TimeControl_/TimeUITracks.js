@@ -654,10 +654,12 @@ const TimeUITracks = {
 
     _indexLoadedLeafletLayers(name, layerObj) {
         const byId = new Map()
+        const byFeatureId = new Map()
+        const byRowIdx = new Map()
         const byName = new Map()
         const leafletGroup = L_?.layers?.layer?.[name]
         if (!leafletGroup || typeof leafletGroup.eachLayer !== 'function') {
-            return { byId, byName }
+            return { byId, byFeatureId, byRowIdx, byName }
         }
         // Reuse the index until the group's sublayers change
         // (the count covers groups that do not fire layeradd/layerremove)
@@ -672,7 +674,7 @@ const TimeUITracks = {
             this._loadedIndexCache.set(name, {
                 group: leafletGroup,
                 count,
-                index: { byId, byName },
+                index: { byId, byFeatureId, byRowIdx, byName },
             })
             leafletGroup.once('layeradd layerremove', () => {
                 if (this._loadedIndexCache.get(name)?.group === leafletGroup)
@@ -684,16 +686,21 @@ const TimeUITracks = {
             const feat = sub?.feature
             if (feat) {
                 const props = feat.properties || {}
+                const entry = { leafletLayer: sub, feature: feat }
+                if (props.feature_id != null)
+                    byFeatureId.set(String(props.feature_id), entry)
+                if (props._?.idx != null)
+                    byRowIdx.set(String(props._.idx), entry)
                 const fid = feat.id ?? props.feature_id ?? props.id
-                if (fid != null) byId.set(String(fid), { leafletLayer: sub, feature: feat })
+                if (fid != null) byId.set(String(fid), entry)
                 const dName = _featureDisplayName(feat, layerObj, idx++)
-                if (dName) byName.set(dName, { leafletLayer: sub, feature: feat })
+                if (dName) byName.set(dName, entry)
             } else if (typeof sub?.eachLayer === 'function') {
                 sub.eachLayer(visit)
             }
         }
         leafletGroup.eachLayer(visit)
-        return { byId, byName }
+        return { byId, byFeatureId, byRowIdx, byName }
     },
 
     _buildTrackData(layerEntry, winStart, winEnd, bounds) {
@@ -720,8 +727,8 @@ const TimeUITracks = {
                     const itemName = f.name || `Feature #${f.id ?? idx + 1}`
                     const match =
                         (f.feature_id != null &&
-                            loaded.byId.get(String(f.feature_id))) ||
-                        (f.id != null && loaded.byId.get(String(f.id))) ||
+                            loaded.byFeatureId.get(String(f.feature_id))) ||
+                        (f.id != null && loaded.byRowIdx.get(String(f.id))) ||
                         loaded.byName.get(itemName) ||
                         null
                     return {
