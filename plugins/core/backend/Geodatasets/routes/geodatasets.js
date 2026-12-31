@@ -2703,7 +2703,7 @@ defineRoute(router, {
       geojson: typeof req.body === "string" ? JSON.parse(req.body) : req.body,
       action: "append",
     };
-    recreate(req, res, next);
+    Promise.resolve(recreate(req, res, next)).catch(next);
   },
 });
 
@@ -2717,7 +2717,7 @@ router.post("/append/:name/:start_end_prop", authorize.anyMission("data.geodatas
     geojson: req.body,
     action: "append",
   };
-  recreate(req, res, next);
+  Promise.resolve(recreate(req, res, next)).catch(next);
 });
 
 router.post("/recreate/:name", authorize.anyMission("data.geodatasets.write", "enforced per geodataset"), function (req, res, next) {
@@ -2730,7 +2730,7 @@ router.post("/recreate/:name", authorize.anyMission("data.geodatasets.write", "e
     geojson: req.body,
     action: "recreate",
   };
-  recreate(req, res, next);
+  Promise.resolve(recreate(req, res, next)).catch(next);
 });
 
 router.post("/recreate/:name/:start_end_prop", authorize.anyMission("data.geodatasets.write", "enforced per geodataset"), function (req, res, next) {
@@ -2743,7 +2743,7 @@ router.post("/recreate/:name/:start_end_prop", authorize.anyMission("data.geodat
     geojson: req.body,
     action: "recreate",
   };
-  recreate(req, res, next);
+  Promise.resolve(recreate(req, res, next)).catch(next);
 });
 
 defineRoute(router, {
