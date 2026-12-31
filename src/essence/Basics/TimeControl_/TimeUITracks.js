@@ -175,6 +175,7 @@ const TimeUITracks = {
     _mapViewportTimer: null,
     _hoverClearTimer: null,
     _windowResizeBound: false,
+    _layerReloadBound: false,
     _lastSummary: null,
     _customHeight: null,
     _itemIndex: new Map(), // key -> { layerName, layerColor, item }
@@ -183,6 +184,7 @@ const TimeUITracks = {
         this._timeUI = timeUI
         this._bindMapViewportSync()
         this._bindWindowResizeClamp()
+        this._bindLayerReloadSync()
     },
 
     _setRemoteCache(key, value) {
@@ -237,6 +239,22 @@ const TimeUITracks = {
                     )
                     if (split) split.style.height = `${maxH}px`
                 }
+            }
+        })
+    },
+
+    _bindLayerReloadSync() {
+        if (this._layerReloadBound || typeof document === 'undefined') return
+        this._layerReloadBound = true
+        document.addEventListener('layersToolLayerDataLoaded', (ev) => {
+            const layerName = ev?.detail?.layerName
+            if (!layerName) return
+            this.invalidateLayer(layerName)
+            if (
+                this._timeUI?.expanded &&
+                this._timeUI?._expandedTab === 'tracks'
+            ) {
+                this.renderThrottled()
             }
         })
     },
@@ -1561,6 +1579,19 @@ const TimeUITracks = {
     setSearchQuery(q) {
         this._searchQuery = q || ''
         this.render()
+    },
+
+    invalidateLayer(layerName) {
+        if (!layerName) return
+        const prefix = `${layerName}|`
+        for (const k of Array.from(this._remoteCache.keys())) {
+            if (k.startsWith(prefix)) this._remoteCache.delete(k)
+        }
+        for (const k of Array.from(this._remoteErrors.keys())) {
+            if (k.startsWith(prefix)) this._remoteErrors.delete(k)
+        }
+        this._localParseCache.delete(layerName)
+        this._loadedIndexCache.delete(layerName)
     },
 
     invalidateCache() {
