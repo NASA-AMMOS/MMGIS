@@ -3,20 +3,21 @@ title: Testing & CI
 slug: contributing/testing
 sidebar:
   order: 5
-description: "Running MMGIS Jest unit tests, Playwright E2E tests, plugin CI suites, and PostGIS test database safety rules."
+description: "Running MMGIS Playwright unit and end-to-end tests, plugin CI suites, and PostGIS test database safety rules."
 ---
 
-MMGIS uses **Jest** for unit tests, **Playwright** for end-to-end and backend API/MCP integration tests, and per-plugin CI scripts for external/core plugin verification.
+MMGIS uses **Playwright** for unit, end-to-end, and backend API/MCP integration tests. Per-plugin CI scripts verify core and external plugins.
 
 ## Test Commands
 
 | Command | What It Runs |
 | --- | --- |
-| `npm test` | Jest unit test suite |
+| `npm test` | All configured Playwright tests |
+| `npm run test:unit` | Playwright unit tests without database or server startup |
 | `npm run test:e2e` | Full Playwright end-to-end suite |
 | `PLAYWRIGHT_TEST_UNIT_ONLY=true npx playwright test <spec>` | Focused Playwright unit/route spec without launching a full browser stack |
 | `npm run test:plugins:ci -- <plugin-path>` | Plugin-specific CI harness (e.g. `plugins/core/auth/Ldap ldaps`) |
-| `NODE_ENV=test npx eslint <files>` | ESLint check (requires `NODE_ENV=test` for `babel-preset-react-app`) |
+| `npx eslint <files>` | ESLint check |
 
 ### Focused MCP Unit Tests
 
