@@ -908,11 +908,21 @@ const TimeUITracks = {
         const s = item.start
         const e = item.end
         if (s == null && e == null) return
-        const pad = item.isPoint ? 1800000 : Math.max(60000, (e - s) * 0.05)
-        const targetStart = new Date(s - pad).toISOString()
-        const targetEnd = new Date(e + pad).toISOString()
+        const isPointMode = ui.modes[ui.modeIndex] === 'Point'
         if (ui.now) ui.toggleTimeNow(false)
-        ui.updateTimes(targetStart, targetEnd, targetEnd)
+        if (isPointMode) {
+            const target =
+                s != null && e != null && !item.isPoint
+                    ? Math.round((s + e) / 2)
+                    : (s ?? e)
+            const targetIso = new Date(target).toISOString()
+            ui.updateTimes(null, targetIso, targetIso)
+        } else {
+            const pad = item.isPoint ? 1800000 : Math.max(60000, (e - s) * 0.05)
+            const targetStart = new Date(s - pad).toISOString()
+            const targetEnd = new Date(e + pad).toISOString()
+            ui.updateTimes(targetStart, targetEnd, targetEnd)
+        }
         ui._remakeTimeSlider(true)
     },
 
