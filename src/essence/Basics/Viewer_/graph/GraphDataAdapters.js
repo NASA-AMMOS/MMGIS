@@ -556,9 +556,16 @@ function getActiveFeatureIdValue(feature, idField) {
     const direct = getProp(feature.properties, idField)
     if (direct != null) return direct
     const deferred = feature.properties?._geodataset?.results
-    if (Array.isArray(deferred)) {
-        for (const row of deferred) {
-            const val = getProp(row, idField)
+    if (Array.isArray(deferred) && deferred.length > 0) {
+        const activeIdx = feature.properties?._?.idx
+        const matched =
+            activeIdx != null
+                ? deferred.find((row) => row?._?.idx === activeIdx)
+                : deferred.length === 1
+                ? deferred[0]
+                : null
+        if (matched) {
+            const val = getProp(matched, idField)
             if (val != null) return val
         }
     }

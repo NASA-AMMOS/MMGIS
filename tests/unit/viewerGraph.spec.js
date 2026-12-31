@@ -1413,10 +1413,13 @@ test.describe('Viewer geodataset feature scope guard', () => {
             id: 's1',
             geometry: { type: 'Point', coordinates: [-118.2, 34.1] },
             properties: {
-                _: { idx: 1 },
+                _: { idx: 2 },
                 _geodataset: {
                     prop: '_.idx',
-                    results: [{ site_id: 'S1', temp: 12.5, sol: 100 }],
+                    results: [
+                        { _: { idx: 1 }, site_id: 'S0', temp: 9.0, sol: 99 },
+                        { _: { idx: 2 }, site_id: 'S1', temp: 12.5, sol: 100 },
+                    ],
                 },
             },
         }
@@ -1426,8 +1429,8 @@ test.describe('Viewer geodataset feature scope guard', () => {
             { activeFeature: deferredFeature, fetchFn: mockFetch }
         )
         expect(requestedUrls).toHaveLength(0)
-        expect(localRes.rows).toHaveLength(1)
-        expect(localRes.rows[0].values.temp).toBe(12.5)
+        expect(localRes.rows).toHaveLength(2)
+        expect(localRes.rows[1].values.temp).toBe(12.5)
 
         const filteredRes = await acquireGraphData(
             {
