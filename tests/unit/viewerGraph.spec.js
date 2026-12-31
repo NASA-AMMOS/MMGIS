@@ -24,6 +24,7 @@ import {
     buildDefaultConfigForType,
 } from '../../src/essence/Basics/Viewer_/graph/GraphBuilder.js'
 import {
+    escapeCsvCell,
     findDatumIndicesByIds,
     getHoveredFeatureIdSet,
     groupAndAggregateRows,
@@ -1347,5 +1348,21 @@ test.describe('Viewer graph map-hover lookup', () => {
         expect(findDatumIndicesByIds(series, new Set())).toEqual([])
         expect(findDatumIndicesByIds(series, new Set(['zzz']))).toEqual([])
         expect(findDatumIndicesByIds(undefined, new Set(['a']))).toEqual([])
+    })
+})
+
+test.describe('Viewer graph CSV export sanitization', () => {
+    test('neutralizes spreadsheet formula prefixes while preserving numeric values', () => {
+        expect(escapeCsvCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)")
+        expect(escapeCsvCell('+CMD|calc!A0')).toBe("'+CMD|calc!A0")
+        expect(escapeCsvCell('-2+3')).toBe("'-2+3")
+        expect(escapeCsvCell('@HYPERLINK("http://x")')).toBe(
+            `"'@HYPERLINK(""http://x"")"`
+        )
+        expect(escapeCsvCell('\t=1+1')).toBe("'\t=1+1")
+        expect(escapeCsvCell(-118.24)).toBe('-118.24')
+        expect(escapeCsvCell('-118.24')).toBe('-118.24')
+        expect(escapeCsvCell('+3.5e2')).toBe('+3.5e2')
+        expect(escapeCsvCell('plain, text')).toBe('"plain, text"')
     })
 })

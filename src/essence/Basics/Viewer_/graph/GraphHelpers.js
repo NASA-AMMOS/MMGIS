@@ -759,3 +759,18 @@ export function defaultResolveMatchIds(params) {
     }
     return ids
 }
+
+const CSV_NUMERIC_LITERAL_RE = /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/
+const CSV_FORMULA_PREFIX_RE = /^(?:[\s\t\r]*[=+\-@]|[\t\r])/
+
+export function escapeCsvCell(value) {
+    if (value == null) return ''
+    const raw = typeof value === 'object' ? JSON.stringify(value) : String(value)
+    const safe =
+        typeof value !== 'number' &&
+        CSV_FORMULA_PREFIX_RE.test(raw) &&
+        !CSV_NUMERIC_LITERAL_RE.test(raw)
+            ? `'${raw}`
+            : raw
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}

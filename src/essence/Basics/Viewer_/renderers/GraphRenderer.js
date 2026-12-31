@@ -14,6 +14,7 @@ import {
 } from '../graph/GraphDataAdapters'
 import defaultGraphRegistry from '../graph/GraphRegistry'
 import {
+    escapeCsvCell,
     findDatumIndicesByIds,
     getGraphThemeColors,
     getHoveredFeatureIdSet,
@@ -367,13 +368,10 @@ function rowsToCsv(rows, config = {}) {
         ...priorityFields.filter((k) => rawKeys.has(k)),
         ...Array.from(rawKeys).filter((k) => !priorityFields.includes(k)),
     ]
-    const escapeCell = (v) => {
-        if (v == null) return ''
-        const s = typeof v === 'object' ? JSON.stringify(v) : String(v)
-        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-    }
-    const header = keys.map(escapeCell).join(',')
-    const lines = flatRows.map((r) => keys.map((k) => escapeCell(r[k])).join(','))
+    const header = keys.map(escapeCsvCell).join(',')
+    const lines = flatRows.map((r) =>
+        keys.map((k) => escapeCsvCell(r[k])).join(',')
+    )
     return [header, ...lines].join('\n')
 }
 
