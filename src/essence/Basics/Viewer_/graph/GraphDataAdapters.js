@@ -912,14 +912,20 @@ export async function acquireGraphData(config = {}, ctx = {}) {
                 return { kind: 'table', rows: [], totalCount: 0 }
             }
             if (!config.idField) {
-                const deferred = ctx.activeFeature.properties?._geodataset?.results
+                const { _geodataset, ...baseProps } =
+                    ctx.activeFeature.properties || {}
+                const deferred = _geodataset?.results
                 const localFeatures =
-                    Array.isArray(deferred) && deferred.length > 0
+                    config.arrayProperty !== '_geodataset.results' &&
+                    Array.isArray(deferred) &&
+                    deferred.length > 0
                         ? deferred.map((props) => ({
                               ...ctx.activeFeature,
                               properties: {
-                                  ...ctx.activeFeature.properties,
-                                  ...(props && typeof props === 'object' ? props : {}),
+                                  ...baseProps,
+                                  ...(props && typeof props === 'object'
+                                      ? props
+                                      : {}),
                               },
                           }))
                         : [ctx.activeFeature]

@@ -1444,5 +1444,17 @@ test.describe('Viewer geodataset feature scope guard', () => {
         expect(requestedUrls).toHaveLength(1)
         expect(requestedUrls[0]).toContain('filters=site_id%2Beq%2Bstring%2BS1')
         expect(filteredRes.rows).toHaveLength(1)
+
+        const arrayPropRes = await acquireGraphData(
+            {
+                source: 'geodataset',
+                geodataset: 'rover_obs',
+                scope: 'feature',
+                arrayProperty: '_geodataset.results',
+            },
+            { activeFeature: deferredFeature, fetchFn: mockFetch }
+        )
+        expect(requestedUrls).toHaveLength(1)
+        expect(arrayPropRes.rows).toHaveLength(2)
     })
 })
