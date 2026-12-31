@@ -551,6 +551,20 @@ export function buildHierarchyFromRows(rows, config = {}) {
     return finalize(root)
 }
 
+function getActiveFeatureIdValue(feature, idField) {
+    if (!feature || !idField) return null
+    const direct = getProp(feature.properties, idField)
+    if (direct != null) return direct
+    const deferred = feature.properties?._geodataset?.results
+    if (Array.isArray(deferred)) {
+        for (const row of deferred) {
+            const val = getProp(row, idField)
+            if (val != null) return val
+        }
+    }
+    return null
+}
+
 /**
  * Builds the query URL for GET /api/geodatasets/get.
  */
@@ -599,7 +613,7 @@ export function buildGeodatasetUrl(config = {}, ctx = {}) {
     }
 
     if (scope === 'feature' && ctx.activeFeature && config.idField) {
-        const idVal = getProp(ctx.activeFeature.properties, config.idField)
+        const idVal = getActiveFeatureIdValue(ctx.activeFeature, config.idField)
         if (idVal != null) {
             const valType = typeof idVal === 'number' ? 'number' : 'string'
             params.set('filters', `${config.idField}+eq+${valType}+${idVal}`)
@@ -891,7 +905,18 @@ export async function acquireGraphData(config = {}, ctx = {}) {
                 return { kind: 'table', rows: [], totalCount: 0 }
             }
             if (!config.idField) {
-                const rawRows = featuresToRows([ctx.activeFeature], config)
+                const deferred = ctx.activeFeature.properties?._geodataset?.results
+                const localFeatures =
+                    Array.isArray(deferred) && deferred.length > 0
+                        ? deferred.map((props) => ({
+                              ...ctx.activeFeature,
+                              properties: {
+                                  ...ctx.activeFeature.properties,
+                                  ...(props && typeof props === 'object' ? props : {}),
+                              },
+                          }))
+                        : [ctx.activeFeature]
+                const rawRows = featuresToRows(localFeatures, config)
                 const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
                 if (config.hierarchyFields) {
                     const root = buildHierarchyFromRows(rows, config)
@@ -899,7 +924,7 @@ export async function acquireGraphData(config = {}, ctx = {}) {
                 }
                 return { kind: 'table', rows, totalCount: rows.length }
             }
-            const idVal = getProp(ctx.activeFeature.properties, config.idField)
+            const idVal = getActiveFeatureIdValue(ctx.activeFeature, config.idField)
             if (idVal == null) {
                 return { kind: 'table', rows: [], totalCount: 0 }
             }

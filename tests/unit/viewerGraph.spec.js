@@ -1401,4 +1401,45 @@ test.describe('Viewer geodataset feature scope guard', () => {
         expect(noIdFieldRes.rows).toHaveLength(1)
         expect(noIdFieldRes.rows[0].values.site_id).toBe('S1')
     })
+
+    test('reads deferred _geodataset.results properties and idField in feature scope', async () => {
+        const requestedUrls = []
+        const mockFetch = async (url) => {
+            requestedUrls.push(url)
+            return { ok: true, json: async () => ({ features: [SAMPLE_FEATURES[0]] }) }
+        }
+        const deferredFeature = {
+            type: 'Feature',
+            id: 's1',
+            geometry: { type: 'Point', coordinates: [-118.2, 34.1] },
+            properties: {
+                _: { idx: 1 },
+                _geodataset: {
+                    prop: '_.idx',
+                    results: [{ site_id: 'S1', temp: 12.5, sol: 100 }],
+                },
+            },
+        }
+
+        const localRes = await acquireGraphData(
+            { source: 'geodataset', geodataset: 'rover_obs', scope: 'feature' },
+            { activeFeature: deferredFeature, fetchFn: mockFetch }
+        )
+        expect(requestedUrls).toHaveLength(0)
+        expect(localRes.rows).toHaveLength(1)
+        expect(localRes.rows[0].values.temp).toBe(12.5)
+
+        const filteredRes = await acquireGraphData(
+            {
+                source: 'geodataset',
+                geodataset: 'rover_obs',
+                scope: 'feature',
+                idField: 'site_id',
+            },
+            { activeFeature: deferredFeature, fetchFn: mockFetch }
+        )
+        expect(requestedUrls).toHaveLength(1)
+        expect(requestedUrls[0]).toContain('filters=site_id%2Beq%2Bstring%2BS1')
+        expect(filteredRes.rows).toHaveLength(1)
+    })
 })
