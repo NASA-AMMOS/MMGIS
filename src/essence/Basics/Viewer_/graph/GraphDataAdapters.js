@@ -886,8 +886,23 @@ export async function acquireGraphData(config = {}, ctx = {}) {
     }
 
     if (source === 'geodataset') {
-        if (scope === 'feature' && !ctx.activeFeature) {
-            return { kind: 'table', rows: [] }
+        if (scope === 'feature') {
+            if (!ctx.activeFeature) {
+                return { kind: 'table', rows: [], totalCount: 0 }
+            }
+            if (!config.idField) {
+                const rawRows = featuresToRows([ctx.activeFeature], config)
+                const rows = applyTemporalFilter(rawRows, config, ctx.timeState)
+                if (config.hierarchyFields) {
+                    const root = buildHierarchyFromRows(rows, config)
+                    return { kind: 'tree', root, rows, totalCount: rows.length }
+                }
+                return { kind: 'table', rows, totalCount: rows.length }
+            }
+            const idVal = getProp(ctx.activeFeature.properties, config.idField)
+            if (idVal == null) {
+                return { kind: 'table', rows: [], totalCount: 0 }
+            }
         }
         if (!fetchFn) {
             throw new Error('fetch is not available for geodataset acquisition')

@@ -1366,3 +1366,37 @@ test.describe('Viewer graph CSV export sanitization', () => {
         expect(escapeCsvCell('plain, text')).toBe('"plain, text"')
     })
 })
+
+test.describe('Viewer geodataset feature scope guard', () => {
+    test('does not fetch full geodataset when feature scope lacks an idField value', async () => {
+        let fetchCalls = 0
+        const mockFetch = async () => {
+            fetchCalls++
+            return { ok: true, json: async () => ({ features: SAMPLE_FEATURES }) }
+        }
+
+        const missingIdRes = await acquireGraphData(
+            {
+                source: 'geodataset',
+                geodataset: 'rover_obs',
+                scope: 'feature',
+                idField: 'missing_key',
+            },
+            { activeFeature: SAMPLE_FEATURES[0], fetchFn: mockFetch }
+        )
+        expect(fetchCalls).toBe(0)
+        expect(missingIdRes.rows).toEqual([])
+
+        const noIdFieldRes = await acquireGraphData(
+            {
+                source: 'geodataset',
+                geodataset: 'rover_obs',
+                scope: 'feature',
+            },
+            { activeFeature: SAMPLE_FEATURES[0], fetchFn: mockFetch }
+        )
+        expect(fetchCalls).toBe(0)
+        expect(noIdFieldRes.rows).toHaveLength(1)
+        expect(noIdFieldRes.rows[0].values.site_id).toBe('S1')
+    })
+})
