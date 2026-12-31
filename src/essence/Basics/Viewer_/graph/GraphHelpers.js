@@ -760,7 +760,7 @@ export function defaultResolveMatchIds(params) {
     return ids
 }
 
-const CSV_NUMERIC_LITERAL_RE = /^[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/
+const CSV_NUMERIC_LITERAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 const CSV_FORMULA_PREFIX_RE = /^(?:[\s\t\r]*[=+\-@]|[\t\r])/
 
 export function escapeCsvCell(value) {

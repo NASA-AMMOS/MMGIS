@@ -1362,6 +1362,8 @@ test.describe('Viewer graph CSV export sanitization', () => {
         expect(escapeCsvCell('\t=1+1')).toBe("'\t=1+1")
         expect(escapeCsvCell(-118.24)).toBe('-118.24')
         expect(escapeCsvCell('-118.24')).toBe('-118.24')
+        expect(escapeCsvCell('-.25')).toBe('-.25')
+        expect(escapeCsvCell('+4.')).toBe('+4.')
         expect(escapeCsvCell('+3.5e2')).toBe('+3.5e2')
         expect(escapeCsvCell('plain, text')).toBe('"plain, text"')
     })
