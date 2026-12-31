@@ -930,10 +930,39 @@ const TimeUITracks = {
         const isPointMode = ui.modes[ui.modeIndex] === 'Point'
         if (ui.now) ui.toggleTimeNow(false)
         if (isPointMode) {
-            const target =
-                s != null && e != null && !item.isPoint
-                    ? Math.round((s + e) / 2)
-                    : (s ?? e)
+            const winStart = _toMs(ui._timelineStartTimestamp)
+            const winEnd = _toMs(ui._timelineEndTimestamp)
+            let target
+            if (s != null && e != null && !item.isPoint) {
+                const visStart =
+                    Number.isFinite(winStart) && winStart <= e
+                        ? Math.max(s, winStart)
+                        : s
+                const visEnd =
+                    Number.isFinite(winEnd) && winEnd >= s
+                        ? Math.min(e, winEnd)
+                        : e
+                target =
+                    visEnd >= visStart
+                        ? Math.round((visStart + visEnd) / 2)
+                        : Math.round((s + e) / 2)
+            } else {
+                target = s ?? e
+            }
+            if (
+                !Number.isFinite(winStart) ||
+                !Number.isFinite(winEnd) ||
+                target <= winStart ||
+                target >= winEnd
+            ) {
+                const halfSpan =
+                    Number.isFinite(winStart) &&
+                    Number.isFinite(winEnd) &&
+                    winEnd > winStart
+                        ? Math.round((winEnd - winStart) / 2)
+                        : 1800000
+                ui._drawTimeLine(target - halfSpan, target + halfSpan)
+            }
             const targetIso = new Date(target).toISOString()
             ui.updateTimes(null, targetIso, targetIso)
         } else {
