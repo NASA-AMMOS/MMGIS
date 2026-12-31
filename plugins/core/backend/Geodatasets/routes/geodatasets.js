@@ -3261,7 +3261,13 @@ async function getTimes(req, res, options) {
     if (total === 0) {
       return res.send({
         status: "success",
-        body: { mode: "features", binning: "overlap", total: 0, times: [], features: [] },
+        body: {
+          mode: maxFeatures === 0 ? "bins" : "features",
+          binning: "overlap",
+          total: 0,
+          times: [],
+          features: [],
+        },
       });
     }
 
