@@ -155,12 +155,22 @@ async function resolveRequest(principal, body) {
   let missionUUIDs = null;
   if (Array.isArray(body.missions)) {
     missionUUIDs = [];
-    const reachable = policy.missionsWith(principal, "mission.view");
+    const viewMissions = policy.missionsWith(principal, "mission.view");
+    const dsWriteMissions = policy.missionsWith(principal, "data.datasets.write");
+    const gdsWriteMissions = policy.missionsWith(principal, "data.geodatasets.write");
+    const hasGlobal = viewMissions == null || dsWriteMissions == null || gdsWriteMissions == null;
+    const reachable = hasGlobal
+      ? null
+      : Array.from(new Set([...viewMissions, ...dsWriteMissions, ...gdsWriteMissions]));
     for (const name of body.missions) {
       const uuid = await missions.uuidForName(name);
-      if (!uuid) throw new TokenError(`Unknown mission '${name}'.`);
-      if (reachable != null && !reachable.includes(uuid))
-        throw new TokenError(`You do not have access to mission '${name}'.`);
+      if (reachable != null) {
+        if (!uuid || !reachable.includes(uuid)) {
+          throw new TokenError(`Unknown or inaccessible mission '${name}'.`);
+        }
+      } else if (!uuid) {
+        throw new TokenError(`Unknown mission '${name}'.`);
+      }
       missionUUIDs.push(uuid);
     }
   }

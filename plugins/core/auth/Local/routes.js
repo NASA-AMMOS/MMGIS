@@ -56,9 +56,14 @@ const SIGNUP_UNAVAILABLE =
 
 // Ends every session of a user, e.g. after their password is reset
 function endSessionsOf(userId) {
-  return sequelize.query(`DELETE FROM "session" WHERE sess->>'uid' = :uid`, {
-    replacements: { uid: String(userId) },
-  });
+  return sequelize
+    .query(`DELETE FROM "session" WHERE sess->>'uid' = :uid`, {
+      replacements: { uid: String(userId) },
+    })
+    .then((res) => {
+      require("../../../../API/permissions/principal").invalidate();
+      return res;
+    });
 }
 
 function isStrongPassword(password) {

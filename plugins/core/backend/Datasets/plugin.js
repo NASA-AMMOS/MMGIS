@@ -1,4 +1,5 @@
 const router = require("./routes/datasets");
+const datasets = require("./models/datasets");
 let setup = {
   //Once the app initializes
   onceInit: (s) => {
@@ -13,7 +14,11 @@ let setup = {
   //Once the server starts
   onceStarted: (s) => {},
   //Once all tables sync
-  onceSynced: (s) => {},
+  onceSynced: (s) => {
+    if (typeof datasets.up === "function") {
+      datasets.up();
+    }
+  },
 };
 
 module.exports = setup;

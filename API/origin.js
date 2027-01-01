@@ -15,14 +15,26 @@ function getFirstHeaderValue(value) {
   return value.split(",")[0].trim();
 }
 
+function isTrustProxyEnabled(value = process.env.TRUST_PROXY) {
+  if (value == null || value === "") return true;
+  const v = String(value).trim().toLowerCase();
+  if (v === "false" || v === "0") return false;
+  return true;
+}
+
 function getRequestHost(request) {
   if (typeof request === "string") return getFirstHeaderValue(request);
 
   const headers = request && request.headers;
   if (!headers) return "";
 
+  const trustProxy =
+    request.app && typeof request.app.get === "function"
+      ? Boolean(request.app.get("trust proxy"))
+      : isTrustProxyEnabled();
+
   return (
-    getFirstHeaderValue(headers["x-forwarded-host"]) ||
+    (trustProxy && getFirstHeaderValue(headers["x-forwarded-host"])) ||
     getFirstHeaderValue(headers.host)
   );
 }
