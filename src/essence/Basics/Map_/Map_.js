@@ -1,3 +1,4 @@
+import { hasVisiblePolygonFill, trackPolygonFill } from './polygonFill'
 import $ from 'jquery'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
@@ -924,6 +925,7 @@ async function makeLayer(
 //Default is onclick show full properties and onhover show 1st property
 Map_.onEachFeatureDefault = onEachFeatureDefault
 function onEachFeatureDefault(feature, layer) {
+    trackPolygonFill(layer, L)
     const pv = L_.getLayersChosenNamePropVal(feature, layer)
 
     layer['useKeyAsName'] = Object.keys(pv)[0]
@@ -1144,28 +1146,11 @@ function clearOnMapClick(event) {
                 if ('getLayers' in layer) {
                     const _layer = layer.getLayers()
                     for (let x in _layer) {
-                        found = checkBounds(_layer[x])
-                        // We should bubble down further for layers that have no fill, as it is possible
-                        // for there to be layers with features under the transparent fill
-                        if (found) {
-                            if (layer.options.fill) {
-                                break
-                            } else {
-                                found = false
-                            }
-                        }
+                        found = isFilledHit(_layer[x], layer)
+                        if (found) break
                     }
                 } else {
-                    found = checkBounds(layer)
-                    if (found) {
-                        // We should bubble down further for layers that have no fill, as it is possible
-                        // for there to be layers with features under the transparent fill
-                        if (layer.options.fill) {
-                            break
-                        } else {
-                            found = false
-                        }
-                    }
+                    found = isFilledHit(layer, layer)
                 }
 
                 if (found) break
@@ -1175,6 +1160,16 @@ function clearOnMapClick(event) {
                 // If a clicked feature is found, break out early because MMGIS can only select
                 // a single feature at a time (i.e. no group select)
                 break
+            }
+
+            // Let clicks through transparent polygons reach features below.
+            function isFilledHit(layer, parent) {
+                if (!checkBounds(layer)) return false
+                const type = layer.feature?.geometry?.type?.toLowerCase()
+                if (type === 'polygon' || type === 'multipolygon') {
+                    return hasVisiblePolygonFill(layer.options || parent.options || {}, !!layer.getElement?.())
+                }
+                return !!parent.options?.fill
             }
 
             function checkBounds(layer) {
