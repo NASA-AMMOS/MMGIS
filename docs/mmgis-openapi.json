@@ -8492,6 +8492,26 @@
                   "maxOutputDim": {
                     "type": "integer",
                     "description": "Maximum output grid dimension (default 400)"
+                  },
+                  "shadowReach": {
+                    "type": "number",
+                    "description": "Extra terrain around the viewport for off-screen shadow casting (kilometers, default 0)"
+                  },
+                  "viewportBounds": {
+                    "type": "string",
+                    "description": "Map view as 'xmin,ymin,xmax,ymax' in the DEM's projection"
+                  },
+                  "mergeDems": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Further DEM paths under /Missions/... to merge with dem"
+                  },
+                  "viewportGeoBounds": {
+                    "type": "string",
+                    "description": "Map view as 'west,south,east,north' in degrees; used with mergeDems when viewportBounds is absent"
                   }
                 },
                 "oneOf": [
@@ -8551,6 +8571,14 @@
                   "dem": {
                     "type": "string",
                     "description": "Mission-relative DEM path under /Missions/..."
+                  },
+                  "mergeDems": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Further DEM paths under /Missions/... to merge with dem"
                   },
                   "lat": {
                     "type": "number",
@@ -8640,6 +8668,14 @@
                   "path": {
                     "type": "string",
                     "description": "Mission-relative DEM path under /Missions/..."
+                  },
+                  "mergeDems": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Further DEM paths under /Missions/... to merge with path"
                   },
                   "lat": {
                     "type": "number",

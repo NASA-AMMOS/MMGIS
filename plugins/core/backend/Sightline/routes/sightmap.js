@@ -10,6 +10,7 @@ const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const { runWithSlot, computeEnv } = require("../../../../../API/computeQueue");
 const computeClient = require("../../../../../API/computeClient");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const validateMergeDems = require("../validateMergeDems");
 const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
 const { canReadMissionPath } = require("../../Config/routes/configs");
 
@@ -82,6 +83,13 @@ router.post(
     return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
   }
 
+  const mergeResult = await validateMergeDems(req.body.mergeDems, (demPath) =>
+    canReadMissionPath(req, demPath)
+  );
+  if (mergeResult.error) {
+    return res.status(mergeResult.status).json({ error: true, message: mergeResult.error });
+  }
+
   const lat = Number(req.body.lat);
   const lng = Number(req.body.lng);
   const height = Number(req.body.height ?? 0);
@@ -104,6 +112,7 @@ router.post(
 
   const payloadObj = {
     dem: pathResult.resolved,
+    mergeDems: mergeResult.resolved,
     lat: lat,
     lng: lng,
     height: height,
@@ -126,6 +135,9 @@ router.post(
   }
   if (req.body.viewportBounds) {
     payloadObj.viewportBounds = String(req.body.viewportBounds);
+  }
+  if (req.body.viewportGeoBounds) {
+    payloadObj.viewportGeoBounds = String(req.body.viewportGeoBounds);
   }
   const payload = JSON.stringify(payloadObj);
 

@@ -13,6 +13,7 @@ const {
 } = require("../../../../../API/computeQueue");
 const computeClient = require("../../../../../API/computeClient");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const validateMergeDems = require("../validateMergeDems");
 const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
 const { canReadMissionPath } = require("../../Config/routes/configs");
 
@@ -22,6 +23,19 @@ const scriptsDir = path.join(__dirname, "..", "scripts");
 function scrubServerPath(msg) {
   if (typeof msg !== "string") return msg;
   return msg.split(resolvedRootDir).join("");
+}
+
+function sendProfile(res, body) {
+  if (body.length < 4096) {
+    try {
+      const parsed = JSON.parse(body.toString("utf8"));
+      if (parsed && parsed.error) {
+        return res.status(400).json({ ...parsed, message: scrubServerPath(parsed.message) });
+      }
+    } catch (_) {}
+  }
+  res.setHeader("Content-Type", "application/json");
+  res.send(body);
 }
 
 router.post(
@@ -44,6 +58,13 @@ router.post(
   }
   if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
     return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
+  }
+
+  const mergeResult = await validateMergeDems(req.body.mergeDems, (demPath) =>
+    canReadMissionPath(req, demPath)
+  );
+  if (mergeResult.error) {
+    return res.status(mergeResult.status).json({ error: true, message: mergeResult.error });
   }
 
   // Validate and cap numeric parameters before DB/RBAC lookups (check finiteness before clamping)
@@ -80,6 +101,7 @@ router.post(
         String(maxRadius),
         String(minSkipRadius),
         String(planetRadius),
+        JSON.stringify(mergeResult.resolved),
       ],
       { timeout: DEFAULT_TIMEOUT_MS, env: computeEnv() },
       function (error, stdout, stderr) {
@@ -89,7 +111,7 @@ router.post(
           logger("error", "horizonprofile failure:", "server", null, error);
           res.status(400).send();
         } else {
-          res.send(stdout);
+          sendProfile(res, stdout);
         }
       }
     );
@@ -116,6 +138,7 @@ router.post(
       "core-sightline:horizonprofile",
       {
         path: pathResult.resolved,
+        mergeDems: mergeResult.resolved,
         lat,
         lng,
         observerHeight,
@@ -128,19 +151,10 @@ router.post(
     )
     .then(({ body, headers }) => {
       if (res.headersSent) return;
-      if (body.length < 4096) {
-        try {
-          const parsed = JSON.parse(body.toString("utf8"));
-          if (parsed && parsed.error) {
-            return res.status(400).send(scrubServerPath(parsed.message) || "Horizon profile error");
-          }
-        } catch (_) {}
-      }
       if (headers && headers["x-compute-cache"]) {
         res.setHeader("X-Compute-Cache", headers["x-compute-cache"]);
       }
-      res.setHeader("Content-Type", "application/json");
-      res.send(body);
+      sendProfile(res, body);
     })
     .catch((err) => {
       if (ac.signal.aborted || (err && err.code === "ABORTED")) return;

@@ -812,7 +812,8 @@ const SightlineTool_Graphs = {
             const fresh = cached && cached.samplingRate === rate &&
                 cached.baseStart === ed.results[0]?.time &&
                 cached.baseCount === ed.results.length &&
-                cached.maxDist === maxDist && cached.minDist === minDist
+                cached.maxDist === maxDist && cached.minDist === minDist &&
+                cached.demKey === SightlineTool.getElementDemKey(eid)
             if (fresh && !force) continue
             if (_visFetchInFlight[eid]) continue
             SightlineTool_Graphs._fetchVisibilityFor(eid, rate, maxDist, minDist)

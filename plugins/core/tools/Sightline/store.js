@@ -48,6 +48,44 @@ export function buildDemsList(vars) {
     return list
 }
 
+// The most DEMs the server merges with one (MAX_MERGE_DEMS in the backend).
+const MAX_MERGE_DEMS = 8
+
+// Other configured DEMs that `demIndex` can be merged with, keyed by their
+// index in buildDemsList. Entries repeating an earlier file are left out.
+export function buildMergeOptions(dems, demIndex) {
+    const primary = dems[demIndex] || dems[0]
+    const seen = new Set(primary ? [primary.path] : [])
+    const others = []
+    dems.forEach((d, i) => {
+        if (seen.has(d.path)) return
+        seen.add(d.path)
+        others.push({ value: String(i), label: d.name })
+    })
+    if (others.length === 0) return []
+    return [
+        { value: 'none', label: 'None' },
+        ...others,
+        ...(others.length > 1 && others.length <= MAX_MERGE_DEMS
+            ? [{ value: 'all', label: 'All DEMs' }]
+            : []),
+    ]
+}
+
+// Resolve an element's DEM and the DEMs merged with it.
+export function getElementDems(vars, el) {
+    const dems = buildDemsList(vars)
+    const demIndex = el?.demIndex != null ? el.demIndex : 0
+    const dem = dems[demIndex] || dems[0] || null
+    const mergeDem = el?.mergeDem || 'none'
+    const merged = buildMergeOptions(dems, demIndex)
+        .map((o) => o.value)
+        .filter((v) => v !== 'none' && v !== 'all')
+        .filter((v) => mergeDem === 'all' || v === mergeDem)
+        .map((v) => dems[v])
+    return { dem, mergeDems: merged }
+}
+
 function makeDefaultElement(id, vars) {
     const color = MULTI_SOURCE_COLORS[id % MULTI_SOURCE_COLORS.length]
     return {
@@ -61,6 +99,8 @@ function makeDefaultElement(id, vars) {
         resolution: 0.25,
         // Selected DEM (index into buildDemsList).
         demIndex: 0,
+        // 'none', 'all', or the index (as a string) of one other DEM.
+        mergeDem: 'none',
         height: vars?.defaultHeight || 0,
         observer: vars?.observers?.[0]?.value || null,
         sourceIndex: 0,

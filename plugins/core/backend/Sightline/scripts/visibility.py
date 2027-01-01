@@ -35,6 +35,9 @@
 # 4. The source is visible when its elevation exceeds both 0 and the local
 #    horizon altitude in its azimuth direction.
 #
+# With mergeDems (further DEMs to merge with dem), step 3 instead marches the
+# merged terrain of merged_terrain.py, out to the full max_radius.
+#
 # I/O
 # ---
 # Reads JSON from stdin, writes a single JSON object to stdout:
@@ -152,24 +155,6 @@ def latLonToPixel(ds, lat, lng):
     return int(px), int(py)
 
 
-def getPixelScale(ds):
-    """Return approximate meters per pixel (average of x and y)."""
-    transform = ds.GetGeoTransform()
-    pixelWidth = abs(transform[1])
-    pixelHeight = abs(transform[5])
-
-    srs = osr.SpatialReference()
-    srs.ImportFromWkt(ds.GetProjection())
-
-    if srs.IsProjected():
-        linear_unit = srs.GetLinearUnits()
-        return ((pixelWidth + pixelHeight) / 2.0) * linear_unit
-    else:
-        mid_lat = transform[3] + (ds.RasterYSize / 2.0) * transform[5]
-        deg2m = 111320.0 * math.cos(math.radians(mid_lat))
-        return ((pixelWidth + pixelHeight) / 2.0) * deg2m
-
-
 def _grid_convergence(ds, obs_px, obs_py):
     """Grid convergence (radians) at the observer for azimuthal projections."""
     srs = osr.SpatialReference()
@@ -201,7 +186,7 @@ def _isNoData(value, noData):
 
 def horizon_angle_for_azimuth(region, local_obs_x, local_obs_y, obs_total,
                               az_deg, convergence, px_scale_x, px_scale_y,
-                              pixel_scale, max_radius_px, min_skip_px,
+                              max_radius_px, max_radius_m, min_skip_radius_m,
                               planet_radius, no_data):
     """Max terrain elevation angle (deg) along a single native-res ray."""
     regionH, regionW = region.shape
@@ -218,9 +203,9 @@ def horizon_angle_for_azimuth(region, local_obs_x, local_obs_y, obs_total,
     use_curvature = planet_radius > 0
     max_el_angle = -90.0
     step_px = 1.0
-    r = max(step_px, min_skip_px) if min_skip_px > 0 else step_px
+    r = max(step_px, min_skip_radius_m / m_per_step)
 
-    while r <= max_radius_px:
+    while r <= max_radius_px and r * m_per_step <= max_radius_m:
         sx = local_obs_x + dx * r
         sy = local_obs_y + dy * r
         ix = int(round(sx))
@@ -298,9 +283,6 @@ def compute_visibility_batch(dem_path, obs_lat, obs_lng, obs_height,
     no_data = band.GetNoDataValue()
 
     obs_px, obs_py = latLonToPixel(ds, obs_lat, obs_lng)
-    pixel_scale = getPixelScale(ds)
-    if pixel_scale <= 0:
-        pixel_scale = 1.0
 
     # Per-axis physical scale (m/pixel) for correct march direction & distance.
     srs = osr.SpatialReference()
@@ -311,12 +293,15 @@ def compute_visibility_batch(dem_path, obs_lat, obs_lng, obs_height,
         px_scale_x = abs(gt[1]) * lu
         px_scale_y = abs(gt[5]) * lu
     else:
-        px_scale_x = abs(gt[1]) * 111320.0 * math.cos(math.radians(obs_lat))
-        px_scale_y = abs(gt[5]) * 111320.0
+        # Kept at least half a pixel away from the poles, where it would be zero
+        cos_lat = max(math.cos(math.radians(obs_lat)),
+                      math.sin(math.radians(abs(gt[5]) / 2.0)))
+        px_scale_x = abs(gt[1]) * math.radians(srs.GetSemiMajor()) * cos_lat
+        px_scale_y = abs(gt[5]) * math.radians(srs.GetSemiMajor())
 
     # Native-resolution window around the observer, bounded by max_radius
     # and a hard memory cap.
-    max_radius_px = max_radius_m / pixel_scale if pixel_scale > 0 else 500
+    max_radius_px = max_radius_m / min(px_scale_x, px_scale_y)
     margin = int(math.ceil(min(max_radius_px, MAX_WINDOW_RADIUS_PX))) + 1
 
     xSize = ds.RasterXSize
@@ -331,8 +316,6 @@ def compute_visibility_batch(dem_path, obs_lat, obs_lng, obs_height,
     convergence = _grid_convergence(ds, obs_px, obs_py)
     # The effective marching radius is limited by the window we read.
     eff_max_radius_px = min(max_radius_px, float(margin))
-    min_skip_px = (min_skip_radius_m / pixel_scale
-                   if (pixel_scale > 0 and min_skip_radius_m > 0) else 0)
 
     region = None
     obs_total = obs_height
@@ -365,7 +348,7 @@ def compute_visibility_batch(dem_path, obs_lat, obs_lng, obs_height,
             horizon_angle = horizon_angle_for_azimuth(
                 region, local_obs_x, local_obs_y, obs_total,
                 az_deg, convergence, px_scale_x, px_scale_y,
-                pixel_scale, eff_max_radius_px, min_skip_px,
+                eff_max_radius_px, max_radius_m, min_skip_radius_m,
                 planet_radius, no_data)
         else:
             horizon_angle = -90.0
@@ -382,11 +365,41 @@ def compute_visibility_batch(dem_path, obs_lat, obs_lng, obs_height,
     return {"results": results}
 
 
+def compute_merged_visibility_batch(dem_paths, obs_lat, obs_lng, obs_height,
+                                    target, times_spice, times_iso,
+                                    obs_ref_frame, obs_body, planet_radius,
+                                    max_radius_m, min_skip_radius_m,
+                                    is_custom, custom_az, custom_el):
+    from merged_terrain import MergedTerrain
+
+    package_dir = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
+    load_kernels(package_dir, obs_body, target, is_custom)
+
+    if is_custom == 'true':
+        azels = [(custom_az, custom_el)] * len(times_spice)
+    else:
+        azels = [get_obs_azel(obs_lng, obs_lat, obs_height, target, t,
+                              obs_ref_frame, obs_body) for t in times_spice]
+
+    terrain = MergedTerrain(dem_paths, obs_lat, obs_lng, max_radius_m)
+    horizon_angles, _ = terrain.horizon(
+        [az for az, _ in azels], obs_height, min_skip_radius_m, planet_radius)
+
+    return {"results": [{
+        "time": t,
+        "az": round(az, 4),
+        "el": round(el, 4),
+        "horizonAngle": round(float(horizon_angle), 4),
+        "visible": bool(el > 0.0 and el > horizon_angle),
+    } for t, (az, el), horizon_angle in zip(times_iso, azels, horizon_angles)]}
+
+
 if __name__ == '__main__':
     try:
         input_data = json.loads(sys.stdin.read())
 
         dem_path = input_data['dem']
+        merge_dems = input_data.get('mergeDems', [])
         obs_lat = float(input_data['lat'])
         obs_lng = float(input_data['lng'])
         obs_height = float(input_data.get('height', 0))
@@ -428,13 +441,18 @@ if __name__ == '__main__':
                 times_iso.append(base_iso + 'Z')
             dt += step_td
 
-        result = compute_visibility_batch(
-            dem_path, obs_lat, obs_lng, obs_height,
+        batch_args = (
+            obs_lat, obs_lng, obs_height,
             target, times_spice, times_iso,
             obs_ref_frame, obs_body, planet_radius,
             max_radius_m, min_skip_radius_m,
             is_custom, custom_az, custom_el,
         )
+        if merge_dems:
+            result = compute_merged_visibility_batch(
+                [dem_path] + merge_dems, *batch_args)
+        else:
+            result = compute_visibility_batch(dem_path, *batch_args)
         print(json.dumps(result))
 
     except Exception:

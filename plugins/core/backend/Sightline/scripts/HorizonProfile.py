@@ -45,7 +45,12 @@
 # distance_m is the distance from the observer to the horizon point (meters).
 #
 # Usage: python HorizonProfile.py <raster_path> <lat> <lng> <observer_height>
-#        <num_azimuths> <max_radius_m>
+#        <num_azimuths> <max_radius_m> <min_skip_radius_m> <planet_radius>
+#        <merge_paths_json>
+#
+# merge_paths_json is an optional JSON array of further DEMs to merge with
+# raster_path (see merged_terrain.py).  The output then also has "warnings",
+# whose DEM indices count raster_path as 0.
 # ============================================================================
 
 import sys
@@ -56,14 +61,12 @@ from osgeo import gdal, osr
 from osgeo.gdalconst import GA_ReadOnly
 from osgeo import __version__ as osgeoversion
 
-try:
-    from urllib.parse import unquote
-except ImportError:
-    from urllib import unquote
-
 gdal.UseExceptions()
 
 NODATA_VALUE = -1100101
+
+# Wider windows around the observer may be read with fewer columns
+MAX_FULL_RES_COLS = 6000
 
 
 def latLonToPixel(ds, lat, lng):
@@ -91,24 +94,6 @@ def latLonToPixel(ds, lat, lng):
         py = 0
 
     return int(px), int(py)
-
-
-def getPixelScale(ds):
-    """Return approximate meters per pixel (average of x and y)."""
-    transform = ds.GetGeoTransform()
-    pixelWidth = abs(transform[1])
-    pixelHeight = abs(transform[5])
-
-    srs = osr.SpatialReference()
-    srs.ImportFromWkt(ds.GetProjection())
-
-    if srs.IsProjected():
-        linear_unit = srs.GetLinearUnits()
-        return ((pixelWidth + pixelHeight) / 2.0) * linear_unit
-    else:
-        mid_lat = transform[3] + (ds.RasterYSize / 2.0) * transform[5]
-        deg2m = 111320.0 * math.cos(math.radians(mid_lat))
-        return ((pixelWidth + pixelHeight) / 2.0) * deg2m
 
 
 def _grid_convergence(ds, obs_px, obs_py):
@@ -141,9 +126,6 @@ def _grid_convergence(ds, obs_px, obs_py):
 def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
                           num_azimuths, max_radius_m,
                           min_skip_radius_m=0, planet_radius=0):
-    pixel_scale = getPixelScale(ds)
-    max_radius_px = max_radius_m / pixel_scale if pixel_scale > 0 else 500
-
     # Per-axis physical scale (m/pixel) for correct march direction & distance.
     # Geographic CRS pixels are non-square: 1° lon < 1° lat at non-zero lat.
     srs = osr.SpatialReference()
@@ -155,35 +137,44 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
         px_scale_y = abs(gt[5]) * lu
     else:
         obs_lat = gt[3] + obs_py * gt[5]
-        px_scale_x = abs(gt[1]) * 111320.0 * math.cos(math.radians(obs_lat))
-        px_scale_y = abs(gt[5]) * 111320.0
+        # Kept at least half a pixel away from the poles, where it would be zero
+        cos_lat = max(math.cos(math.radians(obs_lat)),
+                      math.sin(math.radians(abs(gt[5]) / 2.0)))
+        px_scale_x = abs(gt[1]) * math.radians(srs.GetSemiMajor()) * cos_lat
+        px_scale_y = abs(gt[5]) * math.radians(srs.GetSemiMajor())
 
     xSize = ds.RasterXSize
     ySize = ds.RasterYSize
 
-    margin = int(math.ceil(max_radius_px)) + 1
-    xoff = max(obs_px - margin, 0)
-    yoff = max(obs_py - margin, 0)
-    xend = min(obs_px + margin + 1, xSize)
-    yend = min(obs_py + margin + 1, ySize)
+    if obs_px < 0 or obs_px >= xSize or obs_py < 0 or obs_py >= ySize:
+        return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
+
+    margin_x = int(math.ceil(max_radius_m / px_scale_x)) + 1
+    margin_y = int(math.ceil(max_radius_m / px_scale_y)) + 1
+    xoff = max(obs_px - margin_x, 0)
+    yoff = max(obs_py - margin_y, 0)
+    xend = min(obs_px + margin_x + 1, xSize)
+    yend = min(obs_py + margin_y + 1, ySize)
     regionW = xend - xoff
     regionH = yend - yoff
 
-    if regionW <= 0 or regionH <= 0:
-        return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
+    # Near a pole the window can span every longitude, with columns far closer
+    # together than rows. Read fewer columns then, still no coarser than the rows.
+    cols = min(regionW, max(2 * margin_y + 1, MAX_FULL_RES_COLS))
+    col_step = regionW / cols
+    px_scale_x *= col_step
 
-    region = band.ReadAsArray(xoff, yoff, regionW, regionH)
+    region = band.ReadAsArray(xoff, yoff, regionW, regionH, buf_xsize=cols)
     if region is None:
         return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
 
     noData = band.GetNoDataValue()
-    local_obs_x = obs_px - xoff
+    local_obs_x = (obs_px - xoff + 0.5) / col_step - 0.5
     local_obs_y = obs_py - yoff
+    regionW = cols
 
-    if local_obs_x < 0 or local_obs_x >= regionW or local_obs_y < 0 or local_obs_y >= regionH:
-        return [[i * (360.0 / num_azimuths), 0.0, 0.0] for i in range(num_azimuths)]
-
-    obs_elev_val = region[local_obs_y, local_obs_x]
+    # The observer's own column may not be among the columns read above
+    obs_elev_val = band.ReadAsArray(obs_px, obs_py, 1, 1)[0, 0]
     if noData is not None and _isNoData(obs_elev_val, noData):
         obs_elev = 0.0
     else:
@@ -195,7 +186,6 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
     convergence = _grid_convergence(ds, obs_px, obs_py)
 
     step_px = 1.0
-    min_skip_px = min_skip_radius_m / pixel_scale if (pixel_scale > 0 and min_skip_radius_m > 0) else 0
     use_curvature = planet_radius > 0
     profile = []
 
@@ -215,11 +205,12 @@ def computeHorizonProfile(ds, band, obs_px, obs_py, observer_height,
         dx = raw_dx / step_len
         dy = raw_dy / step_len
         m_per_step = 1.0 / step_len  # physical metres per 1-pixel step
+        min_skip_px = min_skip_radius_m / m_per_step
 
         max_el_angle = -90.0
         max_el_dist = 0.0
         r = max(step_px, min_skip_px) if min_skip_px > 0 else step_px
-        while r <= max_radius_px:
+        while r * m_per_step <= max_radius_m:
             sx = local_obs_x + dx * r
             sy = local_obs_y + dy * r
             ix = int(round(sx))
@@ -280,8 +271,25 @@ def _isNoData(value, noData):
     return abs(value) >= abs(noData / decPlaces) and abs(value) <= abs(noData * decPlaces)
 
 
+def computeMergedHorizonProfile(paths, lat, lng, observer_height, num_azimuths,
+                                max_radius_m, min_skip_radius_m, planet_radius):
+    from merged_terrain import MergedTerrain
+
+    terrain = MergedTerrain(paths, lat, lng, max_radius_m)
+    azimuths = [i * (360.0 / num_azimuths) for i in range(num_azimuths)]
+    elevations, distances = terrain.horizon(
+        azimuths, observer_height, min_skip_radius_m, planet_radius)
+    return {
+        "horizonProfile": [
+            [round(az, 2), round(float(el), 2), round(float(dist), 1)]
+            for az, el, dist in zip(azimuths, elevations, distances)
+        ],
+        "warnings": terrain.height_warnings(),
+    }
+
+
 if __name__ == '__main__':
-    raster_path = unquote(sys.argv[1])
+    raster_path = sys.argv[1]
     lat = float(sys.argv[2])
     lng = float(sys.argv[3])
     observer_height = float(sys.argv[4])
@@ -289,6 +297,18 @@ if __name__ == '__main__':
     max_radius_m = float(sys.argv[6]) if len(sys.argv) > 6 else 5000.0
     min_skip_radius_m = float(sys.argv[7]) if len(sys.argv) > 7 else 0
     planet_radius = float(sys.argv[8]) if len(sys.argv) > 8 else 0
+
+    merge_paths = json.loads(sys.argv[9]) if len(sys.argv) > 9 else []
+
+    if merge_paths:
+        from merged_terrain import TerrainError
+        try:
+            print(json.dumps(computeMergedHorizonProfile(
+                [raster_path] + merge_paths, lat, lng, observer_height,
+                num_azimuths, max_radius_m, min_skip_radius_m, planet_radius)))
+        except TerrainError as e:
+            print(json.dumps({"error": True, "message": str(e)}))
+        sys.exit(0)
 
     ds = gdal.Open(raster_path, GA_ReadOnly)
     if ds is None:

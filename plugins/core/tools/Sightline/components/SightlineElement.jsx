@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import useSightlineStore, { buildSourcesList, buildDemsList, MULTI_SOURCE_COLORS } from '../store'
+import useSightlineStore, { buildSourcesList, buildDemsList, buildMergeOptions, MULTI_SOURCE_COLORS } from '../store'
 import SightlineResults from './SightlineResults'
 import CardLegend, { getDefaultStops } from './CardLegend'
 import SightlineTool from '../SightlineTool'
@@ -100,6 +100,14 @@ export default function SightlineElement({ elmId, onDragStart, onDragOver, onDra
     )
     const demIndex = el?.demIndex != null ? el.demIndex : 0
 
+    const mergeOptions = useMemo(
+        () => buildMergeOptions(demsList, demIndex),
+        [demsList, demIndex]
+    )
+    const mergeDem = mergeOptions.some((o) => o.value === el?.mergeDem)
+        ? el.mergeDem
+        : 'none'
+
     // The selected DEM's native (dataset) resolution in meters-per-pixel,
     // as entered by the admin in the DEM config. null when unspecified.
     const nativeMpp = useMemo(() => {
@@ -125,11 +133,11 @@ export default function SightlineElement({ elmId, onDragStart, onDragOver, onDra
 
     // Effective working resolution (meters-per-pixel) for the current selection
     // and viewport: viewport ground extent / output grid dimension.
-    // el.resolution, nativeMpp and viewportTick are intentional recompute triggers.
+    // el.resolution, mergeDem, nativeMpp and viewportTick are intentional recompute triggers.
     const effectiveMpp = useMemo(
         () => SightlineTool.getEffectiveResolutionMpp(elmId),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [elmId, el?.resolution, nativeMpp, viewportTick]
+        [elmId, el?.resolution, mergeDem, nativeMpp, viewportTick]
     )
 
     const observerOptions = useMemo(
@@ -598,6 +606,22 @@ export default function SightlineElement({ elmId, onDragStart, onDragOver, onDra
                                             <div className="vstEffectiveRes" title="The DEM's native (dataset) ground resolution.">
                                                 Native: {fmtMpp(nativeMpp)}
                                             </div>
+                                        </div>
+                                    )}
+                                    {mergeOptions.length > 0 && (
+                                        <div className="vstOptionRow">
+                                            <Tooltip content="Combines this DEM with others for the sightline map, sweeps, horizon profile and visibility timeline. Where DEMs overlap, the finest one with data is used. Set Shadow Reach so terrain outside the map view can cast shadows into it.">
+                                                <div className="vstOptionLabel" style={{ cursor: 'help' }}>Merge with</div>
+                                            </Tooltip>
+                                            <Select
+                                                value={mergeDem}
+                                                onValueChange={(v) => {
+                                                    handleChange('mergeDem', v)
+                                                    SightlineTool_Graphs.invalidateAndRefetch()
+                                                }}
+                                                options={mergeOptions}
+                                                className="vstSelect"
+                                            />
                                         </div>
                                     )}
                                 </>

@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import math
 import os
 import re
@@ -25,6 +26,7 @@ _UNSAFE_GDAL_EXT_RE = re.compile(r"\.(vrt|xml|json|geojson)($|[?#])", re.IGNOREC
 _UNSAFE_GDAL_XML_RE = re.compile(
     r"<vrtdataset\b|<gdal_wms\b|<gdal_wmts\b|<wcs_gdal\b", re.IGNORECASE
 )
+_MAX_MERGE_DEMS = 8
 
 
 def _is_unsafe_gdal_indirect_file(path_or_url, local_fs_path=None):
@@ -100,6 +102,24 @@ def _validate_dem_path(dem_path):
     return resolved
 
 
+def _validate_merge_dems(payload):
+    merge_dems = payload.get("mergeDems") or []
+    if not isinstance(merge_dems, list) or len(merge_dems) > _MAX_MERGE_DEMS:
+        raise ValueError("Invalid mergeDems")
+    return [_validate_dem_path(p) for p in merge_dems]
+
+
+def _report_terrain_errors(compute):
+    """Return merged-terrain errors as a payload, as the scripts do; raised
+    errors reach the client only as a generic message."""
+    from merged_terrain import TerrainError
+
+    try:
+        return compute()
+    except TerrainError as exc:
+        return {"error": True, "message": str(exc)}
+
+
 def _clear_spice_kernels():
     try:
         import spiceypy
@@ -111,6 +131,7 @@ def _clear_spice_kernels():
 
 def _parse_sightmap_args(payload):
     dem_path = _validate_dem_path(payload["dem"])
+    merge_paths = _validate_merge_dems(payload)
     obs_lat = float(payload["lat"])
     obs_lng = float(payload["lng"])
     obs_height = float(payload.get("height", 0))
@@ -130,6 +151,11 @@ def _parse_sightmap_args(payload):
         shadow_reach = min(shadow_reach, curvature_limit)
 
     vp_raw = payload.get("viewportBounds", None)
+    viewport_is_geographic = bool(
+        merge_paths and not vp_raw and payload.get("viewportGeoBounds")
+    )
+    if viewport_is_geographic:
+        vp_raw = payload["viewportGeoBounds"]
     viewport_bounds = None
     if vp_raw:
         try:
@@ -154,6 +180,8 @@ def _parse_sightmap_args(payload):
         custom_el,
         viewport_bounds,
         shadow_reach,
+        merge_paths,
+        viewport_is_geographic,
     )
 
 
@@ -175,26 +203,32 @@ def handle_sightmap(payload):
         custom_el,
         viewport_bounds,
         shadow_reach,
+        merge_paths,
+        viewport_is_geographic,
     ) = _parse_sightmap_args(payload)
 
     _clear_spice_kernels()
     try:
-        return sm.compute_sightmap(
-            dem_path,
-            obs_lat,
-            obs_lng,
-            obs_height,
-            target,
-            payload["time"],
-            obs_ref_frame,
-            obs_body,
-            planet_radius,
-            max_output_dim,
-            is_custom,
-            custom_az,
-            custom_el,
-            viewport_bounds=viewport_bounds,
-            shadow_reach=shadow_reach,
+        return _report_terrain_errors(
+            lambda: sm.compute_sightmap(
+                dem_path,
+                obs_lat,
+                obs_lng,
+                obs_height,
+                target,
+                payload["time"],
+                obs_ref_frame,
+                obs_body,
+                planet_radius,
+                max_output_dim,
+                is_custom,
+                custom_az,
+                custom_el,
+                viewport_bounds=viewport_bounds,
+                shadow_reach=shadow_reach,
+                merge_paths=merge_paths,
+                viewport_is_geographic=viewport_is_geographic,
+            )
         )
     finally:
         _clear_spice_kernels()
@@ -218,6 +252,8 @@ def handle_sightmap_batch(payload):
         custom_el,
         viewport_bounds,
         shadow_reach,
+        merge_paths,
+        viewport_is_geographic,
     ) = _parse_sightmap_args(payload)
 
     st = str(payload["startTime"]).replace("Z", "+00:00")
@@ -265,23 +301,29 @@ def handle_sightmap_batch(payload):
         _clear_spice_kernels()
         try:
             with contextlib.redirect_stdout(stream):
-                sm.compute_sightmap_batch(
-                    dem_path,
-                    obs_lat,
-                    obs_lng,
-                    obs_height,
-                    target,
-                    times,
-                    obs_ref_frame,
-                    obs_body,
-                    planet_radius,
-                    max_output_dim,
-                    is_custom,
-                    custom_az,
-                    custom_el,
-                    viewport_bounds=viewport_bounds,
-                    shadow_reach=shadow_reach,
+                error = _report_terrain_errors(
+                    lambda: sm.compute_sightmap_batch(
+                        dem_path,
+                        obs_lat,
+                        obs_lng,
+                        obs_height,
+                        target,
+                        times,
+                        obs_ref_frame,
+                        obs_body,
+                        planet_radius,
+                        max_output_dim,
+                        is_custom,
+                        custom_az,
+                        custom_el,
+                        viewport_bounds=viewport_bounds,
+                        shadow_reach=shadow_reach,
+                        merge_paths=merge_paths,
+                        viewport_is_geographic=viewport_is_geographic,
+                    )
                 )
+            if error is not None:
+                line_q.put(json.dumps(error) + "\n")
             if stream._buf:
                 line_q.put(stream._buf + "\n")
         except BrokenPipeError:
@@ -331,25 +373,32 @@ def handle_visibility(payload):
         dt += step_td
 
     dem_path = _validate_dem_path(payload["dem"])
+    merge_paths = _validate_merge_dems(payload)
+    args = (
+        float(payload["lat"]),
+        float(payload["lng"]),
+        float(payload.get("height", 0)),
+        payload["target"],
+        times_spice,
+        times_iso,
+        payload.get("obsRefFrame", "IAU_MOON"),
+        payload.get("obsBody", "MOON"),
+        float(payload.get("planetRadius", 0)),
+        float(payload.get("maxRadius", 500000)),
+        float(payload.get("minSkipRadius", 0)),
+        payload.get("isCustom", "false"),
+        float(payload.get("customAz", 0)),
+        float(payload.get("customEl", 0)),
+    )
     _clear_spice_kernels()
     try:
-        return vis.compute_visibility_batch(
-            dem_path,
-            float(payload["lat"]),
-            float(payload["lng"]),
-            float(payload.get("height", 0)),
-            payload["target"],
-            times_spice,
-            times_iso,
-            payload.get("obsRefFrame", "IAU_MOON"),
-            payload.get("obsBody", "MOON"),
-            float(payload.get("planetRadius", 0)),
-            float(payload.get("maxRadius", 500000)),
-            float(payload.get("minSkipRadius", 0)),
-            payload.get("isCustom", "false"),
-            float(payload.get("customAz", 0)),
-            float(payload.get("customEl", 0)),
-        )
+        if merge_paths:
+            return _report_terrain_errors(
+                lambda: vis.compute_merged_visibility_batch(
+                    [dem_path] + merge_paths, *args
+                )
+            )
+        return vis.compute_visibility_batch(dem_path, *args)
     finally:
         _clear_spice_kernels()
 
@@ -360,22 +409,29 @@ def handle_horizonprofile(payload):
     import HorizonProfile as hp
 
     dem_path = _validate_dem_path(payload["path"])
-    ds = gdal.Open(dem_path, GA_ReadOnly)
-    if ds is None:
-        raise ValueError("Could not open raster")
-    band = ds.GetRasterBand(1)
-    obs_px, obs_py = hp.latLonToPixel(ds, float(payload["lat"]), float(payload["lng"]))
-    profile = hp.computeHorizonProfile(
-        ds,
-        band,
-        obs_px,
-        obs_py,
+    merge_paths = _validate_merge_dems(payload)
+    lat = float(payload["lat"])
+    lng = float(payload["lng"])
+    args = (
         float(payload.get("observerHeight", 0)),
         int(payload.get("numAzimuths", 360)),
         float(payload.get("maxRadius", 5000)),
         float(payload.get("minSkipRadius", 0)),
         float(payload.get("planetRadius", 0)),
     )
+    if merge_paths:
+        return _report_terrain_errors(
+            lambda: hp.computeMergedHorizonProfile(
+                [dem_path] + merge_paths, lat, lng, *args
+            )
+        )
+
+    ds = gdal.Open(dem_path, GA_ReadOnly)
+    if ds is None:
+        raise ValueError("Could not open raster")
+    band = ds.GetRasterBand(1)
+    obs_px, obs_py = hp.latLonToPixel(ds, lat, lng)
+    profile = hp.computeHorizonProfile(ds, band, obs_px, obs_py, *args)
     return {"horizonProfile": profile}
 
 

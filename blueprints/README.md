@@ -27,7 +27,7 @@ The **Reference Mission** system supports multiple variants. Each variant is a s
 | Variant Key | Mission Name | Body | Projection | Description |
 |-------------|-------------|------|------------|-------------|
 | `default` | Reference-Mission | Earth | EPSG:3857 (Web Mercator) | Full-featured demo with 20+ layers and 14 tools |
-| `Lunar-SouthPole` | Reference-Mission-Lunar-SouthPole | Moon | IAU2000:30120 (South Polar Stereographic) | Lunar south pole mission with basemap tiles |
+| `Lunar-SouthPole` | Reference-Mission-Lunar-SouthPole | Moon | IAU2000:30120 (South Polar Stereographic) | Lunar south pole mission with basemap tiles and nested Haworth DEMs (400 m, 10 m, 1 m) for Sightline |
 
 ### Creating a Reference Mission
 
