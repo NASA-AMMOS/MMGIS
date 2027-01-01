@@ -36,17 +36,13 @@ test.describe('initial mission view', () => {
     })
 })
 
-test('reuses saved views with the same defaults as the map', () => {
-    for (const [view, expected] of [
-        [[0, 0], [0, 0, 0]],
-        [[null, '', '9'], [0, 0, '9']],
-        [['1', 2, 3, 4], ['1', 2, 3, 4]],
-    ]) {
+test('layer edits and rollbacks preserve the saved view and unset home zoom', () => {
+    for (const view of [[0, 0], [null, '', '9'], [1, 2, null], [1, 2, '']]) {
         const config = { msv: { view: [...view] }, layers: [], tools: [] }
-        const restored = validate.normalizeStoredView(config)
-        expect(restored.msv.view).toEqual(expected)
-        expect(validate(restored).valid).toBe(true)
+        expect(validate(config, { storedView: true }).valid).toBe(true)
         expect(config.msv.view).toEqual(view)
+        expect(validate(config).valid).toBe(false)
     }
-    expect(validate.normalizeStoredView({ msv: {} })).toEqual({ msv: {} })
+    const missing = { msv: {}, layers: [], tools: [] }
+    expect(validate(missing, { storedView: true }).valid).toBe(false)
 })

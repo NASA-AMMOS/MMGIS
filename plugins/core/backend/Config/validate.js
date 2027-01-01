@@ -67,11 +67,11 @@ const defaultsTypeOf = (type, registry = layerTypeRegistry()) => {
   return CHECKED_LAYER_TYPES.includes(parent) ? parent : type;
 };
 
-const validate = (config) => {
+const validate = (config, { storedView = false } = {}) => {
   let errs = [];
 
   if (config) {
-    errs = errs.concat(validateStructure(config));
+    errs = errs.concat(validateStructure(config, storedView));
 
     if (Array.isArray(config.layers)) {
       errs = errs.concat(validateLayers(config));
@@ -86,7 +86,7 @@ const validate = (config) => {
     };
 };
 
-const validateStructure = (config) => {
+const validateStructure = (config, storedView) => {
   const errs = [];
   if (config == null) errs.push(err(`Configuration is missing.`));
   if (config.msv == null)
@@ -97,7 +97,9 @@ const validateStructure = (config) => {
     );
   else if (!Array.isArray(config.msv.view))
     errs.push(err("Initial view is required.", ["msv.view"]));
-  else {
+  // Layer edits and rollbacks reuse the exact saved array. An absent zoom
+  // and an explicit zero have different meanings when returning home.
+  else if (!storedView) {
     // Mirror Configure's required fields without rejecting zero or numeric strings.
     const view = config.msv.view;
     ["latitude", "longitude", "zoom level"].forEach((field, index) => {
@@ -512,14 +514,3 @@ module.exports = validate;
 // registry on disk, so both resolvers take one.
 module.exports.checkedTypeOf = checkedTypeOf;
 module.exports.defaultsTypeOf = defaultsTypeOf;
-
-// Match the map's defaults when reusing a saved view for a layer edit or rollback.
-// Direct configuration submissions must still supply all three coordinates.
-module.exports.normalizeStoredView = function (config) {
-  if (!Array.isArray(config?.msv?.view)) return config;
-  const view = config.msv.view.slice();
-  for (let i = 0; i < 3; i++) {
-    if (view[i] == null || view[i] === "") view[i] = 0;
-  }
-  return { ...config, msv: { ...config.msv, view } };
-};
