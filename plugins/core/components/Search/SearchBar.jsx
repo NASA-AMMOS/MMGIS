@@ -6,6 +6,7 @@ import IconButton from '@design/components/IconButton/IconButton'
 import Switch from '@design/components/Switch/Switch'
 import Tooltip from '@design/components/Tooltip/Tooltip'
 
+import { getDefaultSearchLayer } from './defaultSearchLayer'
 import calls from '@pre/calls'
 import Filtering from '@basics/Layers_/Filtering/Filtering'
 import GeodatasetFilterer from '@basics/Layers_/Filtering/GeodatasetFilterer'
@@ -433,10 +434,7 @@ function SearchBar({ componentVars }) {
             setGeodatasetLayers(geoLayers)
             setVectorLayers(vecLayers)
 
-            // Default selected layer for regular mode
-            const defaultLayer =
-                vecLayers.find((vl) => L_.layers.on[vl.value] === true) ||
-                vecLayers[0] || null
+            const defaultLayer = getDefaultSearchLayer(vecLayers, L_.layers)
             if (defaultLayer) {
                 setSelectedLayer(defaultLayer.value)
             }

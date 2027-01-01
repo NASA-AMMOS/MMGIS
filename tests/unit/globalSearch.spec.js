@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { getDefaultSearchLayer } from '../../plugins/core/components/Search/defaultSearchLayer'
 
 /**
  * Global Feature Search — Unit Tests
@@ -235,5 +236,30 @@ test.describe('createGroupRow', () => {
         expect(row).toHaveProperty('id')
         expect(row.isGroup).toBe(true)
         expect(row.op).toBe('AND')
+    })
+})
+
+test.describe('default search layer', () => {
+    const local = { value: 'local' }
+    const remote = { value: 'remote' }
+    const data = {
+        local: { url: 'large.geojson' },
+        remote: { url: 'geodatasets:places' },
+    }
+
+    test('does not select a hidden local layer at startup', () => {
+        const layers = { data, on: { local: false } }
+        expect(getDefaultSearchLayer([local], layers)).toBeNull()
+        expect(getDefaultSearchLayer([], layers)).toBeNull()
+    })
+
+    test('prefers a visible layer over the first candidate', () => {
+        const layers = { data, on: { local: true, remote: false } }
+        expect(getDefaultSearchLayer([remote, local], layers)).toBe(local)
+    })
+
+    test('keeps a server-side default without displaying the layer', () => {
+        const layers = { data, on: { remote: false } }
+        expect(getDefaultSearchLayer([remote], layers)).toBe(remote)
     })
 })
