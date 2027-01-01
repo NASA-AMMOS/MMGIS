@@ -580,7 +580,7 @@ var InfoTool = {
                         [
                             `<li class="${type}" style="margin-left: ${depth * depthMultiplier}px;" depth=${depth}>`,
                                 '<div>',
-                                    `${keys[i]}`,
+                                    `${F_.escapeHtml(keys[i])}`,
                                 '</div>',
                                 '<div>',
                                 '</div>',
@@ -602,12 +602,12 @@ var InfoTool = {
                         [
                             `<li class="${type}"  style="margin-left: ${depth * depthMultiplier}px;" depth=${depth}>`,
                                 '<div>',
-                                    `${keys[i]}:`,
+                                    `${F_.escapeHtml(keys[i])}:`,
                                 '</div>',
                                 '<div>',
                                     F_.isValidUrl(node[keys[i]]) ?
-                                        `<a href="${node[keys[i]]}" target="_blank">${node[keys[i]]}</a><i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 2px;'></i>`
-                                        : node[keys[i]],
+                                        `<a href="${F_.escapeHtml(node[keys[i]])}" target="_blank" rel="noopener noreferrer">${F_.escapeHtml(node[keys[i]])}</a><i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 2px;'></i>`
+                                        : F_.escapeHtml(node[keys[i]]),
                                 '</div>',
                             '</li>'
                         ].join('\n'))

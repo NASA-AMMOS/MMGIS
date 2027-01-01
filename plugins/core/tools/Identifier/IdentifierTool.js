@@ -704,14 +704,14 @@ var IdentifierTool = {
                                             ) {
                                                 htmlValues +=
                                                     '<div style="display: flex; justify-content: space-between;"><div style="margin-right: 15px; color: var(--color-a5); font-size: 12px;">' +
-                                                    value[v][0] +
+                                                    F_.escapeHtml(value[v][0]) +
                                                     '</div><div style="color: var(--color-a6); font-size: 14px;">' +
-                                                    valueParsed +
+                                                    F_.escapeHtml(valueParsed) +
                                                     '</div></div>'
                                             } else {
                                                 htmlValues +=
                                                     '<div style="display: flex; justify-content: space-between;"><div style="color: var(--color-a6); font-size: 16px;">' +
-                                                    valueParsed +
+                                                    F_.escapeHtml(valueParsed) +
                                                     '</div></div>'
                                             }
                                             cnt++

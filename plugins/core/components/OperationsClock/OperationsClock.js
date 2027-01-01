@@ -22,6 +22,14 @@ import { TempusDominus, Namespace, DateTime } from '@eonasdan/tempus-dominus'
 import '@eonasdan/tempus-dominus/dist/css/tempus-dominus.css'
 import './OperationsClock.css'
 
+const escapeText = (str) =>
+    String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+
 const OperationsClock = {
     // Component state
     state: {
@@ -594,8 +602,8 @@ const OperationsClock = {
         const futureButtons = []
 
         // Get unit labels for -1 and +1
-        const pastUnitLabel = this.config.pastUnit || 'day'
-        const forecastUnitLabel = this.config.futureUnit || 'day'
+        const pastUnitLabel = escapeText(this.config.pastUnit || 'day')
+        const forecastUnitLabel = escapeText(this.config.futureUnit || 'day')
 
         // Generate past interval buttons
         for (let i = this.config.pastInterval; i > 0; i--) {
@@ -653,8 +661,8 @@ const OperationsClock = {
         const futureOptions = []
 
         // Get unit labels
-        const pastUnitLabel = this.config.pastUnit || 'day'
-        const forecastUnitLabel = this.config.futureUnit || 'day'
+        const pastUnitLabel = escapeText(this.config.pastUnit || 'day')
+        const forecastUnitLabel = escapeText(this.config.futureUnit || 'day')
 
         // Placeholder shown on the inactive dropdown
         const placeholderOption = '<option value="none" hidden>—</option>'
