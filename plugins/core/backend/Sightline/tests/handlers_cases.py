@@ -56,6 +56,9 @@ shutil.copy(vrt, disguised)
 outside = os.path.join(root, 'outside.tif')
 shutil.copy(fine, outside)
 
+in_degrees = os.path.join(missions, 'degrees.tif')
+gdal.Warp(in_degrees, coarse, format='COG', dstSRS='+proj=longlat +R=%f +no_defs' % R)
+
 place = {'lat': 10.0, 'lng': 20.0, 'planetRadius': R}
 source = {'target': 'SUN', 'obsBody': 'MARS', 'obsRefFrame': 'IAU_MARS',
           'isCustom': 'true', 'customAz': 90, 'customEl': 3}
@@ -116,6 +119,11 @@ for op, payload in REQUESTS.items():
         cases['degrees'] = {**{k: v for k, v in payload.items()
                                if k != 'viewportBounds'},
                             **degrees, 'mergeDems': [coarse]}
+    main = 'path' if op == 'horizonprofile' else 'dem'
+    in_deg = {**{k: v for k, v in payload.items() if k != 'viewportBounds'},
+              main: in_degrees}
+    cases['singleInDegrees'] = in_deg
+    cases['mergedInDegrees'] = {**in_deg, 'mergeDems': [fine]}
     far = ({'viewportBounds': '900000,900000,910000,910000'}
            if op.startswith('sightmap') else {'lat': -60.0})
     cases['noData'] = {**payload, 'mergeDems': [coarse], **far}
