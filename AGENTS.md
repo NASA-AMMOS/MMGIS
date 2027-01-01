@@ -70,7 +70,7 @@ MMGIS/
 ├── blueprints/           # Mission templates and variants (see blueprints/README.md)
 ├── docs/                 # Jekyll documentation site (docs/pages/)
 ├── Missions/             # Mission data storage
-├── adjacent-servers/     # TiTiler, STAC, TiPG, Veloserver proxy configs
+├── adjacent-servers/     # TiTiler, STAC, Veloserver proxy configs
 ├── views/                # Pug templates (login, admin, error pages)
 ├── private/              # Private API scripts (Python GDAL)
 ├── spice/                # SPICE kernel management

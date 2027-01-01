@@ -7,7 +7,7 @@ sidebar:
 description: "Upgrade guide for migrating an MMGIS v3 deployment to v4.0: adding proxied adjacent geospatial servers and upgrading PostgreSQL/PostGIS."
 ---
 
-MMGIS **v4.0** introduces proxied adjacent geospatial services (`stac-fastapi`, `tipg`, `titiler`, `titiler-pgstac`) and updated Python and PostgreSQL/PostGIS requirements for deployments upgrading from v3.x.
+MMGIS **v4.0** introduces proxied adjacent geospatial services (`stac-fastapi`, `titiler`, `titiler-pgstac`) and updated Python and PostgreSQL/PostGIS requirements for deployments upgrading from v3.x.
 
 :::caution[Back up your database before upgrading]
 Always take a full snapshot or `pg_dump` backup before upgrading PostgreSQL or applying major release changes.
@@ -18,14 +18,12 @@ Always take a full snapshot or `pg_dump` backup before upgrading PostgreSQL or a
 Version 3.x.x => 4.0.0 adds support for the following adjacent services:
 
 - stac-fastapi - [https://github.com/stac-utils/stac-fastapi](https://github.com/stac-utils/stac-fastapi)
-- tipg - [https://github.com/developmentseed/tipg](https://github.com/developmentseed/tipg)
 - titiler - [https://github.com/developmentseed/titiler](https://github.com/developmentseed/titiler)
 - titiler-pgstac - [https://github.com/stac-utils/titiler-pgstac](https://github.com/stac-utils/titiler-pgstac)
 
 All adjacent services are proxied through MMGIS and endpoints that perform writes are locked behind MMGIS' authentication.
 
 - https://{mmgis-domain}/stac
-- https://{mmgis-domain}/tipg
 - https://{mmgis-domain}/titiler
 - https://{mmgis-domain}/titilerpgstac
 
@@ -45,7 +43,6 @@ All adjacent services are proxied through MMGIS and endpoints that perform write
 #### Without Docker
 
 1. Copy `/adjacent-servers/stac/.env.example` to `/adjacent-servers/stac/.env` and fill out the `POSTGRES_*` environment variables.
-1. Copy `/adjacent-servers/tipg/.env.example` to `/adjacent-servers/tipg/.env` and fill out the `POSTGRES_*` environment variables.
 1. Copy `/adjacent-servers/titiler/.env.example` to `/adjacent-servers/titiler/.env`.
 1. Copy `/adjacent-servers/titiler-pgstac/.env.example` to `/adjacent-servers/titiler-pgstac/.env` and fill out the `PGUSER`, `PGPASSWORD`, `PGHOST`, and `PGPORT` environment variables.
 1. Make sure your system `PROJ_LIB` environment variable is pointed to the installation of proj within the python version in use. For example, my local machine's installation is located at `.../Programs/Python/Python312/Lib/site-packages/pyproj/proj_dir/share/proj`.

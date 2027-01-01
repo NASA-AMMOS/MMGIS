@@ -116,18 +116,6 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
     );
   }
 
-  //// Tipg
-  if (process.env.WITH_TIPG === "true") {
-    const tipgTarget = `http://${isDocker ? "tipg" : "localhost"}:${
-      process.env.TIPG_PORT || 8882
-    }`;
-    app.use(
-      `${process.env.ROOT_PATH || ""}/tipg`,
-      ensureUserForAdjacentServers("tipg"),
-      createStreamingOrRewriteProxy("tipg", "tipg", tipgTarget)
-    );
-  }
-
   //// TiTiler
   if (process.env.WITH_TITILER === "true") {
     const titilerTarget = `http://${isDocker ? "titiler" : "localhost"}:${

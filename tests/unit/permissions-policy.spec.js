@@ -456,7 +456,7 @@ test.describe('adjacent servers', () => {
   const { canUseAdjacentServer } = policy;
   const editor = user([['layer_editor', `mission:${M1}`]]);
   const admin = user([['superadmin', 'global']]);
-  const SERVERS = ['stac', 'titiler-pgstac', 'tipg', 'titiler', 'veloserver', 'custom'];
+  const SERVERS = ['stac', 'titiler-pgstac', 'titiler', 'veloserver', 'custom'];
 
   test('session reads, and session writes to servers without a data capability, are left to the site gate', () => {
     for (const server of SERVERS) {
@@ -478,9 +478,9 @@ test.describe('adjacent servers', () => {
     expect(canUseAdjacentServer(editor, 'DELETE', 'stac', '/search')).toBe(false);
   });
 
-  test('session writes to STAC and TiPg need the data write capability', () => {
+  test('session writes to STAC servers need the data write capability', () => {
     const dataAdmin = user([['data_admin', 'global']]);
-    for (const [server, ok] of [['stac', true], ['titiler-pgstac', true], ['tipg', true]])
+    for (const [server, ok] of [['stac', true], ['titiler-pgstac', true]])
       for (const method of ['POST', 'DELETE']) {
         expect(canUseAdjacentServer(editor, method, server)).toBe(false);
         expect(canUseAdjacentServer(admin, method, server)).toBe(true);
@@ -497,13 +497,6 @@ test.describe('adjacent servers', () => {
       for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) expect(canUseAdjacentServer(read, method, server)).toBe(false);
       expect(canUseAdjacentServer(withToken(admin, {}), 'DELETE', server)).toBe(true);
     }
-  });
-
-  test('TiPG needs the geodataset capabilities, not the STAC ones', () => {
-    expect(canUseAdjacentServer(withToken(admin, { scopes: ['data.stac.read'] }), 'GET', 'tipg')).toBe(false);
-    expect(canUseAdjacentServer(withToken(admin, { scopes: ['data.geodatasets.read'] }), 'GET', 'tipg')).toBe(true);
-    expect(canUseAdjacentServer(withToken(admin, { scopes: ['data.geodatasets.read'] }), 'POST', 'tipg')).toBe(false);
-    expect(canUseAdjacentServer(withToken(admin, { scopes: ['data.geodatasets.write'] }), 'POST', 'tipg')).toBe(true);
   });
 
   test('other servers read with site.view and write only with unrestricted tokens', () => {
