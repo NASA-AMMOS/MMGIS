@@ -82,7 +82,8 @@ function _availabilitySourceOf(layerObj) {
  * type owns knowing what to ask and whom.
  *
  * @param {object} layerObj
- * @param {{startTime: string, endTime: string, bins: number}} ctx
+ * @param {{startTime: string, endTime: string, bins: number, overlap?: boolean}} ctx
+ *   `overlap`: a STAC item that only overlaps the window counts too
  * @returns {Promise<Array<{t: string, total?: number}>>}
  */
 export function availability(layerObj, ctx) {
@@ -93,16 +94,18 @@ export function availability(layerObj, ctx) {
         starttime: ctx.startTime,
         endtime: ctx.endTime,
     }
-    if (source.stacCollection != null)
+    if (source.stacCollection != null) {
         params.stacCollection = source.stacCollection
-    else params.path = source.path
+        if (ctx.overlap === true) params.overlap = 'true'
+    } else params.path = source.path
 
     if (source.externalBaseUrl != null)
         return fetch(
             `${source.externalBaseUrl}/api/utils/queryTilesetTimes?` +
                 `stacCollection=${encodeURIComponent(source.stacCollection)}&` +
                 `starttime=${encodeURIComponent(params.starttime)}&` +
-                `endtime=${encodeURIComponent(params.endtime)}`
+                `endtime=${encodeURIComponent(params.endtime)}` +
+                (params.overlap ? '&overlap=true' : '')
         )
             .then((response) => {
                 if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -110,14 +113,18 @@ export function availability(layerObj, ctx) {
             })
             .then((data) => data?.body?.times || [])
 
-    return new Promise((resolve) => {
+    // A failed request rejects rather than answering "no times", so a
+    // caller can tell an outage or a rate limit from a layer with no data
+    return new Promise((resolve, reject) => {
         calls.api(
             'query_tileset_times',
             params,
             (data) => resolve(data?.body?.times || []),
             (err) => {
                 console.warn('Failed to query tileset times:', err)
-                resolve([])
+                reject(
+                    new Error(err?.message || 'Failed to query tileset times')
+                )
             }
         )
     })

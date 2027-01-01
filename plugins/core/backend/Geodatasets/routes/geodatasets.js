@@ -3283,6 +3283,242 @@ defineRoute(router, {
   },
 });
 
+const MAX_TIME_BINS = 240;
+async function getTimes(req, res, options) {
+  const layer = (options && options.layer) || req.query.layer;
+  if (!layer || typeof layer !== "string") {
+    return res.send({
+      status: "failure",
+      message: "Missing required 'layer' parameter.",
+    });
+  }
+
+  const rawStart = req.query.starttime;
+  const rawEnd = req.query.endtime;
+  // Epoch milliseconds or a date string; exactly four digits ("2024") is a year, not milliseconds
+  const parseTs = (v) => {
+    if (v == null || v === "") return NaN;
+    const str = String(v).trim();
+    const asNum = Number(str);
+    if (Number.isFinite(asNum) && !/^\d{4}$/.test(str)) return asNum;
+    const parsed = new Date(str).getTime();
+    return Number.isFinite(parsed) ? parsed : NaN;
+  };
+
+  const start_time = parseTs(rawStart);
+  const end_time = parseTs(rawEnd);
+  if (
+    !Number.isFinite(start_time) ||
+    !Number.isFinite(end_time) ||
+    Math.abs(start_time) > Number.MAX_SAFE_INTEGER ||
+    Math.abs(end_time) > Number.MAX_SAFE_INTEGER ||
+    start_time > end_time
+  ) {
+    return res.send({
+      status: "failure",
+      message: "Missing or malformed 'starttime' / 'endtime' parameters.",
+    });
+  }
+
+  const parsedBins = parseInt(req.query.bins, 10);
+  const bins = Number.isFinite(parsedBins)
+    ? Math.min(Math.max(parsedBins, 8), MAX_TIME_BINS)
+    : 60;
+
+  const parsedMax = parseInt(req.query.maxFeatures, 10);
+  const maxFeatures = Number.isFinite(parsedMax)
+    ? Math.min(Math.max(parsedMax, 0), 500)
+    : 200;
+
+  const hasBounds =
+    req.query.minx != null &&
+    req.query.miny != null &&
+    req.query.maxx != null &&
+    req.query.maxy != null;
+  let minx, miny, maxx, maxy;
+  if (hasBounds) {
+    minx = parseFloat(req.query.minx);
+    miny = parseFloat(req.query.miny);
+    maxx = parseFloat(req.query.maxx);
+    maxy = parseFloat(req.query.maxy);
+    if (
+      !Number.isFinite(minx) ||
+      !Number.isFinite(miny) ||
+      !Number.isFinite(maxx) ||
+      !Number.isFinite(maxy)
+    ) {
+      return res.send({
+        status: "failure",
+        message: "Malformed bounding box parameters.",
+      });
+    }
+  }
+
+  try {
+    const result = await Geodatasets.findOne({ where: { name: layer } });
+    if (!result) {
+      return res.send({
+        status: "failure",
+        message: `Geodataset '${layer}' not found.`,
+      });
+    }
+    const principal = await ensurePrincipal(req);
+    if (
+      !dataAccess.canReadData(
+        principal,
+        result.dataValues.missions,
+        "data.geodatasets.write"
+      )
+    ) {
+      return res.status(403).send({ status: "failure", message: "Unauthorized" });
+    }
+
+    const safeTable = Utils.forceAlphaNumUnder(result.dataValues.table);
+    const hasFeatureId = result.dataValues.feature_id_field != null;
+
+    const whereClauses = [
+      // Index-served range overlap (<table>_trange_idx); the OR below is the exact test
+      `${geodatasets.TIME_RANGE_EXPR} && int8range(:range_start::bigint, :range_end::bigint, '[]')`,
+      `(` +
+        `(start_time IS NOT NULL AND end_time IS NOT NULL AND start_time <= :end_time AND end_time >= :start_time)` +
+        ` OR (start_time IS NULL AND end_time IS NOT NULL AND end_time >= :start_time AND end_time <= :end_time)` +
+        ` OR (start_time IS NOT NULL AND end_time IS NULL AND start_time >= :start_time AND start_time <= :end_time)` +
+        `)`,
+    ];
+    const replacements = {
+      start_time,
+      end_time,
+      range_start: Math.floor(start_time),
+      range_end: Math.ceil(end_time),
+    };
+
+    if (hasBounds) {
+      whereClauses.push(
+        `ST_Intersects(ST_MakeEnvelope(:minx, :miny, :maxx, :maxy, 4326), geom)`
+      );
+      replacements.minx = minx;
+      replacements.miny = miny;
+      replacements.maxx = maxx;
+      replacements.maxy = maxy;
+    }
+
+    const whereSql = `WHERE ${whereClauses.join(" AND ")}`;
+
+    const span = Math.max(1, end_time - start_time);
+    const binWidth = span / bins;
+
+    // One scan gives the total and the histogram of how many features are active in
+    // each bin: a feature counts in every bin it overlaps. Rows are grouped by
+    // (first bin, last bin) and turned into per-bin +1/-1 deltas summed cumulatively,
+    // so cost does not grow with feature duration. No geom is serialized.
+    const binExpr = (col) =>
+      `LEAST(:bins - 1, GREATEST(0, FLOOR((${col} - :start_time) / :binWidth)))::int`;
+    const [groups] = await sequelize.query(
+      `SELECT ${binExpr("COALESCE(start_time, end_time)")} AS sb, ` +
+        `${binExpr("COALESCE(end_time, start_time)")} AS eb, COUNT(*)::int AS n ` +
+        `FROM ${safeTable} ${whereSql} GROUP BY 1, 2`,
+      { replacements: { ...replacements, bins, binWidth } }
+    );
+    const delta = new Array(MAX_TIME_BINS + 1).fill(0);
+    let total = 0;
+    for (const g of groups || []) {
+      delta[g.sb] += g.n;
+      delta[g.eb + 1] -= g.n;
+      total += g.n;
+    }
+
+    if (total === 0) {
+      return res.send({
+        status: "success",
+        body: {
+          mode: maxFeatures === 0 ? "bins" : "features",
+          binning: "overlap",
+          total: 0,
+          times: [],
+          features: [],
+        },
+      });
+    }
+
+    const times = [];
+    for (let b = 0, active = 0; b < bins; b++) {
+      active += delta[b];
+      if (active > 0)
+        times.push({ t: Math.round(start_time + (b + 0.5) * binWidth), n: active });
+    }
+
+    if (total > maxFeatures || maxFeatures === 0) {
+      return res.send({
+        status: "success",
+        body: { mode: "bins", binning: "overlap", total, times, features: [] },
+      });
+    }
+
+    // Small enough for Tier 2/3 Gantt bars & points: return lightweight metadata without geometry
+    let nameExpr = `COALESCE(properties->>'name', properties->>'Name', properties->>'title', properties->>'id')`;
+    const featReplacements = { ...replacements, maxFeatures };
+    const rawNameProp =
+      typeof req.query.nameProp === "string" && req.query.nameProp.trim() !== ""
+        ? req.query.nameProp.trim()
+        : null;
+    if (rawNameProp && /^[A-Za-z0-9_.\- ]+$/.test(rawNameProp)) {
+      const nameAcc = jsonbAccessor(rawNameProp, "name_prop");
+      nameExpr = `COALESCE(${nameAcc.text}, ${nameExpr})`;
+      Object.assign(featReplacements, nameAcc.replacements);
+    }
+
+    const idCols = hasFeatureId ? "id, feature_id" : "id, NULL AS feature_id";
+    const [featRows] = await sequelize.query(
+      `SELECT ${idCols}, ${nameExpr} AS name, start_time, end_time ` +
+        `FROM ${safeTable} ${whereSql} ` +
+        `ORDER BY COALESCE(start_time, end_time) ASC LIMIT :maxFeatures`,
+      { replacements: featReplacements }
+    );
+
+    const features = (featRows || []).map((r) => ({
+      id: r.id,
+      feature_id: r.feature_id != null ? String(r.feature_id) : null,
+      name: r.name != null ? String(r.name) : null,
+      start_time: r.start_time != null ? Number(r.start_time) : null,
+      end_time: r.end_time != null ? Number(r.end_time) : null,
+    }));
+
+    return res.send({
+      status: "success",
+      body: { mode: "features", binning: "overlap", total, times, features },
+    });
+  } catch (err) {
+    logger(
+      "error",
+      `Failed to query geodataset times for '${layer}'.`,
+      "geodatasets",
+      null,
+      err
+    );
+    return res.send({
+      status: "failure",
+      message: `Failed to query geodataset times for '${layer}'.`,
+    });
+  }
+}
+
+router.get(
+  "/times/:layer",
+  authorize("data.geodatasets.read"),
+  computeLimiter,
+  function (req, res) {
+    getTimes(req, res, { layer: req.params.layer });
+  }
+);
+router.get(
+  "/times",
+  authorize("data.geodatasets.read"),
+  computeLimiter,
+  function (req, res) {
+    getTimes(req, res);
+  }
+);
+
 router.post(
   "/missions/:name",
   authorize.anyMission("data.geodatasets.write", "enforced per geodataset"),
@@ -3337,3 +3573,4 @@ router.post(
 
 module.exports = router;
 module.exports.populateGeodatasetTable = populateGeodatasetTable;
+module.exports.getTimes = getTimes;

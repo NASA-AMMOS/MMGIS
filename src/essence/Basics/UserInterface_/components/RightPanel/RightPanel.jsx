@@ -11,12 +11,14 @@ function RightPanel() {
     const pxIsTools = useUIStore((s) => s.pxIsTools)
     const timeUIActive = useUIStore((s) => s.timeUIActive)
     const timeUIExpanded = useUIStore((s) => s.timeUIExpanded)
+    const timeUIHeight = useUIStore((s) => s.timeUIHeight)
 
     const isOpen = rightPanelWidth > 0
 
     // Compute bottom offset accounting for the bottom floating bar
     const toolsH = pxIsTools || 0
-    const timeUIDockH = timeUIActive ? (timeUIExpanded ? 177 : 40) : 0
+    const fallbackTimeH = timeUIExpanded ? 290 : 50
+    const timeUIDockH = timeUIActive ? (timeUIHeight > 0 ? timeUIHeight : fallbackTimeH) : 0
     const barBorderH = (toolsH > 0 || timeUIDockH > 0) ? 2 : 0
     const targetBarHeight = toolsH + timeUIDockH + barBorderH
     const barBottom = 12

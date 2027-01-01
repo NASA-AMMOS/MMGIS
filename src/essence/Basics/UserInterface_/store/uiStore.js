@@ -84,9 +84,10 @@ const useUIStore = create((set, get) => ({
     isMobile: false,
     mobileTopSize: 40,
 
-    // TimeUI state (synced from DOM via MutationObserver)
+    // TimeUI state (synced from DOM via MutationObserver + ResizeObserver)
     timeUIActive: false,
     timeUIExpanded: false,
+    timeUIHeight: 0,
 
     // Drag state (disable CSS transitions during splitter drag)
     isDraggingSplitter: false,
@@ -189,6 +190,7 @@ const useUIStore = create((set, get) => ({
 
     setTimeUIActive: (val) => set({ timeUIActive: val }),
     setTimeUIExpanded: (val) => set({ timeUIExpanded: val }),
+    setTimeUIHeight: (val) => set({ timeUIHeight: val }),
 
     setToolsList: (tools) => set({ toolsList: tools }),
     setActiveToolName: (name) => set({ activeToolName: name }),

@@ -4175,6 +4175,372 @@
         }
       }
     },
+    "/api/geodatasets/times": {
+      "get": {
+        "summary": "Return when a GeoDataset's features occur within a time window (histogram bins, plus per-feature start/end times when few match), without geometry or properties.",
+        "tags": [
+          "GeoDatasets"
+        ],
+        "parameters": [
+          {
+            "name": "layer",
+            "in": "query",
+            "description": "The name of a GeoDataset.",
+            "example": "ExampleGeoDataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "starttime",
+            "in": "query",
+            "description": "Start of the time window: epoch milliseconds or a date string. Exactly four digits ('2024') is read as a year.",
+            "example": "2024-01-01T00:00:00Z",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endtime",
+            "in": "query",
+            "description": "End of the time window, in the same forms as 'starttime'.",
+            "example": "2024-02-01T00:00:00Z",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bins",
+            "in": "query",
+            "description": "Number of histogram bins across the window (8 to 240). Default 60",
+            "example": 60,
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "maxFeatures",
+            "in": "query",
+            "description": "Per-feature times are returned only when at most this many features match (0 to 500; 0 always returns bins only). Default 200",
+            "example": 200,
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "nameProp",
+            "in": "query",
+            "description": "Property (dot notation for nested) to use as each feature's name. Falls back to 'name', 'Name', 'title', then 'id'.",
+            "example": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minx",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the minimum x/longitude of such bounding box.",
+            "example": -83.6,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "miny",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the minimum y/latitude of such bounding box.",
+            "example": -23.8,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxx",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the maximum x/longitude of such bounding box.",
+            "example": -32.6,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxy",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the maximum y/latitude of such bounding box.",
+            "example": 10.5,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GeoDataset feature times",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "features": {
+                    "summary": "Few features: per-feature times",
+                    "value": {
+                      "status": "success",
+                      "body": {
+                        "mode": "features",
+                        "binning": "overlap",
+                        "total": 2,
+                        "times": [
+                          {
+                            "t": 1704499200000,
+                            "n": 2
+                          }
+                        ],
+                        "features": [
+                          {
+                            "id": 1,
+                            "feature_id": null,
+                            "name": "Event A",
+                            "start_time": 1704067200000,
+                            "end_time": 1705363199000
+                          },
+                          {
+                            "id": 2,
+                            "feature_id": null,
+                            "name": "Event B",
+                            "start_time": 1704412800000,
+                            "end_time": 1705795199000
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "bins": {
+                    "summary": "Many features: histogram only",
+                    "value": {
+                      "status": "success",
+                      "body": {
+                        "mode": "bins",
+                        "binning": "overlap",
+                        "total": 2670,
+                        "times": [
+                          {
+                            "t": 1650000720000,
+                            "n": 978
+                          },
+                          {
+                            "t": 1650002160000,
+                            "n": 981
+                          }
+                        ],
+                        "features": []
+                      }
+                    }
+                  },
+                  "failure": {
+                    "summary": "Failure",
+                    "value": {
+                      "status": "failure",
+                      "message": "Missing or malformed 'starttime' / 'endtime' parameters."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/geodatasets/times/{layer}": {
+      "get": {
+        "summary": "Return when a GeoDataset's features occur within a time window (histogram bins, plus per-feature start/end times when few match), without geometry or properties.",
+        "tags": [
+          "GeoDatasets"
+        ],
+        "parameters": [
+          {
+            "name": "layer",
+            "in": "path",
+            "description": "The name of a GeoDataset.",
+            "example": "ExampleGeoDataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "starttime",
+            "in": "query",
+            "description": "Start of the time window: epoch milliseconds or a date string. Exactly four digits ('2024') is read as a year.",
+            "example": "2024-01-01T00:00:00Z",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endtime",
+            "in": "query",
+            "description": "End of the time window, in the same forms as 'starttime'.",
+            "example": "2024-02-01T00:00:00Z",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bins",
+            "in": "query",
+            "description": "Number of histogram bins across the window (8 to 240). Default 60",
+            "example": 60,
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "maxFeatures",
+            "in": "query",
+            "description": "Per-feature times are returned only when at most this many features match (0 to 500; 0 always returns bins only). Default 200",
+            "example": 200,
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "nameProp",
+            "in": "query",
+            "description": "Property (dot notation for nested) to use as each feature's name. Falls back to 'name', 'Name', 'title', then 'id'.",
+            "example": "name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minx",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the minimum x/longitude of such bounding box.",
+            "example": -83.6,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "miny",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the minimum y/latitude of such bounding box.",
+            "example": -23.8,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxx",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the maximum x/longitude of such bounding box.",
+            "example": -32.6,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "maxy",
+            "in": "query",
+            "description": "If only a certain spatial extent is desired, the maximum y/latitude of such bounding box.",
+            "example": 10.5,
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GeoDataset feature times",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "features": {
+                    "summary": "Few features: per-feature times",
+                    "value": {
+                      "status": "success",
+                      "body": {
+                        "mode": "features",
+                        "binning": "overlap",
+                        "total": 2,
+                        "times": [
+                          {
+                            "t": 1704499200000,
+                            "n": 2
+                          }
+                        ],
+                        "features": [
+                          {
+                            "id": 1,
+                            "feature_id": null,
+                            "name": "Event A",
+                            "start_time": 1704067200000,
+                            "end_time": 1705363199000
+                          },
+                          {
+                            "id": 2,
+                            "feature_id": null,
+                            "name": "Event B",
+                            "start_time": 1704412800000,
+                            "end_time": 1705795199000
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "bins": {
+                    "summary": "Many features: histogram only",
+                    "value": {
+                      "status": "success",
+                      "body": {
+                        "mode": "bins",
+                        "binning": "overlap",
+                        "total": 2670,
+                        "times": [
+                          {
+                            "t": 1650000720000,
+                            "n": 978
+                          },
+                          {
+                            "t": 1650002160000,
+                            "n": 981
+                          }
+                        ],
+                        "features": []
+                      }
+                    }
+                  },
+                  "failure": {
+                    "summary": "Failure",
+                    "value": {
+                      "status": "failure",
+                      "message": "Missing or malformed 'starttime' / 'endtime' parameters."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/geodatasets/schema": {
       "get": {
         "summary": "Return field names, types, and source layers for multiple geodataset layers in bulk.",

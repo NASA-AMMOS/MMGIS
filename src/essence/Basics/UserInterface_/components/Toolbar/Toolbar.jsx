@@ -166,7 +166,7 @@ function MobileTimeUIToggle() {
                 // duplicated here, which is acceptable for a degraded path.
                 toolsContainer.innerHTML = ''
                 $('#timeUIPlayPopover_global').remove()
-                $('#timeUIQuickSelectPopover_global').remove()
+                $('#timeUITunePopover_global').remove()
                 const TimeUI =
                     require('../../../TimeControl_/TimeUI').default
                 TimeUI.init(TimeUI.timeChange, true)

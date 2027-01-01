@@ -11,6 +11,19 @@ import Map_ from '../Map_/Map_'
 import L_ from '../Layers_/Layers_'
 import LayerTypeRegistry from '../Layers_/registry/LayerTypeRegistry'
 import LayerInterface from '../Layers_/interface/LayerInterface'
+import {
+    DAY_MS,
+    availabilityKeys,
+    availabilityYears,
+    mergeDays,
+    createAvailabilityCache,
+    parseUtc,
+    clipSpans,
+    mergeSpans,
+    assignColorSlots,
+    coverageTip,
+    rowsAt,
+} from './TimeCoverage'
 import tippy from 'tippy.js'
 import Dropy from '../../../external/Dropy/dropy'
 
@@ -19,13 +32,14 @@ import '@eonasdan/tempus-dominus/dist/css/tempus-dominus.css'
 
 import './TimeUI.css'
 import Toast from '../../../design-system/components/Toast/Toast'
+import TimeUITracks from './TimeUITracks'
 
 // Lazy accessor to avoid circular import (uiStore → ... → TimeUI)
 function _getUIStore() {
     return require('../UserInterface_/store/uiStore').default
 }
 
-const FORMAT = 'MM/DD/yyyy, hh:mm:ss A'
+const FORMAT = 'YYYY-MM-DD HH:mm:ss'
 
 const MS = {
     second: 1000,
@@ -36,6 +50,41 @@ const MS = {
     month: 2629800000,
     year: 31557600000,
     decade: 315576000000,
+}
+
+// The years the timeline can show, [from, to), which are also the years the
+// coarse "which years have data" coverage question covers. Years outside it
+// (in the date pickers) are asked about one by one.
+const COVERAGE_YEARS_FROM = 1970
+const COVERAGE_YEARS_TO = 2070
+const TIMELINE_MIN_MS = Date.UTC(COVERAGE_YEARS_FROM, 0, 1)
+const TIMELINE_MAX_MS = Date.UTC(COVERAGE_YEARS_TO, 0, 1)
+
+// Coverage lanes. Their colors are the --coverage-1.. tokens in TimeUI.css
+// (CVD-safe, with a light-theme set); --coverage-more is the shared lane.
+const COVERAGE = {
+    paletteSize: 6,
+    // The lanes along the bottom of the timeline: at most this tall in all,
+    // so they stay out of the tick labels, at most laneMax px each, and at
+    // most `rows` of them, the last shared by the layers left over
+    // The strip of the timeline under the range bar
+    timelineHeight: 11,
+    timelineLaneMax: 4,
+    timelineRows: 4,
+    // The same on the Year/Month/Day/Hour buttons
+    buttonHeight: 6,
+    buttonLaneMax: 3,
+    buttonRows: 3,
+    // A bar is at least this wide (% of its track), so one day still shows
+    // when zoomed out to decades
+    minTimelineBarPct: 0.15,
+    minButtonBarPct: 6,
+    // Lanes thinner than this draw approximate bars without the hatching
+    hatchMinPx: 3,
+    // Availability is per day: in a window shorter than this, data days are
+    // drawn as approximate, since which hours hold data is unknown
+    dayLevelBelowMs: 3 * DAY_MS,
+    viewStorageKey: 'mmgisTimeUIExpandedView',
 }
 
 // Indicator lines that tools can add/remove on the timeline
@@ -69,6 +118,9 @@ const TimeUI = {
     _timelineEndTimestamp: null,
     now: false,
     expanded: false,
+    // 'tracks' or 'calendar'; the last choice is remembered (see
+    // _setExpandedTab)
+    _expandedTab: 'tracks',
     numFrames: 24,
     durationIndex: 0,
     stepWithinBeyondIndex: 0,
@@ -100,129 +152,167 @@ const TimeUI = {
         TimeUI.timeChange = timeChange
         TimeUI.enabled = enabled
 
+        const isMobile = _getUIStore().getState().isMobile === true
+
         // prettier-ignore
         let markup = [
             `<div id="mmgisTimeUI">`,
-            _getUIStore().getState().isMobile == true ? 
+            isMobile ?
                 ["<div id='timeUIHeader'>",
                     "<div class='left'>",
                         "<div id='timeUITitle'>Time</div>",
                     "</div>",
                 "</div>"].join('\n') : '',
-                `<div id="mmgisTimeUITopBar">`,
         ].join('\n')
 
-        if (_getUIStore().getState().isMobile !== true) {
+        // Desktop: Expand-UP drawer sits ABOVE the pinned 50px bottom bar
+        if (!isMobile) {
             // prettier-ignore
             markup += [
-                `<div id="mmgisTimeUIActionsLeft">`,
-                    `<div id='mmgisTimeUIMode'>`,
-                    `<div id='mmgisTimeUIModeDropdown' class='ui dropdown short'></div>`,
-                `</div>`,
-                `<div id="mmgisTimeUIQuickSelectTrigger" class="mmgisTimeUIButton">`,
-                    `<i class='mdi mdi-calendar-cursor mdi-24px'></i>`,
-                `</div>`,
-                `<div id="mmgisTimeUIPlayTrigger" class="mmgisTimeUIButton">`,
-                    `<i class='mdi mdi-movie mdi-24px'></i>`,
-                `</div>`,
-                `<div class="vertDiv"></div>`,
+                `<div id="mmgisTimeUIExpandedContent" class="mmgisTimeUIDrawerUp">`,
+                    `<div id="mmgisTimeUIResizeBar" title="Drag to resize drawer"></div>`,
+                    `<div id="mmgisTimeUIExpandedViews" role="group" aria-label="Expanded time view">`,
+                        `<button type="button" data-tab="tracks" title="Tracks: layers and their features" aria-label="Tracks: layers and their features" aria-pressed="false"><i class='mdi mdi-layers-outline mdi-18px' aria-hidden="true"></i></button>`,
+                        `<button type="button" data-tab="calendar" title="Years, months, days and hours" aria-label="Years, months, days and hours" aria-pressed="false"><i class='mdi mdi-calendar-month-outline mdi-18px' aria-hidden="true"></i></button>`,
+                    `</div>`,
+                    `<div id="mmgisTimeUIDrawerTools" role="toolbar" aria-label="Tracks filters">`,
+                        `<button type="button" id="mmgisTracksHasDataBtn" class="mmgisTimeUIDrawerChip" title="Has Data: only show layers with data in the current window" aria-label="Has Data: only show layers with data in the current window" aria-pressed="false"><i class='mdi mdi-filter-outline mdi-14px' aria-hidden="true"></i></button>`,
+                        `<button type="button" id="mmgisTracksInViewBtn" class="mmgisTimeUIDrawerChip" title="Map Viewport: only show features intersecting the current map viewport" aria-label="Map Viewport: only show features intersecting the current map viewport" aria-pressed="false"><i class='mdi mdi-map-search-outline mdi-14px' aria-hidden="true"></i></button>`,
+                        `<button type="button" id="mmgisTracksExpandAllBtn" class="mmgisTimeUIDrawerChip" title="Expand All layers" aria-label="Expand All layers" aria-pressed="false"><i class='mdi mdi-unfold-more-horizontal mdi-14px' aria-hidden="true"></i></button>`,
+                        `<div id="mmgisTracksSearchWrap" class="mmgisTracksSearchWrap" style="display:none;">`,
+                            `<i class="mdi mdi-magnify mdi-14px"></i>`,
+                            `<input id="mmgisTracksSearch" type="text" placeholder="Filter layers…" aria-label="Filter layers"/>`,
+                        `</div>`,
+                    `</div>`,
+                    `<div id="mmgisTimeUITracksRoot"></div>`,
+                    `<div id="mmgisTimeUICalendarRoot" style="display:none;">`,
+                        `<div id="mmgisTimeUIYearsRow" class="mmgisTimeUIExpandedRow">`,
+                            `<div class="mmgisTimeUICalRowLabel">Year</div>`,
+                            `<div class="mmgisTimeUICalRowTrack">`,
+                                `<div id="mmgisTimeUIYearsRange" class="mmgisTimeUIExpandedRowRange"></div>`,
+                                `<div id="mmgisTimeUIYearsContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
+                            `</div>`,
+                        `</div>`,
+                        `<div id="mmgisTimeUIMonthsRow" class="mmgisTimeUIExpandedRow">`,
+                            `<div class="mmgisTimeUICalRowLabel">Month</div>`,
+                            `<div class="mmgisTimeUICalRowTrack">`,
+                                `<div id="mmgisTimeUIMonthsRange" class="mmgisTimeUIExpandedRowRange"></div>`,
+                                `<div id="mmgisTimeUIMonthsContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
+                            `</div>`,
+                        `</div>`,
+                        `<div id="mmgisTimeUIDaysRow" class="mmgisTimeUIExpandedRow">`,
+                            `<div class="mmgisTimeUICalRowLabel">Day</div>`,
+                            `<div class="mmgisTimeUICalRowTrack">`,
+                                `<div id="mmgisTimeUIDaysRange" class="mmgisTimeUIExpandedRowRange"></div>`,
+                                `<div id="mmgisTimeUIDaysContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
+                            `</div>`,
+                        `</div>`,
+                        `<div id="mmgisTimeUIHoursRow" class="mmgisTimeUIExpandedRow">`,
+                            `<div class="mmgisTimeUICalRowLabel">Hour</div>`,
+                            `<div class="mmgisTimeUICalRowTrack">`,
+                                `<div id="mmgisTimeUIHoursRange" class="mmgisTimeUIExpandedRowRange"></div>`,
+                                `<div id="mmgisTimeUIHoursContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
+                            `</div>`,
+                        `</div>`,
+                    `</div>`,
                 `</div>`,
             ].join('\n')
         }
 
-        // prettier-ignore
-        markup += [
-            `<div id="mmgisTimeUIMain">`,
-                `<div class="mmgisTimeUIInput" id="mmgisTimeUIStartWrapper">`,
-                `<span>Start Time</span>`,
-                `<input id="mmgisTimeUIStart"/>`,
-            `</div>`,
-            `<div class="mmgisTimeUIInput" id="mmgisTimeUIStartWrapperFake">`,
-                `<span>Start Time</span>`,
-                `<input id="mmgisTimeUIStartFake" type="text"/>`,
-            `</div>`,
-        ].join('\n')
+        markup += `<div id="mmgisTimeUITopBar">\n`
 
-        // Nest the timeline if not mobile
-        if (_getUIStore().getState().isMobile !== true) {
+        if (!isMobile) {
             // prettier-ignore
             markup += [
+                `<div id="mmgisTimeUILeftGroup">`,
+                    `<div id="mmgisTimeUIActionsLeft">`,
+                        `<div id="mmgisTimeUITuneTrigger" class="mmgisTimeUIButton" role="button" tabindex="0" aria-label="Time settings and controls">`,
+                            `<i class='mdi mdi-tune mdi-18px'></i>`,
+                        `</div>`,
+                        `<div id="mmgisTimeUIPlay" class="mmgisTimeUIButton mmgisTimeUIPlayInline" role="button" tabindex="0" aria-label="Play or pause timeline">`,
+                            `<i class='mdi mdi-play mdi-18px'></i>`,
+                        `</div>`,
+                    `</div>`,
+                    `<div class="vertDiv" id="mmgisTimeUIStartDiv"></div>`,
+                    `<div id="mmgisTimeUIModeBadge" class="mmgisTimeUIModeBadge" role="button" tabindex="0" title="Point Mode (click to switch to Range)">`,
+                        `<span class="mmgisTimeUIModeBadgeTitle">Mode</span>`,
+                        `<span class="mmgisTimeUIModeBadgeVal"><i class='mdi mdi-target mdi-14px'></i> Point</span>`,
+                    `</div>`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIStartWrapper">`,
+                        `<div class="mmgisTimeUIInputHeader"><span>Start</span><b class="mmgisTimeUITz">UTC</b></div>`,
+                        `<input id="mmgisTimeUIStart"/>`,
+                    `</div>`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIStartWrapperFake">`,
+                        `<div class="mmgisTimeUIInputHeader"><span>Start</span><b class="mmgisTimeUITz">UTC</b></div>`,
+                        `<input id="mmgisTimeUIStartFake" type="text"/>`,
+                    `</div>`,
+                `</div>`,
+                `<div class="vertDiv"></div>`,
                 `<div id="mmgisTimeUITimeline">`,
+                    `<div id="mmgisTimeUITimelineTickLane"></div>`,
+                    `<div id="mmgisTimeUITimelineUnit"></div>`,
+                    `<div id="mmgisTimeUITimelineHoverTip"></div>`,
                     `<div id="mmgisTimeUITimelineExtent"></div>`,
                     `<div id="mmgisTimeUITimelinePlayExtent"></div>`,
                     `<div id="mmgisTimeUITimelineHisto"></div>`,
+                    `<div id="mmgisTimeUITimelineLanes"></div>`,
                     `<div id="mmgisTimeUITimelineHover"></div>`,
                     `<div id="mmgisTimeUITimelineInner"></div>`,
                     `<div id='mmgisTimeUITimelineSlider' class='svelteSlider'></div>`,
                 `</div>`,
-            ].join('\n')
-        }
-
-        // prettier-ignore
-        markup += [
-                `<div class="mmgisTimeUIInput" id="mmgisTimeUIEndWrapper">`,
-                    `<span>End Time</span>`,
-                    `<input id="mmgisTimeUIEnd"/>`,
-                `</div>`,
-                `<div class="mmgisTimeUIInput" id="mmgisTimeUIEndWrapperFake">`,
-                    `<span>End Time</span>`,
-                    `<input id="mmgisTimeUIEndFake" type="text"/>`,
-                `</div>`,
-            `</div>`,
-        ].join('\n')
-
-        if (_getUIStore().getState().isMobile !== true) {
-            // prettier-ignore
-            markup += [
-                `<div id="mmgisTimeUIActionsRight">`,
-                    `<div id="mmgisTimeUIFitTime" class="mmgisTimeUIButton">`,
-                        `<i class='mdi mdi-calendar-expand-horizontal mdi-24px'></i>`,
-                    `</div>`,
-                    `<div id="mmgisTimeUIFitWindow" class="mmgisTimeUIButton">`,
-                        `<i class='mdi mdi-calendar-clock mdi-24px'></i>`,
-                    `</div>`,
-                    `<div id="mmgisTimeUIFollowFeature" class="mmgisTimeUIButton">`,
-                        `<i class='mdi mdi-crosshairs-gps mdi-24px'></i>`,
-                    `</div>`,
-                    `<div id="mmgisTimeUIPresent" class="mmgisTimeUIButton">`,
-                        `<i class='mdi mdi-clock-end mdi-24px'></i>`,
+                `<div class="vertDiv"></div>`,
+                `<div id="mmgisTimeUIRightGroup">`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIEndWrapper">`,
+                        `<div class="mmgisTimeUIInputHeader mmgisTimeUIEndHeader">`,
+                            `<span id="mmgisTimeUIEndLabel">End · UTC</span>`,
+                            `<div class="mmgisTimeUIEndInlineControls">`,
+                                `<div id="mmgisTimeUIFollowFeature" class="mmgisTimeUIButton mmgisTimeUIInlineFollow" role="button" tabindex="0" aria-label="Follow selected feature">`,
+                                    `<i class='mdi mdi-crosshairs-gps mdi-14px'></i>`,
+                                `</div>`,
+                                `<div id="mmgisTimeUIPresent" class="mmgisTimeUIButton mmgisTimeUIInlineLive" role="button" tabindex="0" aria-label="Toggle live time">`,
+                                    `<span class="mmgisTimeUILiveDot"></span><span>LIVE</span>`,
+                                `</div>`,
+                            `</div>`,
+                        `</div>`,
+                        `<input id="mmgisTimeUIEnd"/>`,
                         `<div id="mmgisTimeUIPresentProgress"></div>`,
                     `</div>`,
-                    `<div id="mmgisTimeUIExpand" class="mmgisTimeUIButton">`,
-                        `<i class='mdi mdi-chevron-up mdi-24px'></i>`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIEndWrapperFake">`,
+                        `<div class="mmgisTimeUIInputHeader"><span>End · UTC</span></div>`,
+                        `<input id="mmgisTimeUIEndFake" type="text"/>`,
                     `</div>`,
+                    `<div class="vertDiv"></div>`,
+                    `<div id="mmgisTimeUIActionsRight">`,
+                        `<div id="mmgisTimeUIExpand" class="mmgisTimeUIButton" role="button" tabindex="0" aria-label="Expand tracks and calendar drawer">`,
+                            `<i class='mdi mdi-chevron-up mdi-20px'></i>`,
+                        `</div>`,
                     `</div>`,
-                    /*
-                        `<div id="mmgisTimeUICurrentWrapper">`,
-                            `<div>Active Time</div>`,
-                            `<div id="mmgisTimeUICurrentTime"></div>`,
-                        `</div>`,
-                        */
-                    `</div>`,
-                    `<div id="mmgisTimeUIExpandedContent">`,
-                        `<div id="mmgisTimeUIYearsRow" class="mmgisTimeUIExpandedRow">`,
-                            `<div id="mmgisTimeUIYearsRange" class="mmgisTimeUIExpandedRowRange"></div>`,
-                            `<div id="mmgisTimeUIYearsContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
-                        `</div>`,
-                        `<div id="mmgisTimeUIMonthsRow" class="mmgisTimeUIExpandedRow">`,
-                            `<div id="mmgisTimeUIMonthsRange" class="mmgisTimeUIExpandedRowRange"></div>`,
-                            `<div id="mmgisTimeUIMonthsContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
-                        `</div>`,
-                        `<div id="mmgisTimeUIDaysRow" class="mmgisTimeUIExpandedRow">`,
-                            `<div id="mmgisTimeUIDaysRange" class="mmgisTimeUIExpandedRowRange"></div>`,
-                            `<div id="mmgisTimeUIDaysContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
-                        `</div>`,
-                        `<div id="mmgisTimeUIHoursRow" class="mmgisTimeUIExpandedRow">`,
-                            `<div id="mmgisTimeUIHoursRange" class="mmgisTimeUIExpandedRowRange"></div>`,
-                            `<div id="mmgisTimeUIHoursContainer" class="mmgisTimeUIExpandedRowContainer"></div>`,
-                        `</div>`,
+                `</div>`,
+                `</div>`,
             ].join('\n')
-        }
-
-        // Put the expanded content separately if mobile
-        if (_getUIStore().getState().isMobile === true) {
+        } else {
+            // Mobile: keep original mobile markup intact
             // prettier-ignore
             markup += [
+                `<div id="mmgisTimeUIMain">`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIStartWrapper">`,
+                        `<span>Start Time</span>`,
+                        `<input id="mmgisTimeUIStart"/>`,
+                    `</div>`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIStartWrapperFake">`,
+                        `<span>Start Time</span>`,
+                        `<input id="mmgisTimeUIStartFake" type="text"/>`,
+                    `</div>`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIEndWrapper">`,
+                        `<span>End Time</span>`,
+                        `<input id="mmgisTimeUIEnd"/>`,
+                    `</div>`,
+                    `<div class="mmgisTimeUIInput" id="mmgisTimeUIEndWrapperFake">`,
+                        `<span>End Time</span>`,
+                        `<input id="mmgisTimeUIEndFake" type="text"/>`,
+                    `</div>`,
+                `</div>`,
+                `</div>`,
                 `<div id="mmgisTimeUIExpandedContent" class="show">`,
                     `<div id="mmgisTimeUIYearsRow" class="mmgisTimeUIExpandedRow">`,
                         `<div id="mmgisTimeUIYearsContainer" class="mmgisTimeUIExpandedRowContainer">`,
@@ -244,13 +334,83 @@ const TimeUI = {
                             `<div id="mmgisTimeUIHoursRange" class="mmgisTimeUIExpandedRowRange"></div>`,
                         `</div>`,
                     `</div>`,
+                `</div>`,
             ].join('\n')
         }
 
         markup += [`</div>`].join('\n')
 
+        // Unified Tune Popover (Desktop) — houses Mode, Quick Select, Playback & Stepping, and Fit actions
+        // Preserves every existing element ID so all handlers & tests continue working seamlessly.
         // prettier-ignore
-        const playPopoverMarkup = [
+        const tunePopoverMarkup = [
+            `<div id="timeUITunePopover">`,
+                `<div class="mmgisTuneSection">`,
+                    `<div class="mmgisTuneLabel">Time Mode</div>`,
+                    `<div id="mmgisTimeUIMode" class="mmgisTuneSeg">`,
+                        `<button type="button" class="mmgisTuneSegBtn active" data-mode-idx="0">Range</button>`,
+                        `<button type="button" class="mmgisTuneSegBtn" data-mode-idx="1">Point</button>`,
+                        `<div id="mmgisTimeUIModeDropdown" class="ui dropdown short" style="display:none;"></div>`,
+                    `</div>`,
+                `</div>`,
+                `<div class="mmgisTuneSection">`,
+                    `<div class="mmgisTuneLabel">Quick Select Period</div>`,
+                    `<div class="mmgisTunePresetGrid">`,
+                        `<button type="button" class="mmgisTunePresetChip" data-qs-idx="5">Minute</button>`,
+                        `<button type="button" class="mmgisTunePresetChip" data-qs-idx="4">Hour</button>`,
+                        `<button type="button" class="mmgisTunePresetChip" data-qs-idx="3">Day</button>`,
+                        `<button type="button" class="mmgisTunePresetChip" data-qs-idx="2">Month</button>`,
+                        `<button type="button" class="mmgisTunePresetChip" data-qs-idx="1">Year</button>`,
+                        `<button type="button" class="mmgisTunePresetChip" data-qs-idx="0">Decade</button>`,
+                    `</div>`,
+                    `<div id="mmgisTimeUIQuickSelectDropdown" class="ui dropdown short" style="display:none;"></div>`,
+                `</div>`,
+                `<div class="mmgisTuneSection" id="timeUIPlayPopover">`,
+                    `<div class="mmgisTuneLabel">Playback &amp; Stepping</div>`,
+                    `<div id='mmgisTimeUIStepWithinBeyond'>`,
+                        `<div>Mode</div>`,
+                        `<div id='mmgisTimeUIStepWithinBeyondDropdown' class='ui dropdown short'></div>`,
+                    `</div>`,
+                    `<div id='mmgisTimeUIStep'>`,
+                        `<div>Step</div>`,
+                        `<div style="display: flex; gap: 4px;">`,
+                            `<input id='mmgisTimeUIRateInput' type="number" min="0" max="99" step="0.5" value="1" default="1" placeholder="1">`,
+                            `<div id='mmgisTimeUIStepDropdown' class='ui dropdown short'></div>`,
+                        `</div>`,
+                    `</div>`,
+                    `<div id='mmgisTimeUIRate'>`,
+                        `<div>Every</div>`,
+                        `<div id='mmgisTimeUIRateDropdown' class='ui dropdown short'></div>`,
+                    `</div>`,
+                    `<div id="mmgisTimeUIPopoverBottom">`,
+                        `<div id="mmgisTimeUIBottomPrevious" class="mmgisTimeUIButton mmgisTuneActionBtn">`,
+                            `<i class='mdi mdi-chevron-left mdi-18px'></i><span>Prev</span>`,
+                        `</div>`,
+                        `<div id="mmgisTimeUIPopoverPlay" class="mmgisTimeUIButton mmgisTuneActionBtn primary">`,
+                            `<i class='mdi mdi-play mdi-18px'></i><span>Play</span>`,
+                        `</div>`,
+                        `<div id="mmgisTimeUIBottomNext" class="mmgisTimeUIButton mmgisTuneActionBtn">`,
+                            `<span>Next</span><i class='mdi mdi-chevron-right mdi-18px'></i>`,
+                        `</div>`,
+                    `</div>`,
+                `</div>`,
+                `<div class="mmgisTuneSection">`,
+                    `<div class="mmgisTuneLabel">Fit Window / Selection</div>`,
+                    `<div class="mmgisTuneBtnRow">`,
+                        `<div id="mmgisTimeUIFitWindow" class="mmgisTimeUIButton mmgisTuneActionBtn">`,
+                            `<i class='mdi mdi-magnify-plus-outline mdi-16px'></i><span>Zoom Fit</span>`,
+                        `</div>`,
+                        `<div id="mmgisTimeUIFitTime" class="mmgisTimeUIButton mmgisTuneActionBtn">`,
+                            `<i class='mdi mdi-arrow-expand-horizontal mdi-16px'></i><span>Select Window</span>`,
+                        `</div>`,
+                    `</div>`,
+                `</div>`,
+            `</div>`,
+        ].join('\n')
+
+        // Mobile play popover fallback
+        // prettier-ignore
+        const mobilePlayPopoverMarkup = [
             `<div id="timeUIPlayPopover">`,
                 `<div id='mmgisTimeUIStepWithinBeyond'>`,
                     `<div>Mode</div>`,
@@ -267,7 +427,6 @@ const TimeUI = {
                     `<div>Every</div>`,
                     `<div id='mmgisTimeUIRateDropdown' class='ui dropdown short'></div>`,
                 `</div>`,
-
                 `<div id="mmgisTimeUIPopoverBottom">`,
                     `<div id="mmgisTimeUIPlay" class="mmgisTimeUIButton">`,
                         `<i class='mdi mdi-play mdi-24px'></i>`,
@@ -282,16 +441,7 @@ const TimeUI = {
             `</div>`,
         ].join('\n')
 
-        // prettier-ignore
-        const quickSelectPopoverMarkup = [
-            `<div id="timeUIQuickSelectPopover">`,
-                `<div id='mmgisTimeUIQuickSelectList'>`,
-                    `<div id='mmgisTimeUIQuickSelectDropdown' class='ui dropdown short'></div>`,
-                `</div>`,
-            `</div>`,
-        ].join('\n')
-
-        if (_getUIStore().getState().isMobile === true) {
+        if (isMobile) {
             // Stage #timeUI in a hidden container (not in #tools, which gets
             // cleared by other tools). MobileTimeUIToggle moves it into #tools
             // on demand and back here when toggled off.
@@ -315,41 +465,39 @@ const TimeUI = {
 
             const playPopover = $('<div>')
                 .attr('id', 'timeUIPlayPopover_global')
-                .html(playPopoverMarkup)
+                .html(mobilePlayPopoverMarkup)
             $('body').append(playPopover)
         } else {
             const timeUIDiv = $('<div>').attr('id', 'timeUI').html(markup)
             $('#splitscreens').append(timeUIDiv)
 
-            const playPopover = $('<div>')
-                .attr('id', 'timeUIPlayPopover_global')
-                .html(playPopoverMarkup)
-            $('body').append(playPopover)
-
-            const quickSelectPopover = $('<div>')
-                .attr('id', 'timeUIQuickSelectPopover_global')
-                .html(quickSelectPopoverMarkup)
-            $('body').append(quickSelectPopover)
+            const tunePopover = $('<div>')
+                .attr('id', 'timeUITunePopover_global')
+                .html(tunePopoverMarkup)
+            $('body').append(tunePopover)
         }
 
+        TimeUITracks.init(TimeUI)
         TimeUI.attachEvents()
 
         // Unsubscribe first in case init() is called multiple times
         L_.unsubscribeOnLayerToggle('TimeUI')
 
-        // Subscribe to layer toggle events to refresh histogram
+        // Subscribe to layer toggle events to refresh the histogram, the
+        // coverage lanes, the pickers' data days and the Tracks drawer
         L_.subscribeOnLayerToggle('TimeUI', (layerName, isNowOn) => {
-            // Only refresh if the toggled layer is relevant to the histogram
             const layer = L_.layers.data[layerName]
-            if (
-                layer &&
-                LayerTypeRegistry.providesTimeHistogram(layer.type) &&
-                layer.time &&
-                layer.time.enabled === true
-            ) {
-                // Use shorter 1-second debounce for layer toggles
+            if (layer?.time?.enabled !== true) return
+            // Use shorter 1-second debounce for layer toggles
+            if (LayerTypeRegistry.providesTimeHistogram(layer.type))
                 TimeUI._refreshHistogramDebounced(1000)
-            }
+            // A layer turned on is asked afresh, so data added since shows
+            if (isNowOn) TimeUI._availability.forget(`${layerName}|`)
+            // Every time-enabled layer has a lane (a vector's is its
+            // configured range), so every toggle repaints them
+            TimeUI._repaintPickerAvailability()
+            if (TimeUI.expanded && TimeUI._expandedTab === 'tracks')
+                TimeUITracks.render()
         })
 
         return TimeUI
@@ -383,30 +531,20 @@ const TimeUI = {
         }
 
         if (e == null) {
-            // Calculate TimeUI height dynamically based on expanded state
-            const timeUIHeight = $('#timeUI').hasClass('expanded') ? 177 : 40
+            const tuneTrigger = document.getElementById('mmgisTimeUITuneTrigger')
+            if (tuneTrigger) {
+                const bcr = tuneTrigger.getBoundingClientRect()
+                $('#timeUITunePopover').css({
+                    position: 'fixed',
+                    left: `${Math.max(8, bcr.left)}px`,
+                    bottom: `${window.innerHeight - bcr.top + 8}px`,
+                })
+            }
 
-            let bcr = $(`#mmgisTimeUIQuickSelectTrigger`)
-                .get(0)
-                .getBoundingClientRect()
-            $(`#timeUIQuickSelectPopover`).css({
-                position: 'fixed',
-                left: bcr.left,
-                right: bcr.right,
-                bottom: (window.innerHeight - bcr.top) + 'px',
-            })
-
-            bcr = $(`#mmgisTimeUIPlayTrigger`).get(0).getBoundingClientRect()
-            $(`#timeUIPlayPopover`).css({
-                position: 'fixed',
-                left: bcr.left,
-                right: bcr.right,
-                bottom: (window.innerHeight - bcr.top) + 'px',
-            })
-
-            // Update timeline handles when layout changes
+            // Update timeline handles & Track rail widths when layout changes
             TimeUI._updateRangeShiftButtonPositions()
             TimeUI._updateExtentIndicator()
+            TimeUITracks.syncRailWidths()
         } else {
             setTimeout(() => {
                 TimeUI.alignPopovers()
@@ -424,52 +562,148 @@ const TimeUI = {
             document.addEventListener('toolChange', TimeUI.alignPopovers)
         }
 
-        // Popovers
-        $(`#mmgisTimeUIQuickSelectTrigger`).on('click', () => {
-            const pop = $(`#timeUIQuickSelectPopover`)
+        // Unified Tune Popover (Desktop)
+        $('#mmgisTimeUITuneTrigger').on('click', (ev) => {
+            ev.stopPropagation()
+            const pop = $('#timeUITunePopover')
             const willOpen = pop.css('display') === 'none'
+            pop.css({ display: willOpen ? 'block' : 'none' })
+            $('#mmgisTimeUITuneTrigger').toggleClass('active', willOpen)
+            TimeUI._popoverTuneOpen = willOpen
+            if (willOpen) TimeUI.alignPopovers()
+        })
 
-            pop.css({
-                display: willOpen ? 'block' : 'none',
-            })
-            $(`#mmgisTimeUIQuickSelectTrigger`).css({
-                color: willOpen ? 'var(--color-c)' : 'var(--color-a5)',
-            })
-            if (willOpen) {
-                TimeUI._popoverQuickSelectOpen = true
-                TimeUI.alignPopovers()
-                // Automatically open the dropdown when popover opens
-                setTimeout(() => {
-                    $('#mmgisTimeUIQuickSelectDropdown .dropy__title').click()
-                }, 25)
-            } else {
-                TimeUI._popoverQuickSelectOpen = false
+        // Close Tune popover when clicking outside or pressing Escape
+        $(document).on('mousedown.timeUITune', (ev) => {
+            if (!TimeUI._popoverTuneOpen) return
+            if (
+                $(ev.target).closest(
+                    '#timeUITunePopover, #mmgisTimeUITuneTrigger'
+                ).length === 0
+            ) {
+                $('#timeUITunePopover').css('display', 'none')
+                $('#mmgisTimeUITuneTrigger').removeClass('active')
+                TimeUI._popoverTuneOpen = false
+            }
+        })
+        $(document).on('keydown.timeUITune', (ev) => {
+            if (ev.key === 'Escape' && TimeUI._popoverTuneOpen) {
+                $('#timeUITunePopover').css('display', 'none')
+                $('#mmgisTimeUITuneTrigger').removeClass('active').trigger('focus')
+                TimeUI._popoverTuneOpen = false
             }
         })
 
-        $(`#mmgisTimeUIPlayTrigger`).on('click', () => {
-            const pop = $(`#timeUIPlayPopover`)
-            const willOpen = pop.css('display') === 'none'
-
-            pop.css({
-                display: willOpen ? 'block' : 'none',
-            })
-            $(`#mmgisTimeUIPlayTrigger`).css({
-                color: willOpen ? 'var(--color-c)' : 'var(--color-a5)',
-            })
-            if (willOpen) {
-                $('#mmgisTimeUIPlayTrigger > i')
-                    .removeClass('mdi-movie')
-                    .addClass('mdi-movie-open')
-                TimeUI._popoverPlayOpen = true
-                TimeUI.alignPopovers()
-            } else {
-                $('#mmgisTimeUIPlayTrigger > i')
-                    .removeClass('mdi-movie-open')
-                    .addClass('mdi-movie')
-                TimeUI._popoverPlayOpen = false
+        // Keyboard Enter/Space activation for role="button" controls on TimeUI bar
+        $('#timeUI').on('keydown', '[role="button"]', function (ev) {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault()
+                $(this).trigger('click')
             }
         })
+
+        // Point mode badge on bar: click switches back to Range mode
+        $('#mmgisTimeUIModeBadge').on('click', () => {
+            TimeUI.changeMode(0)
+        })
+
+        // Mode segmented buttons inside Tune popover
+        $('.mmgisTuneSegBtn').on('click', function () {
+            const idx = parseInt($(this).attr('data-mode-idx'), 10)
+            if (!isNaN(idx)) TimeUI.changeMode(idx)
+        })
+
+        // Quick Select direct chips inside Tune popover
+        $('.mmgisTunePresetChip').on('click', function () {
+            const idx = parseInt($(this).attr('data-qs-idx'), 10)
+            if (!isNaN(idx)) {
+                TimeUI.quickSelectPeriod(idx)
+                $('#timeUITunePopover').css('display', 'none')
+                $('#mmgisTimeUITuneTrigger').removeClass('active')
+                TimeUI._popoverTuneOpen = false
+            }
+        })
+
+        // Drawer view picker (Tracks | Calendar)
+        $('#mmgisTimeUIExpandedViews > button').on('click', function () {
+            TimeUI._setExpandedTab($(this).attr('data-tab'), true)
+        })
+        let storedTab = null
+        try {
+            storedTab = localStorage.getItem(COVERAGE.viewStorageKey)
+        } catch (err) {
+            storedTab = null
+        }
+        TimeUI._setExpandedTab(
+            storedTab === 'calendar' ? 'calendar' : 'tracks',
+            false
+        )
+
+        // Tracks drawer toolbar chips & search
+        $('#mmgisTracksExpandAllBtn').on('click', function () {
+            TimeUITracks.toggleExpandAll()
+        })
+        $('#mmgisTracksInViewBtn').on('click', function () {
+            const active = TimeUITracks.toggleInViewOnly()
+            $(this).toggleClass('active', active).attr('aria-pressed', active)
+        })
+        $('#mmgisTracksHasDataBtn').on('click', function () {
+            const active = TimeUITracks.toggleHasDataOnly()
+            $(this).toggleClass('active', active).attr('aria-pressed', active)
+        })
+        $('#mmgisTracksSearch').on('input', function () {
+            TimeUITracks.setSearchQuery($(this).val())
+        })
+
+        // Top drag-resize handle for Expand-UP drawer (clamped to 65vh max)
+        $('#mmgisTimeUIResizeBar').on('mousedown', function (e) {
+            e.preventDefault()
+            const split = document.querySelector(
+                '#mmgisTimeUITracksRoot .mmgisTracksSplit'
+            )
+            if (!split) return
+            const startY = e.clientY
+            const startH = split.getBoundingClientRect().height
+            const maxH = Math.round(window.innerHeight * 0.62)
+            const onMove = (ev) => {
+                const nextH = Math.max(
+                    110,
+                    Math.min(maxH, Math.round(startH + (startY - ev.clientY)))
+                )
+                TimeUITracks._customHeight = nextH
+                split.style.height = `${nextH}px`
+            }
+            const onUp = () => {
+                window.removeEventListener('mousemove', onMove)
+                window.removeEventListener('mouseup', onUp)
+            }
+            window.addEventListener('mousemove', onMove)
+            window.addEventListener('mouseup', onUp)
+        })
+
+        // Re-thin timeline ticks & sync rail widths when timeline resizes
+        if (
+            _getUIStore().getState().isMobile !== true &&
+            typeof ResizeObserver !== 'undefined'
+        ) {
+            const tlEl = document.getElementById('mmgisTimeUITimeline')
+            if (tlEl) {
+                let resizeRaf = null
+                TimeUI._timelineResizeObserver = new ResizeObserver(() => {
+                    if (resizeRaf) cancelAnimationFrame(resizeRaf)
+                    resizeRaf = requestAnimationFrame(() => {
+                        if (
+                            TimeUI._timelineStartTimestamp != null &&
+                            TimeUI._timelineEndTimestamp != null
+                        ) {
+                            TimeUI._drawTimeLine()
+                        }
+                        TimeUITracks.syncRailWidths()
+                    })
+                })
+                TimeUI._timelineResizeObserver.observe(tlEl)
+            }
+        }
 
         // Timeline pan and zoom
         // zoom
@@ -518,8 +752,8 @@ const TimeUI = {
                 TimeUI._extentDragStartTimestamp = TimeUI._startTimestamp
                 TimeUI._extentDragEndTimestamp = TimeUI._endTimestamp
                 // Show fake input boxes during drag
-                $('#mmgisTimeUIStartWrapperFake').css('display', 'block')
-                $('#mmgisTimeUIEndWrapperFake').css('display', 'block')
+                $('#mmgisTimeUIStartWrapperFake').css('display', 'flex')
+                $('#mmgisTimeUIEndWrapperFake').css('display', 'flex')
                 $('body').on('mousemove', TimeUI._extentDrag)
             }
         )
@@ -721,10 +955,33 @@ const TimeUI = {
                 .css('opacity', 1)
                 .css('left', `${startPos}%`)
                 .css('width', `${endPos - startPos}%`)
+
+            // Floating hover timestamp readout (clamped inside timeline bounds) + crosshair sync
+            const hoverPct = Math.max(0, Math.min(100, (x / width) * 100))
+            const $tip = $('#mmgisTimeUITimelineHoverTip')
+            $tip.text(`${hoveredMoment.format('YYYY-MM-DD HH:mm')} UTC`)
+            const tipW = $tip[0]?.offsetWidth || 126
+            const halfW = tipW / 2
+            const clampedPx = Math.max(
+                halfW + 4,
+                Math.min(width - halfW - 4, x)
+            )
+            $tip.css({ opacity: 1, left: `${clampedPx}px` })
+            TimeUITracks.setCrosshair(hoverPct)
         })
 
         $('#mmgisTimeUITimelineInner').on('mouseleave', function () {
             $('#mmgisTimeUITimelineHover').css('opacity', 0)
+            $('#mmgisTimeUITimelineHoverTip').css('opacity', 0)
+            TimeUITracks.setCrosshair(null)
+        })
+        // The lanes sit under the timeline's pointer surface, so it says
+        // which layers have data at the pointer's time when it is over them
+        $('#mmgisTimeUITimelineInner').on('mousemove', function (e) {
+            TimeUI._showCoverageTipAt(e.clientX, e.clientY)
+        })
+        $('#mmgisTimeUITimelineInner').on('mouseleave', function () {
+            TimeUI._coverageTippy?.hide()
         })
 
         // Time
@@ -759,6 +1016,11 @@ const TimeUI = {
                     close: 'mdi mdi-check-bold mdi-18px',
                 },
             },
+            // Typed input is parsed with this; keep it in step with FORMAT
+            localization: {
+                format: 'yyyy-MM-dd HH:mm:ss',
+                hourCycle: 'h23',
+            },
             useCurrent: false,
             //promptTimeOnDateChange: true,
             promptTimeOnDateChangeTransitionDelay: 200,
@@ -775,6 +1037,10 @@ const TimeUI = {
         TimeUI.endTempus.dates.formatInput = function (date) {
             return moment(date).format(FORMAT)
         }
+
+        // Mark the days that the on layers have data for in both calendars
+        TimeUI._attachPickerAvailability(TimeUI.startTempus)
+        TimeUI._attachPickerAvailability(TimeUI.endTempus)
 
         // Don't let end date be before start date
         TimeUI.startTempus.subscribe(Namespace.events.change, (e) => {
@@ -844,23 +1110,11 @@ const TimeUI = {
         })
 
         if (_getUIStore().getState().isMobile !== true) {
-            // tippy
-            tippy('#mmgisTimeUIMode', {
-                content: 'Mode',
+            tippy('#mmgisTimeUITuneTrigger', {
+                content: 'Time Options (Mode, Quick Select, Playback, Fit)',
                 placement: 'top',
                 theme: 'blue',
             })
-            tippy('#mmgisTimeUIQuickSelectTrigger', {
-                content: 'Quick Select Period',
-                placement: 'top',
-                theme: 'blue',
-            })
-            tippy('#mmgisTimeUIPlayTrigger', {
-                content: 'Play',
-                placement: 'top',
-                theme: 'blue',
-            })
-
             tippy('#mmgisTimeUIPlay', {
                 content: 'Play / Pause',
                 placement: 'top',
@@ -882,7 +1136,12 @@ const TimeUI = {
                 theme: 'blue',
             })
             tippy('#mmgisTimeUIPresent', {
-                content: 'Present',
+                content: 'Toggle Present / Live Mode',
+                placement: 'top',
+                theme: 'blue',
+            })
+            tippy('#mmgisTimeUIExpand', {
+                content: 'Toggle Tracks & Calendar',
                 placement: 'top',
                 theme: 'blue',
             })
@@ -939,16 +1198,28 @@ const TimeUI = {
         )
         Dropy.init($('#mmgisTimeUIStepWithinBeyondDropdown'), function (idx) {
             TimeUI.stepWithinBeyondIndex = idx
+            const isMobile = _getUIStore().getState().isMobile === true
             if (idx === 0) {
-                $('#mmgisTimeUIPlay').css('display', 'block')
+                if (isMobile) {
+                    $('#mmgisTimeUIPlay').css('display', 'inline-flex')
+                    $('#mmgisTimeUIBottomPrevious').css('display', 'none')
+                    $('#mmgisTimeUIBottomNext').css('display', 'none')
+                } else {
+                    $('#mmgisTimeUIPopoverPlay').css('display', 'inline-flex')
+                    $('#mmgisTimeUIBottomPrevious').css('display', 'inline-flex')
+                    $('#mmgisTimeUIBottomNext').css('display', 'inline-flex')
+                }
                 $('#mmgisTimeUIRate').css('display', 'flex')
-                $('#mmgisTimeUIBottomPrevious').css('display', 'none')
-                $('#mmgisTimeUIBottomNext').css('display', 'none')
             } else if (idx === 1) {
-                $('#mmgisTimeUIPlay').css('display', 'none')
-                $('#mmgisTimeUIRate').css('display', 'none')
-                $('#mmgisTimeUIBottomPrevious').css('display', 'block')
-                $('#mmgisTimeUIBottomNext').css('display', 'block')
+                if (isMobile) {
+                    $('#mmgisTimeUIPlay').css('display', 'none')
+                    $('#mmgisTimeUIRate').css('display', 'none')
+                } else {
+                    $('#mmgisTimeUIPopoverPlay').css('display', 'none')
+                    $('#mmgisTimeUIRate').css('display', 'flex')
+                }
+                $('#mmgisTimeUIBottomPrevious').css('display', 'inline-flex')
+                $('#mmgisTimeUIBottomNext').css('display', 'inline-flex')
             }
             TimeUI._refreshIntervals()
         })
@@ -1231,13 +1502,43 @@ const TimeUI = {
         TimeUI.startTempus.dates.setValue(parsedStart)
 
         $('#mmgisTimeUIPlay').on('click', TimeUI.togglePlay)
+        $('#mmgisTimeUIPopoverPlay').on('click', TimeUI.togglePlay)
         $('#mmgisTimeUIBottomPrevious').on('click', TimeUI.stepPrevious)
         $('#mmgisTimeUIBottomNext').on('click', TimeUI.stepNext)
         $('#mmgisTimeUIFitTime').on('click', TimeUI.fitTimeToWindow)
         $('#mmgisTimeUIFitWindow').on('click', TimeUI.fitWindowToTime)
-        $('#mmgisTimeUIFollowFeature').on('click', TimeUI.toggleFollowFeature)
-        $('#mmgisTimeUIPresent').on('click', TimeUI.toggleTimeNow)
+        $('#mmgisTimeUIFollowFeature').on('click', (e) => {
+            e.stopPropagation()
+            TimeUI.toggleFollowFeature()
+        })
+        $('#mmgisTimeUIPresent').on('click', (e) => {
+            e.stopPropagation()
+            TimeUI.toggleTimeNow()
+        })
         $('#mmgisTimeUIExpand').on('click', TimeUI.toggleExpanded)
+        // The lanes are redrawn when the timeline's width changes
+        TimeUI._coverageResizeObserver?.disconnect()
+        TimeUI._coverageResizeObserver = null
+        const coverageTimeline = document.getElementById('mmgisTimeUITimeline')
+        if (coverageTimeline != null && window.ResizeObserver) {
+            TimeUI._coverageResizeObserver = new ResizeObserver(() =>
+                TimeUI._renderCoverageLanes()
+            )
+            TimeUI._coverageResizeObserver.observe(coverageTimeline)
+        }
+        TimeUI._coverageTippy?.destroy()
+        TimeUI._coverageTippy = null
+        if (coverageTimeline != null)
+            TimeUI._coverageTippy = tippy(coverageTimeline, {
+                content: '',
+                allowHTML: true,
+                trigger: 'manual',
+                placement: 'top',
+                theme: 'blue',
+                arrow: false,
+                appendTo: document.body,
+                maxWidth: 360,
+            })
 
         TimeUI._remakeTimeSlider()
         TimeUI._setCurrentTime(true, savedEndDate)
@@ -1326,8 +1627,13 @@ const TimeUI = {
     },
     changeMode(idx) {
         TimeUI.modeIndex = idx
+        $('.mmgisTuneSegBtn').removeClass('active')
+        $(`.mmgisTuneSegBtn[data-mode-idx="${idx}"]`).addClass('active')
         if (TimeUI.modes[TimeUI.modeIndex] === 'Point') {
             $('#mmgisTimeUIStartWrapper').css({ display: 'none' })
+            $('#mmgisTimeUIStartDiv').css({ display: 'block' })
+            $('#mmgisTimeUIModeBadge').css({ display: 'flex' })
+            if (!TimeUI.now) $('#mmgisTimeUIEndLabel').text('Active · UTC')
             // Remove end date enforcement
             TimeUI.endTempus.updateOptions({
                 restrictions: {
@@ -1338,7 +1644,10 @@ const TimeUI = {
             TimeUI.updateTimes(TimeUI.removeOffset(0), null, null)
             $('#mmgisTimeUITimelineExtent').css('opacity', 0)
         } else {
-            $('#mmgisTimeUIStartWrapper').css({ display: 'inherit' })
+            $('#mmgisTimeUIStartWrapper').css({ display: 'flex' })
+            $('#mmgisTimeUIStartDiv').css({ display: 'block' })
+            $('#mmgisTimeUIModeBadge').css({ display: 'none' })
+            if (!TimeUI.now) $('#mmgisTimeUIEndLabel').text('End · UTC')
             // Reinforce min date
             TimeUI.endTempus.updateOptions({
                 restrictions: {
@@ -1361,6 +1670,11 @@ const TimeUI = {
             $('#mmgisTimeUITimelineExtent').css('opacity', 1)
         }
         TimeUI._remakeTimeSlider(true)
+        if (TimeUI.expanded && TimeUI._expandedTab === 'tracks') {
+            TimeUITracks.render()
+        } else {
+            TimeUITracks.syncRailWidths()
+        }
     },
     stepPrevious() {
         TimeUI._loopTime(true)
@@ -1376,11 +1690,16 @@ const TimeUI = {
         const mode = TimeUI.modes[TimeUI.modeIndex]
         if (TimeUI.play || force === false) {
             $('#mmgisTimeUIPlay')
+                .removeClass('playing')
                 .css('background', '')
-                .css('color', 'var(--color-a5)')
+                .css('color', '')
             $('#mmgisTimeUIPlay > i')
                 .removeClass('mdi-pause')
                 .addClass('mdi-play')
+            $('#mmgisTimeUIPopoverPlay > i')
+                .removeClass('mdi-pause')
+                .addClass('mdi-play')
+            $('#mmgisTimeUIPopoverPlay > span').text('Play')
 
             $('#mmgisTimeUITimelineExtent').css('opacity', 1)
             $('#mmgisTimeUITimelinePlayExtent').css('opacity', 0)
@@ -1399,12 +1718,17 @@ const TimeUI = {
             }
         } else {
             $('#mmgisTimeUIPlay')
+                .addClass('playing')
                 .css('background', 'var(--color-p4)')
                 .css('color', 'white')
 
             $('#mmgisTimeUIPlay > i')
                 .removeClass('mdi-play')
                 .addClass('mdi-pause')
+            $('#mmgisTimeUIPopoverPlay > i')
+                .removeClass('mdi-play')
+                .addClass('mdi-pause')
+            $('#mmgisTimeUIPopoverPlay > span').text('Pause')
             TimeUI.play = true
             TimeUI._savedPlayEnd = TimeUI.getCurrentTimestamp()
             TimeUI.now = false
@@ -1451,11 +1775,16 @@ const TimeUI = {
                 }
             }
 
-            $('#mmgisTimeUIPresent')
-                .css('background', '')
-                .css('color', 'var(--color-a4)')
-            $('#mmgisTimeUIEnd').css('pointer-events', 'inherit')
+            $('#mmgisTimeUIPresent').removeClass('on')
+            $('#mmgisTimeUIEndWrapper').removeClass('live-active')
+            $('#mmgisTimeUIEnd')
+                .css('pointer-events', 'inherit')
+                .prop('readonly', false)
+                .removeAttr('tabindex')
             $('#mmgisTimeUIEndWrapper').css('cursor', 'inherit')
+            const resetLbl = mode === 'Point' ? 'Active · UTC' : 'End · UTC'
+            $('#mmgisTimeUIEndLabel').text(resetLbl)
+            $('#mmgisTimeUIEndWrapper > span').text('End Time')
         }
         if (butDontActuallyPlay !== true) TimeUI._refreshIntervals()
         TimeUI._refreshLiveProgress()
@@ -1769,30 +2098,40 @@ const TimeUI = {
         TimeUI._drawTimeLine(bufferedStart.valueOf(), bufferedEnd.valueOf())
         TimeUI._makeHistogram()
 
-        // Close the Quick Select popover
-        $(`#timeUIQuickSelectPopover`).css({ display: 'none' })
-        $(`#mmgisTimeUIQuickSelectTrigger`).css({ color: 'var(--color-a5)' })
-        TimeUI._popoverQuickSelectOpen = false
+        // Close the Tune popover if open
+        $('#timeUITunePopover').css({ display: 'none' })
+        $('#mmgisTimeUITuneTrigger').removeClass('active')
+        TimeUI._popoverTuneOpen = false
     },
     toggleTimeNow(force) {
         if ((!TimeUI.now && typeof force != 'boolean') || force === true) {
-            $('#mmgisTimeUIPresent')
-                .css('background', 'var(--color-p4)')
-                .css('color', 'white')
-            $('#mmgisTimeUIEnd').css('pointer-events', 'none')
-            $('#mmgisTimeUIEndWrapper').css('cursor', 'not-allowed')
-            // Rename label to Live Time
+            $('#mmgisTimeUIPresent').addClass('on')
+            $('#mmgisTimeUIEndWrapper')
+                .addClass('live-active')
+                .css('cursor', 'not-allowed')
+            $('#mmgisTimeUIEnd')
+                .css('pointer-events', 'none')
+                .prop('readonly', true)
+                .attr('tabindex', '-1')
+                .trigger('blur')
+            // Keep header concise beside the red LIVE pill (no duplicate "LIVE" text)
+            $('#mmgisTimeUIEndLabel').text('UTC')
             $('#mmgisTimeUIEndWrapper > span').text('Live Time')
             TimeUI.now = true
             TimeUI.togglePlay(false)
         } else {
             clearInterval(TimeUI.presentTimeInterval)
-            $('#mmgisTimeUIPresent')
-                .css('background', '')
-                .css('color', 'var(--color-a4)')
-            $('#mmgisTimeUIEnd').css('pointer-events', 'inherit')
-            $('#mmgisTimeUIEndWrapper').css('cursor', 'inherit')
-            // Restore label to Active Time
+            $('#mmgisTimeUIPresent').removeClass('on')
+            $('#mmgisTimeUIEndWrapper')
+                .removeClass('live-active')
+                .css('cursor', 'inherit')
+            $('#mmgisTimeUIEnd')
+                .css('pointer-events', 'inherit')
+                .prop('readonly', false)
+                .removeAttr('tabindex')
+            // Restore label
+            const isPt = TimeUI.modes[TimeUI.modeIndex] === 'Point'
+            $('#mmgisTimeUIEndLabel').text(isPt ? 'Active · UTC' : 'End · UTC')
             $('#mmgisTimeUIEndWrapper > span').text('Active Time')
             TimeUI.now = false
 
@@ -1904,29 +2243,40 @@ const TimeUI = {
         }
 
         if (TimeUI.expanded) {
-            // Expand the TimeUI
+            // Expand the TimeUI (Expand UP above pinned bottom bar)
             $('#timeUI').addClass('expanded')
             $('#mmgisTimeUIExpandedContent').addClass('show')
+            $('#mmgisTimeUIExpand').addClass('active')
             $('#mmgisTimeUIExpand > i')
                 .removeClass('mdi-chevron-up')
                 .addClass('mdi-chevron-down')
 
-            // Populate the rows on first expand or refresh
-            TimeUI._populateExpandedRows()
+            // Populate the active drawer tab
+            if (
+                _getUIStore().getState().isMobile !== true &&
+                TimeUI._expandedTab === 'tracks'
+            ) {
+                $('#mmgisTimeUITracksRoot').show()
+                $('#mmgisTimeUICalendarRoot').hide()
+                $('#mmgisTimeUIDrawerTools').css('display', 'flex')
+                TimeUITracks.render()
+            } else {
+                TimeUI._populateExpandedRows()
+            }
+            TimeUI._renderCoverageLanes()
 
             // Realign popovers for expanded height
             TimeUI.alignPopovers()
         } else {
             // Collapse the TimeUI
-            // Also clear the 'defaultExpanded' marker: it represents the initial
-            // expanded-by-default state, and if left on, the store observer
-            // (which treats expanded||defaultExpanded as expanded) would keep the
-            // layout stuck at expanded height even after the user collapses.
             $('#timeUI').removeClass('expanded').removeClass('defaultExpanded')
             $('#mmgisTimeUIExpandedContent').removeClass('show')
+            $('#mmgisTimeUIExpand').removeClass('active')
             $('#mmgisTimeUIExpand > i')
                 .removeClass('mdi-chevron-down')
                 .addClass('mdi-chevron-up')
+
+            TimeUITracks.clearMapHighlight()
 
             // Realign popovers for collapsed height
             TimeUI.alignPopovers()
@@ -1949,10 +2299,30 @@ const TimeUI = {
         if (_getUIStore().getState().isMobile !== true) {
             // Update range indicators
             TimeUI._updateRangeIndicators()
+            if (TimeUI.expanded && TimeUI._expandedTab === 'tracks') {
+                TimeUITracks.renderThrottled()
+            } else if (TimeUI.expanded && TimeUI._expandedTab === 'calendar') {
+                // Ensure selected Year/Month/Day/Hour stays visible on narrow screens
+                ;[
+                    'mmgisTimeUIYearsContainer',
+                    'mmgisTimeUIMonthsContainer',
+                    'mmgisTimeUIDaysContainer',
+                    'mmgisTimeUIHoursContainer',
+                ].forEach((cid) => {
+                    const sel = document.querySelector(`#${cid} > .selected`)
+                    if (sel && typeof sel.scrollIntoView === 'function') {
+                        sel.scrollIntoView({
+                            inline: 'center',
+                            block: 'nearest',
+                        })
+                    }
+                })
+            }
         } else {
             // Update highlighted buttons as range if mobile
             TimeUI._updateRangeIndicatorsMobile()
         }
+        TimeUI._paintButtonLanes()
 
         // Convert UTC timestamps to local time using addOffset to match display
         const startTime = moment(TimeUI.removeOffset(TimeUI._startTimestamp))
@@ -2762,7 +3132,7 @@ const TimeUI = {
             const date = new Date(e.detail.value)
             const offsetNowDate = TimeUI.addOffset(date.getTime())
             if (e.detail.activeHandle === idx) {
-                $('#mmgisTimeUIStartWrapperFake').css('display', 'block')
+                $('#mmgisTimeUIStartWrapperFake').css('display', 'flex')
                 $('#mmgisTimeUIStartFake').val(
                     moment
                         .utc(TimeUI.removeOffset(offsetNowDate))
@@ -2771,7 +3141,7 @@ const TimeUI = {
                 TimeUI._updateExtentIndicator(moment.utc(offsetNowDate))
             }
             if (e.detail.activeHandle === idx + 1) {
-                $('#mmgisTimeUIEndWrapperFake').css('display', 'block')
+                $('#mmgisTimeUIEndWrapperFake').css('display', 'flex')
                 $('#mmgisTimeUIEndFake').val(
                     moment
                         .utc(TimeUI.removeOffset(offsetNowDate))
@@ -2873,17 +3243,617 @@ const TimeUI = {
         const leftBtn = $('.timeUIRangeShiftLeft')
         const rightBtn = $('.timeUIRangeShiftRight')
 
+        const sliderW = $('#mmgisTimeUITimeline').innerWidth() || 500
         if (leftBtn.length && handles[0]) {
             const leftHandle = $(handles[0])
             const leftPos = leftHandle.position().left
-            leftBtn.css('left', `${leftPos - 5}px`)
+            const clampedLeft = Math.max(4, Math.min(sliderW - 22, leftPos - 14))
+            leftBtn.css('left', `${clampedLeft}px`)
         }
 
         if (rightBtn.length && handles[1]) {
             const rightHandle = $(handles[1])
             const rightPos = rightHandle.position().left
-            rightBtn.css('left', `${rightPos + 19}px`) // +20 to position at right edge of handle
+            const clampedRight = Math.max(
+                24,
+                Math.min(sliderW - 20, rightPos + 24)
+            )
+            rightBtn.css('left', `${clampedRight}px`)
         }
+    },
+    // When each layer has data: `${layerName}|years` -> the years it has data
+    // in, and `${layerName}|${YYYY}` -> its 'YYYY-MM-DD' days and 'YYYY-MM'
+    // months in that year (see TimeCoverage). Failures aren't kept, answers
+    // are refreshed after a while, a layer turned on is asked afresh, and at
+    // most 4 requests run at once.
+    _availability: createAvailabilityCache({
+        onSettle: () => TimeUI._repaintPickerAvailability(),
+    }),
+    // name -> color slot, kept across toggles (see assignColorSlots)
+    _coverageColorSlots: new Map(),
+    // Merged data days per layer and years, valid for one cache version
+    _coverageSpansMemo: new Map(),
+    _coverageSpansMemoVersion: -1,
+    _coverageSignature: null,
+    // The on, time-enabled layers, in layer order
+    _coverageLayers() {
+        return Object.keys(L_.layers.data).filter(
+            (name) =>
+                L_.layers.data[name]?.time?.enabled === true &&
+                L_.layers.on[name] === true
+        )
+    },
+    // The layers whose data days the pickers mark: the same ones the timeline
+    // histogram draws — on, time-enabled, and of a type that can say when its
+    // data exists.
+    _pickerAvailabilityLayers() {
+        return TimeUI._coverageLayers().filter((name) => {
+            const layerObj = L_.layers.data[name]
+            return (
+                LayerTypeRegistry.providesTimeHistogram(layerObj.type) &&
+                LayerInterface.hasOp(
+                    LayerTypeRegistry.get(layerObj.type)?.time,
+                    'availability'
+                )
+            )
+        })
+    },
+    // Shows the drawer's Tracks or Calendar tab; `remember` keeps the choice
+    // for the next visit
+    _setExpandedTab(tab, remember) {
+        TimeUI._expandedTab = tab === 'calendar' ? 'calendar' : 'tracks'
+        const isTracks = TimeUI._expandedTab === 'tracks'
+        if (remember) {
+            try {
+                localStorage.setItem(
+                    COVERAGE.viewStorageKey,
+                    TimeUI._expandedTab
+                )
+            } catch (err) {
+                // Storage can be unavailable (private mode); the choice then
+                // lasts for this page only
+            }
+        }
+        $('#mmgisTimeUIExpandedViews > button').each(function () {
+            const on = this.dataset.tab === TimeUI._expandedTab
+            this.classList.toggle('active', on)
+            this.setAttribute('aria-pressed', on ? 'true' : 'false')
+        })
+        $('#mmgisTimeUITracksRoot').toggle(isTracks)
+        $('#mmgisTimeUICalendarRoot').toggle(!isTracks)
+        $('#mmgisTimeUIDrawerTools').css('display', isTracks ? 'flex' : 'none')
+        $('#mmgisTimeUIResizeBar').css('display', isTracks ? 'flex' : 'none')
+        if (!TimeUI.expanded) return
+        if (isTracks) TimeUITracks.render()
+        else TimeUI._populateExpandedRows()
+        TimeUI._renderCoverageLanes()
+    },
+    // Whether the layer may have data in UTC year `y`: the coarse answer says
+    // so for the years it covers, and years outside it are asked directly
+    _mayHaveDataIn(years, y) {
+        return y < COVERAGE_YEARS_FROM || y >= COVERAGE_YEARS_TO || years.has(y)
+    },
+    // The picker shows UTC wall time in local fields (see addOffset), so a
+    // cell's local year/month/date are the UTC day it stands for.
+    _attachPickerAvailability(tempus) {
+        if (tempus?.display == null) return
+        const pad = (n) => String(n).padStart(2, '0')
+        tempus.display.paint = (unit, date, classes) => {
+            if ((unit !== 'date' && unit !== 'month') || date == null) return
+            const y = date.getFullYear()
+            const monthKey = `${y}-${pad(date.getMonth() + 1)}`
+            const cellKey =
+                unit === 'month' ? monthKey : `${monthKey}-${pad(date.getDate())}`
+            const layers = TimeUI._pickerAvailabilityLayers()
+            for (let i = 0; i < layers.length; i++) {
+                // Only years the layer may have data in are asked about
+                const years = TimeUI._coverageYearsFor(layers[i])
+                if (!(years instanceof Set) || !TimeUI._mayHaveDataIn(years, y))
+                    continue
+                const known = TimeUI._pickerAvailabilityFor(layers[i], y)
+                if (known instanceof Set && known.has(cellKey)) {
+                    classes.push('mmgisTimeUIHasData')
+                    return
+                }
+            }
+        }
+    },
+    // Asks a layer's type when it has data in [startMs, endMs]. Items that
+    // straddle the window's edge count (ctx.overlap), so a STAC item running
+    // from December into January shows in both years.
+    _askAvailability(layerName, startMs, endMs, bins, purpose) {
+        const layerObj = L_.layers.data[layerName]
+        const timeModule = LayerTypeRegistry.get(layerObj?.type)?.time
+        const ctx = {
+            startTime: new Date(startMs).toISOString(),
+            endTime: new Date(endMs).toISOString(),
+            bins,
+            overlap: true,
+        }
+        return Promise.resolve(
+            LayerInterface.run(timeModule, 'availability', [layerObj, ctx])
+        ).catch((err) => {
+            console.warn(
+                `ERROR! time.availability failed for ${purpose} of ${layerName} /// ${
+                    err?.message || err
+                }`
+            )
+            throw err
+        })
+    },
+    // The layer's data days and months in year `y` (UTC), undefined while
+    // they are being asked, or null if asking failed; the open pickers
+    // repaint when the answer lands. A whole year is one request, and is a
+    // range the STAC time query still bins by day.
+    _pickerAvailabilityFor(layerName, y) {
+        return TimeUI._availability.get(`${layerName}|${y}`, () =>
+            TimeUI._askAvailability(
+                layerName,
+                Date.UTC(y, 0, 1),
+                Date.UTC(y + 1, 0, 1),
+                366,
+                'the data days'
+            ).then((times) => availabilityKeys(times, y))
+        )
+    },
+    // Redraw the day and month grids of whichever picker is open; coalesced so a burst of
+    // answers (one per layer) repaints once.
+    _repaintPickerAvailability() {
+        if (TimeUI._pickerRepaintQueued) return
+        TimeUI._pickerRepaintQueued = true
+        requestAnimationFrame(() => {
+            TimeUI._pickerRepaintQueued = false
+            ;[TimeUI.startTempus, TimeUI.endTempus].forEach((tempus) => {
+                // _update is tempus-dominus' own (private) redraw
+                if (
+                    tempus?.display?.isVisible &&
+                    typeof tempus.display._update === 'function'
+                ) {
+                    tempus.display._update('date')
+                    tempus.display._update('month')
+                }
+            })
+            TimeUI._renderCoverageLanesNow()
+        })
+    },
+    // Which years a layer has data in: Set<number> once known, undefined while
+    // being asked, null if asking failed. One coarse question per layer, so
+    // the day-resolution per-year queries are only made for years that hold
+    // something.
+    _coverageYearsFor(layerName) {
+        return TimeUI._availability.get(`${layerName}|years`, () =>
+            TimeUI._askAvailability(
+                layerName,
+                TIMELINE_MIN_MS,
+                TIMELINE_MAX_MS,
+                COVERAGE_YEARS_TO - COVERAGE_YEARS_FROM,
+                'the coverage years'
+            ).then(availabilityYears)
+        )
+    },
+    // A layer's real data days inside [startMs, endMs] as merged [a, b)
+    // spans, plus how many days that is; undefined until the answers are in,
+    // null if one failed. `hasData` says whether the layer has data at all.
+    // With no window (startMs null, as on mobile, which has no timeline),
+    // only `hasData`.
+    _coverageSpansFor(layerName, startMs, endMs) {
+        const years = TimeUI._coverageYearsFor(layerName)
+        if (years == null) return years
+        if (startMs == null)
+            return { spans: [], days: 0, hasData: years.size > 0 }
+
+        const version = TimeUI._availability.version
+        if (TimeUI._coverageSpansMemoVersion !== version) {
+            TimeUI._coverageSpansMemo.clear()
+            TimeUI._coverageSpansMemoVersion = version
+        }
+        const y0 = new Date(startMs).getUTCFullYear()
+        const y1 = new Date(endMs).getUTCFullYear()
+        const memoKey = `${layerName}|${y0}|${y1}`
+        let merged = TimeUI._coverageSpansMemo.get(memoKey)
+        if (merged == null) {
+            const keySets = []
+            let pending = false
+            let failed = false
+            for (let y = y0; y <= y1; y++) {
+                if (!TimeUI._mayHaveDataIn(years, y)) continue
+                const known = TimeUI._pickerAvailabilityFor(layerName, y)
+                if (known === undefined) pending = true
+                else if (known === null) failed = true
+                else keySets.push(known)
+            }
+            if (pending) return undefined
+            if (failed) return null
+            merged = mergeDays(keySets).spans
+            // Asking may have stored an answer (and moved the version on)
+            if (TimeUI._availability.version === version)
+                TimeUI._coverageSpansMemo.set(memoKey, merged)
+        }
+        return {
+            ...clipSpans(merged, startMs, endMs),
+            hasData: years.size > 0 || merged.length > 0,
+        }
+    },
+    // Lanes are drawn on the next frame, so a burst of zoom, pan and resize
+    // events draws once
+    _renderCoverageLanes() {
+        if (TimeUI._coverageRenderQueued) return
+        TimeUI._coverageRenderQueued = true
+        requestAnimationFrame(() => {
+            TimeUI._coverageRenderQueued = false
+            TimeUI._renderCoverageLanesNow()
+        })
+    },
+    // One lane per on, time-enabled layer along the bottom of the timeline:
+    // solid where the layer really has data, dim and hatched for a configured
+    // dataStartTime/dataEndTime that is only an advertised range. Also the
+    // expanded panel's labelled lanes and the Year/Month/Day/Hour buttons'
+    // strips, whichever is showing. Nothing is redrawn when nothing it
+    // depends on changed.
+    _renderCoverageLanesNow() {
+        const container = document.getElementById('mmgisTimeUITimelineLanes')
+        const content = document.getElementById('mmgisTimeUIExpandedContent')
+        const timeline = document.getElementById('mmgisTimeUITimeline')
+        const t0 = TimeUI._timelineStartTimestamp
+        const t1 = TimeUI._timelineEndTimestamp
+        const hasTimeline =
+            container != null && t0 != null && t1 != null && t1 > t0
+        const isMobile = _getUIStore().getState().isMobile === true
+        const expanded = content?.classList.contains('show') === true
+        // Mobile has no Tracks tab, so it always shows the dates
+        const view =
+            isMobile || TimeUI._expandedTab === 'calendar' ? 'dates' : 'lanes'
+
+        const signature = [
+            hasTimeline ? `${t0}-${t1}` : '',
+            TimeUI._availability.version,
+            TimeUI._coverageLayers()
+                .map((name) => L_.layers.data[name].display_name || name)
+                .join('\n'),
+            expanded,
+            view,
+            TimeUI._endTimestamp,
+            timeline?.getBoundingClientRect().width,
+            document.documentElement.dataset.themeTone,
+        ].join('|')
+        if (signature === TimeUI._coverageSignature) return
+        TimeUI._coverageSignature = signature
+
+        // The rows are worked out even with no timeline (mobile), since the
+        // Year/Month/Day/Hour buttons draw them too
+        const rows = hasTimeline
+            ? TimeUI._coverageRowsFor(t0, t1)
+            : TimeUI._coverageRowsFor(null, null)
+        TimeUI._coverageRows = rows
+        if (hasTimeline) TimeUI._drawTimelineLanes(container, rows, t0, t1)
+
+        if (isMobile || (expanded && view === 'dates'))
+            TimeUI._paintButtonLanes()
+        // The Tracks rows draw the same coverage under their feature marks
+        if (hasTimeline && expanded && view === 'lanes')
+            TimeUITracks.renderThrottled()
+    },
+    // The on, time-enabled layers' lanes, in layer order: real data spans in
+    // [t0, t1] where the layer's type can say when it has data, else its
+    // configured dataStartTime/dataEndTime as an approximate span, else an
+    // empty lane that says so. A layer whose answer is still on its way is
+    // left out until it lands (`rows.pending` counts them).
+    _coverageRowsFor(t0, t1) {
+        const exact = new Set(TimeUI._pickerAvailabilityLayers())
+        const names = TimeUI._coverageLayers()
+        const slots = assignColorSlots(
+            names,
+            TimeUI._coverageColorSlots,
+            COVERAGE.paletteSize
+        )
+        const rows = []
+        let pending = 0
+        names.forEach((name) => {
+            const layerObj = L_.layers.data[name]
+            const row = {
+                name,
+                label: layerObj.display_name || name,
+                color: `var(--coverage-${slots.get(name) + 1})`,
+                kind: 'exact',
+                spans: [],
+                approxSpans: [],
+                days: 0,
+            }
+            if (exact.has(name)) {
+                const coverage = TimeUI._coverageSpansFor(name, t0, t1)
+                if (coverage === undefined) {
+                    pending++
+                    return
+                }
+                if (coverage?.hasData) {
+                    row.spans = coverage.spans
+                    row.days = coverage.days
+                    rows.push(row)
+                    return
+                }
+                if (coverage === null) row.failed = true
+            }
+            const a = parseUtc(layerObj.time.dataStartTime)
+            const b = parseUtc(layerObj.time.dataEndTime)
+            if (!isNaN(a) && !isNaN(b) && b > a) {
+                row.kind = 'approx'
+                row.approxSpans = [[a, b]]
+            } else if (!exact.has(name)) row.kind = 'unknown'
+            rows.push(row)
+        })
+        rows.pending = pending
+        rows.slots = slots
+        return rows
+    },
+    // A row's bars and tooltip for its layer's lane in the Tracks drawer
+    _coverageLane(row, t0, t1) {
+        const dayLevel = t1 - t0 < COVERAGE.dayLevelBelowMs
+        return {
+            bars: TimeUI._coverageBars(
+                row,
+                t0,
+                t1,
+                COVERAGE.minTimelineBarPct,
+                dayLevel
+            ),
+            tip: coverageTip(row, { dayLevel }),
+        }
+    },
+    // At most `max` rows: past that, the last one is shared by the rest
+    _collapseCoverageRows(rows, max) {
+        if (rows.length <= max) return rows
+        const rest = rows.slice(max - 1)
+        return [
+            ...rows.slice(0, max - 1),
+            {
+                name: null,
+                kind: 'more',
+                label: `${rest.length} more layers`,
+                color: 'var(--coverage-more)',
+                spans: mergeSpans(rest.map((r) => r.spans)),
+                approxSpans: mergeSpans(rest.map((r) => r.approxSpans)),
+                members: rest,
+            },
+        ]
+    },
+    // The bars of a row across [t0, t1]: approximate ones first, so real data
+    // is drawn over them. `allApprox` draws real data as approximate too.
+    _coverageBars(row, t0, t1, minPct, allApprox) {
+        const pct = (ms) => ((ms - t0) / (t1 - t0)) * 100
+        const bars = (spans, approx) =>
+            spans
+                .filter(([a, b]) => b > t0 && a < t1)
+                .map(([a, b]) => {
+                    const left = Math.max(0, pct(a))
+                    const width = Math.max(minPct, Math.min(100, pct(b)) - left)
+                    return `<div class="${
+                        approx ? 'approx' : ''
+                    }" style="left:${Math.min(left, 100 - width).toFixed(
+                        3
+                    )}%;width:${width.toFixed(3)}%"></div>`
+                })
+                .join('')
+        return bars(row.approxSpans, true) + bars(row.spans, allApprox)
+    },
+    _drawTimelineLanes(container, rows, t0, t1) {
+        const shown = TimeUI._collapseCoverageRows(rows, COVERAGE.timelineRows)
+        const laneHeight = shown.length
+            ? Math.max(
+                  1,
+                  Math.min(
+                      COVERAGE.timelineLaneMax,
+                      COVERAGE.timelineHeight / shown.length
+                  )
+              )
+            : 0
+        const dayLevel = t1 - t0 < COVERAGE.dayLevelBelowMs
+        TimeUI._timelineLaneRows = shown
+        TimeUI._timelineLaneHeight = laneHeight
+        TimeUI._timelineDayLevel = dayLevel
+        container.style.height = `${shown.length * laneHeight}px`
+        container.classList.toggle(
+            'thin',
+            laneHeight - 1 < COVERAGE.hatchMinPx
+        )
+        container.innerHTML = shown
+            .map(
+                (row, i) =>
+                    `<div class="mmgisTimeUILane" style="--lane-color:${
+                        row.color
+                    };top:${i * laneHeight}px;height:${Math.max(
+                        1,
+                        laneHeight - 1
+                    )}px">${TimeUI._coverageBars(
+                        row,
+                        t0,
+                        t1,
+                        COVERAGE.minTimelineBarPct,
+                        dayLevel
+                    )}</div>`
+            )
+            .join('')
+    },
+    // Which layers have data at the pointer's time, while it is over the
+    // timeline's lanes
+    _showCoverageTipAt(clientX, clientY) {
+        const tip = TimeUI._coverageTippy
+        const container = document.getElementById('mmgisTimeUITimelineLanes')
+        const rows = TimeUI._timelineLaneRows
+        const t0 = TimeUI._timelineStartTimestamp
+        const t1 = TimeUI._timelineEndTimestamp
+        if (tip == null) return
+        if (container == null || !rows?.length || t0 == null || t1 == null) {
+            tip.hide()
+            return
+        }
+        const rect = container.getBoundingClientRect()
+        // A little above the lanes counts, since they are thin
+        if (
+            clientY < rect.top - 4 ||
+            clientY > rect.bottom ||
+            clientX < rect.left ||
+            clientX > rect.right ||
+            rect.width === 0
+        ) {
+            tip.hide()
+            return
+        }
+        const ms = t0 + ((clientX - rect.left) / rect.width) * (t1 - t0)
+        const esc = F_.escapeHtml
+        const state = {
+            data: TimeUI._timelineDayLevel ? 'data that day' : 'data',
+            approx: 'advertised range',
+            none: 'no data',
+        }
+        const at = new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
+        // Placed above the lanes at the pointer
+        tip.setProps({
+            getReferenceClientRect: () => ({
+                width: 0,
+                height: 0,
+                top: rect.top,
+                bottom: rect.top,
+                left: clientX,
+                right: clientX,
+                x: clientX,
+                y: rect.top,
+            }),
+        })
+        tip.setContent(
+            [
+                `<div class="mmgisTimeUICoverageTip">`,
+                `<div class="mmgisTimeUICoverageTipTime">${at} UTC</div>`,
+                ...rowsAt(rows, ms).map(
+                    ({ row, state: s }) =>
+                        `<div class="${s}"><span style="background:${
+                            row.color
+                        }"></span>${esc(row.label)} · ${state[s]}</div>`
+                ),
+                `</div>`,
+            ].join('')
+        )
+        tip.show()
+    },
+    // Draws each layer's lane across the Year, Month, Day and Hour buttons, in
+    // a fixed slot per layer so a lane continues from one button to the next.
+    // Availability is day-resolution, so the Hour buttons only show
+    // advertised ranges: a data day says nothing about its hours.
+    _paintButtonLanes() {
+        // Before the first lane render (as on mobile, opening the dates)
+        if (TimeUI._coverageRows == null)
+            TimeUI._coverageRows = TimeUI._coverageRowsFor(null, null)
+        const rows = TimeUI._coverageRows
+        const yearButtons = $('#mmgisTimeUIYearsContainer [data-year]')
+        if (rows == null || TimeUI._endTimestamp == null || !yearButtons.length)
+            return
+
+        const selected = moment.utc(
+            moment(TimeUI.removeOffset(TimeUI._endTimestamp))
+        )
+        const y = selected.year()
+        const m = selected.month()
+        const d =
+            parseInt(
+                $('#mmgisTimeUIDaysContainer .selected').attr('data-day')
+            ) || selected.date()
+        const firstYear = parseInt(yearButtons.first().attr('data-year'))
+        const lastYear = parseInt(yearButtons.last().attr('data-year'))
+        const from = Date.UTC(Math.min(firstYear, y), 0, 1)
+        const to = Date.UTC(Math.max(lastYear, y) + 1, 0, 1)
+        const layers = TimeUI._collapseCoverageRows(
+            rows.map((row) =>
+                row.kind !== 'exact'
+                    ? row
+                    : {
+                          ...row,
+                          spans:
+                              TimeUI._coverageSpansFor(row.name, from, to - 1)
+                                  ?.spans || [],
+                      }
+            ),
+            COVERAGE.buttonRows
+        )
+        const laneHeight = Math.max(
+            1,
+            Math.min(
+                COVERAGE.buttonLaneMax,
+                COVERAGE.buttonHeight / (layers.length || 1)
+            )
+        )
+        // The layers named in a button's tooltip, a shared lane's one by one
+        const members = layers.flatMap((layer) =>
+            layer.kind === 'more' ? layer.members : [layer]
+        )
+        const overlapping = (spans, a, b) =>
+            (spans || []).some(([s, e]) => e > a && s < b)
+
+        const paint = (selector, attr, periodOf, hourLevel) => {
+            $(selector)
+                .find(`[${attr}]`)
+                .each(function () {
+                    this.querySelector('.mmgisTimeUIItemLanes')?.remove()
+                    // Only a title this put there is taken away
+                    if (this.dataset.coverageTitle != null) {
+                        this.removeAttribute('title')
+                        delete this.dataset.coverageTitle
+                    }
+                    const [a, b] = periodOf(parseInt(this.getAttribute(attr)))
+                    const shown = (layer) => ({
+                        spans: hourLevel ? [] : layer.spans,
+                        approxSpans: layer.approxSpans,
+                    })
+                    const hits = members
+                        .map((layer) => {
+                            const s = shown(layer)
+                            if (overlapping(s.spans, a, b)) return layer.label
+                            if (overlapping(s.approxSpans, a, b))
+                                return `${layer.label} (advertised range)`
+                            return null
+                        })
+                        .filter((hit) => hit != null)
+                    if (!hits.length) return
+                    const strips = layers.map(
+                        (layer) =>
+                            `<div class="mmgisTimeUILane" style="--lane-color:${
+                                layer.color
+                            };position:relative;height:${laneHeight}px">${TimeUI._coverageBars(
+                                shown(layer),
+                                a,
+                                b,
+                                COVERAGE.minButtonBarPct,
+                                false
+                            )}</div>`
+                    )
+                    this.insertAdjacentHTML(
+                        'beforeend',
+                        `<div class="mmgisTimeUIItemLanes">${strips.join(
+                            ''
+                        )}</div>`
+                    )
+                    if (this.getAttribute('title') == null) {
+                        this.title = hits.join('\n')
+                        this.dataset.coverageTitle = ''
+                    }
+                })
+        }
+        paint('#mmgisTimeUIYearsContainer', 'data-year', (v) => [
+            Date.UTC(v, 0, 1),
+            Date.UTC(v + 1, 0, 1),
+        ])
+        paint('#mmgisTimeUIMonthsContainer', 'data-month', (v) => [
+            Date.UTC(y, v, 1),
+            Date.UTC(y, v + 1, 1),
+        ])
+        paint('#mmgisTimeUIDaysContainer', 'data-day', (v) => [
+            Date.UTC(y, m, v),
+            Date.UTC(y, m, v + 1),
+        ])
+        paint(
+            '#mmgisTimeUIHoursContainer',
+            'data-hour',
+            (v) => [Date.UTC(y, m, d, v), Date.UTC(y, m, d, v + 1)],
+            true
+        )
     },
     _refreshHistogramDebounced(delay = 3000) {
         clearTimeout(TimeUI._histogramRefreshTimeout)
@@ -3040,7 +4010,9 @@ const TimeUI = {
             TimeUI.endTempus.dates.setValue(parsedNow)
             // Subtle tick flash indicator when live updates (title text)
             if (TimeUI.now === true) {
-                const endLabel = $('#mmgisTimeUIEndWrapper > span')
+                const endLabel = $(
+                    '#mmgisTimeUIEndLabel, #mmgisTimeUIEndWrapper > span'
+                )
                 endLabel.addClass('flash')
                 clearTimeout(TimeUI._flashTimeout)
                 TimeUI._flashTimeout = setTimeout(() => {
@@ -3387,8 +4359,8 @@ const TimeUI = {
 
         if (e == null || s == null) return
 
-        s = Math.max(s - 0, 0) // Year 1970
-        e = Math.min(e - 0, 3155788800000) // Year 2070
+        s = Math.max(s - 0, TIMELINE_MIN_MS)
+        e = Math.min(e - 0, TIMELINE_MAX_MS)
 
         TimeUI._timelineStartTimestamp = parseInt(s)
         TimeUI._timelineEndTimestamp = parseInt(e)
@@ -3405,37 +4377,90 @@ const TimeUI = {
             unit = 'month'
         } else if (dif / MS.day > 1.5) {
             unit = 'day'
-        } else if (dif / MS.hour > 0.75) {
+        } else if (dif / MS.hour > 2) {
             unit = 'hour'
-        } else if (dif / MS.minute > 0.75) {
+        } else if (dif / MS.minute > 2) {
             unit = 'minute'
         } else unit = 'second'
 
-        // Store current timeline unit for double-click selection
+        // Fall back to next finer unit if too few ticks exist in the span
+        const unitOrder = [
+            'decade',
+            'year',
+            'month',
+            'day',
+            'hour',
+            'minute',
+            'second',
+        ]
+        let bigTicks = F_.getTimeStartsBetweenTimestamps(s, e, unit)
+        while (bigTicks.length < 2) {
+            const idxU = unitOrder.indexOf(unit)
+            if (idxU === -1 || idxU >= unitOrder.length - 1) break
+            unit = unitOrder[idxU + 1]
+            bigTicks = F_.getTimeStartsBetweenTimestamps(s, e, unit)
+        }
+
+        // Store current timeline unit for click selection
         TimeUI._currentTimelineUnit = unit
 
-        let first = true
-        const bigTicks = F_.getTimeStartsBetweenTimestamps(s, e, unit)
+        // Update top-right unit badge (out of the first tick so labels never stack)
+        const tlWidth =
+            timelineElm.get(0)?.getBoundingClientRect().width || 500
+        const unitLabel = `${unit.toUpperCase()}S`
+        const contextDate =
+            unit === 'day' || unit === 'hour' || unit === 'minute'
+                ? `${moment.utc(s).format('MMM YYYY').toUpperCase()} · ${unitLabel}`
+                : unitLabel
+        const $unitEl = $('#mmgisTimeUITimelineUnit').text(
+            tlWidth < 300 ? unitLabel : contextDate
+        )
 
+        // Width-aware tick thinning: enforce minimum pixel gap so labels NEVER overlap
+        const minLabelGap = tlWidth < 320 ? 46 : 56
+        const measuredBadgeW = $unitEl[0]?.offsetWidth || (tlWidth < 300 ? 44 : 88)
+        const rightGuard = measuredBadgeW + 44
+        let lastLabelPx = -999
+
+        const fragments = []
         for (let i = 0; i < bigTicks.length; i++) {
             const left = F_.linearScale([s, e], [0, 100], bigTicks[i].ts)
             if (left >= 0 && left <= 100) {
-                timelineElm.append(
-                    [
-                        `<div class="mmgisTimeUITick" style="left: ${left}%">`,
-                        `<div class="mmgisTimeUITickBig"></div>`,
-                        `<div class="mmgisTimeUITickLabel" id="mmgisTimeUITickLabel_${i}">${
-                            bigTicks[i].label
-                        }${first ? `<br/><span>${unit}</span>` : ''}</div>`,
-                        `</div>`,
-                    ].join('\n')
-                )
-                first = false
+                const px = (left / 100) * tlWidth
+                const showLabel =
+                    px - lastLabelPx >= minLabelGap &&
+                    px < tlWidth - rightGuard
+                if (showLabel) {
+                    lastLabelPx = px
+                    const lbl = String(bigTicks[i].label)
+                    const isBoundary =
+                        lbl.includes('00:00') ||
+                        lbl === '1' ||
+                        lbl === '1st' ||
+                        lbl === 'Jan'
+                    fragments.push(
+                        `<div class="mmgisTimeUITick" style="left: ${left}%">` +
+                            `<div class="mmgisTimeUITickBig"></div>` +
+                            `<div class="mmgisTimeUITickLabel${isBoundary ? ' boundary' : ''}" id="mmgisTimeUITickLabel_${i}">${bigTicks[i].label}</div>` +
+                            `</div>`
+                    )
+                } else {
+                    fragments.push(
+                        `<div class="mmgisTimeUITick" style="left: ${left}%">` +
+                            `<div class="mmgisTimeUITickMinor"></div>` +
+                            `</div>`
+                    )
+                }
             }
         }
+        timelineElm.html(fragments.join('\n'))
 
         TimeUI._remakeTimeSlider(true)
         TimeUI._renderIndicators()
+        if (TimeUI.expanded && TimeUI._expandedTab === 'tracks') {
+            TimeUITracks.renderThrottled()
+        }
+        TimeUI._renderCoverageLanes()
     },
     _updateBottomUIHeight() {
         if (_getUIStore().getState().isMobile === true) {
@@ -3531,6 +4556,12 @@ function interfaceWithMMWebGIS() {
 
         // Clear any pending histogram refresh timeout
         clearTimeout(TimeUI._histogramRefreshTimeout)
+
+        if (TimeUI._timelineResizeObserver) {
+            TimeUI._timelineResizeObserver.disconnect()
+            TimeUI._timelineResizeObserver = null
+        }
+        $(document).off('.timeUITune')
 
         const tools = $('#tools')
 

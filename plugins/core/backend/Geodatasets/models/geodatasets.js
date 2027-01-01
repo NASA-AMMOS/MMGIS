@@ -69,6 +69,29 @@ const options = {
 // setup User model and its fields.
 var Geodatasets = sequelize.define("geodatasets", attributes, options);
 
+// Serves time-window overlap (optionally with a bbox) for /times. The expression must
+// match the predicate in routes/geodatasets.js getTimes exactly.
+const TIME_RANGE_EXPR = `int8range(LEAST(start_time, end_time), GREATEST(start_time, end_time), '[]')`;
+function createTimeRangeIndex(table) {
+  const safeTable = Utils.forceAlphaNumUnder(table);
+  const idx = Utils.forceAlphaNumUnder(`${table}_trange_idx`);
+  return sequelize
+    .query(
+      `CREATE INDEX IF NOT EXISTS ${idx} on ${safeTable} USING gist ((${TIME_RANGE_EXPR}), geom);`,
+      { replacements: {} }
+    )
+    .catch((err) => {
+      logger(
+        "warn",
+        "Time range index could not be created; /times falls back to slower scans.",
+        "geodatasets",
+        null,
+        err
+      );
+      return null;
+    });
+}
+
 // success() receives { name, table, tableObj, existed } — `existed` false when
 // this call created the geodataset (an append to an unknown name does that).
 function makeNewGeodatasetTable(
@@ -191,6 +214,7 @@ function makeNewGeodatasetTable(
                           }
                         );
                       })
+                      .then(() => createTimeRangeIndex(newTable))
                       .then(() => {
                         success({
                           name: name,
@@ -362,6 +386,7 @@ function makeNewGeodatasetTable(
                 const promises = [];
 
                 if (startProp != null || endProp != null) {
+                  promises.push(createTimeRangeIndex(result.dataValues.table));
                   promises.push(
                     sequelize.query(
                       `CREATE INDEX IF NOT EXISTS ${Utils.forceAlphaNumUnder(
@@ -736,5 +761,6 @@ module.exports = {
   Geodatasets: Geodatasets,
   makeNewGeodatasetTable: makeNewGeodatasetTable,
   updateGeodatasetFieldStats,
+  TIME_RANGE_EXPR,
   up,
 };
