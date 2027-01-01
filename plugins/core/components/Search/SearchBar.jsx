@@ -2164,6 +2164,12 @@ function SearchBar({ componentVars }) {
                                         type="button"
                                         tabIndex={402}
                                         aria-pressed={isActive}
+                                        onKeyDown={(event) => {
+                                            if (event.key !== 'Escape') return
+                                            event.stopPropagation()
+                                            setPanelOpen(false)
+                                            setShowSuggestions(false)
+                                        }}
                                         key={item.isGroup ? `group-${item.groupId}` : `${item.value}-${idx}`}
                                         className={`searchRegularLayerItem ${
                                             item.isGroup

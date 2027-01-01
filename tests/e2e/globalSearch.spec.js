@@ -220,6 +220,9 @@ test.describe('Global Feature Search', () => {
             await pg.keyboard.press('Enter')
             await expect(first).toHaveAttribute('aria-pressed', 'true')
             await expect(input).toBeFocused()
+            await pg.keyboard.press('Tab')
+            await pg.keyboard.press('Escape')
+            await expect(pg.locator('.searchRegularPanel')).toBeHidden()
         })
 
         test('selecting a layer populates the Values column', async () => {
