@@ -104,20 +104,37 @@ test.describe('Merged sightmap', { tag: '@unit' }, () => {
 });
 
 test.describe('validateMergeDems', { tag: '@unit' }, () => {
-  test('is optional', () => {
-    expect(validateMergeDems(undefined)).toEqual({ resolved: [] });
+  const allow = async () => true;
+
+  test('is optional', async () => {
+    expect(await validateMergeDems(undefined, allow)).toEqual({ resolved: [] });
   });
 
-  test('resolves paths under /Missions', () => {
-    const { resolved } = validateMergeDems(['/Missions/a/x.tif', 'Missions/b/y.tif']);
+  test('resolves paths under /Missions', async () => {
+    const { resolved } = await validateMergeDems(['/Missions/a/x.tif', 'Missions/b/y.tif'], allow);
     expect(resolved.length).toBe(2);
     expect(resolved[0]).toContain(path.join('Missions', 'a', 'x.tif'));
   });
 
-  test('rejects non-arrays, long lists and paths outside /Missions', () => {
-    expect(validateMergeDems('/Missions/a.tif').error).toContain('array');
-    expect(validateMergeDems(Array(9).fill('/Missions/a.tif')).error).toContain('at most 8');
-    expect(validateMergeDems(['/Missions/a.tif', '/etc/passwd']).error).toContain('/Missions');
-    expect(validateMergeDems(['/Missions/%2e%2e/%2e%2e/etc/passwd']).error).toBeTruthy();
+  test('rejects non-arrays, long lists and paths outside /Missions', async () => {
+    const error = async (dems) => (await validateMergeDems(dems, allow)).error;
+    expect(await error('/Missions/a.tif')).toContain('array');
+    expect(await error(Array(9).fill('/Missions/a.tif'))).toContain('at most 8');
+    expect(await error(['/Missions/a.tif', '/etc/passwd'])).toContain('/Missions');
+    expect(await error(['/Missions/%2e%2e/%2e%2e/etc/passwd'])).toBeTruthy();
+  });
+
+  test('rejects any DEM the requester may not read', async () => {
+    const canRead = async (p) => !p.includes('secret');
+    expect(await validateMergeDems(['/Missions/a/x.tif', '/Missions/secret/y.tif'], canRead)).toEqual({
+      status: 403,
+      error: 'Unauthorized',
+    });
+  });
+
+  test('rejects VRT and XML descriptors', async () => {
+    const r = await validateMergeDems(['/Missions/a/x.tif', '/Missions/a/y.vrt'], allow);
+    expect(r.status).toBe(400);
+    expect(r.error).toContain('not permitted');
   });
 });

@@ -61,11 +61,6 @@ from osgeo import gdal, osr
 from osgeo.gdalconst import GA_ReadOnly
 from osgeo import __version__ as osgeoversion
 
-try:
-    from urllib.parse import unquote
-except ImportError:
-    from urllib import unquote
-
 gdal.UseExceptions()
 
 NODATA_VALUE = -1100101
@@ -303,7 +298,7 @@ def computeMergedHorizonProfile(paths, lat, lng, observer_height, num_azimuths,
 
 
 if __name__ == '__main__':
-    raster_path = unquote(sys.argv[1])
+    raster_path = sys.argv[1]
     lat = float(sys.argv[2])
     lng = float(sys.argv[3])
     observer_height = float(sys.argv[4])
@@ -315,11 +310,12 @@ if __name__ == '__main__':
     merge_paths = json.loads(sys.argv[9]) if len(sys.argv) > 9 else []
 
     if merge_paths:
+        from merged_terrain import TerrainError
         try:
             print(json.dumps(computeMergedHorizonProfile(
                 [raster_path] + merge_paths, lat, lng, observer_height,
                 num_azimuths, max_radius_m, min_skip_radius_m, planet_radius)))
-        except RuntimeError as e:
+        except TerrainError as e:
             print(json.dumps({"error": True, "message": str(e)}))
         sys.exit(0)
 

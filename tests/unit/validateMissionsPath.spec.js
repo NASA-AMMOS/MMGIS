@@ -129,4 +129,48 @@ test.describe('validateMissionsPath', () => {
     expect(nullEntry.errors.some((e) => /msv|mission/i.test(e.reason))).toBe(true);
     expect(nullEntry.errors.some((e) => /must be an object/i.test(e.reason))).toBe(true);
   });
+
+  test('canViewMissionsPath fails closed on cross-mission .. traversal and Missions root', async () => {
+    const trav = validateMissionsPath('/Missions/Public/../Secret/dem.tif');
+    expect(trav.error).toBeUndefined();
+    expect(await validateMissionsPath.canViewMissionsPath({}, trav)).toBe(false);
+
+    const rootOnly = validateMissionsPath('/Missions/');
+    expect(rootOnly.error).toBeUndefined();
+    expect(await validateMissionsPath.canViewMissionsPath({}, rootOnly)).toBe(false);
+
+    expect(await validateMissionsPath.canViewMissionsPath({}, { error: 'bad' })).toBe(false);
+  });
+
+  test('canViewMissionsPath enforces checkMissionFileViewingPermission including custom missionFolderName', async () => {
+    const configsPath = require.resolve('../../plugins/core/backend/Config/routes/configs');
+    const origExport = require.cache[configsPath];
+    const allowedFolders = new Set(['PublicMission', 'CustomAllowedFolder']);
+    require.cache[configsPath] = {
+      id: configsPath,
+      filename: configsPath,
+      loaded: true,
+      exports: {
+        checkMissionFileViewingPermission: (forbid) => (req, res, next) => {
+          const folder = String(req.path || '').split('/').filter(Boolean)[0];
+          if (allowedFolders.has(folder)) next();
+          else forbid(req, res);
+        },
+      },
+    };
+    try {
+      const okPublic = validateMissionsPath('/Missions/PublicMission/dem.tif');
+      const okCustom = validateMissionsPath('/Missions/CustomAllowedFolder/dem.tif');
+      const deniedSecret = validateMissionsPath('/Missions/SecretMission/dem.tif');
+      const deniedCustom = validateMissionsPath('/Missions/CustomSecretFolder/dem.tif');
+
+      expect(await validateMissionsPath.canViewMissionsPath({}, okPublic)).toBe(true);
+      expect(await validateMissionsPath.canViewMissionsPath({}, okCustom)).toBe(true);
+      expect(await validateMissionsPath.canViewMissionsPath({}, deniedSecret)).toBe(false);
+      expect(await validateMissionsPath.canViewMissionsPath({}, deniedCustom)).toBe(false);
+    } finally {
+      if (origExport) require.cache[configsPath] = origExport;
+      else delete require.cache[configsPath];
+    }
+  });
 });

@@ -2,6 +2,20 @@
 // MMGIS router (e.g. Config/routes/configs.js) while preserving the caller's
 // resolved req.principal, session, identity, and headers.
 const { EventEmitter } = require("node:events");
+const mcpPolicy = require("./policy");
+const missionsModel = require("../../../../API/permissions/missions");
+
+async function buildMcpPrincipal(sourcePrincipal) {
+  if (!sourcePrincipal) return sourcePrincipal;
+  const cfg = mcpPolicy.config();
+  if (!Array.isArray(cfg.allowedMissions)) return sourcePrincipal;
+  const allMissions = await missionsModel.all();
+  const allowedSet = new Set(cfg.allowedMissions.map(String));
+  const allowedUUIDs = allMissions
+    .filter((m) => allowedSet.has(m.name) || allowedSet.has(m.uuid))
+    .map((m) => m.uuid);
+  return { ...sourcePrincipal, mcpAllowedMissionUUIDs: allowedUUIDs };
+}
 
 function buildSynthReq({ method, path, baseUrl = "/api/configure", query, body, sourceReq }) {
   const qs = new URLSearchParams();
@@ -103,6 +117,13 @@ function invokeRouter(router, { method = "GET", path = "/", baseUrl = "/api/conf
       getHeader(k) {
         return resHeaders[String(k).toLowerCase()];
       },
+      vary(field) {
+        if (!field) return synthRes;
+        const incoming = Array.isArray(field) ? field.join(", ") : String(field);
+        const existing = resHeaders["vary"];
+        resHeaders["vary"] = existing ? `${existing}, ${incoming}` : incoming;
+        return synthRes;
+      },
       type(t) {
         resHeaders["content-type"] = t;
         return synthRes;
@@ -126,23 +147,26 @@ function invokeRouter(router, { method = "GET", path = "/", baseUrl = "/api/conf
       },
     });
 
-    try {
-      router.handle(synthReq, synthRes, (err) => {
-        if (settled) return;
-        if (err) {
+    buildMcpPrincipal(synthReq.principal)
+      .then((scopedPrincipal) => {
+        synthReq.principal = scopedPrincipal;
+        router.handle(synthReq, synthRes, (err) => {
+          if (settled) return;
+          if (err) {
+            settled = true;
+            reject(err);
+          } else {
+            statusCode = 404;
+            finish({ status: "failure", message: "Route not found" });
+          }
+        });
+      })
+      .catch((err) => {
+        if (!settled) {
           settled = true;
           reject(err);
-        } else {
-          statusCode = 404;
-          finish({ status: "failure", message: "Route not found" });
         }
       });
-    } catch (err) {
-      if (!settled) {
-        settled = true;
-        reject(err);
-      }
-    }
   });
 }
 

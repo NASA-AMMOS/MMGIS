@@ -285,11 +285,16 @@ const SightlineTool_Horizon = {
                 SightlineTool_Horizon.draw(profile, request.elmId)
                 if (request.opts.onDone) request.opts.onDone()
             },
-            function () {
+            function (err) {
                 if (_horizonRequest !== request) return
                 _horizonRequest = null
                 SightlineTool_Horizon._setLoading(false)
-                Toast.error('Failed to fetch horizon profile.', 4000)
+                Toast.error(
+                    err?.message
+                        ? 'Horizon profile error: ' + err.message
+                        : 'Failed to fetch horizon profile.',
+                    4000
+                )
             }
         )
     },

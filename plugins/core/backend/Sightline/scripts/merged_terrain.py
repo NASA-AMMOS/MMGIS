@@ -38,6 +38,10 @@ WARN_OFFSET_M = 10.0
 WARN_OFFSET_PER_CELL_M = 0.02
 
 
+class TerrainError(RuntimeError):
+    """A problem with the chosen DEMs; the message is safe to show to users."""
+
+
 def _srs(ds):
     srs = osr.SpatialReference()
     srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
@@ -83,9 +87,9 @@ def _open_dems(paths):
         try:
             ds = gdal.Open(path, GA_ReadOnly)
         except RuntimeError:
-            raise RuntimeError("Could not open DEM: " + name) from None
+            raise TerrainError("Could not open DEM: " + name) from None
         if not ds.GetProjection():
-            raise RuntimeError("DEM has no projection: " + name)
+            raise TerrainError("DEM has no projection: " + name)
         dems.append((_cell_size_m(ds), index, _with_real_heights(ds)))
     return sorted(dems, key=lambda d: d[:2])
 
@@ -191,7 +195,7 @@ class MergedTerrain:
         center = np.array([[0.0]])
         self.ground_m = float(self._sample(0, center, center)[0, 0])
         if not math.isfinite(self.ground_m):
-            raise RuntimeError(
+            raise TerrainError(
                 "None of the selected DEMs has data at this location.")
 
     def _sample(self, grid_index, x_m, y_m):
@@ -319,7 +323,7 @@ class MergedView:
         return them in it."""
         west, south, east, north = bounds
         if not (-90.0 <= south < north <= 90.0 and west < east):
-            raise RuntimeError("The first DEM must use the map's projection.")
+            raise TerrainError("The first DEM must use the map's projection.")
         lng, lat = (west + east) / 2.0, (south + north) / 2.0
         geographic = _geographic(self.srs)
         self.srs = osr.SpatialReference()
@@ -344,7 +348,7 @@ class MergedView:
                 parts.append(part)
                 cells.append(cell)
         if not parts:
-            raise RuntimeError(
+            raise TerrainError(
                 "None of the selected DEMs covers the map view.")
         lows = np.min(parts, axis=0)
         highs = np.max(parts, axis=0)
