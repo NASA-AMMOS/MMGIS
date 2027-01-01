@@ -35,6 +35,13 @@ test.describe('Sightline merged DEMs', { tag: '@unit' }, () => {
     expect(labels([], 0)).toEqual([]);
   });
 
+  test('"All DEMs" is only offered while the server accepts that many', () => {
+    const last = (n) =>
+      buildMergeOptions(Array.from({ length: n }, (_, i) => ({ name: `D${i}`, path: `${i}.tif` })), 0).pop();
+    expect(last(9).value).toBe('all');
+    expect(last(10).value).toBe('9');
+  });
+
   test('the legacy single DEM has nothing to merge', () => {
     const { dem, mergeDems } = getElementDems({ dem: 'a.tif' }, { demIndex: 0, mergeDem: 'all' });
     expect(dem.path).toBe('a.tif');

@@ -48,6 +48,9 @@ export function buildDemsList(vars) {
     return list
 }
 
+// The most DEMs the server merges with one (MAX_MERGE_DEMS in the backend).
+const MAX_MERGE_DEMS = 8
+
 // Other configured DEMs that `demIndex` can be merged with, keyed by their
 // index in buildDemsList. Entries repeating an earlier file are left out.
 export function buildMergeOptions(dems, demIndex) {
@@ -63,7 +66,9 @@ export function buildMergeOptions(dems, demIndex) {
     return [
         { value: 'none', label: 'None' },
         ...others,
-        ...(others.length > 1 ? [{ value: 'all', label: 'All DEMs' }] : []),
+        ...(others.length > 1 && others.length <= MAX_MERGE_DEMS
+            ? [{ value: 'all', label: 'All DEMs' }]
+            : []),
     ]
 }
 
