@@ -1126,6 +1126,10 @@ function SearchBar({ componentVars }) {
             const isGeodataset = ld.url?.startsWith('geodatasets:')
 
             // Build filter values: one per search construct field
+            // A grouped label can represent different field types in each layer.
+            if (parsedFields) {
+                parsedFields = cachedPerLayerValues.current[lname]?.get(searchValue)?.fields ?? parsedFields
+            }
             const filterValues = []
             // Track whether we're doing a multi-field wildcard search
             // (free-typed text with no parsedFields on a multi-field construct).
@@ -1168,6 +1172,9 @@ function SearchBar({ componentVars }) {
                     // Force string type for 'contains' (LIKE) queries to avoid
                     // attempting ::FLOAT cast on text patterns
                     type: hasWildcard ? 'string' : type,
+                    ...(!isGeodataset && typeof part === 'boolean' && type === 'boolean'
+                        ? { strictBoolean: true }
+                        : {}),
                 })
             })
             // Wrap multi-field wildcard entries in an OR group

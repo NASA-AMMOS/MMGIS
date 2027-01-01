@@ -135,6 +135,11 @@ const LocalFilterer = {
                 if (v.type === 'number' && v.op != ',')
                     filterValue = parseFloat(filterValue)
                 else if (v.type === 'boolean') {
+                    // Search suggestions represent actual booleans, not missing values.
+                    if (v.strictBoolean && v.op === '=') {
+                        v.matches = featureValue === (filterValue === 'true')
+                        continue
+                    }
                     if (featureValue == null) featureValue = false
                     filterValue = filterValue == 'true'
                 }
