@@ -1,3 +1,4 @@
+import { featureLabelKey } from '@basics/Layers_/inspect/featureLabel'
 import $ from 'jquery'
 import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
@@ -239,13 +240,15 @@ var InfoTool = {
 
         // Populate Dropdown
         let nameItems = []
+        const idKey = L_.layers.data[this.currentLayerName]?.variables?.useKeyAsID
         for (let i = 0; i < this.info.length; i++) {
             if (!this.info[i].properties) {
                 if (this.info[i].feature) this.info[i] = this.info[i].feature
             }
-            let key = this.variables
-                ? this.variables.useKeyAsName || 'name'
-                : 'name'
+            let key =
+                featureLabelKey(this.info[i].properties, idKey) ||
+                this.variables?.useKeyAsName ||
+                'name'
 
             if (!(
                 typeof this.info[i].properties[key] === 'string' ||
