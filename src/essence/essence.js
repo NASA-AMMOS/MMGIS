@@ -42,9 +42,37 @@ import calls from '../pre/calls'
 import { mmgisAPI_, mmgisAPI } from './mmgisAPI/mmgisAPI'
 import { makeMissionNotFoundDiv } from './LandingPage/LandingPage'
 import { stylize } from '../design-system/Stylize'
+import proj4 from 'proj4'
 //Requiring UserInterface_ initializes itself
 
 const UserInterface_ = await _UserInterface_.default()
+
+// Returns why a mission's custom projection cannot be used, or null if it can.
+function getCustomProjectionError(projection) {
+    if (projection == null || projection.custom !== true) return null
+    const proj =
+        typeof projection.proj === 'string' ? projection.proj.trim() : ''
+    if (proj === '') return 'The Proj4 String is empty.'
+    try {
+        proj4(proj)
+    } catch (err) {
+        return `The Proj4 String could not be parsed (${
+            err && err.message ? err.message : err
+        }).`
+    }
+    return null
+}
+
+function showProjectionError(reason) {
+    const message = document.createElement('div')
+    message.id = 'loadingError'
+    message.style.cssText =
+        'color: white; font-family: sans-serif; font-size: 14px; width: 520px; max-width: 90vw; margin: 16px auto 0; text-align: center; line-height: 1.5;'
+    message.textContent = `This mission's custom projection is invalid, so the map cannot be drawn. ${reason} It can be corrected in Configure under Coordinates > Projection.`
+    const spinner = document.querySelector('.LoadingPage #loading2')
+    if (spinner) spinner.replaceWith(message)
+    else document.body.appendChild(message)
+}
 
 if (typeof window.mmgisglobal.groups === 'string') {
     window.mmgisglobal.groups = window.mmgisglobal.groups.replace(
@@ -192,6 +220,16 @@ var essence = {
         // initializing imperative map/globe/viewer modules that need container divs.
         if (!swapping) {
             await essence.waitForLayoutReady()
+        }
+
+        // The globe and map both build the custom projection, so an unusable
+        // one must be caught before either or the loading screen never clears.
+        const projectionError = getCustomProjectionError(
+            L_.configData.projection
+        )
+        if (projectionError != null) {
+            showProjectionError(projectionError)
+            throw new Error(`Invalid custom projection: ${projectionError}`)
         }
 
         //Make the globe

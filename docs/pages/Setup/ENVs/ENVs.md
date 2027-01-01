@@ -268,6 +268,7 @@ Enable flags, ports, and security allowlists for proxied microservices. See [Adj
 | [`TITILER_ALLOWED_URL_PATTERNS`](#titiler_allowed_url_patterns) | string[] | `[]` | **Security Feature**: URL validation for TiTiler proxy to prevent Server-Side Request Forgery (SSRF) attacks. |
 | `WITH_TITILER_PGSTAC` | boolean | `false` | TiTiler Mosaicking - https://github.com/stac-utils/titiler-pgstac |
 | `TITILER_PGSTAC_PORT` | integer | `8884` | Port to proxy titiler-pgstac on |
+| [`PROJ_IGNORE_CELESTIAL_BODY`](#proj_ignore_celestial_body) | string | unset | Set to `YES` to let TiTiler, TiTiler-pgSTAC and STAC tooling transform between Earth lon/lat and a non-Earth CRS. Needed for planetary COG/STAC layers and point queries. |
 | `WITH_VELOSERVER` | boolean | `false` | Veloserver - Velocity and Wind Data Visualization Server - https://github.com/NASA-AMMOS/Veloserver |
 | `VELOSERVER_PORT` | integer | `8104` | Port to proxy veloserver on |
 | [`ADJACENT_SERVER_CUSTOM_X`](#adjacent_server_custom_x) | JSON array | `null` | Custom adjacent server configuration where X is a number (0, 1, 2, etc.) |
@@ -340,6 +341,16 @@ A JSON array of regular expression patterns that define allowed URLs for TiTiler
 **Note**: Changes to this ENV variable require server restart to take effect.
 
 **See Also**: [Adjacent Servers Security](/MMGIS/adjacent-servers/titiler/#security-hardening)
+
+### `PROJ_IGNORE_CELESTIAL_BODY`
+
+PROJ (used by GDAL inside TiTiler, TiTiler-pgSTAC and the STAC tooling) refuses to transform coordinates between two different celestial bodies. MMGIS sends lon/lat as Earth `EPSG:4326`, so for a COG on the Moon or Mars, point queries (the Identifier tool, elevation lookups) and STAC item creation and tiling fail with `Cannot find coordinate operations from 'EPSG:4326' to ...`.
+
+Setting `PROJ_IGNORE_CELESTIAL_BODY=YES` turns that check off. It is opt-in and unset by default, because with it on PROJ will also transform between genuinely mismatched bodies without complaint. Enable it only on deployments that serve non-Earth rasters.
+
+- **Non-Docker:** set it in `.env`. The adjacent servers MMGIS starts inherit it. Restart MMGIS.
+- **Docker Compose:** set it in `.env`; the sample compose files pass it through to the `titiler` and `titiler-pgstac` services. Recreate those containers.
+- **Command-line STAC ingest** (`create-stac-items.py`): export it in the shell that runs the script.
 
 ### `ADJACENT_SERVER_CUSTOM_X`
 

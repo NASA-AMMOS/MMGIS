@@ -73,6 +73,8 @@ services:
       # Application
       - HOST=0.0.0.0
       - PORT=8883
+      # Opt-in: let PROJ transform between Earth and other bodies (needed for non-Earth COG/STAC data). Set in .env.
+      - PROJ_IGNORE_CELESTIAL_BODY=${PROJ_IGNORE_CELESTIAL_BODY:-}
       # Uvicorn
       # http://www.uvicorn.org/settings/#production
       - WEB_CONCURRENCY=1
@@ -120,6 +122,8 @@ services:
       # Application
       - HOST=0.0.0.0
       - PORT=8884
+      # Opt-in: let PROJ transform between Earth and other bodies (needed for non-Earth COG/STAC data). Set in .env.
+      - PROJ_IGNORE_CELESTIAL_BODY=${PROJ_IGNORE_CELESTIAL_BODY:-}
       # https://github.com/tiangolo/uvicorn-gunicorn-docker#web_concurrency
       - WEB_CONCURRENCY=1
       # https://github.com/tiangolo/uvicorn-gunicorn-docker#workers_per_core

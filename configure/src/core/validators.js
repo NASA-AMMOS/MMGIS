@@ -26,6 +26,47 @@ const checkedTypeOf = (type, layerTypeConfiguration) => {
   return layerTypeConfiguration?.[type] == null ? null : "";
 };
 
+// A custom projection the map cannot build leaves the mission stuck on its
+// loading screen, so catch unusable values before they are saved.
+export const validateProjection = (projection) => {
+  const errors = [];
+  if (!projection || projection.custom !== true) return errors;
+
+  const proj = typeof projection.proj === "string" ? projection.proj.trim() : "";
+  if (proj === "") {
+    errors.push({
+      field: "projection.proj",
+      message: "Proj4 String is required when Custom Projection is enabled",
+    });
+  } else if (proj.startsWith("+") && !/(^|\s)\+proj=\S+/.test(proj)) {
+    errors.push({
+      field: "projection.proj",
+      message: "Proj4 String must include a +proj= parameter",
+    });
+  }
+
+  const isNumber = (v) => v != null && v !== "" && Number.isFinite(Number(v));
+  const numeric = [
+    ["projection.bounds.0", projection.bounds?.[0], "Bounds Min X"],
+    ["projection.bounds.1", projection.bounds?.[1], "Bounds Min Y"],
+    ["projection.bounds.2", projection.bounds?.[2], "Bounds Max X"],
+    ["projection.bounds.3", projection.bounds?.[3], "Bounds Max Y"],
+    ["projection.origin.0", projection.origin?.[0], "Origin X"],
+    ["projection.origin.1", projection.origin?.[1], "Origin Y"],
+    ["projection.resunitsperpixel", projection.resunitsperpixel, "Units per pixel"],
+  ];
+  numeric.forEach(([field, value, label]) => {
+    if (!isNumber(value)) {
+      errors.push({
+        field,
+        message: `${label} must be a number when Custom Projection is enabled`,
+      });
+    }
+  });
+
+  return errors;
+};
+
 export const validateConfiguration = (configuration) => {
   const errors = [];
   
@@ -54,6 +95,8 @@ export const validateConfiguration = (configuration) => {
     }
   }
   
+  errors.push(...validateProjection(configuration.projection));
+
   if (!configuration.layers) {
     errors.push({ field: "layers", message: "Layers array is required" });
   }

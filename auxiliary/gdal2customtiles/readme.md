@@ -49,7 +49,7 @@ Any 32-bit image data can be encoded into the RGBA channels of a PNG. MMGIS uses
 **Example:**
 
 ```
-python gdal2customtiles.py -p raster --extentworld -4022404.001,4022036.893,-4022036.893,4022404.001,367.108150109358121 --dem inputdem.tif output_dir
+python gdal2customtiles.py -p raster --extentworld -4022404.001,4022036.893,4022036.893,-4022404.001,367.108150109358121 --dem inputdem.tif output_dir
 ```
 
 _Notes:_

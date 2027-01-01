@@ -791,6 +791,32 @@ class GDALError(Exception):
     pass
 
 
+# MMGIS
+def parse_extentworld(value: str) -> Tuple[float, float, float, float, float]:
+    """Parse --extentworld into (minx, maxy, maxx, miny, pixelsize)."""
+    expected = "Expected minx,maxy,maxx,miny,pixelsize (for example -931100,931100,931100,-931100,100)."
+    parts = [part.strip() for part in value.split(",")]
+    if len(parts) != 5:
+        exit_with_error(
+            "--extentworld needs 5 comma-separated values but got %d." % len(parts),
+            expected,
+        )
+    try:
+        minx, maxy, maxx, miny, pixelsize = (float(part) for part in parts)
+    except ValueError:
+        exit_with_error("--extentworld values must all be numbers.", expected)
+    if not all(math.isfinite(v) for v in (minx, maxy, maxx, miny, pixelsize)):
+        exit_with_error("--extentworld values must all be finite numbers.", expected)
+    if minx >= maxx or miny >= maxy:
+        exit_with_error(
+            "--extentworld must have minx < maxx and miny < maxy.",
+            "Got minx=%s, maxy=%s, maxx=%s, miny=%s. %s" % (minx, maxy, maxx, miny, expected),
+        )
+    if pixelsize <= 0:
+        exit_with_error("--extentworld pixelsize must be greater than 0.", expected)
+    return minx, maxy, maxx, miny, pixelsize
+
+
 def exit_with_error(message: str, details: str = "") -> NoReturn:
     # Message printing and exit code kept from the way it worked using the OptionParser (in case
     # someone parses the error output)
@@ -1933,7 +1959,9 @@ def optparse_init() -> optparse.OptionParser:
     )
     # MMGIS
     p.add_option("--extentworld", dest="extentworld",
-                 help="The full world meter extent (comma-separated as minx,maxx,miny,maxy,pixelsize) of an inner raster profile.")
+                 help="The full world extent, in the raster's projected units, that the tileset's zoom 0 tile covers: "
+                 "comma-separated as minx,maxy,maxx,miny,pixelsize (upper-left x,y then lower-right x,y, "
+                 "the same order as gdal_translate -projwin), followed by the pixel size of the raster that spans that full extent.")
     # MMGIS
     p.add_option("--dem", action="store_true", dest="isDEMtile",
                  help="Indicate if the input is a Digital Elevation Model")
@@ -2336,13 +2364,14 @@ class GDAL2Tiles(object):
 
         # MMGIS
         if self.options.extentworld:
-            extentworld = self.options.extentworld.split(",")
+            (
+                self.fminx,
+                self.fmaxy,
+                self.fmaxx,
+                self.fminy,
+                self.fPixelSize,
+            ) = parse_extentworld(self.options.extentworld)
             self.isRasterBounded = True
-            self.fminx = float(extentworld[0])
-            self.fmaxx = float(extentworld[2])
-            self.fminy = float(extentworld[3])
-            self.fmaxy = float(extentworld[1])
-            self.fPixelSize = float(extentworld[4])
 
         if self.options.resampling == "near":
             self.querysize = self.tile_size
@@ -2563,7 +2592,28 @@ class GDAL2Tiles(object):
         self.warped_input_dataset.fPixelSize = self.fPixelSize
         
         
-        if self.isRasterBounded:  
+        if self.isRasterBounded:
+            if self.in_srs is not None and self.in_srs.IsGeographic():
+                print(
+                    "Warning: the input raster is in a geographic (degrees) coordinate system, "
+                    "but --extentworld is compared against the raster's own coordinates. "
+                    "Reproject the raster with gdalwarp into the projection the extent is in first.",
+                    file=sys.stderr,
+                )
+            if (
+                self.omaxx <= self.fminx
+                or self.ominx >= self.fmaxx
+                or self.omaxy <= self.fminy
+                or self.ominy >= self.fmaxy
+            ):
+                print(
+                    "Warning: the input raster (minx=%s, maxy=%s, maxx=%s, miny=%s) lies entirely "
+                    "outside --extentworld (minx=%s, maxy=%s, maxx=%s, miny=%s). "
+                    "Check the value order and that both are in the same projection."
+                    % (self.ominx, self.omaxy, self.omaxx, self.ominy,
+                       self.fminx, self.fmaxy, self.fmaxx, self.fminy),
+                    file=sys.stderr,
+                )
             self.warped_input_dataset.fRasterXSize = self.warped_input_dataset.RasterXSize * (self.fmaxx - self.fminx) / (
                 self.omaxx - self.ominx) * (self.warped_input_dataset.PixelSize / self.warped_input_dataset.fPixelSize)
             self.warped_input_dataset.fRasterYSize = self.warped_input_dataset.RasterYSize * (self.fmaxy - self.fminy) / (

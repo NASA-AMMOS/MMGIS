@@ -45,6 +45,23 @@ var Formulae_ = {
         let s = '000000000000000000000000000000' + num
         return s.substr(s.length - size)
     },
+    // Lon/lat PROJ string on the same body (ellipsoid and datum terms) as the
+    // given projected PROJ string. MMGIS vectors are stored in lon/lat.
+    getGeographicProjString: function (projString) {
+        const bodyTerms = String(projString || '')
+            .split(/\s+/)
+            .filter((term) =>
+                /^\+(a|b|R|rf|f|es|e|ellps|datum|towgs84|nadgrids|pm)=/.test(
+                    term
+                )
+            )
+        if (!bodyTerms.some((term) => /^\+(a|R|ellps|datum)=/.test(term)))
+            bodyTerms.unshift(
+                `+a=${this.radiusOfPlanetMajor}`,
+                `+b=${this.radiusOfPlanetMinor}`
+            )
+        return `+proj=longlat ${bodyTerms.join(' ')} +no_defs`
+    },
     setRadius: function (which, radius) {
         if (which.toLowerCase() == 'major')
             this.radiusOfPlanetMajor = parseFloat(radius)
