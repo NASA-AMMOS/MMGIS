@@ -1,3 +1,10 @@
+// With a simple query parser, jQuery array parameters retain their brackets.
+function sourceFromQuery(query) {
+  const source = query._source ?? query["_source[]"];
+  if (typeof source === "string") return source.split(",");
+  return Array.isArray(source) ? source : null;
+}
+
 // Keep literal label keys separate from _source, where dots mean nested paths.
 function labelProjection(source, options) {
   const replacements = {};
@@ -19,4 +26,4 @@ function labelProjection(source, options) {
   };
 }
 
-module.exports = { labelProjection };
+module.exports = { labelProjection, sourceFromQuery };

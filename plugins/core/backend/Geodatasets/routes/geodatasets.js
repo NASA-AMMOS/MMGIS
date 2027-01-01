@@ -43,7 +43,7 @@ const {
   readFieldStatsScan,
   withAverages,
 } = require("../lib/stats");
-const { labelProjection } = require("../lib/labelProjection");
+const { labelProjection, sourceFromQuery } = require("../lib/labelProjection");
 
 // Bounds for `in` filter values (`$`-separated list)
 const MAX_IN_VALUES = 500;
@@ -101,10 +101,7 @@ function get(reqtype, req, res, next, options) {
   } else if (reqtype === "get") {
     layer = (options && options.layer) || req.query.layer;
     type = req.query.type || type;
-    if (req.query._source && typeof req.query._source === "string")
-      _source = req.query._source.split(",");
-    else if (req.query._source && Array.isArray(req.query._source))
-      _source = req.query._source;
+    _source = sourceFromQuery(req.query);
 
     if (req.query.stats && typeof req.query.stats === "string")
       stats = req.query.stats.split(",");

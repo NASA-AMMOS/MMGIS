@@ -22,7 +22,7 @@ test('only own properties can supply a label', () => {
     expect(featureLabelKey(properties, 'label')).toBe('label')
 })
 
-const { labelProjection } = require('../../plugins/core/backend/Geodatasets/lib/labelProjection')
+const { labelProjection, sourceFromQuery } = require('../../plugins/core/backend/Geodatasets/lib/labelProjection')
 
 test('overlapping features use the ID of their own layer', () => {
     const data = {
@@ -57,4 +57,20 @@ test('ID-only fields stay out of the default hover candidates', () => {
     expect(labelProjection(body._source, body).replacements).toEqual({ labelKey0: 'site_id' })
     expect(labelProjection([...body._source, 'site_id'], body).text).toBe('')
     expect(labelProjection(null, body).text).toBe('')
+})
+
+test('map GET requests project labels for single and repeated jQuery fields', () => {
+    const { parse } = require('node:querystring')
+    for (const query of [
+        '_source%5B%5D=feature_id',
+        '_source%5B%5D=feature_id&_source%5B%5D=group_id',
+        '_source=feature_id,group_id',
+        '_source=feature_id&_source=group_id',
+    ]) {
+        const options = parse(query + '&useKeyAsID=Site%20ID')
+        const source = sourceFromQuery(options)
+        expect(source).toEqual(query.includes('group_id') ? ['feature_id', 'group_id'] : ['feature_id'])
+        expect(labelProjection(source, options).replacements).toEqual({ labelKey0: 'Site ID' })
+    }
+    expect(sourceFromQuery({})).toBeNull()
 })
