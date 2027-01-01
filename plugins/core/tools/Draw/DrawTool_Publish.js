@@ -1,6 +1,7 @@
 import $ from 'jquery'
 
 import calls from '@pre/calls'
+import F_ from '@basics/Formulae_/Formulae_'
 import useUIStore from '@basics/UserInterface_/store/uiStore'
 
 var DrawTool = null
@@ -127,12 +128,12 @@ var Publish = {
                     message = message.replace(
                         '{antecedent}',
                         "<span class='ante' shape_id='" +
-                            s.antecedent.id +
+                            F_.escapeHtml(s.antecedent.id) +
                             "'>" +
-                            (DrawTool.intentNameMapping[s.antecedent.intent] ||
+                            F_.escapeHtml(DrawTool.intentNameMapping[s.antecedent.intent] ||
                                 s.antecedent.intent.capitalizeFirstLetter()) +
                             '(' +
-                            s.antecedent.id +
+                            F_.escapeHtml(s.antecedent.id) +
                             ')' +
                             '</span>'
                     )
@@ -141,20 +142,20 @@ var Publish = {
                     message = message.replace(
                         '{consequent}',
                         "<span class='cons' shape_id='" +
-                            s.consequent.id +
+                            F_.escapeHtml(s.consequent.id) +
                             "'>" +
-                            (DrawTool.intentNameMapping[s.consequent.intent] ||
+                            F_.escapeHtml(DrawTool.intentNameMapping[s.consequent.intent] ||
                                 s.consequent.intent.capitalizeFirstLetter()) +
                             '(' +
-                            s.consequent.id +
+                            F_.escapeHtml(s.consequent.id) +
                             ')' +
                             '</span>'
                     )
 
                 var liMarkup = [
                     '<li>',
-                    "<div class='" + s.severity + "'>",
-                    s.severity,
+                    "<div class='" + F_.escapeHtml(s.severity) + "'>",
+                    F_.escapeHtml(s.severity),
                     '</div>',
                     message,
                     '</li>',
@@ -181,11 +182,11 @@ var Publish = {
                             "<li class='changes'>",
                             "<div class='added'>added</div>",
                             "<span title='" +
-                                added[i].uuid +
+                                F_.escapeHtml(added[i].uuid) +
                                 "' shape_id='" +
-                                added[i].id +
+                                F_.escapeHtml(added[i].id) +
                                 "'>" +
-                                added[i].name +
+                                F_.escapeHtml(added[i].name) +
                                 '</span>',
                             '</li>',
                         ].join('\n')
@@ -199,9 +200,9 @@ var Publish = {
                             "<li class='changes'>",
                             "<div class='removed'>removed</div>",
                             "<span title='" +
-                                removed[i].uuid +
+                                F_.escapeHtml(removed[i].uuid) +
                                 "' shape_id='null'>" +
-                                removed[i].name +
+                                F_.escapeHtml(removed[i].name) +
                                 '</span>',
                             '</li>',
                         ].join('\n')
@@ -215,13 +216,13 @@ var Publish = {
                             "<li class='changes'>",
                             "<div class='changed'>changed</div>",
                             "<span title='" +
-                                changed[i].uuid +
+                                F_.escapeHtml(changed[i].uuid) +
                                 "' shape_id='" +
-                                changed[i].id +
+                                F_.escapeHtml(changed[i].id) +
                                 "'>" +
-                                changed[i].old_name +
+                                F_.escapeHtml(changed[i].old_name) +
                                 ' &rarr; ' +
-                                changed[i].new_name +
+                                F_.escapeHtml(changed[i].new_name) +
                                 '</span>',
                             '</li>',
                         ].join('\n')

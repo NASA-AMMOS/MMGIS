@@ -1850,24 +1850,24 @@ function interfaceWithMMGIS() {
         theme: 'blue',
     })
     //Force intent mappings
-    $('#drawToolNewFileAll').html(DrawTool.intentNameMapping.all)
-    $('#drawToolNewFileROI').html(DrawTool.intentNameMapping.roi)
-    $('#drawToolNewFileCampaign').html(DrawTool.intentNameMapping.campaign)
-    $('#drawToolNewFileCampsite').html(DrawTool.intentNameMapping.campsite)
-    $('#drawToolNewFileTrail').html(DrawTool.intentNameMapping.trail)
-    $('#drawToolNewFileSignpost').html(DrawTool.intentNameMapping.signpost)
-    $('#drawToolFilterDropdownAll').html(DrawTool.intentNameMapping.all + 's')
-    $('#drawToolFilterDropdownROI').html(DrawTool.intentNameMapping.roi + 's')
-    $('#drawToolFilterDropdownCampaign').html(
+    $('#drawToolNewFileAll').text(DrawTool.intentNameMapping.all)
+    $('#drawToolNewFileROI').text(DrawTool.intentNameMapping.roi)
+    $('#drawToolNewFileCampaign').text(DrawTool.intentNameMapping.campaign)
+    $('#drawToolNewFileCampsite').text(DrawTool.intentNameMapping.campsite)
+    $('#drawToolNewFileTrail').text(DrawTool.intentNameMapping.trail)
+    $('#drawToolNewFileSignpost').text(DrawTool.intentNameMapping.signpost)
+    $('#drawToolFilterDropdownAll').text(DrawTool.intentNameMapping.all + 's')
+    $('#drawToolFilterDropdownROI').text(DrawTool.intentNameMapping.roi + 's')
+    $('#drawToolFilterDropdownCampaign').text(
         DrawTool.intentNameMapping.campaign + 's'
     )
-    $('#drawToolFilterDropdownCampsite').html(
+    $('#drawToolFilterDropdownCampsite').text(
         DrawTool.intentNameMapping.campsite + 's'
     )
-    $('#drawToolFilterDropdownTrail').html(
+    $('#drawToolFilterDropdownTrail').text(
         DrawTool.intentNameMapping.trail + 's'
     )
-    $('#drawToolFilterDropdownSignpost').html(
+    $('#drawToolFilterDropdownSignpost').text(
         DrawTool.intentNameMapping.signpost + 's'
     )
 

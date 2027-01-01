@@ -335,10 +335,7 @@ function TopBar({ userInterface }) {
                     </div>
                 </div>
                 <div id="topBarSecondary">
-                    <div
-                        className="mainDescription"
-                        title="Go to active item"
-                    ></div>
+                    <div className="mainDescription"></div>
                     <div
                         className="mainInfo"
                         title="Go to featured item"

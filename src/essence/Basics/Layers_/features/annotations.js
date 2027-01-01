@@ -238,12 +238,12 @@ export function createAnnotation(
         )
         .setContent(
             "<div>" +
-                `<div id='${id}'` +
-                ` class='${className === 'DrawToolAnnotation' ? 'drawToolAnnotation' : 'mmgisAnnotation'} ${className}_${id1} blackTextBorder'` +
-                " layer='" + id1 +
-                "' layerId='" + layerId + 
+                `<div id='${F_.escapeHtml(id)}'` +
+                ` class='${className === 'DrawToolAnnotation' ? 'drawToolAnnotation' : 'mmgisAnnotation'} ${F_.escapeHtml(className + '_' + id1)} blackTextBorder'` +
+                " layer='" + F_.escapeHtml(id1) +
+                "' layerId='" + F_.escapeHtml(layerId) + 
                 (L_.layers.layer[layerId] != null ? "' index='" + L_.layers.layer[layerId].length : '') +
-                "' style='" + styleString + "'>" +
+                "' style='" + F_.escapeHtml(styleString) + "'>" +
                 `${feature.properties.name.replace(/[<>;{}]/g, '')}`,
                 '</div>' +
             '</div>'
