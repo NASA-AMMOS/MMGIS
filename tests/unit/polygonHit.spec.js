@@ -8,6 +8,9 @@ for (const preferCanvas of [false, true]) {
         await page.addStyleTag({ path: require.resolve('leaflet/dist/leaflet.css') })
         await page.addScriptTag({ path: require.resolve('leaflet') })
         await page.addScriptTag({ path: require.resolve('chroma-js') })
+        if (!preferCanvas) {
+            await page.addScriptTag({ path: path.resolve(__dirname, '../../src/external/Leaflet/leaflet.pattern.js') })
+        }
         const source = fs.readFileSync(path.resolve(__dirname, '../../src/essence/Basics/Map_/polygonFill.js'), 'utf8')
         await page.addScriptTag({ content: source.replace("import chroma from 'chroma-js'", '').replaceAll('export function', 'function') })
         await page.evaluate((preferCanvas) => {
@@ -31,5 +34,18 @@ for (const preferCanvas of [false, true]) {
         await page.evaluate(() => poly.setStyle({ fillColor: 'rgba(0,0,0,0)' }) && true)
         await page.mouse.click(300, 200)
         expect(await page.evaluate(() => hits)).toEqual(['point', 'map', 'polygon', 'polygon', 'point'])
+        if (!preferCanvas) {
+            const fill = await page.evaluate(() => {
+                const pattern = new L.StripePattern()
+                pattern.addTo(poly._map)
+                poly.setStyle({ fillPattern: pattern })
+                return poly.getElement().getAttribute('fill')
+            })
+            expect(fill).toContain('url(#')
+            await page.mouse.click(300, 200)
+            await page.evaluate(() => poly.setStyle({ fillOpacity: 0 }) && true)
+            await page.mouse.click(300, 200)
+            expect(await page.evaluate(() => hits.slice(-2))).toEqual(['polygon', 'point'])
+        }
     })
 }
