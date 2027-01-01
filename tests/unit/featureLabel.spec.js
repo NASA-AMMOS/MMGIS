@@ -74,3 +74,24 @@ test('map GET requests project labels for single and repeated jQuery fields', ()
     }
     expect(sourceFromQuery({})).toBeNull()
 })
+
+test('feature links and CSV joins keep their ordinary lookup properties', () => {
+    const body = { _source: ['feature_id', 'group_id'] }
+    requestLabelKeys(body, {
+        useKeyAsId: 'record',
+        datasetLinks: [{ prop: 'station' }, { prop: 'record' }, null],
+        useKeyAsID: 'label',
+    })
+    expect(body._source).toEqual(['feature_id', 'group_id', 'record', 'station'])
+    expect(body.useKeyAsID).toBe('label')
+})
+
+test('literal label values take precedence over database IDs for display only', () => {
+    for (const key of ['feature_id', 'group_id']) {
+        const projection = labelProjection([key], { useKeyAsDisplay: key })
+        expect(projection.replacements).toEqual({ labelKey0: key })
+        const props = { [key]: 12, _: { labelValues: { [key]: 'Site A' } } }
+        expect(featureLabelValue(props, key)).toBe('Site A')
+        expect(props[key]).toBe(12)
+    }
+})

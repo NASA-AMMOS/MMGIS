@@ -13,7 +13,9 @@ function labelProjection(source, options) {
     const keys = new Set([options?.useKeyAsID, options?.useKeyAsDisplay]);
     for (const key of keys) {
       if (typeof key !== "string" || !key) continue;
-      if (source.includes(key) && !key.includes(".")) continue;
+      // These columns hold database IDs, not the same-named JSON properties.
+      const databaseId = key === "feature_id" || key === "group_id";
+      if (!databaseId && source.includes(key) && !key.includes(".")) continue;
       const param = `labelKey${fields.length}`;
       replacements[param] = key;
       const literal = `CAST(:${param} AS text)`;

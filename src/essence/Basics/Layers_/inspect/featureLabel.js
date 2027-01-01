@@ -22,6 +22,12 @@ export function infoId(properties, layer, currentLayerName, data) {
 
 export function requestLabelKeys(body, variables) {
     if (!Array.isArray(body._source)) return
+    // Feature links use the legacy spelling useKeyAsId. These lookups need
+    // ordinary properties even before the click loads the full feature.
+    const links = Array.isArray(variables?.datasetLinks) ? variables.datasetLinks : []
+    for (const key of [variables?.useKeyAsId, ...links.map((link) => link?.prop)]) {
+        if (typeof key === 'string' && key && !body._source.includes(key)) body._source.push(key)
+    }
     for (const option of ['useKeyAsID', 'useKeyAsDisplay']) {
         const key = variables?.[option]
         if (typeof key === 'string' && key) body[option] = key
