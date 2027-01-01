@@ -410,6 +410,8 @@
       mmgisglobal = {};
       mmgisglobal.name = "MMGIS";
       mmgisglobal.SERVER = "node";
+      // Absolute app URL with a trailing slash, including any deployment subpath.
+      mmgisglobal.BASE_URL = window.location.origin + window.location.pathname.replace(/\/+$/, "") + "/";
       switch (NODE_ENV) {
         case "production":
           mmgisglobal.SITE_ACCESS = "#{SITE_ACCESS}";

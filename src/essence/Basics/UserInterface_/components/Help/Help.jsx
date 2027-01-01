@@ -18,11 +18,7 @@ function HelpContent({ helpKey }) {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
-        const baseUrl = `${window.location.origin}${(
-            window.location.pathname || ''
-        ).replace(/\/$/g, '')}/public/helps/${helpKey}.md`
-
-        fetch(baseUrl)
+        fetch(`${window.mmgisglobal.BASE_URL}public/helps/${helpKey}.md`)
             .then((res) => {
                 if (!res.ok) throw new Error(`HTTP ${res.status}`)
                 return res.text()

@@ -2843,9 +2843,7 @@ function interfaceWithMMGIS() {
             })
 
             // Load FFmpeg with local core files to avoid CSP issues
-            // Use pathname to support subpath deployments
-            const pathname = (window.location.pathname || '').replace(/\/$/g, '')
-            const baseURL = `${pathname}/ffmpeg`
+            const baseURL = `${window.mmgisglobal.BASE_URL}ffmpeg`
             await ffmpeg.load({
                 coreURL: await toBlobURL(
                     `${baseURL}/ffmpeg-core.js`,
