@@ -2042,8 +2042,10 @@ var Formulae_ = {
         )
     },
     isValidUrl(str) {
+        if (typeof str !== 'string') return false
         const a = document.createElement('a')
         a.href = str
+        if (a.protocol !== 'http:' && a.protocol !== 'https:') return false
         return a.host && a.host !== window.location.host
     },
     /**

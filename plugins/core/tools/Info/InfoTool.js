@@ -628,7 +628,7 @@ var InfoTool = {
                         [
                             `<li class="${type}" style="margin-left: ${depth * depthMultiplier}px;" depth=${depth}>`,
                                 '<div>',
-                                    `${keys[i]}`,
+                                    `${F_.escapeHtml(keys[i])}`,
                                 '</div>',
                                 '<div>',
                                 '</div>',
@@ -664,12 +664,12 @@ var InfoTool = {
                         [
                             `<li class="${type}"  style="margin-left: ${depth * depthMultiplier}px;" depth=${depth}>`,
                                 '<div>',
-                                    `${keys[i]}:`,
+                                    `${F_.escapeHtml(keys[i])}:`,
                                 '</div>',
                                 '<div>',
                                     isUrl ?
-                                        `<a href="${val}" target="_blank" rel="noopener noreferrer">${val}</a><i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 2px;'></i>`
-                                        : val,
+                                        `<a href="${F_.escapeHtml(val)}" target="_blank" rel="noopener noreferrer">${F_.escapeHtml(val)}</a><i class='mdi mdi-open-in-new mdi-14px' style='margin-left: 2px;'></i>`
+                                        : F_.escapeHtml(val),
                                 '</div>',
                             '</li>'
                         ].join('\n'))
@@ -692,13 +692,6 @@ var InfoTool = {
             L_.hasViewer && activeFeature?.properties
                 ? L_.propertiesToImages(activeFeature.properties, baseUrl) || []
                 : []
-
-        const escapeHtml = (str) =>
-            String(str == null ? '' : str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
 
         const classifyMedia = (item) => {
             if (item?.isPanoramic) {
@@ -760,11 +753,11 @@ var InfoTool = {
                                 ? item.url.split('/').pop()
                                 : `Media ${idx + 1}`)
                         return [
-                            `<button type="button" class="infoToolFullRow infoToolMediaRow" data-media-idx="${idx}" title="Open in Viewer: ${escapeHtml(title)}">`,
+                            `<button type="button" class="infoToolFullRow infoToolMediaRow" data-media-idx="${idx}" title="Open in Viewer: ${F_.escapeHtml(title)}">`,
                             `  <span class="infoToolRowIcon infoToolRowIconCat-${meta.category}"><i class="mdi ${meta.icon}"></i></span>`,
                             `  <span class="infoToolRowText">`,
-                            `    <span class="infoToolRowTitle">${escapeHtml(title)}</span>`,
-                            `    <span class="infoToolRowSub">${escapeHtml(meta.label)} · Open in Viewer</span>`,
+                            `    <span class="infoToolRowTitle">${F_.escapeHtml(title)}</span>`,
+                            `    <span class="infoToolRowSub">${F_.escapeHtml(meta.label)} · Open in Viewer</span>`,
                             `  </span>`,
                             `  <i class="mdi mdi-chevron-right infoToolRowTrail"></i>`,
                             `</button>`,
@@ -785,11 +778,11 @@ var InfoTool = {
                 const linkRows = collectedLinks
                     .map((lk) => {
                         return [
-                            `<a class="infoToolFullRow infoToolLinkRow" href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(lk.url)}">`,
+                            `<a class="infoToolFullRow infoToolLinkRow" href="${F_.escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer" title="${F_.escapeHtml(lk.url)}">`,
                             `  <span class="infoToolRowIcon infoToolRowIconLink"><i class="mdi mdi-link-variant"></i></span>`,
                             `  <span class="infoToolRowText">`,
-                            `    <span class="infoToolRowTitle">${escapeHtml(lk.pathLabel)}</span>`,
-                            `    <span class="infoToolRowSub">${escapeHtml(lk.url)}</span>`,
+                            `    <span class="infoToolRowTitle">${F_.escapeHtml(lk.pathLabel)}</span>`,
+                            `    <span class="infoToolRowSub">${F_.escapeHtml(lk.url)}</span>`,
                             `  </span>`,
                             `  <i class="mdi mdi-open-in-new infoToolRowTrail"></i>`,
                             `</a>`,

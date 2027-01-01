@@ -16,6 +16,7 @@ import Map_ from '../../../Map_/Map_'
 import Coordinates from '../Coordinates/Coordinates'
 
 import { geojsonToWKT } from '@terraformer/wkt'
+import { safeLinkUrl } from '../../../../services/Sanitize'
 
 import styles from './ContextMenu.module.css'
 
@@ -96,7 +97,11 @@ function ContextMenuPopup({ x, y, featuresAtClick, contextMenuActions, onClose }
                 const geom = F_.simplifyGeometry(feature.feature.geometry, 0.0003)
                 link = link.replace(new RegExp('{wkt_}', 'gi'), geojsonToWKT(geom).replace(/,/g, '_'))
             }
-            window.open(link, '_blank').focus()
+            const url = safeLinkUrl(link)
+            if (url) {
+                const opened = window.open(url, '_blank')
+                if (opened) opened.focus()
+            }
         }
         if (action.goto === true && feature) {
             if (typeof feature.getBounds === 'function') Map_.map.fitBounds(feature.getBounds())

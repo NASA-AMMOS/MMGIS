@@ -1182,6 +1182,7 @@ const getComponent = (
               updateConfiguration(forceField || com.field, val, layer);
             }}
             height={500}
+            previewOptions={{ skipHtml: false }}
           />
         </div>
       );
