@@ -1,0 +1,15 @@
+{
+    "id": "histogram",
+    "label": "Histogram",
+    "description": "Auto-binned frequency distribution of a numeric property with active-feature bin highlighting and bin-to-map selection.",
+    "supportedSources": [
+        "geojson",
+        "dataset",
+        "geodataset"
+    ],
+    "fields": [
+        "valueField",
+        "xField",
+        "bins"
+    ]
+}

@@ -1,0 +1,17 @@
+{
+    "id": "scatter",
+    "label": "Scatter / Bubble",
+    "description": "XY scatter plot with optional bubble sizing, categorical color grouping, and bidirectional feature highlighting.",
+    "supportedSources": [
+        "geojson",
+        "dataset",
+        "geodataset"
+    ],
+    "fields": [
+        "xField",
+        "yField",
+        "sizeField",
+        "seriesField",
+        "labelField"
+    ]
+}

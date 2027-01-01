@@ -44,6 +44,7 @@ export function setActiveFeature(L_, layer) {
 
     if (!L_.activeFeature) {
         L_.clearVectorLayerInfo()
+        L_.Viewer_?.onFeatureDeselect?.()
     }
 }
 

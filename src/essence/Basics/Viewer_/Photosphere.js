@@ -40,6 +40,9 @@ export default function (domEl, lookupPath, options, Map_) {
     var geometry = null
     var currentImageObj = null
     var lastIntLayerName = null
+    var rafId = null
+    var isRunning = false
+    var hasOrientationSensor = false
 
     var webglSupport = (function () {
         try {
@@ -164,7 +167,7 @@ export default function (domEl, lookupPath, options, Map_) {
             //Add azel indicators
             buildAzElIndicators()
 
-            animate()
+            startLoop()
             //render();
 
             wasInitialized = true
@@ -234,10 +237,80 @@ export default function (domEl, lookupPath, options, Map_) {
         })
     }
 
+    // iOS only delivers orientation events after a permission prompt, which
+    // has to be opened from a user gesture (the tilt button click).
+    const needsOrientationPermission =
+        typeof window !== 'undefined' &&
+        typeof window.DeviceOrientationEvent?.requestPermission === 'function'
+    let onOrientationSupport = null
+
+    if (typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+        const onOrientCheck = (e) => {
+            if (e && (e.alpha != null || e.beta != null || e.gamma != null)) {
+                hasOrientationSensor = true
+                window.removeEventListener('deviceorientation', onOrientCheck)
+                onOrientationSupport?.()
+            }
+        }
+        window.addEventListener('deviceorientation', onOrientCheck, {
+            passive: true,
+        })
+    }
+
+    function switchToOrientationControls() {
+        isOrbitControls = false
+        controls = orientationControls
+    }
+
     function toggleControls() {
-        isOrbitControls = !isOrbitControls
-        if (isOrbitControls) controls = orbitControls
-        else controls = orientationControls
+        if (isOrbitControls && !hasOrientationSensor) {
+            if (!needsOrientationPermission) return false
+            window.DeviceOrientationEvent.requestPermission()
+                .then((state) => {
+                    if (state === 'granted' && isOrbitControls)
+                        switchToOrientationControls()
+                })
+                .catch(() => {})
+            return true
+        }
+        if (isOrbitControls) {
+            switchToOrientationControls()
+        } else {
+            isOrbitControls = true
+            controls = orbitControls
+        }
+        return true
+    }
+
+    function resetView() {
+        isOrbitControls = true
+        controls = orbitControls
+        if (camera) {
+            camera.fov = options.view || 75
+            camera.updateProjectionMatrix()
+        }
+        if (orbitControls && typeof orbitControls.reset === 'function') {
+            orbitControls.reset()
+        }
+        render()
+    }
+
+    function startLoop() {
+        if (isRunning || !renderer) return
+        isRunning = true
+        animate()
+    }
+
+    function pause() {
+        isRunning = false
+        if (rafId != null) {
+            cancelAnimationFrame(rafId)
+            rafId = null
+        }
+    }
+
+    function resume() {
+        startLoop()
     }
 
     let pointId = 0
@@ -331,7 +404,8 @@ export default function (domEl, lookupPath, options, Map_) {
     }
 
     function animate() {
-        requestAnimationFrame(animate)
+        if (!isRunning) return
+        rafId = requestAnimationFrame(animate)
         controls.update()
         azCircle.rotation.y = camera.rotation.y + Math.PI / 2
         elCircleP.rotation.z = -(camera.rotation.y + Math.PI / 2)
@@ -639,7 +713,12 @@ export default function (domEl, lookupPath, options, Map_) {
     }
 
     function resize() {
-        if (renderer != undefined) {
+        if (
+            renderer != undefined &&
+            domEl &&
+            domEl.offsetWidth > 0 &&
+            domEl.offsetHeight > 0
+        ) {
             camera.aspect = domEl.offsetWidth / domEl.offsetHeight
             camera.updateProjectionMatrix()
             renderer.setSize(domEl.offsetWidth, domEl.offsetHeight)
@@ -675,6 +754,7 @@ export default function (domEl, lookupPath, options, Map_) {
 
     // http://stackoverflow.com/questions/21548247/clean-up-threejs-webgl-contexts
     function remove() {
+        pause()
         if (sphere != null) {
             scene.remove(sphere)
             sphere.geometry.dispose()
@@ -862,5 +942,14 @@ export default function (domEl, lookupPath, options, Map_) {
         getTarget: getTarget,
         setTarget: setTarget,
         remove: remove,
+        pause: pause,
+        resume: resume,
+        resetView: resetView,
+        hasOrientationSupport: () =>
+            hasOrientationSensor || needsOrientationPermission,
+        // The first orientation event can arrive after the viewer is shown
+        onOrientationSupport: (cb) => {
+            onOrientationSupport = cb
+        },
     }
 }

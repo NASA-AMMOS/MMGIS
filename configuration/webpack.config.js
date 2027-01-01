@@ -1,6 +1,5 @@
 "use strict";
 
-const fs = require("fs");
 const path = require("path");
 const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
@@ -14,7 +13,6 @@ const InterpolateHtmlPlugin = require("interpolate-html-plugin");
 const paths = require("./paths");
 const modules = require("./modules");
 const getClientEnvironment = require("./env");
-const ForkTsCheckerWebpackPlugin = require("fork-ts-checker-webpack-plugin");
 const { BundleAnalyzerPlugin } = require("webpack-bundle-analyzer");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 
@@ -32,14 +30,9 @@ const shouldUseSourceMap = process.env.GENERATE_SOURCEMAP === "true";
 // makes for a smoother build process.
 const shouldInlineRuntimeChunk = process.env.INLINE_RUNTIME_CHUNK !== "false";
 
-const isExtendingEslintConfig = process.env.EXTEND_ESLINT === "true";
-
 const imageInlineSizeLimit = parseInt(
   process.env.IMAGE_INLINE_SIZE_LIMIT || "10000"
 );
-
-// Check if TypeScript is setup
-const useTypeScript = fs.existsSync(paths.appTsConfig);
 
 // style files regexes
 const cssRegex = /\.css$/;
@@ -68,6 +61,22 @@ module.exports = function (webpackEnv) {
   // Omit trailing slash as %PUBLIC_URL%/xyz looks better than %PUBLIC_URL%xyz.
   // Get environment variables to inject into our app.
   const env = getClientEnvironment(paths.publicUrlOrPath.slice(0, -1));
+
+  const babelEnvOptions = {
+    browserslistEnv: webpackEnv,
+    exclude: ["transform-typeof-symbol"],
+  };
+  const babelPlugins = [
+    [
+      require.resolve("@babel/plugin-transform-runtime"),
+      {
+        absoluteRuntime: true,
+        version: require("@babel/runtime/package.json").version,
+      },
+    ],
+    require.resolve("@babel/plugin-transform-optional-chaining"),
+    require.resolve("@babel/plugin-transform-nullish-coalescing-operator"),
+  ];
 
   // common function to get style loaders
   const getStyleLoaders = (cssOptions, preProcessor) => {
@@ -266,9 +275,7 @@ module.exports = function (webpackEnv) {
       // https://github.com/facebook/create-react-app/issues/290
       // `web` extension prefixes have been added for better support
       // for React Native Web.
-      extensions: paths.moduleFileExtensions
-        .map((ext) => `.${ext}`)
-        .filter((ext) => useTypeScript || !ext.includes("ts")),
+      extensions: paths.moduleFileExtensions.map((ext) => `.${ext}`),
       alias: {
         // Support React Native Web
         // https://www.smashingmagazine.com/2016/08/a-glimpse-into-the-future-with-react-native-for-web/
@@ -322,29 +329,28 @@ module.exports = function (webpackEnv) {
               },
             },
             // Process application JS with Babel.
-            // The preset includes JSX, Flow, TypeScript, and some ESnext features.
+            // Compile JSX and TypeScript as well as standard JavaScript.
             {
               test: /\.(js|mjs|jsx|ts|tsx)$/,
               include: [paths.appSrc, path.resolve(__dirname, '..', 'plugins')],
               loader: require.resolve("babel-loader"),
               options: {
-                customize: require.resolve(
-                  "babel-preset-react-app/webpack-overrides"
-                ),
-
-                plugins: [
+                assumptions: { setPublicClassFields: true },
+                presets: [
                   [
-                    require.resolve("babel-plugin-named-asset-import"),
+                    require.resolve("@babel/preset-env"),
                     {
-                      loaderMap: {
-                        svg: {
-                          ReactComponent:
-                            "@svgr/webpack?-svgo,+titleProp,+ref![path]",
-                        },
-                      },
+                      ...babelEnvOptions,
+                      include: ["transform-class-properties"],
                     },
                   ],
+                  [
+                    require.resolve("@babel/preset-react"),
+                    { runtime: "classic", development: isEnvDevelopment },
+                  ],
+                  require.resolve("@babel/preset-typescript"),
                 ],
+                plugins: babelPlugins,
                 // This is a feature of `babel-loader` for webpack (not Babel itself).
                 // It enables caching results in ./node_modules/.cache/babel-loader/
                 // directory for faster rebuilds.
@@ -364,20 +370,9 @@ module.exports = function (webpackEnv) {
                 babelrc: false,
                 configFile: false,
                 compact: false,
-                presets: [
-                  [
-                    require.resolve("babel-preset-react-app/dependencies"),
-                    { helpers: true },
-                  ],
-                ],
-                plugins: [
-                  [require.resolve("@babel/plugin-transform-optional-chaining")],
-                  [
-                    require.resolve(
-                      "@babel/plugin-transform-nullish-coalescing-operator"
-                    ),
-                  ],
-                ],
+                sourceType: "unambiguous",
+                presets: [[require.resolve("@babel/preset-env"), babelEnvOptions]],
+                plugins: babelPlugins,
                 cacheDirectory: true,
                 // See #6846 for context on why cacheCompression is disabled
                 cacheCompression: false,
@@ -601,15 +596,6 @@ module.exports = function (webpackEnv) {
           paths.publicUrlOrPath.replace(/\/$/, "") + "/static/cesium/"
         ),
       }),
-      // TypeScript type checking
-      useTypeScript &&
-        new ForkTsCheckerWebpackPlugin({
-          async: isEnvDevelopment,
-          typescript: {
-            configFile: paths.appTsConfig,
-          },
-          logger: { infrastructure: "silent", issues: "silent" },
-        }),
       isEnvDevAnalyze && new BundleAnalyzerPlugin(),
     ].filter(Boolean),
     // Some libraries import Node modules but don't use them in the browser.

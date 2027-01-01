@@ -441,6 +441,11 @@
                 "name": "Dynamic Style Rules",
                 "description": "Each rule maps one property to one style attribute. A rule missing what it needs is ignored rather than breaking the layer. Write as many as the layer is worth looking at in different ways, and leave the ones a viewer should start without switched off.",
                 "type": "objectarray",
+                "layout": "sidebar",
+                "itemNoun": "Rule",
+                "addLabel": "Add Rule",
+                "itemLabelField": "property",
+                "itemMetaFields": ["attribute", "type"],
                 "width": 12,
                 "object": [
                   {
@@ -828,20 +833,14 @@
                     "width": 12
                   },
                   {
-                    "name": "Categorical Mappings",
-                    "description": "What each value of the property looks like.",
-                    "type": "subheading",
-                    "width": 12,
-                    "showIf": {
-                      "field": "type",
-                      "equals": "categorical"
-                    }
-                  },
-                  {
                     "field": "mappings",
                     "name": "Categorical Mappings",
                     "description": "For a categorical rule: what each value of the property looks like.",
                     "type": "objectarray",
+                    "itemNoun": "Mapping",
+                    "addLabel": "Add Mapping",
+                    "itemLabelField": "label",
+                    "itemMetaFields": ["value", "to"],
                     "width": 12,
                     "object": [
                       {
@@ -1084,6 +1083,11 @@
                 "name": "Legend",
                 "description": "Configures a legend for the layer. The Legend Tool renders symbologies and gradient scales for any properly configured layer that is on.",
                 "type": "objectarray",
+                "layout": "sidebar",
+                "itemNoun": "Entry",
+                "addLabel": "Add Legend Entry",
+                "itemLabelField": "value",
+                "itemMetaFields": ["shape", "propertyName"],
                 "width": 12,
                 "object": [
                   {

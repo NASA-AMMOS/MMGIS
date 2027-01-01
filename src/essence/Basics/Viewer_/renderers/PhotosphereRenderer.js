@@ -6,6 +6,19 @@ export function createPhotosphereRenderer() {
     let container = null
     let photosphere = null
     let hostApi = null
+    let ocButton = null
+
+    function mountActions() {
+        hostApi?.setMediaHeroActions?.({
+            kind: 'reset',
+            label: 'Reset panorama view',
+            onReset: () => photosphere?.resetView?.(),
+        })
+    }
+
+    function unmountActions() {
+        hostApi?.setMediaHeroActions?.(null)
+    }
 
     function mount(viewerEl, host) {
         hostApi = host
@@ -19,7 +32,9 @@ export function createPhotosphereRenderer() {
             })
         viewerEl.append(container)
 
-        const oc = $('<button>').attr('id', 'viewerDeviceOrientationButton')
+        const oc = $('<button>')
+            .attr('id', 'viewerDeviceOrientationButton')
+            .css('display', 'none')
         container.append(oc)
 
         oc.append(
@@ -30,7 +45,7 @@ export function createPhotosphereRenderer() {
         )
         oc.append($('<div>').css('line-height', '27px'))
 
-        const ocButton = oc[0]
+        ocButton = oc[0]
         ocButton.onmouseleave = function () {
             ocButton.style.opacity = '0.4'
             ocButton.style.width = '45px'
@@ -61,6 +76,7 @@ export function createPhotosphereRenderer() {
         container.css('display', 'inherit')
         hostApi.setBaseToolbarVisible(false)
         hostApi.setIntroVisible(false)
+        mountActions()
 
         if (photosphere == null) {
             photosphere = Photosphere(
@@ -70,7 +86,23 @@ export function createPhotosphereRenderer() {
                 hostApi.getMap()
             )
             hostApi.setPhotosphereInstance(photosphere)
+        } else {
+            photosphere.resume?.()
         }
+
+        if (ocButton) {
+            const syncTiltButton = () => {
+                if (!ocButton || !photosphere) return
+                ocButton.style.display = photosphere.hasOrientationSupport?.()
+                    ? 'flex'
+                    : 'none'
+            }
+            syncTiltButton()
+            photosphere.onOrientationSupport?.(syncTiltButton)
+        }
+
+        photosphere.resize()
+        requestAnimationFrame(() => photosphere?.resize())
 
         hostApi.setLoading('Loading', true)
         photosphere.changeImage(item, ctx.feature, ctx.layer, (err) => {
@@ -92,6 +124,8 @@ export function createPhotosphereRenderer() {
     }
 
     function hide() {
+        photosphere?.pause?.()
+        unmountActions()
         if (container) container.css('display', 'none')
         const map = hostApi?.getMap()
         if (map) {

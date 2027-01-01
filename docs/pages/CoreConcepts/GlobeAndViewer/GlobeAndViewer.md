@@ -57,3 +57,88 @@ The left-hand **Viewer Panel** displays high-resolution imagery, panoramas, 3D m
   }
 }
 ```
+
+## Viewer Graphs
+
+Vector layers can plot their data as interactive charts in the Viewer Panel. Graphs are drawn with [Apache ECharts](https://echarts.apache.org/) and stay linked to the map: hovering or selecting a point in a chart highlights the matching feature, and hovering or selecting a feature on the map highlights it in the chart.
+
+Graphs are set up per vector layer in Configure, on the layer's **Graphs** tab:
+
+- **Custom Graphs** (`variables.customGraphsEnabled`) lists the layer in the Viewer's **Graphs** tab and lets users build their own charts from the layer's properties.
+- **Configured Graphs** (`variables.graphs`) is a list of prebuilt charts that every user sees.
+
+### Chart Types
+
+| `chartType` | Plots | Main fields |
+| --- | --- | --- |
+| `line` | A value along an axis or over time | `xField`, `yField`, `seriesField` |
+| `scatter` | Two numeric properties against each other | `xField`, `yField`, `colorField`, `sizeField`, `labelField` |
+| `bar` | A count or aggregate per category | `groupBy`, `yField`, `aggregate`, `seriesField` |
+| `histogram` | The distribution of one numeric property | `valueField`, `bins` |
+| `boxplot` | Quartiles of a numeric property per category | `valueField`, `groupBy` |
+| `heatmap` | An aggregate over two categorical or binned axes | `xField`, `yField`, `valueField`, `aggregate` |
+| `parallel` | Several numeric properties side by side | `dimensions`, `colorField` |
+| `sunburst` | A hierarchy of categories | `hierarchyFields`, `valueField` |
+| `sankey` | Flows between categories | `stageFields`, or `sourceField` and `targetField` |
+
+### Scope
+
+`scope` sets which features a graph reads:
+
+| `scope` | Features plotted |
+| --- | --- |
+| `layer` (default) | Every feature in the layer |
+| `viewport` | Features inside the current map view; the graph refreshes when a pan or zoom ends |
+| `feature` | The selected feature only, for example its array property or linked dataset rows |
+
+### Data Sources
+
+A graph reads the layer's own GeoJSON or geodataset features by default. Two options change where the rows come from:
+
+- `arrayProperty` expands an array of row objects stored on each feature. `$coord_properties` expands the per-vertex values of an [Enhanced GeoJSON](/MMGIS/configure/formats/enhanced-geojson/) feature, and `_dataset.results` uses the rows loaded through the layer's `datasetLinks`.
+- `dataset` queries a table from **Manage Datasets** directly. `joinKey` is the dataset column to filter on and `featureJoinKey` is the feature property holding the value to match. `idField` ties chart rows back to map features.
+
+Field pickers also accept the virtual fields `$lon`, `$lat`, `$depth` and `$id` (from the feature geometry and id) and `$vertexIndex` (with `$coord_properties`).
+
+### Defaults
+
+- `aggregate` defaults to `mean` when a value field is set and to `count` otherwise.
+- `bins` is chosen automatically (5 to 15, from the row count) when left empty, and is capped at 50.
+- `colorRamp` defaults to `viridis`.
+
+### Time
+
+On a time-enabled layer, `temporalMode` controls how the current time filters a graph: `over-time` plots rows chronologically, `range` keeps rows overlapping the current time window, `snapshot` keeps rows active at the current time, and `none` ignores time. Time changes refresh the graph after a short pause, so playing or dragging the time slider does not redraw on every tick.
+
+### Brushing
+
+`enableBrush` (scatter, bar and histogram) lets users drag-select points or bars in the chart; the matching features are selected on the map.
+
+### ECharts Overrides
+
+`echartsOverrides` is a JSON object deep-merged into the generated ECharts option, for custom styling, axes or annotations. MMGIS bundles only the ECharts modules its chart types use (`src/essence/Basics/Viewer_/graph/echartsCore.js`); an override that needs another series type or component must have that module registered there first.
+
+### Example `variables.graphs` Entry
+
+```json
+{
+  "variables": {
+    "customGraphsEnabled": true,
+    "graphs": [
+      {
+        "id": "depth-vs-temperature",
+        "title": "Depth vs Temperature",
+        "chartType": "scatter",
+        "scope": "viewport",
+        "xField": "temperature",
+        "yField": "depth",
+        "colorField": "phylum",
+        "invertY": true,
+        "enableBrush": true
+      }
+    ]
+  }
+}
+```
+
+The Earth [Reference Mission](/MMGIS/configure/blueprints/) includes example layers for each data source.

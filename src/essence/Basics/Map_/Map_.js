@@ -947,6 +947,9 @@ function onEachFeatureDefault(feature, layer) {
     // Lets the runner enforce each interaction's `applicableLayerTypes`.
     const layerTypeChain = LayerTypeRegistry.typeChain(layerData.type)
 
+    layer.on('mouseover', () => L_.Viewer_?.hoverFeature?.(layer))
+    layer.on('mouseout', () => L_.Viewer_?.hoverFeature?.(null))
+
     if (typeof layer['useKeyAsName'] === 'string' && hooks.hover) {
         layer.on('mouseover', function (e) {
             const ctx = {

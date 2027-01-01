@@ -35,7 +35,7 @@ export function createGifRenderer() {
     function show(item) {
         if (!container || !imgElement) return
         container.css('display', 'flex')
-        hostApi.setBaseToolbarVisible(true)
+        hostApi.setBaseToolbarVisible(false)
         hostApi.setIntroVisible(false)
 
         imgElement.src = item.url

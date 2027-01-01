@@ -50,6 +50,9 @@ import VideoPreview from "../components/VideoPreview/VideoPreview";
 import ColorButton from "../components/ColorButton/ColorButton";
 import ThemePreview from "../components/ThemePreview/ThemePreview";
 import InteractionEditor from "../components/Tabs/Layers/Interactions/InteractionEditor";
+import ObjectArraySidebarEditor, {
+  ObjectArrayAccordionEditor,
+} from "./ObjectArraySidebarEditor";
 import MDEditor from "@uiw/react-md-editor";
 import CodeMirror from "@uiw/react-codemirror";
 import { json } from "@codemirror/lang-json";
@@ -530,11 +533,16 @@ const WithDynamicOptions = ({ com, layer, children }) => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [com.optionsFrom, layer?.uuid, layer?.url]);
+  }, [com.optionsFrom, layer?.uuid, layer?.url, layer?.sourceType]);
 
-  return children(
-    options == null || options.length === 0 ? com.options || [] : options
-  );
+  const staticOpts = Array.isArray(com.options) ? com.options : [];
+  const mergedOptions =
+    options == null || options.length === 0
+      ? staticOpts
+      : staticOpts.length === 0
+      ? options
+      : Array.from(new Set([...staticOpts, ...options]));
+  return children(mergedOptions);
 };
 
 /**
@@ -1065,9 +1073,34 @@ const getComponent = (
         </div>
       );
     case "textarray":
+      const rawTextArray = Array.isArray(value) ? value : null;
+      const textArrayObjects = Object.create(null);
+      let hasTextArrayObjects = false;
+      if (rawTextArray) {
+        rawTextArray.forEach((entry) => {
+          if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+            const key = entry.field || entry.name || entry.id;
+            if (key != null) {
+              textArrayObjects[String(key)] = entry;
+              hasTextArrayObjects = true;
+            }
+          }
+        });
+      }
       let text_array_f = value != null ? value : configured([]);
-      if (text_array_f != null && typeof text_array_f.join === "function")
+      if (Array.isArray(text_array_f)) {
+        text_array_f = text_array_f
+          .map((entry) => {
+            if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+              const key = entry.field || entry.name || entry.id;
+              return key != null ? String(key) : "";
+            }
+            return entry != null ? String(entry) : "";
+          })
+          .join(",");
+      } else if (text_array_f != null && typeof text_array_f.join === "function") {
         text_array_f = text_array_f.join(",");
+      }
 
       // Check if field is required and has validation error
       const textArrayHasError = isRequired && (text_array_f === "" || text_array_f == null || (Array.isArray(text_array_f) && text_array_f.length === 0));
@@ -1091,10 +1124,21 @@ const getComponent = (
           value={text_array_f}
           onChange={(e) => {
             let newValue = null;
-            if (e.target.value == null || e.target.value == "") newValue = null;
-            else newValue = e.target.value.split(",");
+            if (e.target.value == null || e.target.value == "") {
+              newValue = null;
+            } else {
+              const parts = e.target.value.split(",");
+              newValue = hasTextArrayObjects
+                ? parts.map((p) => {
+                    const trimmed = p.trim();
+                    return trimmed in textArrayObjects
+                      ? textArrayObjects[trimmed]
+                      : p;
+                  })
+                : parts;
+            }
 
-            updateConfiguration(com.field, newValue, layer);
+            updateConfiguration(forceField || com.field, newValue, layer);
           }}
         />
       );
@@ -1138,6 +1182,7 @@ const getComponent = (
               updateConfiguration(forceField || com.field, val, layer);
             }}
             height={500}
+            previewOptions={{ skipHtml: false }}
           />
         </div>
       );
@@ -1185,22 +1230,35 @@ const getComponent = (
           }}
           inputProps={{
             autoComplete: "off",
+            min: com.min != null ? com.min : undefined,
+            max: com.max != null ? com.max : undefined,
+            step: com.step != null ? com.step : 1,
           }}
           value={numberValue}
           onChange={(e) => {
-            let v = e.target.value;
-            if (v != "") {
-              const min = com.min != null ? com.min : -Infinity;
-              const max = com.max != null ? com.max : Infinity;
-              v = Math.max(v, min);
-              v = Math.min(v, max);
+            const raw = e.target.value;
+            if (raw === "") {
+              updateConfiguration(forceField || com.field, "", layer);
+              return;
             }
+            const parsed = Number(raw);
+            if (Number.isNaN(parsed)) return;
+            const max = com.max != null ? com.max : Infinity;
+            const v = parsed > max ? max : parsed;
             updateConfiguration(forceField || com.field, v, layer);
           }}
+          onBlur={() => {
+            if (numberValue === "" || numberValue == null) return;
+            const parsed = Number(numberValue);
+            if (Number.isNaN(parsed)) return;
+            const min = com.min != null ? com.min : -Infinity;
+            const max = com.max != null ? com.max : Infinity;
+            const clamped = Math.min(max, Math.max(min, parsed));
+            if (clamped !== parsed) {
+              updateConfiguration(forceField || com.field, clamped, layer);
+            }
+          }}
           type="number"
-          min={com.min != null ? com.min : -Infinity}
-          step={com.step != null ? com.step : 1}
-          max={com.max != null ? com.max : Infinity}
         />
       );
       return (
@@ -1226,7 +1284,15 @@ const getComponent = (
             control={
               <Checkbox
                 disabled={disabled}
-                checked={value != null ? value : configured(com.defaultChecked)}
+                checked={
+                  value != null
+                    ? value
+                    : configured(
+                        com.defaultChecked !== undefined
+                          ? com.defaultChecked
+                          : com.default
+                      )
+                }
                 onChange={(e) => {
                   updateConfiguration(
                     forceField || com.field,
@@ -1813,18 +1879,162 @@ const getComponent = (
       const itemValue = (item, field) => {
         // A subheading and the like edit nothing, so they have no field to read.
         if (typeof field !== "string") return undefined;
+        if (field.startsWith("$layer.")) {
+          const readLayer = getIn(layer, field.slice(7).split("."), undefined);
+          return readLayer === null ? undefined : readLayer;
+        }
         const read = getIn(item, field.split("."), undefined);
         return read === null ? undefined : read;
       };
       const newItem = () => {
         const next = {};
         com.object.forEach((obj) => {
-          if (typeof obj.field !== "string") return;
-          // A path can't be a key; it's written when the field is first edited.
-          if (obj.field.indexOf(".") === -1) next[obj.field] = null;
+          if (typeof obj.field !== "string" || obj.showIf != null) return;
+          if (obj.field.indexOf(".") === -1) {
+            if (obj.default !== undefined) next[obj.field] = obj.default;
+            else if (obj.defaultChecked !== undefined)
+              next[obj.field] = obj.defaultChecked;
+          }
         });
+        com.object.forEach((obj) => {
+          if (typeof obj.field !== "string" || obj.showIf == null) return;
+          if (!passesShowIf(obj, (f) => itemValue(next, f))) return;
+          if (obj.field.indexOf(".") === -1) {
+            if (obj.default !== undefined) next[obj.field] = obj.default;
+            else if (obj.defaultChecked !== undefined)
+              next[obj.field] = obj.defaultChecked;
+          }
+        });
+        if (com.idField && !next[com.idField]) {
+          const prefix = com.idPrefix || "item";
+          next[com.idField] = `${prefix}_${Date.now().toString(36)}_${Math.random()
+            .toString(36)
+            .slice(2, 6)}`;
+        }
         return next;
       };
+
+      const commitArray = (mutate) => {
+        let target;
+        if (tool) target = getToolFromConfiguration(tool.name, configuration);
+        else if (component)
+          target = getComponentFromConfiguration(component.name, configuration);
+        else if (layer) target = getLayerByUUID(configuration.layers, layer.uuid);
+        else target = configuration;
+
+        let next = getIn(target, arrayField.split("."), []);
+        next = JSON.parse(JSON.stringify(next));
+        if (typeof next.push !== "function") next = [];
+        const mutated = mutate(next);
+        const finalNext = Array.isArray(mutated) ? mutated : next;
+
+        if (tool) updateConfiguration(arrayField, finalNext, configuration);
+        else if (component) updateConfiguration(arrayField, finalNext);
+        else updateConfiguration(arrayField, finalNext, layer);
+      };
+
+      // Depth-aware layout:
+      // - Depth 0 (top-level) with layout === "sidebar" renders the left
+      //   master-detail sidebar editor.
+      // - Nested objectarrays (forceField set, depth >= 1) or layout === "accordion"
+      //   render compact collapsible accordion rows with reorder/clone/delete
+      //   so nesting never spawns a second sidebar.
+      const isNestedObjectArray = Boolean(forceField);
+      const useSidebarLayout = com.layout === "sidebar" && !isNestedObjectArray;
+      const useAccordionLayout =
+        com.layout === "accordion" ||
+        (isNestedObjectArray && com.layout !== "inline");
+
+      if (useSidebarLayout || useAccordionLayout) {
+        const EditorComp = useSidebarLayout
+          ? ObjectArraySidebarEditor
+          : ObjectArrayAccordionEditor;
+        return (
+          <EditorComp
+            com={com}
+            items={items}
+            itemValue={itemValue}
+            passesShowIf={passesShowIf}
+            renderField={(icom, _idx2, selectedItem, selectedIdx) =>
+              getComponent(
+                icom,
+                configuration,
+                layer,
+                tool,
+                component,
+                updateConfiguration,
+                c,
+                inlineHelp,
+                itemValue(selectedItem, icom.field),
+                `${arrayField}.${selectedIdx}.${icom.field}`,
+                dispatch,
+                fieldDefaults
+              )
+            }
+            onAdd={() => {
+              commitArray((next) => {
+                next.push(newItem());
+              });
+            }}
+            onRemove={(idx) => {
+              commitArray((next) => {
+                next.splice(idx, 1);
+              });
+            }}
+            onRestore={(item, idx) => {
+              commitArray((next) => {
+                const pos = Math.max(0, Math.min(idx, next.length));
+                next.splice(pos, 0, item);
+              });
+            }}
+            onClone={(idx) => {
+              commitArray((next) => {
+                if (idx < 0 || idx >= next.length) return;
+                const cloned = JSON.parse(JSON.stringify(next[idx]));
+                if (com.idField) {
+                  const prefix = com.idPrefix || "item";
+                  cloned[com.idField] = `${prefix}_${Date.now().toString(
+                    36
+                  )}_${Math.random().toString(36).slice(2, 6)}`;
+                }
+                const labelKey =
+                  com.itemLabelField ||
+                  (cloned.title != null
+                    ? "title"
+                    : cloned.name != null
+                    ? "name"
+                    : cloned.label != null
+                    ? "label"
+                    : null);
+                const baseLabel =
+                  (labelKey && typeof cloned[labelKey] === "string"
+                    ? cloned[labelKey]
+                    : null) ||
+                  (typeof cloned.name === "string" ? cloned.name : null) ||
+                  (typeof cloned.title === "string" ? cloned.title : null);
+                if (labelKey && baseLabel) {
+                  cloned[labelKey] = `${baseLabel} (copy)`;
+                }
+                next.splice(idx + 1, 0, cloned);
+              });
+            }}
+            onMove={(fromIdx, toIdx) => {
+              commitArray((next) => {
+                if (
+                  fromIdx < 0 ||
+                  fromIdx >= next.length ||
+                  toIdx < 0 ||
+                  toIdx >= next.length
+                ) {
+                  return;
+                }
+                const [moved] = next.splice(fromIdx, 1);
+                next.splice(toIdx, 0, moved);
+              });
+            }}
+          />
+        );
+      }
 
       items.forEach((item, idx) => {
         section.push(

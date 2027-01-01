@@ -98,6 +98,21 @@ Class is available under the open-source GDAL license (www.gdal.org).
 MAXZOOMLEVEL = 32
 
 
+def escape_markup(text):
+    """Escapes text for use in generated XML/HTML and inline script strings"""
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&#39;")
+        .replace("\\", "&#92;")
+        .replace("\n", " ")
+        .replace("\r", " ")
+    )
+
+
 class GlobalMercator(object):
     r"""
     TMS Global Mercator Profile
@@ -1829,7 +1844,7 @@ class GDAL2Tiles(object):
         """
 
         args = {}
-        args['title'] = self.options.title
+        args['title'] = escape_markup(self.options.title)
         args['south'], args['west'], args['north'], args['east'] = self.swne
         args['tilesize'] = self.tilesize
         args['tileformat'] = self.tileext
@@ -1893,7 +1908,7 @@ class GDAL2Tiles(object):
 
         if tx is None:
             tilekml = False
-            args['title'] = self.options.title
+            args['title'] = escape_markup(self.options.title)
         else:
             tilekml = True
             args['title'] = "%d/%d/%d.kml" % (tz, tx, ty)
@@ -1991,7 +2006,7 @@ class GDAL2Tiles(object):
         publishurl
         """
         args = {}
-        args['title'] = self.options.title
+        args['title'] = escape_markup(self.options.title)
         args['googlemapskey'] = self.options.googlekey
         args['south'], args['west'], args['north'], args['east'] = self.swne
         args['minzoom'] = self.tminz
@@ -2288,8 +2303,8 @@ class GDAL2Tiles(object):
         """
 
         args = {}
-        args['title'] = self.options.title.replace('"', '\\"')
-        args['htmltitle'] = self.options.title
+        args['title'] = escape_markup(self.options.title)
+        args['htmltitle'] = escape_markup(self.options.title)
         args['south'], args['west'], args['north'], args['east'] = self.swne
         args['centerlon'] = (args['north'] + args['south']) / 2.
         args['centerlat'] = (args['west'] + args['east']) / 2.
@@ -2420,7 +2435,7 @@ class GDAL2Tiles(object):
         """
 
         args = {}
-        args['title'] = self.options.title
+        args['title'] = escape_markup(self.options.title)
         args['bingkey'] = self.options.bingkey
         args['south'], args['west'], args['north'], args['east'] = self.swne
         args['minzoom'] = self.tminz

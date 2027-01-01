@@ -154,6 +154,21 @@ const useUIStore = create((set, get) => ({
     statusIndicator: null,
     setStatusIndicator: (type) => set({ statusIndicator: type }),
 
+    // Selected feature Viewer content summary (drives TopBar Viewer micro-badges)
+    viewerFeatureMediaCount: 0,
+    viewerFeatureGraphCount: 0,
+    viewerFeatureBadgeSeq: 0,
+    setViewerFeatureSummary: (mediaCount, graphCount) =>
+        set((state) => {
+            const nextMedia = Math.max(0, Number(mediaCount) || 0)
+            const nextGraph = Math.max(0, Number(graphCount) || 0)
+            return {
+                viewerFeatureMediaCount: nextMedia,
+                viewerFeatureGraphCount: nextGraph,
+                viewerFeatureBadgeSeq: state.viewerFeatureBadgeSeq + 1,
+            }
+        }),
+
     // References to imperative modules (set during fina)
     _Viewer: null,
     _Map: null,

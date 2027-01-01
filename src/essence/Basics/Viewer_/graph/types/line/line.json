@@ -1,0 +1,21 @@
+{
+    "id": "line",
+    "label": "Line / Time-Series",
+    "description": "Line chart supporting numeric, categorical, and continuous time-series axes with TimeControl window markers.",
+    "supportedSources": [
+        "geojson",
+        "dataset",
+        "geodataset"
+    ],
+    "fields": [
+        "xField",
+        "yField",
+        "yFields",
+        "seriesField",
+        "timeField",
+        "endTimeField",
+        "smooth",
+        "area",
+        "constrainToTimeWindow"
+    ]
+}

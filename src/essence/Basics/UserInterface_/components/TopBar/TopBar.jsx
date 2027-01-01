@@ -119,11 +119,15 @@ function TopBar({ userInterface }) {
     const hasStatus = useUIStore((s) => !!s.statusIndicator)
     const hasViewer = useUIStore((s) => s.hasViewer)
     const hasGlobe = useUIStore((s) => s.hasGlobe)
+    const viewerMediaCount = useUIStore((s) => s.viewerFeatureMediaCount)
+    const viewerGraphCount = useUIStore((s) => s.viewerFeatureGraphCount)
+    const viewerBadgeSeq = useUIStore((s) => s.viewerFeatureBadgeSeq)
     const showPanelToggles = hasViewer || hasGlobe
 
     const [viewerOpen, setViewerOpen] = useState(false)
     const [mapOpen, setMapOpen] = useState(true)
     const [globeOpen, setGlobeOpen] = useState(false)
+    const [pulseViewer, setPulseViewer] = useState(false)
     const [username, setUsername] = useState(null)
     const [accountProvider, setAccountProvider] = useState(null)
     const [menuAnchor, setMenuAnchor] = useState(null)
@@ -314,6 +318,37 @@ function TopBar({ userInterface }) {
         }
     }, [userInterface, isMobile])
 
+    // Gently pulse the Viewer toggle when Viewer is closed and a newly clicked
+    // feature has associated media or layer graphs.
+    useEffect(() => {
+        if (
+            viewerBadgeSeq > 0 &&
+            !viewerOpen &&
+            (viewerMediaCount > 0 || viewerGraphCount > 0)
+        ) {
+            setPulseViewer(true)
+            const t = setTimeout(() => setPulseViewer(false), 1800)
+            return () => clearTimeout(t)
+        }
+        setPulseViewer(false)
+    }, [viewerBadgeSeq, viewerOpen, viewerMediaCount, viewerGraphCount])
+
+    const viewerTooltip = (() => {
+        const parts = []
+        if (viewerMediaCount > 0) {
+            parts.push(
+                `${viewerMediaCount} ${viewerMediaCount === 1 ? 'media item' : 'media items'}`
+            )
+        }
+        if (viewerGraphCount > 0) {
+            parts.push(
+                `${viewerGraphCount} ${viewerGraphCount === 1 ? 'graph' : 'graphs'}`
+            )
+        }
+        if (parts.length === 0) return 'Toggle Viewer panel'
+        return `${viewerOpen ? 'Viewer' : 'Open Viewer'} — ${parts.join(', ')} for selected feature`
+    })()
+
     // TopBar stays full-width always — tool panel floats underneath it
     const topBarStyle = {}
     if (isMobile) {
@@ -354,30 +389,58 @@ function TopBar({ userInterface }) {
                     {showPanelToggles && (
                         <Toggle.Group className={styles.panelToggles}>
                             {hasViewer && (
-                                <Tooltip content="Toggle Viewer panel" placement="bottom">
+                                <Tooltip content={viewerTooltip} placement="bottom">
                                     <Toggle
+                                        className={`${styles.panelToggleBtn} ${pulseViewer ? styles.viewerPulse : ''}`}
                                         pressed={viewerOpen}
                                         onPressedChange={handleToggleViewer}
                                     >
-                                        Viewer
+                                        <i className={`mdi mdi-image-multiple-outline ${styles.panelIcon}`} />
+                                        <span>Viewer</span>
+                                        {(viewerMediaCount > 0 || viewerGraphCount > 0) && (
+                                            <span className={styles.microBadges}>
+                                                {viewerMediaCount > 0 && (
+                                                    <span
+                                                        className={`${styles.microBadge} ${styles.microBadgeMedia}`}
+                                                        aria-label={`${viewerMediaCount} media`}
+                                                    >
+                                                        <i className="mdi mdi-image-outline" />
+                                                        {viewerMediaCount}
+                                                    </span>
+                                                )}
+                                                {viewerGraphCount > 0 && (
+                                                    <span
+                                                        className={`${styles.microBadge} ${styles.microBadgeGraph}`}
+                                                        aria-label={`${viewerGraphCount} graphs`}
+                                                    >
+                                                        <i className="mdi mdi-chart-line" />
+                                                        {viewerGraphCount}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        )}
                                     </Toggle>
                                 </Tooltip>
                             )}
                             <Tooltip content="Toggle Map panel" placement="bottom">
                                 <Toggle
+                                    className={styles.panelToggleBtn}
                                     pressed={mapOpen}
                                     onPressedChange={handleToggleMap}
                                 >
-                                    Map
+                                    <i className={`mdi mdi-map-outline ${styles.panelIcon}`} />
+                                    <span>Map</span>
                                 </Toggle>
                             </Tooltip>
                             {hasGlobe && (
                                 <Tooltip content="Toggle Globe panel" placement="bottom">
                                     <Toggle
+                                        className={styles.panelToggleBtn}
                                         pressed={globeOpen}
                                         onPressedChange={handleToggleGlobe}
                                     >
-                                        Globe
+                                        <i className={`mdi mdi-earth ${styles.panelIcon}`} />
+                                        <span>Globe</span>
                                     </Toggle>
                                 </Tooltip>
                             )}

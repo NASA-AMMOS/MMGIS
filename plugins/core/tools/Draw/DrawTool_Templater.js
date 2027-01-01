@@ -1,5 +1,4 @@
 import $ from 'jquery'
-import { safeHTML } from '@essence/services/Sanitize'
 
 import F_ from '@basics/Formulae_/Formulae_'
 import CursorInfo from '@basics/UserInterface_/components/CursorInfo/CursorInfo'
@@ -1376,7 +1375,7 @@ const DrawTool_Templater = {
             `<div id='drawToolTemplaterDesign' class='${isReadOnly ? 'drawToolTemplaterIsReadOnly' : ''}'>`,
                 "<div id='drawToolTemplaterDesignHeading'>",
                     `<div id='drawToolTemplaterDesignHeadingName'>`,
-                        `<div>${isReadOnly ? `Template: ${safeHTML(templateObj?.name)}` : 'New Template'}</div>`,
+                        `<div>${isReadOnly ? `Template: ${F_.escapeHtml(templateObj?.name)}` : 'New Template'}</div>`,
                         `<input id='drawToolTemplaterDesignHeadingNameInput' placeholder='Enter a Template Name' type='text' value='${attr(templateObj?.name || '')}'></input>`,
                     "</div>",
                     "<div id='drawToolTemplaterDesignHeadingCancel' class='drawToolButton1'><i class='mdi mdi-close mdi-18px'></i></div>",

@@ -1273,6 +1273,16 @@ body {
     font-size: 12px;
 }
 
+.mdi-14px.mdi-set,
+.mdi-14px.mdi:before {
+    font-size: 14px;
+}
+
+.mdi-16px.mdi-set,
+.mdi-16px.mdi:before {
+    font-size: 16px;
+}
+
 .mmgisAnnotation {
     font-size: 18px;
     background: transparent;

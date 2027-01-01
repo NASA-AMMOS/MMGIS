@@ -8,6 +8,18 @@ export function createModelRenderer() {
     let modelviewer = null
     let hostApi = null
 
+    function mountActions() {
+        hostApi?.setMediaHeroActions?.({
+            kind: 'reset',
+            label: 'Reset 3D camera view',
+            onReset: () => modelviewer?.resetView?.(),
+        })
+    }
+
+    function unmountActions() {
+        hostApi?.setMediaHeroActions?.(null)
+    }
+
     function mount(viewerEl, host) {
         hostApi = host
         container = $('<div>')
@@ -27,6 +39,7 @@ export function createModelRenderer() {
         container.css('display', 'inherit')
         hostApi.setBaseToolbarVisible(false)
         hostApi.setIntroVisible(false)
+        mountActions()
 
         if (modelviewer == null) {
             modelviewer = ModelViewer(
@@ -34,7 +47,13 @@ export function createModelRenderer() {
                 hostApi.getLookupPath()
             )
             hostApi.setModelInstance(modelviewer)
+        } else {
+            modelviewer.resume?.()
         }
+
+        // Always sync canvas dimensions immediately after unhiding (e.g. resized on another tab)
+        modelviewer.resize()
+        requestAnimationFrame(() => modelviewer?.resize())
 
         let textureURL = item.texture
         if (textureURL && !F_.isUrlAbsolute(textureURL)) {
@@ -75,6 +94,8 @@ export function createModelRenderer() {
     }
 
     function hide() {
+        modelviewer?.pause?.()
+        unmountActions()
         if (container) container.css('display', 'none')
     }
 

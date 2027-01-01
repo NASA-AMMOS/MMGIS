@@ -48,6 +48,8 @@ function normalizeObjectArrayItems(items) {
         ...(Array.isArray(f.options) && f.options.length > 0
           ? { options: f.options }
           : {}),
+        ...(f.optionsFrom ? { optionsFrom: f.optionsFrom } : {}),
+        ...(f.showIf !== undefined ? { showIf: f.showIf } : {}),
         ...(nestedItemFields && nestedItemFields.length > 0
           ? { itemFields: nestedItemFields }
           : {}),
@@ -83,6 +85,8 @@ function normalizeMetaconfigComponent(comp, section, group, rowMeta = {}) {
     ...(Array.isArray(comp.options) && comp.options.length > 0
       ? { options: comp.options }
       : {}),
+    ...(comp.optionsFrom ? { optionsFrom: comp.optionsFrom } : {}),
+    ...(comp.showIf !== undefined ? { showIf: comp.showIf } : {}),
     ...(itemFields && itemFields.length > 0 ? { itemFields } : {}),
     ...(comp.min !== undefined ? { min: comp.min } : {}),
     ...(comp.max !== undefined ? { max: comp.max } : {}),

@@ -83,7 +83,7 @@ function AccessGuide({ roles }) {
               </React.Fragment>
             ))}
           </div>
-          <div className={c.note}>Data Admin and SuperAdmin are always site-wide.</div>
+          <div className={c.note}>SuperAdmin is always site-wide; Data Admin can be site-wide or scoped to specific missions.</div>
         </div>
         <div className={c.op}>+</div>
         <div className={c.card}>

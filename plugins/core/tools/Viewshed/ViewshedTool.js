@@ -312,7 +312,7 @@ let ViewshedTool = {
                         "' " +
                         (initObj.dataIndex == i ? 'selected' : '') +
                         '>' +
-                        c.name +
+                        F_.escapeHtml(c.name) +
                         '</option>'
                 )
                 .join('\n')
@@ -332,7 +332,7 @@ let ViewshedTool = {
                         "' " +
                         (initObj.customPrest == i ? 'selected' : '') +
                         '>' +
-                        c.name +
+                        F_.escapeHtml(c.name) +
                         '</option>'
                 )
                 .join('\n')
@@ -356,7 +356,7 @@ let ViewshedTool = {
                                 "<i class='off mdi mdi-checkbox-blank-circle-outline mdi-18px'></i>",
                                 "<i class='on mdi mdi-circle-edit-outline mdi-18px'></i>",
                             "</div>",
-                            "<input title='Rename' autocomplete='off' autocorrect='off' autocapitalize='off' spellcheck='false' value='" + initObj.name + "'></input>",
+                            "<input title='Rename' autocomplete='off' autocorrect='off' autocapitalize='off' spellcheck='false' value='" + F_.escapeHtml(initObj.name) + "'></input>",
                         "</div>",
                         "<div>",
                             "<div class='vstShed3D' vstId='" + id + "' title='3D Viewshed'>",
@@ -380,7 +380,7 @@ let ViewshedTool = {
                         "</div>",
                         "<div class='vstOptionOpacity'>",
                             "<div>Opacity</div>",
-                            "<input class='slider2' type='range' min='0' max='1' step='0.01' value='" + initObj.opacity + "' default='0.5'>",
+                            "<input class='slider2' type='range' min='0' max='1' step='0.01' value='" + F_.escapeHtml(initObj.opacity) + "' default='0.5'>",
                         "</div>",
                         "<div class='vstOptionResolution'>",
                             "<div title='High or Ultra disables auto-regeneration.'>Resolution</div>",
@@ -407,56 +407,56 @@ let ViewshedTool = {
                         "<div class='vstOptionHeight'>",
                             "<div title='Height above surface of source point.'>Observer Height</div>",
                             "<div class='flexbetween'>",
-                                "<input type='number' min='0' step='1' value='" + initObj.height + "' default='2'>",
+                                "<input type='number' min='0' step='1' value='" + F_.escapeHtml(initObj.height) + "' default='2'>",
                                 "<div class='vstUnit smallFont'>m</div>",
                             "</div>",
                         "</div>",
                         "<div class='vstOptionTargetHeight'>",
                             `<div title='Height above surface of target area.\n"Can I see the spot n meters above the surface here?"'>Target Height</div>`,
                             "<div class='flexbetween'>",
-                                "<input type='number' min='0' step='1' value='" + initObj.targetHeight + "' default='0'>",
+                                "<input type='number' min='0' step='1' value='" + F_.escapeHtml(initObj.targetHeight) + "' default='0'>",
                                 "<div class='vstUnit smallFont'>m</div>",
                             "</div>",
                         "</div>",
                         "<div class='vstOptionFOVAzimuth'>",
                             "<div title='Horizontal field of view angle.'>FOV (Az)</div>",
                             "<div class='flexbetween'>",
-                                "<input type='number' min='0' max='360' step='1' value='" + initObj.FOVAzimuth + "' default='360'>",
+                                "<input type='number' min='0' max='360' step='1' value='" + F_.escapeHtml(initObj.FOVAzimuth) + "' default='360'>",
                                 "<div class='vstUnit'>&deg;</div>",
                             "</div>",
                         "</div>",
                         "<div class='vstOptionFOVElevation'>",
                             "<div title='Vertical field of view angle.'>FOV (El)</div>",
                             "<div class='flexbetween'>",
-                                "<input type='number' min='0' max='180' step='1' value='" + initObj.FOVElevation + "' default='180'>",
+                                "<input type='number' min='0' max='180' step='1' value='" + F_.escapeHtml(initObj.FOVElevation) + "' default='180'>",
                                 "<div class='vstUnit'>&deg;</div>",
                             "</div>",
                         "</div>",
                         "<div class='vstOptionCenterAzimuth'>",
                             "<div title='Clockwise-increasing and north-is-zero view rotation angle.'>Center Azimuth</div>",
                             "<div class='flexbetween'>",
-                                "<input type='number' step='6' value='" + initObj.centerAzimuth + "' default='0'>",
+                                "<input type='number' step='6' value='" + F_.escapeHtml(initObj.centerAzimuth) + "' default='0'>",
                                 "<div class='vstUnit'>&deg;</div>",
                             "</div>",
                         "</div>",
                         "<div class='vstOptionCenterElevation'>",
                             "<div title='Upwards-increasing and horizon-is-zero view tilt angle.'>Center Elevation</div>",
                             "<div class='flexbetween'>",
-                                "<input type='number' min='-90' max='90' step='1' value='" + initObj.centerElevation + "' default='0'>",
+                                "<input type='number' min='-90' max='90' step='1' value='" + F_.escapeHtml(initObj.centerElevation) + "' default='0'>",
                                 "<div class='vstUnit'>&deg;</div>",
                             "</div>",
                         "</div>",
                         "<div class='vstOptionLatitude'>",
                             "<div>Latitude</div>",
                             "<div class='flexbetween'>",
-                                "<input type='number' min='0' max='180' step='1' value='" + initObj.latitude + "' default='0'>",
+                                "<input type='number' min='0' max='180' step='1' value='" + F_.escapeHtml(initObj.latitude) + "' default='0'>",
                                 "<div class='vstUnit'>&deg;</div>",
                             "</div>",
                         "</div>",
                         "<div class='vstOptionLongitude'>",
                             "<div>Longitude</div>",
                             "<div class='flexbetween'>",
-                                "<input type='number' min='0' max='180' step='1' value='" + initObj.longitude + "' default='0'>",
+                                "<input type='number' min='0' max='180' step='1' value='" + F_.escapeHtml(initObj.longitude) + "' default='0'>",
                                 "<div class='vstUnit'>&deg;</div>",
                             "</div>",
                         "</div>",

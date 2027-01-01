@@ -52,6 +52,85 @@
     border: 1px solid var(--color-a1);
 }
 
+.panelToggleBtn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 10px;
+}
+
+.panelToggleBtn[aria-pressed='true']::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--color-mmgis);
+}
+
+.panelIcon {
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0.85;
+}
+
+.microBadges {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 2px;
+}
+
+.microBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 99px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    line-height: 1;
+}
+
+.microBadge > i {
+    font-size: 11px;
+    line-height: 1;
+}
+
+.microBadgeMedia {
+    background: rgba(8, 174, 234, 0.2);
+    color: #5cd6ff;
+    border: 1px solid rgba(8, 174, 234, 0.45);
+}
+
+.microBadgeGraph {
+    background: rgba(219, 182, 88, 0.2);
+    color: #f0cf7b;
+    border: 1px solid rgba(219, 182, 88, 0.45);
+}
+
+.viewerPulse {
+    animation: viewerAttentionPulse 1.6s ease-out 1;
+}
+
+@keyframes viewerAttentionPulse {
+    0% {
+        box-shadow: inset 0 0 0 0 rgba(8, 174, 234, 0.55);
+    }
+    50% {
+        box-shadow: inset 0 0 0 2px rgba(8, 174, 234, 0.65);
+    }
+    100% {
+        box-shadow: inset 0 0 0 0 rgba(8, 174, 234, 0);
+    }
+}
+
 .userAvatar {
     width: 28px;
     height: 28px;

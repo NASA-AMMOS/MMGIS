@@ -1,0 +1,248 @@
+import meta from './scatter.json'
+import { getProp } from '../../GraphDataAdapters.js'
+import {
+    escapeHtml,
+    HIGHLIGHT_COLOR,
+    baseThemeOption,
+    cartesianAxes,
+    toFiniteNumber,
+    getActiveFeatureIdSet,
+    getHoveredFeatureIdSet,
+    resolveYFields,
+    defaultResolveMatchIds,
+    buildContinuousVisualMap,
+    buildReferenceMarkLine,
+    ensureVisibleColor,
+    getGraphThemeColors,
+    formatFieldLabel,
+} from '../../GraphHelpers.js'
+
+/**
+ * Built-in Scatter builder with null-safe parsing, normalized bubble sizing,
+ * continuous visualMap color encoding, reference lines, brushing, and comparison groups.
+ */
+export function buildScatterOption(data, selection = {}, config = {}) {
+    const rows = data?.rows || []
+    const xField = config.xField
+    const yField = config.yField || resolveYFields(config)[0]
+    const sizeField = config.sizeField || null
+    const colorField = config.colorField || null
+    const seriesField = config.seriesField || null
+    const labelField = config.labelField || config.idField || null
+    const xType = config.xType || 'value'
+    const yType = config.yType || 'value'
+    const activeIds = getActiveFeatureIdSet(selection, config)
+    const hoveredIds = getHoveredFeatureIdSet(selection, config)
+
+    // Detect whether colorField is continuous numeric (and no explicit categorical mode)
+    const useContinuousColor =
+        Boolean(colorField) &&
+        !seriesField &&
+        config.colorMode !== 'categorical' &&
+        rows.some((r) => toFiniteNumber(getProp(r.values, colorField)) != null)
+
+    const effectiveSeriesField =
+        seriesField || (!useContinuousColor ? colorField : null)
+
+    let sizeMin = Infinity
+    let sizeMax = -Infinity
+    if (sizeField) {
+        for (const row of rows) {
+            const s = toFiniteNumber(getProp(row.values, sizeField))
+            if (s == null) continue
+            if (s < sizeMin) sizeMin = s
+            if (s > sizeMax) sizeMax = s
+        }
+    }
+
+    const computeSymbolSize = (row) => {
+        if (!sizeField) return 8
+        const s = toFiniteNumber(getProp(row.values, sizeField))
+        if (s == null) return 7
+        if (!Number.isFinite(sizeMin) || !Number.isFinite(sizeMax) || sizeMax <= sizeMin) {
+            return Math.max(6, Math.min(26, s))
+        }
+        const t = (s - sizeMin) / (sizeMax - sizeMin)
+        return Number((6 + t * 20).toFixed(2))
+    }
+
+    const theme = getGraphThemeColors()
+    const groups = new Map()
+    for (const row of rows) {
+        const g = effectiveSeriesField
+            ? String(getProp(row.values, effectiveSeriesField) ?? 'Other')
+            : config.title || 'Features'
+        if (!groups.has(g)) groups.set(g, { rows: [], color: null })
+        groups.get(g).rows.push(row)
+    }
+
+    let markLine = buildReferenceMarkLine(config)
+    if (config.referenceLine === 'diagonal' || config.referenceLine === 'y=x') {
+        const finiteXs = rows.map((r) => toFiniteNumber(getProp(r.values, xField))).filter((v) => v != null)
+        const finiteYs = rows.map((r) => toFiniteNumber(getProp(r.values, yField))).filter((v) => v != null)
+        if (finiteXs.length > 0 && finiteYs.length > 0) {
+            const lo = Math.max(Math.min(...finiteXs), Math.min(...finiteYs))
+            const hi = Math.min(Math.max(...finiteXs), Math.max(...finiteYs))
+            if (hi > lo) {
+                const diagData = [{ coord: [lo, lo] }, { coord: [hi, hi] }]
+                markLine = {
+                    silent: true,
+                    symbol: ['none', 'none'],
+                    lineStyle: { color: '#f6c85f', width: 1.5, type: 'dashed' },
+                    label: { formatter: `${yField} = ${xField}`, color: '#f6c85f', fontSize: 10 },
+                    data: [...(markLine?.data || []), diagData],
+                }
+            }
+        }
+    }
+
+    const seriesList = []
+    let firstSeries = true
+    for (const [groupName, groupEntry] of groups.entries()) {
+        const points = []
+        for (const row of groupEntry.rows) {
+            const rawX = getProp(row.values, xField)
+            const rawY = getProp(row.values, yField)
+            const x = xType === 'value' || xType === 'log' ? toFiniteNumber(rawX) : rawX
+            const y = yType === 'value' || yType === 'log' ? toFiniteNumber(rawY) : rawY
+            if (x == null || y == null) continue
+            if (xType === 'log' && x <= 0) continue
+            if (yType === 'log' && y <= 0) continue
+
+            const baseSize = computeSymbolSize(row)
+            const isActive = activeIds.has(row.featureId)
+            const isHovered = hoveredIds.has(row.featureId)
+            const colorVal = useContinuousColor
+                ? toFiniteNumber(getProp(row.values, colorField))
+                : null
+
+            const useFeatureMapColor =
+                !groupEntry.color &&
+                !useContinuousColor &&
+                !effectiveSeriesField &&
+                row.mapColor
+            const baseItemStyle = useFeatureMapColor
+                ? {
+                      color: ensureVisibleColor(row.mapColor),
+                      opacity: activeIds.size > 0 ? 0.55 : 0.9,
+                  }
+                : { opacity: activeIds.size > 0 ? 0.55 : 0.85 }
+
+            points.push({
+                name: labelField
+                    ? String(getProp(row.values, labelField) ?? row.featureId)
+                    : row.featureId,
+                value: useContinuousColor ? [x, y, colorVal] : [x, y],
+                featureId: row.featureId,
+                symbolSize: isActive || isHovered ? Math.max(14, baseSize + 6) : baseSize,
+                itemStyle:
+                    isActive || isHovered
+                        ? {
+                              color: isHovered && !isActive ? '#f6c85f' : HIGHLIGHT_COLOR,
+                              borderColor: theme.highlightBorder,
+                              borderWidth: 2,
+                              opacity: 1,
+                          }
+                        : baseItemStyle,
+            })
+        }
+
+        seriesList.push({
+            name: groupName,
+            type: 'scatter',
+            itemStyle: groupEntry.color ? { color: groupEntry.color } : undefined,
+            markLine: firstSeries ? markLine : undefined,
+            data: points,
+        })
+        firstSeries = false
+    }
+
+    const visualMap = useContinuousColor
+        ? buildContinuousVisualMap(
+              rows.map((r) => toFiniteNumber(getProp(r.values, colorField))),
+              config,
+              2
+          )
+        : undefined
+
+    const axes = cartesianAxes(config, xType, { scaleValueAxes: true })
+    const xLabelText = formatFieldLabel(xField, config.xLabel || xField, config)
+    const yLabelText = formatFieldLabel(yField, config.yLabel || yField, config)
+    const colorLabelText = colorField
+        ? formatFieldLabel(colorField, config.colorLabel || colorField, config)
+        : ''
+    const baseOpt = baseThemeOption(config)
+
+    return {
+        ...baseOpt,
+        tooltip: {
+            ...baseOpt.tooltip,
+            trigger: 'item',
+            formatter: (params) => {
+                const d = params?.data
+                const val = Array.isArray(d?.value) ? d.value : []
+                const lines = []
+                if (d?.name != null && String(d.name).trim() !== '') {
+                    lines.push(`<strong>${escapeHtml(d.name)}</strong>`)
+                }
+                if (params?.seriesName && seriesList.length > 1) {
+                    lines.push(`${params.marker || ''}${escapeHtml(params.seriesName)}`)
+                }
+                if (val[0] != null) lines.push(`${escapeHtml(xLabelText)}: ${escapeHtml(val[0])}`)
+                if (val[1] != null) lines.push(`${escapeHtml(yLabelText)}: ${escapeHtml(val[1])}`)
+                if (useContinuousColor && val[2] != null) {
+                    lines.push(`${escapeHtml(colorLabelText)}: ${escapeHtml(val[2])}`)
+                }
+                return lines.join('<br/>')
+            },
+        },
+        visualMap,
+        dataZoom:
+            config.enableDataZoom === true && config.enableBrush !== true
+                ? [
+                      { type: 'inside', xAxisIndex: 0 },
+                      { type: 'inside', yAxisIndex: 0 },
+                  ]
+                : undefined,
+        brush:
+            config.enableBrush === true
+                ? {
+                      toolbox: [],
+                      xAxisIndex: 0,
+                      yAxisIndex: 0,
+                      inBrush: { colorAlpha: 1 },
+                      outOfBrush: { colorAlpha: 0.16 },
+                  }
+                : undefined,
+        legend:
+            seriesList.length > 1
+                ? {
+                      type: 'scroll',
+                      top: config.title ? 32 : 8,
+                      textStyle: { color: theme.text, fontSize: 11 },
+                  }
+                : undefined,
+        grid: {
+            left: 68,
+            right: visualMap ? 64 : 20,
+            top: config.title
+                ? seriesList.length > 1
+                    ? 66
+                    : 44
+                : seriesList.length > 1
+                ? 44
+                : 24,
+            bottom: 52,
+        },
+        ...axes,
+        series: seriesList,
+    }
+}
+
+const graphType = {
+    ...meta,
+    buildOption: buildScatterOption,
+    resolveMatchIds: defaultResolveMatchIds,
+}
+
+export default graphType

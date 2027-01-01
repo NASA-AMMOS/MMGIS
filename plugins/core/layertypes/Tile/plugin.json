@@ -889,6 +889,11 @@
                 "name": "URL Intermediary Replacements",
                 "description": "For the case where parts or all of a tileset's url comes from intermediary endpoints. For example a service may require sending a query to a server that then returns a uuid and that uuid is required in the tileset's url to query it.",
                 "type": "objectarray",
+                "layout": "sidebar",
+                "itemNoun": "Replacement",
+                "addLabel": "Add Replacement",
+                "itemLabelField": "replace",
+                "itemMetaFields": ["type", "on"],
                 "width": 12,
                 "object": [
                   {

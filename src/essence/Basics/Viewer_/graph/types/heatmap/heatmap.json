@@ -1,0 +1,15 @@
+{
+    "id": "heatmap",
+    "label": "Heatmap",
+    "description": "2D matrix heatmap over X/Y categories or time vs. depth/sensor with continuous color ramp.",
+    "supportedSources": [
+        "geojson",
+        "dataset",
+        "geodataset"
+    ],
+    "fields": [
+        "xField",
+        "yField",
+        "valueField"
+    ]
+}

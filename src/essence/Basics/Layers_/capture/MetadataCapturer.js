@@ -127,13 +127,12 @@ const MetadataCapturer = {
         ) {
             const dl =
                 L_.layers.data[layer.options.layerName].variables.datasetLinks
-            let dlFilled = dl
-            for (let i = 0; i < dlFilled.length; i++) {
-                dlFilled[i].search = F_.getIn(
-                    layer.feature.properties,
-                    dlFilled[i].prop.split('.')
-                )
-            }
+            const dlFilled = dl.map((item) => ({
+                ...item,
+                search: item.prop
+                    ? F_.getIn(layer.feature.properties, item.prop.split('.'))
+                    : undefined,
+            }))
 
             calls.api(
                 'datasets_get',
@@ -141,7 +140,8 @@ const MetadataCapturer = {
                     queries: JSON.stringify(dlFilled),
                 },
                 function (data) {
-                    const d = data.body
+                    const d = data.body || []
+                    let mergedDataset = null
                     for (let i = 0; i < d.length; i++) {
                         if (d[i].type == 'images') {
                             layer.feature.properties.images =
@@ -157,11 +157,24 @@ const MetadataCapturer = {
                                     layer.feature.properties.images
                                 )
                         } else {
-                            layer.feature.properties._dataset = {
-                                prop: dlFilled[i].displayProp || d[i].prop,
-                                results: d[i].results,
+                            const linkEntry = dlFilled[i] || d[i]
+                            const propKey = linkEntry.displayProp || d[i].prop
+                            const rows = Array.isArray(d[i].results)
+                                ? d[i].results
+                                : []
+                            if (!mergedDataset) {
+                                mergedDataset = {
+                                    prop: propKey,
+                                    results: rows.slice(),
+                                }
+                            } else {
+                                mergedDataset.results =
+                                    mergedDataset.results.concat(rows)
                             }
                         }
+                    }
+                    if (mergedDataset) {
+                        layer.feature.properties._dataset = mergedDataset
                     }
                     if (cb != null && typeof cb === 'function') cb()
                 },

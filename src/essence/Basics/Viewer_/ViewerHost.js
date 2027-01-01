@@ -196,6 +196,14 @@ export function createViewerHost(callbacks = {}) {
         return nextRenderer
     }
 
+    function hideActive() {
+        if (activeRenderer) {
+            activeRenderer.hide?.()
+            activeRenderer = null
+        }
+        activeItem = null
+    }
+
     function clear() {
         if (activeRenderer) {
             activeRenderer.hide?.()
@@ -213,6 +221,10 @@ export function createViewerHost(callbacks = {}) {
         activeRenderer.highlight?.(layer)
     }
 
+    function hoverFeature(layer) {
+        activeRenderer?.hoverFeature?.(layer)
+    }
+
     function resize() {
         if (!activeRenderer) return
         activeRenderer.resize?.()
@@ -222,6 +234,16 @@ export function createViewerHost(callbacks = {}) {
         if (!activeRenderer || activeItem == null) return false
         if (typeof activeRenderer.getLocation !== 'function') return false
         return activeRenderer.getLocation(activeItem)
+    }
+
+    function updateSelection(item, ctx = {}) {
+        if (!activeRenderer) return
+        activeContext = ctx
+        if (typeof activeRenderer.updateSelection === 'function') {
+            activeRenderer.updateSelection(item || activeItem, ctx)
+        } else if (activeIndex != null) {
+            activateIndex(activeIndex, ctx)
+        }
     }
 
     function getLastItemIndex() {
@@ -247,8 +269,11 @@ export function createViewerHost(callbacks = {}) {
         mountRenderer,
         setItems,
         activateIndex,
+        updateSelection,
+        hideActive,
         clear,
         highlight,
+        hoverFeature,
         resize,
         getLocation,
         getLastItemIndex,

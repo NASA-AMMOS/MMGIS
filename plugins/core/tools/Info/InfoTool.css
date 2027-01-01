@@ -280,3 +280,197 @@
 #infoTool #infoToolHeader .mmgisHelpButton {
     margin: 11px 4px;
 }
+
+/* Sub-tabs: Properties | Media & Links */
+#infoToolSubTabs {
+    display: none;
+    width: 100%;
+    background: var(--color-a-5);
+    border-top: 1px solid var(--color-a-5);
+    border-bottom: 1px solid var(--color-a1);
+    flex-shrink: 0;
+}
+
+.infoToolSubTab {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 10px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--color-a4);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.infoToolSubTab:hover {
+    color: var(--color-l);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.infoToolSubTab.active {
+    color: var(--color-mmgis);
+    border-bottom-color: var(--color-mmgis);
+    background: rgba(8, 174, 234, 0.08);
+}
+
+.infoToolSubTabCount {
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 6px;
+    border-radius: 99px;
+    background: var(--color-a1);
+    color: var(--color-l);
+}
+
+.infoToolSubTab.active .infoToolSubTabCount {
+    background: rgba(8, 174, 234, 0.24);
+    color: #7ce0ff;
+}
+
+/* Media & Links tab content — full-width rows */
+#infoToolMediaLinks {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.infoToolMLSection {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+
+.infoToolMLSectionHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-h);
+    padding: 2px 2px 0;
+}
+
+.infoToolMLList {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+}
+
+.infoToolFullRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--color-a1);
+    background: var(--color-a1-5);
+    color: var(--color-f);
+    text-decoration: none;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s;
+}
+
+.infoToolFullRow:hover {
+    border-color: var(--color-mmgis);
+    background: rgba(8, 174, 234, 0.1);
+    color: var(--color-l);
+}
+
+.infoToolRowIcon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    --it-cat-color: var(--color-p10);
+    color: var(--it-cat-color);
+    background: color-mix(in srgb, var(--it-cat-color) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--it-cat-color) 42%, transparent);
+}
+
+.infoToolRowIconCat-image {
+    --it-cat-color: var(--color-p10);
+}
+
+.infoToolRowIconCat-360 {
+    --it-cat-color: var(--color-p7);
+}
+
+.infoToolRowIconCat-model {
+    --it-cat-color: var(--color-p3);
+}
+
+.infoToolRowIconCat-pdf {
+    --it-cat-color: var(--color-p4);
+}
+
+.infoToolRowIconCat-video {
+    --it-cat-color: var(--color-p11);
+}
+
+.infoToolRowIconCat-gif {
+    --it-cat-color: var(--color-p1);
+}
+
+.infoToolRowIconLink {
+    --it-cat-color: var(--color-p0);
+}
+
+.infoToolRowText {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    gap: 1px;
+}
+
+.infoToolRowTitle {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--color-l);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.infoToolRowSub {
+    font-size: 11px;
+    color: var(--color-a4);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.infoToolRowTrail {
+    font-size: 15px;
+    color: var(--color-a4);
+    flex-shrink: 0;
+}
+
+.infoToolFullRow:hover .infoToolRowTrail {
+    color: var(--color-mmgis);
+}
