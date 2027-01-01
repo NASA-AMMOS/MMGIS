@@ -38,16 +38,44 @@ test.describe('GeoDatasets /api/geodatasets/times endpoint', () => {
     })
 
     test('enforces per-geodataset mission-scoped read access on /times and /times/:layer', async () => {
-        const geodatasetsRouter = require('../../plugins/core/backend/Geodatasets/routes/geodatasets')
-        const geodatasetsModel = require('../../plugins/core/backend/Geodatasets/models/geodatasets')
-        const { sequelize } = require('../../API/connection')
+        const connectionPath = require.resolve('../../API/connection')
+        const modelPath = require.resolve(
+            '../../plugins/core/backend/Geodatasets/models/geodatasets'
+        )
+        const routerPath = require.resolve(
+            '../../plugins/core/backend/Geodatasets/routes/geodatasets'
+        )
+
+        const prevConnection = require.cache[connectionPath]
+        const prevModel = require.cache[modelPath]
+        const prevRouter = require.cache[routerPath]
+
+        let queryCalls = 0
+        const mockSequelize = {
+            query: async () => {
+                queryCalls++
+                return [[], null]
+            },
+            define: () => ({
+                findOne: async () => null,
+            }),
+        }
+
+        // Pre-seed API/connection before loading the router so no real DB authentication runs
+        require.cache[connectionPath] = {
+            id: connectionPath,
+            filename: connectionPath,
+            loaded: true,
+            exports: { sequelize: mockSequelize, sequelizeSTAC: null },
+        }
+        delete require.cache[modelPath]
+        delete require.cache[routerPath]
+
+        const geodatasetsModel = require(modelPath)
+        const geodatasetsRouter = require(routerPath)
 
         const M_ALPHA = '11111111-1111-4111-8111-111111111111'
         const M_BRAVO = '22222222-2222-4222-8222-222222222222'
-
-        const origFindOne = geodatasetsModel.Geodatasets.findOne
-        const origQuery = sequelize.query
-        let queryCalls = 0
 
         const makeRes = () => {
             const out = { statusCode: 200, body: null }
@@ -73,11 +101,6 @@ test.describe('GeoDatasets /api/geodatasets/times endpoint', () => {
         })
 
         try {
-            sequelize.query = async () => {
-                queryCalls++
-                return [[], null]
-            }
-
             // 1. Viewer of Alpha cannot read Bravo-scoped geodataset (403, no table query)
             geodatasetsModel.Geodatasets.findOne = async () => ({
                 dataValues: {
@@ -180,8 +203,12 @@ test.describe('GeoDatasets /api/geodatasets/times endpoint', () => {
             expect(resAnonDenied.statusCode).toBe(403)
             expect(queryCalls).toBe(2)
         } finally {
-            geodatasetsModel.Geodatasets.findOne = origFindOne
-            sequelize.query = origQuery
+            if (prevConnection) require.cache[connectionPath] = prevConnection
+            else delete require.cache[connectionPath]
+            if (prevModel) require.cache[modelPath] = prevModel
+            else delete require.cache[modelPath]
+            if (prevRouter) require.cache[routerPath] = prevRouter
+            else delete require.cache[routerPath]
         }
     })
 })
