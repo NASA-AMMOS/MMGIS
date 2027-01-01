@@ -144,7 +144,17 @@
 }
 
 /* Regular mode layer items */
+.searchRegularLayerItem:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
 .searchRegularLayerItem {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-family: inherit;
     padding: 6px 12px;
     cursor: pointer;
     font-size: 12px;

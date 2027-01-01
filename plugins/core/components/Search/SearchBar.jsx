@@ -6,6 +6,7 @@ import IconButton from '@design/components/IconButton/IconButton'
 import Switch from '@design/components/Switch/Switch'
 import Tooltip from '@design/components/Tooltip/Tooltip'
 
+import { getDefaultSearchLayer } from './defaultSearchLayer'
 import calls from '@pre/calls'
 import Filtering from '@basics/Layers_/Filtering/Filtering'
 import GeodatasetFilterer from '@basics/Layers_/Filtering/GeodatasetFilterer'
@@ -433,10 +434,7 @@ function SearchBar({ componentVars }) {
             setGeodatasetLayers(geoLayers)
             setVectorLayers(vecLayers)
 
-            // Default selected layer for regular mode
-            const defaultLayer =
-                vecLayers.find((vl) => L_.layers.on[vl.value] === true) ||
-                vecLayers[0] || null
+            const defaultLayer = getDefaultSearchLayer(vecLayers, L_.layers)
             if (defaultLayer) {
                 setSelectedLayer(defaultLayer.value)
             }
@@ -2045,6 +2043,7 @@ function SearchBar({ componentVars }) {
                 <input
                     ref={inputRef}
                     className="searchCompactInput"
+                    onClick={openPanel}
                     type="text"
                     placeholder={placeholder}
                     value={inputValue}
@@ -2162,7 +2161,17 @@ function SearchBar({ componentVars }) {
                                         selectedLayer === item.value
                                     const isActive = isActiveGroup || isActiveMember || isActiveUngrouped
                                     return (
-                                    <div
+                                    <button
+                                        type="button"
+                                        tabIndex={402}
+                                        aria-pressed={isActive}
+                                        onKeyDown={(event) => {
+                                            if (event.key !== 'Escape') return
+                                            event.stopPropagation()
+                                            inputRef.current?.focus()
+                                            setPanelOpen(false)
+                                            setShowSuggestions(false)
+                                        }}
                                         key={item.isGroup ? `group-${item.groupId}` : `${item.value}-${idx}`}
                                         className={`searchRegularLayerItem ${
                                             item.isGroup
@@ -2171,12 +2180,13 @@ function SearchBar({ componentVars }) {
                                                 ? 'searchRegularLayerItemGroupMember'
                                                 : ''
                                         } ${isActive ? 'searchRegularLayerItemActive' : ''}`}
-                                        onClick={() => {
+                                        onClick={(event) => {
                                             if (item.isGroup) {
                                                 handleRegularLayerSelect(item.layers[0], item.groupId)
                                             } else {
                                                 handleRegularLayerSelect(item.value)
                                             }
+                                            if (event.detail === 0) inputRef.current?.focus()
                                         }}
                                     >
                                         {item.isGroup && (
@@ -2186,7 +2196,7 @@ function SearchBar({ componentVars }) {
                                         {item.isGroup && (
                                             <span className="searchRegularLayerDetail">{item.layers.length} layers</span>
                                         )}
-                                    </div>
+                                    </button>
                                     )
                                 })}
                                 {layerListItems.length === 0 && (

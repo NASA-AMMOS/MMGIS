@@ -210,6 +210,24 @@ test.describe('Global Feature Search', () => {
             expect(count).toBeGreaterThanOrEqual(1)
         })
 
+        test('keyboard selection returns focus to the search input', async () => {
+            const input = pg.locator('.searchCompactInput')
+            await input.focus()
+            const first = pg.locator('.searchRegularLayerItem').first()
+            await expect(first).toBeVisible()
+            await pg.keyboard.press('Tab')
+            await expect(first).toBeFocused()
+            await pg.keyboard.press('Enter')
+            await expect(first).toHaveAttribute('aria-pressed', 'true')
+            await expect(input).toBeFocused()
+            await pg.keyboard.press('Tab')
+            await pg.keyboard.press('Escape')
+            await expect(pg.locator('.searchRegularPanel')).toBeHidden()
+            await expect(input).toBeFocused()
+            await input.click()
+            await expect(pg.locator('.searchRegularPanel')).toBeVisible()
+        })
+
         test('selecting a layer populates the Values column', async () => {
             await openPanel(pg)
             const layers = pg.locator('.searchRegularLayerItem')
