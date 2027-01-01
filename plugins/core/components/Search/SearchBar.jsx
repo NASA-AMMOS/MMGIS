@@ -11,6 +11,7 @@ import Filtering from '@basics/Layers_/Filtering/Filtering'
 import GeodatasetFilterer from '@basics/Layers_/Filtering/GeodatasetFilterer'
 import TimeControl from '@basics/TimeControl_/TimeControl'
 
+import { fieldsForTargets } from './fieldsForTargets'
 import { removeUnderscores } from './removeUnderscores'
 
 // Convert a user wildcard pattern (using *) into a case-insensitive RegExp
@@ -1126,10 +1127,6 @@ function SearchBar({ componentVars }) {
             const isGeodataset = ld.url?.startsWith('geodatasets:')
 
             // Build filter values: one per search construct field
-            // A grouped label can represent different field types in each layer.
-            if (parsedFields) {
-                parsedFields = cachedPerLayerValues.current[lname]?.get(searchValue)?.fields ?? parsedFields
-            }
             const filterValues = []
             // Track whether we're doing a multi-field wildcard search
             // (free-typed text with no parsedFields on a multi-field construct).
@@ -1327,6 +1324,10 @@ function SearchBar({ componentVars }) {
                 const filterTargets = sourceLayers && sourceLayers.length > 0 && targetLayers.length > 1
                     ? targetLayers.filter((l) => sourceLayers.includes(l))
                     : targetLayers
+                // Snapshot the fields before filters trigger layer reloads.
+                const targetFields = fieldsForTargets(
+                    filterTargets, cachedPerLayerValues.current, searchValue, parsedFields
+                )
                 const targetSet = new Set(filterTargets)
 
                 // Turn off all non-target vector/vectortile/query layers
@@ -1398,7 +1399,7 @@ function SearchBar({ componentVars }) {
                 // making API calls with the old filter and double-firing the
                 // reload-finish subscription.
                 geoFilterTargets.forEach((lname) => {
-                    applyFilterToLayer(lname, searchValue, parsedFields, true)
+                    applyFilterToLayer(lname, searchValue, targetFields.get(lname), true)
                 })
 
                 // Toggle on all target layers (vector layers load synchronously,
@@ -1439,7 +1440,7 @@ function SearchBar({ componentVars }) {
                         L_.Map_.refreshLayer(ld, null, null, true)
                     } else {
                         // Non-dynamic: refreshLayer awaits makeLayer properly.
-                        const p = applyFilterToLayer(lname, searchValue, parsedFields)
+                        const p = applyFilterToLayer(lname, searchValue, targetFields.get(lname))
                         if (p) nonDynamicRefreshPromises.push(p)
                     }
                 })
@@ -1451,7 +1452,7 @@ function SearchBar({ componentVars }) {
 
                 // Apply filters to non-geodataset layers
                 vecFilterTargets.forEach((lname) => {
-                    applyFilterToLayer(lname, searchValue, parsedFields)
+                    applyFilterToLayer(lname, searchValue, targetFields.get(lname))
                 })
 
                 // Show time-range warning for time-enabled layers so users know
@@ -1472,6 +1473,7 @@ function SearchBar({ componentVars }) {
                             filterEncoded: ld._filterEncoded?.filters || null,
                             searchValue,
                             parsedFields,
+                            targetFields,
                             mode: 'filter',
                         })
                     } else {
@@ -1492,7 +1494,7 @@ function SearchBar({ componentVars }) {
                 )
                 const geoPromises = geoTargetLayers
                     .map((lname) =>
-                        searchGeodatasets(lname, searchValue, parsedFields, true)
+                        searchGeodatasets(lname, searchValue, targetFields.get(lname), true)
                             .then((r) => { if (r) geoResults.push({ layerName: lname, feature: r }) })
                     )
 
@@ -1918,7 +1920,7 @@ function SearchBar({ componentVars }) {
                             applyFilterToLayer(
                                 lname,
                                 warningCtx.searchValue,
-                                warningCtx.parsedFields
+                                warningCtx.targetFields?.get(lname) ?? warningCtx.parsedFields
                             )
                         })
                     }

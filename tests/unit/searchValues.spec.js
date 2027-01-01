@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { fieldsForTargets } from '../../plugins/core/components/Search/fieldsForTargets'
 import { removeUnderscores } from '../../plugins/core/components/Search/removeUnderscores'
 
 test.describe('rmunder search values', () => {
@@ -15,4 +16,16 @@ test.describe('rmunder search values', () => {
         expect(removeUnderscores('')).toBe('')
         expect(removeUnderscores('Rock_A_B')).toBe('Rock A B')
     })
+})
+
+test('grouped filters and zoom retain each layer’s fields across a reload', () => {
+    const fields = { active: false }
+    const cache = { sites: new Map([['false', { fields: { name: 'false' } }]]) }
+    const targets = ['flags', 'sites']
+    const selected = fieldsForTargets(targets, cache, 'false', fields)
+    expect(fieldsForTargets(targets, cache, 'false', null).get('sites')).toBeNull()
+    expect(selected.get('flags')).toEqual(fields)
+    expect(selected.get('sites')).toEqual({ name: 'false' })
+    cache.sites.clear()
+    expect(selected.get('sites')).toEqual({ name: 'false' })
 })
