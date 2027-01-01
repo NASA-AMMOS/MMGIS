@@ -6,7 +6,7 @@ import math
 import os
 import re
 from datetime import datetime, timedelta
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 _MISSIONS_ROOT = os.path.realpath(
     os.path.join(
@@ -21,6 +21,32 @@ _MISSIONS_ROOT = os.path.realpath(
 )
 _VSI_PREFIX_RE = re.compile(r"^/vsi[a-z0-9_]+/", re.IGNORECASE)
 _REMOTE_SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
+_UNSAFE_GDAL_EXT_RE = re.compile(r"\.(vrt|xml|json|geojson)($|[?#])", re.IGNORECASE)
+_UNSAFE_GDAL_XML_RE = re.compile(
+    r"<vrtdataset\b|<gdal_wms\b|<gdal_wmts\b|<wcs_gdal\b", re.IGNORECASE
+)
+
+
+def _is_unsafe_gdal_indirect_file(path_or_url, local_fs_path=None):
+    if isinstance(path_or_url, str):
+        decoded = unquote(path_or_url)
+        if _UNSAFE_GDAL_EXT_RE.search(decoded) or _UNSAFE_GDAL_EXT_RE.search(path_or_url):
+            return True
+    if isinstance(local_fs_path, str) and local_fs_path:
+        try:
+            if os.path.isfile(local_fs_path):
+                with open(local_fs_path, "rb") as fh:
+                    head = fh.read(1024).decode("utf-8", errors="ignore").lstrip("\ufeff")
+                trimmed = head.lstrip()
+                if (
+                    trimmed.startswith("<")
+                    or trimmed.startswith("{")
+                    or _UNSAFE_GDAL_XML_RE.search(head)
+                ):
+                    return True
+        except OSError:
+            pass
+    return False
 
 
 def _allowed_remote_prefixes():
@@ -54,6 +80,8 @@ def _validate_dem_path(dem_path):
     if _VSI_PREFIX_RE.match(dem_path) or _REMOTE_SCHEME_RE.match(dem_path):
         if ".." in dem_path or "file://" in dem_path.lower():
             raise ValueError("Disallowed remote DEM path")
+        if _is_unsafe_gdal_indirect_file(dem_path):
+            raise ValueError("VRT and XML GDAL descriptors are not permitted")
         for prefix in _allowed_remote_prefixes():
             boundary = prefix if prefix.endswith("/") else prefix + "/"
             if dem_path == prefix or dem_path.startswith(boundary):
@@ -67,6 +95,8 @@ def _validate_dem_path(dem_path):
         raise ValueError("DEM path must be inside Missions/")
     if common != _MISSIONS_ROOT or resolved == _MISSIONS_ROOT:
         raise ValueError("DEM path must be inside Missions/")
+    if _is_unsafe_gdal_indirect_file(dem_path, resolved):
+        raise ValueError("VRT and XML GDAL descriptors are not permitted")
     return resolved
 
 

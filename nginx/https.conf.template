@@ -87,6 +87,8 @@ server {
     proxy_set_header Connection "";
 
     proxy_cache mmgis_tiles;
+    proxy_cache_bypass $mmgis_no_cache;
+    proxy_no_cache $mmgis_no_cache;
     proxy_cache_methods GET HEAD;
     proxy_cache_key "$scheme$http_host$request_uri";
     proxy_ignore_headers Cache-Control;

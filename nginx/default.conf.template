@@ -5,6 +5,13 @@ map $http_upgrade $connection_upgrade {
   ""      "";
 }
 
+# Never serve time-resolved _time_ URLs from the shared cache so MMGIS always
+# resolves the timestamped directory and verifies realpath/symlink permissions.
+map $request_uri $mmgis_no_cache {
+  default 0;
+  ~*_time_ 1;
+}
+
 upstream mmgis_backend {
   server mmgis:${MMGIS_PORT};
   keepalive 128;
@@ -83,6 +90,8 @@ server {
     proxy_set_header Connection "";
 
     proxy_cache mmgis_tiles;
+    proxy_cache_bypass $mmgis_no_cache;
+    proxy_no_cache $mmgis_no_cache;
     proxy_cache_methods GET HEAD;
     proxy_cache_key "$scheme$http_host$request_uri";
     proxy_ignore_headers Cache-Control;

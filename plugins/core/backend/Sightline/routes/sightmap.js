@@ -10,9 +10,17 @@ const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const { runWithSlot, computeEnv } = require("../../../../../API/computeQueue");
 const computeClient = require("../../../../../API/computeClient");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 
 const rootDir = `${__dirname}/../../../../..`;
+const resolvedRootDir = path.resolve(rootDir);
 const scriptsDir = path.join(__dirname, "..", "scripts");
+
+function scrubServerPath(msg) {
+  if (typeof msg !== "string") return msg;
+  return msg.split(resolvedRootDir).join("");
+}
 
 router.post(
   "/sightmap",
@@ -67,6 +75,12 @@ router.post(
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
   }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
+  }
+  if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
+    return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
+  }
 
   const lat = Number(req.body.lat);
   const lng = Number(req.body.lng);
@@ -86,10 +100,6 @@ router.post(
   const shadowReach = Math.max(0, Number(req.body.shadowReach ?? 0));
   if (!isFinite(shadowReach)) {
     return res.status(400).json({ error: true, message: "shadowReach must be a finite number" });
-  }
-
-  if (!(await validateMissionsPath.canViewMissionsPath(req, pathResult))) {
-    return res.status(403).json({ error: true, message: "Forbidden" });
   }
 
   const payloadObj = {
@@ -136,7 +146,6 @@ router.post(
       timeout: timeoutMs,
       env: computeEnv(),
     });
-
     const killChild = () => {
       if (!child.killed) {
         try {
@@ -190,7 +199,7 @@ router.post(
         }
         if (code !== 0 && res.headersSent) {
           // Error mid-stream — try to write an error line
-          try { writer.write(JSON.stringify({ error: true, message: stderr.substring(0, 500) }) + "\n"); } catch (_) { }
+          try { writer.write(JSON.stringify({ error: true, message: scrubServerPath(stderr.substring(0, 500)) }) + "\n"); } catch (_) { }
         }
         try { if (gzStream) gzStream.end(); else res.end(); } catch (_) { }
       });
@@ -228,6 +237,7 @@ router.post(
           try {
             const parsed = JSON.parse(outBuf.toString('utf8'));
             if (parsed.error) {
+              if (typeof parsed.message === "string") parsed.message = scrubServerPath(parsed.message);
               if (!res.headersSent) return res.status(400).json(parsed);
               return;
             }
@@ -240,6 +250,7 @@ router.post(
             const parsed = JSON.parse(outBuf.toString('utf8'));
             if (parsed.error) {
               logger("error", "sightmap error:", "server", null, parsed.message);
+              if (typeof parsed.message === "string") parsed.message = scrubServerPath(parsed.message);
               if (!res.headersSent) return res.status(400).json(parsed);
               return;
             }
@@ -321,7 +332,7 @@ router.post(
         if (!res.headersSent) {
           const status = err.status === 503 ? 503 : 400;
           if (status === 503) res.setHeader("Retry-After", "5");
-          res.status(status).json({ error: true, message: err.message || "sightmap batch computation failed" });
+          res.status(status).json({ error: true, message: scrubServerPath(err.message) || "sightmap batch computation failed" });
         }
       });
   } else {
@@ -338,7 +349,10 @@ router.post(
         if (outBuf.length < 65536) {
           try {
             const parsed = JSON.parse(outBuf.toString("utf8"));
-            if (parsed.error) return res.status(400).json(parsed);
+            if (parsed.error) {
+              if (typeof parsed.message === "string") parsed.message = scrubServerPath(parsed.message);
+              return res.status(400).json(parsed);
+            }
           } catch (_) {}
         }
         const acceptGzip = (req.headers["accept-encoding"] || "").includes("gzip");
@@ -365,7 +379,7 @@ router.post(
         if (!res.headersSent) {
           const status = err.status === 503 ? 503 : err.status === 413 ? 413 : 400;
           if (status === 503) res.setHeader("Retry-After", "5");
-          res.status(status).json({ error: true, message: err.message || "sightmap computation failed" });
+          res.status(status).json({ error: true, message: scrubServerPath(err.message) || "sightmap computation failed" });
         }
       });
   }

@@ -829,7 +829,6 @@ initAdjacentServersProxy(
   ensureAdmin,
   ensureUserForAdjacentServers,
 );
-
 //app.use(logger('dev'));
 //app.use(express.json());
 
@@ -964,137 +963,51 @@ setups.getBackendSetups(function (setups) {
     `${ROOT_PATH}/Missions`,
     ensureUser({ forbid: true }),
     checkMissionFileViewingPermission(sendForbidden),
+    (req, res, next) => {
+      if (!siteAccess.bypassMissionAccessRestrictions()) {
+        res.set("Cache-Control", "private, no-store");
+        res.vary("Cookie, Authorization");
+      }
+      next();
+    },
     middleware.missions(ROOT_PATH),
-    express.static(path.join(rootDir, "/Missions"), missionCacheHeaders(300)),
+    express.static(path.join(rootDir, "/Missions"), {
+      etag: true,
+      setHeaders: (res) => {
+        if (!siteAccess.bypassMissionAccessRestrictions()) {
+          res.setHeader("Cache-Control", "private, no-store");
+          res.vary("Cookie, Authorization");
+        } else {
+          const isAnon =
+            siteAccess.guestsAllowed() &&
+            !(res.req && res.req.principal && res.req.principal.authenticated);
+          const visibility = isAnon ? "public" : "private";
+          res.setHeader("Cache-Control", `${visibility}, max-age=300`);
+        }
+      },
+    }),
   );
 
   // Lightweight internal auth subrequest endpoint for Nginx auth_request.
-  // Runs MMGIS's exact site, mission-file, and adjacent-server RBAC checks so Nginx can
-  // safely serve shared cached tiles while enforcing full per-user/per-mission roles.
-  const missionPermissionCheck = checkMissionFileViewingPermission(
-    (_req, _res) => _res.sendStatus(403),
-  );
-  function normalizeNginxAuthPath(rawUri) {
-    let p = String(rawUri || "").split("?")[0];
-    if (!p || p.includes("\0")) return null;
-    for (let i = 0; i < 5; i++) {
-      let decoded;
-      try {
-        decoded = decodeURIComponent(p);
-      } catch {
-        return null;
-      }
-      if (decoded === p) break;
-      p = decoded;
-    }
-    if (/%[0-9a-f]{2}/i.test(p) || p.includes("\0")) return null;
-    const normalized = path.posix.normalize(p.replace(/\\/g, "/"));
-    return { decoded: normalized, lower: normalized.toLowerCase() };
-  }
+  // Runs MMGIS's exact site, mission-file (including symlinks & shared folder), and
+  // adjacent-server / TiTiler RBAC checks on every request (including cache hits).
+  const { evaluateNginxAuthRequest } = require("../API/permissions/nginxAuth");
+  const { canReadMissionPath } = require("../plugins/core/backend/Config/routes/configs");
   app.get(
     `${ROOT_PATH}/_internal/nginx-auth`,
     nginxAuthLimiter,
     authorize.public("internal Nginx auth_request; enforces RBAC in handler"),
     (req, res, next) => {
       res.setHeader("Cache-Control", "private, no-store");
-      const expectedSecret = process.env.NGINX_AUTH_SECRET;
-      if (expectedSecret) {
-        const provided = String(req.get("X-MMGIS-Internal-Auth") || "");
-        const a = Buffer.from(provided, "utf8");
-        const b = Buffer.from(expectedSecret, "utf8");
-        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-          return res.sendStatus(404);
-        }
-      }
-      const rawUri = String(req.get("X-Original-URI") || "");
-      const method = String(req.get("X-Original-Method") || "GET").toUpperCase();
-      const norm = normalizeNginxAuthPath(rawUri);
-      if (!rawUri || !norm) {
-        return res.sendStatus(403);
-      }
-      const rootPrefix = (ROOT_PATH || "").toLowerCase();
-      let decodedPath = norm.decoded;
-      let stripped = norm.lower;
-      if (rootPrefix) {
-        if (!stripped.startsWith(rootPrefix + "/")) {
-          return res.sendStatus(403);
-        }
-        decodedPath = decodedPath.slice(rootPrefix.length);
-        stripped = stripped.slice(rootPrefix.length);
-      }
-
-      ensurePrincipal(req)
-        .then((principal) => {
-          if (principal.kind === "invalid_token") return res.sendStatus(401);
-          if (!principal.authenticated && !siteAccess.guestsAllowed()) {
-            return res.sendStatus(403);
-          }
-
-          if (stripped === "/missions" || stripped.startsWith("/missions/")) {
-            const subPath = decodedPath.slice("/missions".length) || "/";
-            const folder = subPath.split("/").filter(Boolean)[0];
-            if (!folder) return res.sendStatus(403);
-            const subReq = Object.create(req, {
-              path: { value: subPath, configurable: true },
-            });
-            return missionPermissionCheck(subReq, res, () => res.sendStatus(204));
-          }
-
-          if (
-            stripped.startsWith("/titiler/") ||
-            stripped.startsWith("/titilerpgstac/")
-          ) {
-            const isPgstac = stripped.startsWith("/titilerpgstac/");
-            const serverName = isPgstac ? "titiler-pgstac" : "titiler";
-            const subPath = stripped.slice(
-              isPgstac ? "/titilerpgstac".length : "/titiler".length,
-            );
-            if (!isPgstac && stripped.includes("/cog/stac")) {
-              if (!isAdminPrincipal(principal)) return res.sendStatus(403);
-            }
-            if (method !== "GET" && method !== "HEAD") {
-              if (!isAdminPrincipal(principal)) return res.sendStatus(403);
-            }
-            if (!policy.canUseAdjacentServer(principal, method, serverName, subPath)) {
-              return res.sendStatus(403);
-            }
-            if (!isPgstac) {
-              const qIdx = rawUri.indexOf("?");
-              const rawUrls =
-                qIdx >= 0
-                  ? new URLSearchParams(rawUri.slice(qIdx + 1)).getAll("url")
-                  : [];
-              if (rawUrls.length > 1) return res.sendStatus(403);
-              if (rawUrls.length === 1) {
-                const {
-                  extractMissionSubPathFromTitilerUrl,
-                } = require("../adjacent-servers/validateTitilerUrl");
-                const missionSub = extractMissionSubPathFromTitilerUrl(rawUrls[0]);
-                if (missionSub === "__invalid__") return res.sendStatus(403);
-                if (missionSub) {
-                  const subReq = Object.create(req, {
-                    path: { value: missionSub, configurable: true },
-                  });
-                  return missionPermissionCheck(subReq, res, () =>
-                    res.sendStatus(204),
-                  );
-                }
-              }
-            }
-            return res.sendStatus(204);
-          }
-
-          if (
-            stripped.startsWith("/build/") ||
-            stripped.startsWith("/configure/build/") ||
-            stripped.startsWith("/configure/public/") ||
-            stripped.startsWith("/docs/")
-          ) {
-            return res.sendStatus(204);
-          }
-
-          return res.sendStatus(403);
-        })
+      evaluateNginxAuthRequest(req, {
+        rootPath: ROOT_PATH,
+        ensurePrincipal,
+        siteAccess,
+        policy,
+        isAdminPrincipal,
+        canReadMissionPath,
+      })
+        .then((status) => res.sendStatus(status))
         .catch(next);
     },
   );

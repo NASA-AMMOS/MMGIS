@@ -13,8 +13,16 @@ const {
 } = require("../../../../../API/computeQueue");
 const computeClient = require("../../../../../API/computeClient");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 
+const resolvedRootDir = path.resolve(`${__dirname}/../../../../..`);
 const scriptsDir = path.join(__dirname, "..", "scripts");
+
+function scrubServerPath(msg) {
+  if (typeof msg !== "string") return msg;
+  return msg.split(resolvedRootDir).join("");
+}
 
 router.post(
   "/horizonprofile",
@@ -30,6 +38,12 @@ router.post(
   const pathResult = validateMissionsPath(req.body.path);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
+  }
+  if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
+    return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
   }
 
   // Validate and cap numeric parameters before DB/RBAC lookups (check finiteness before clamping)
@@ -52,10 +66,6 @@ router.post(
   }
   const numAzimuths = Math.min(rawNumAzimuths, 3600);
   const maxRadius = Math.min(rawMaxRadius, 500000);
-
-  if (!(await validateMissionsPath.canViewMissionsPath(req, pathResult))) {
-    return res.status(403).json({ error: true, message: "Forbidden" });
-  }
 
   const runSubprocess = () => runWithSlot(req, res, (release) => {
     const child = execFile(
@@ -122,7 +132,7 @@ router.post(
         try {
           const parsed = JSON.parse(body.toString("utf8"));
           if (parsed && parsed.error) {
-            return res.status(400).send(parsed.message || "Horizon profile error");
+            return res.status(400).send(scrubServerPath(parsed.message) || "Horizon profile error");
           }
         } catch (_) {}
       }

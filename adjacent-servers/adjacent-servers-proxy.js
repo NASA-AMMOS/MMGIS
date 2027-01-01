@@ -60,6 +60,12 @@ function enforcePrivateCacheIfProtected(proxyRes, req) {
   if (cc && /\bpublic\b/i.test(cc)) {
     proxyRes.headers["cache-control"] = cc.replace(/\bpublic\b/gi, "private");
   }
+  const vary = proxyRes.headers["vary"];
+  if (!vary) {
+    proxyRes.headers["vary"] = "Cookie, Authorization";
+  } else if (!/\bcookie\b/i.test(vary) || !/\bauthorization\b/i.test(vary)) {
+    proxyRes.headers["vary"] = `${vary}, Cookie, Authorization`;
+  }
 }
 
 function createStreamingOrRewriteProxy(routePath, pathKey, target, extraOpts = {}, extraOn = {}) {
@@ -142,12 +148,24 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
           return;
         }
 
-        // /cog/stac is always admin-only regardless of SITE_ACCESS, and still
-        // enforces same-origin CSRF protection and adjacent-server policy.
-        if (url.includes('/cog/stac')) {
-          ensureAdmin()(req, res, () =>
-            ensureUserForAdjacentServers("titiler")(req, res, next)
-          );
+        // /cog/stac, /stac/*, and /mosaicjson/* are admin-only to prevent indirect local-file
+        // reads via STAC Item hrefs or MosaicJSON tiles bypassing mission-scoped URL validation,
+        // and still enforce same-origin CSRF protection and adjacent-server policy.
+        if (/\/cog\/stac(\/|\?|$)|\/titiler\/(stac|mosaicjson)(\/|\?|$)/i.test(url)) {
+          const { ensurePrincipal } = require("../API/permissions/authorize");
+          Promise.resolve(ensurePrincipal(req))
+            .then((principal) => {
+              if (principal && principal.superadmin) {
+                return ensureUserForAdjacentServers("titiler")(req, res, next);
+              }
+              return res.status(403).json({
+                error: "Forbidden",
+                message: "Unauthorized",
+              });
+            })
+            .catch(() =>
+              res.status(500).json({ error: "Internal Server Error" })
+            );
           return;
         }
 
@@ -157,8 +175,7 @@ function initAdjacentServersProxy(app, isDocker, ensureAdmin, ensureUserForAdjac
       // Parse bodies so the validators also see URLs and expressions sent in them
       bodyParser.json({ limit: "10mb" }),
       bodyParser.urlencoded({ limit: "10mb", extended: true }),
-      validateTitilerUrl, // URL validation middleware (SSRF prevention)
-      createTitilerUrlValidator.validateTitilerMissionAccess, // Mission-level RBAC on /Missions/ URLs
+      validateTitilerUrl, // URL validation + mission-scoped RBAC + indirect GDAL guard
       validateTitilerExpression, // band-math token allowlist
       createStreamingOrRewriteProxy(
         "titiler",
