@@ -53,57 +53,45 @@ const GeodatasetFilterer = {
             )
         })
     },
+    // Encodes a layer's filter as the geodatasets endpoints take it
+    encode: function (filter) {
+        const encoded = {}
+        const { spatial, values, valuesOrder } = filter || {}
+        if (
+            spatial?.radius >= 0 &&
+            spatial.center?.lat != null &&
+            spatial.center?.lng != null
+        )
+            encoded.spatialFilter = `${spatial.center.lat},${spatial.center.lng},${spatial.radius}`
+
+        const rules = (values || []).filter(Boolean)
+        if (valuesOrder)
+            rules.sort(
+                (a, b) => valuesOrder.indexOf(a.id) - valuesOrder.indexOf(b.id)
+            )
+        if (rules.length > 0) {
+            const filters = []
+            rules.forEach((v) => {
+                if (v.key != null && (v.op === 'isnull' || v.op === 'isnotnull'))
+                    filters.push(`${v.key}+${v.op}+${v.type}+`)
+                else if (v.value != null && v.key != null)
+                    filters.push(
+                        `${v.key}+${v.op === ',' ? 'in' : v.op}+${
+                            v.type
+                        }+${String(v.value).replaceAll(',', '$')}`
+                    )
+                else if (v.isGroup === true && v.op != null)
+                    filters.push(`${v.op}`)
+            })
+            encoded.filters = filters.join(',')
+        }
+        return encoded
+    },
     filter: function (layerName, filter, refreshFunction, skipRefresh) {
         L_.layers.data[layerName]._stopLoops = true
         L_.layers.data[layerName]._filter = filter
-        L_.layers.data[layerName]._filterEncoded = {}
-        if (L_.layers.data[layerName]._filter) {
-            let fspatial = L_.layers.data[layerName]._filter.spatial
-            let fvalues = L_.layers.data[layerName]._filter.values
-            let fvaluesOrder = L_.layers.data[layerName]._filter.valuesOrder
-            if (
-                fspatial != null &&
-                fspatial.radius > 0 &&
-                fspatial.center?.lat != null &&
-                fspatial.center?.lng != null
-            )
-                L_.layers.data[
-                    layerName
-                ]._filterEncoded.spatialFilter = `${fspatial.center.lat},${fspatial.center.lng},${fspatial.radius}`
-
-            if (fvalues != null && fvalues.length > 0) {
-                fvalues = fvalues.filter(Boolean)
-
-                if (fvaluesOrder) {
-                    fvalues.sort((a, b) => {
-                        return (
-                            fvaluesOrder.indexOf(a.id) -
-                            fvaluesOrder.indexOf(b.id)
-                        )
-                    })
-                }
-
-                if (fvalues.length > 0) {
-                    let encoded = []
-                    fvalues.forEach((v) => {
-                        if (v.key != null && (v.op === 'isnull' || v.op === 'isnotnull'))
-                            encoded.push(
-                                `${v.key}+${v.op}+${v.type}+`
-                            )
-                        else if (v.value != null && v.key != null)
-                            encoded.push(
-                                `${v.key}+${v.op === ',' ? 'in' : v.op}+${
-                                    v.type
-                                }+${v.value.replaceAll(',', '$')}`
-                            )
-                        else if (v.isGroup === true && v.op != null)
-                            encoded.push(`${v.op}`)
-                    })
-                    L_.layers.data[layerName]._filterEncoded.filters =
-                        encoded.join(',')
-                }
-            }
-        }
+        L_.layers.data[layerName]._filterEncoded =
+            GeodatasetFilterer.encode(filter)
         if (!skipRefresh) {
             return L_.Map_.refreshLayer(L_.layers.data[layerName], null, null, true)
         }

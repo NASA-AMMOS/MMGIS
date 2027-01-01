@@ -7,6 +7,7 @@ const useFeatureBarStore = create(() => ({
     feature: null,
     open: false,
     field: NAV_DEFAULT_FIELD,
+    fieldLayerName: null,
     restrictToExtent: false,
     restrictToTime: false,
     restrictToGeometryType: false,

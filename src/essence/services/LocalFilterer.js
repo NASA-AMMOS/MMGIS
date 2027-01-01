@@ -59,41 +59,9 @@ const LocalFilterer = {
     filter: function (layerName, filter, refreshFunction) {
         const geojson = filter.geojson
         const filteredGeoJSON = JSON.parse(JSON.stringify(geojson))
-        filteredGeoJSON.features = []
-
-        // Filter
-        const halfFilteredGeoJSONFeatures = []
-        geojson.features.forEach((f) => {
-            if (LocalFilterer.match(f, filter))
-                halfFilteredGeoJSONFeatures.push(f)
-        })
-
-        // Spatial Filter (after filter to make it quicker)
-        halfFilteredGeoJSONFeatures.forEach((f) => {
-            if (filter.spatial == null || filter.spatial.center == null) {
-                filteredGeoJSON.features.push(f)
-            } else {
-                if (filter.spatial.radius > 0) {
-                    // Circle Intersects
-                    if (
-                        booleanIntersects(
-                            filter.spatial.feature.geometry,
-                            f.geometry
-                        )
-                    )
-                        filteredGeoJSON.features.push(f)
-                } else {
-                    // Point Contained
-                    if (
-                        booleanContains(
-                            f.geometry,
-                            filter.spatial.feature.geometry
-                        )
-                    )
-                        filteredGeoJSON.features.push(f)
-                }
-            }
-        })
+        filteredGeoJSON.features = geojson.features.filter((f) =>
+            LocalFilterer.matches(f, filter)
+        )
 
         // Set count
         $('#layersTool_filtering_count').text(
@@ -107,6 +75,16 @@ const LocalFilterer = {
             L_.clearVectorLayer(layerName)
             L_.updateVectorLayer(layerName, filteredGeoJSON, null, true)
         }
+    },
+    // Whether a feature passes both the value and spatial filters
+    matches: function (feature, filter) {
+        if (!LocalFilterer.match(feature, filter)) return false
+        // Spatial Filter (after filter to make it quicker)
+        if (filter.spatial?.center == null) return true
+        const spatial = filter.spatial.feature.geometry
+        return filter.spatial.radius > 0
+            ? booleanIntersects(spatial, feature.geometry)
+            : booleanContains(feature.geometry, spatial)
     },
     match: function (feature, filter) {
         if (filter.values.length === 0) return true
