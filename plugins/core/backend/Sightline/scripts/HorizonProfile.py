@@ -56,11 +56,6 @@ from osgeo import gdal, osr
 from osgeo.gdalconst import GA_ReadOnly
 from osgeo import __version__ as osgeoversion
 
-try:
-    from urllib.parse import unquote
-except ImportError:
-    from urllib import unquote
-
 gdal.UseExceptions()
 
 NODATA_VALUE = -1100101
@@ -281,7 +276,7 @@ def _isNoData(value, noData):
 
 
 if __name__ == '__main__':
-    raster_path = unquote(sys.argv[1])
+    raster_path = sys.argv[1]
     lat = float(sys.argv[2])
     lng = float(sys.argv[3])
     observer_height = float(sys.argv[4])

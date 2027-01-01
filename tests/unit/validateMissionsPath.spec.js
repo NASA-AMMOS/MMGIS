@@ -173,4 +173,25 @@ test.describe('validateMissionsPath', () => {
       else delete require.cache[configsPath];
     }
   });
+
+  test('rejects double- and triple-encoded cross-mission traversal', () => {
+    for (const p of [
+      '/Missions/Allowed/%252e%252e/Restricted/dem.tif',
+      '/Missions/Allowed/%25252e%25252e/Restricted/dem.tif',
+      '/Missions/Allowed/sub/%252e%252e/%252e%252e/Restricted/dem.tif',
+    ]) {
+      const result = validateMissionsPath(p);
+      expect(result.error).toBeTruthy();
+      expect(result.resolved).toBeUndefined();
+    }
+  });
+
+  test('HorizonProfile.py uses raw sys.argv[1] without unquote', () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, '../../plugins/core/backend/Sightline/scripts/HorizonProfile.py'),
+      'utf8'
+    );
+    expect(src).not.toMatch(/\bunquote\s*\(/);
+    expect(src).toContain('raster_path = sys.argv[1]');
+  });
 });

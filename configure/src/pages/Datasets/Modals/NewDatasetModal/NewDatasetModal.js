@@ -29,6 +29,7 @@ import TextField from "@mui/material/TextField";
 
 import { makeStyles, useTheme } from "@mui/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
+import { MissionAccessPicker } from "../../../../components/DataMissionAccessModal/DataMissionAccessModal";
 
 const useStyles = makeStyles((theme) => ({
   Modal: {
@@ -159,6 +160,7 @@ const NewDatasetModal = (props) => {
   const dispatch = useDispatch();
 
   const [datasetName, setDatasetName] = useState(null);
+  const [missions, setMissions] = useState(null);
   const [fileName, setFileName] = useState(null);
   const [file, setFile] = useState(null);
   const [progress, setProgress] = useState(null);
@@ -241,6 +243,7 @@ const NewDatasetModal = (props) => {
                 csv: JSON.stringify(currentRows),
                 header: header,
                 mode: first ? "full" : "append",
+                ...(first && missions !== null ? { missions } : {}),
               },
               (res) => {
                 first = false;
@@ -270,6 +273,7 @@ const NewDatasetModal = (props) => {
               csv: JSON.stringify(currentRows),
               header: header,
               mode: "append",
+              ...(first && missions !== null ? { missions } : {}),
             },
             (res) => {
               dispatch(
@@ -387,6 +391,11 @@ const NewDatasetModal = (props) => {
         <Typography className={c.subtitle2}>
           {`A new and unique name for a Dataset. No special characters allowed.`}
         </Typography>
+        <MissionAccessPicker
+          writeCap="data.datasets.write"
+          value={missions}
+          onChange={setMissions}
+        />
       </DialogContent>
       <DialogActions>
         {progress != null && (

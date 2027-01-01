@@ -9,6 +9,14 @@ const logger = require("../../../../../API/logger");
 const { computeLimiter } = require("../../../../../scripts/rateLimiters");
 const { runWithSlot, computeEnv } = require("../../../../../API/computeQueue");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
+
+const resolvedRootDir = path.resolve(`${__dirname}/../../../../..`);
+function scrubServerPath(msg) {
+  if (typeof msg !== "string") return msg;
+  return msg.split(resolvedRootDir).join("");
+}
 
 const rootDir = `${__dirname}/../../../../..`;
 const scriptsDir = path.join(__dirname, "..", "scripts");
@@ -72,6 +80,12 @@ router.post(
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
   }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
+  }
+  if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
+    return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
+  }
 
   const lat = Number(req.body.lat);
   const lng = Number(req.body.lng);
@@ -91,10 +105,6 @@ router.post(
     return res.status(400).json({ error: true, message: "All numeric parameters must be valid finite numbers" });
   }
   const maxRadius = Math.min(rawMaxRadius, 500000);
-
-  if (!(await validateMissionsPath.canViewMissionsPath(req, pathResult))) {
-    return res.status(403).json({ error: true, message: "Forbidden" });
-  }
 
   const payloadObj = {
     dem: pathResult.resolved,
@@ -181,7 +191,9 @@ router.post(
         logger("error", "visibility failure:", "server", null, stderr || preview);
         try {
           const parsed = JSON.parse(outBuf.toString("utf8"));
-          if (parsed.error && !res.headersSent) return res.status(400).json(parsed);
+          if (parsed.error && !res.headersSent) {
+            return res.status(400).json({ ...parsed, message: scrubServerPath(parsed.message) });
+          }
         } catch (_) {}
         if (!res.headersSent) return res.status(400).json({ error: true, message: "visibility computation failed" });
         return;
@@ -191,7 +203,9 @@ router.post(
           const parsed = JSON.parse(outBuf.toString("utf8"));
           if (parsed.error) {
             logger("error", "visibility error:", "server", null, parsed.message);
-            if (!res.headersSent) return res.status(400).json(parsed);
+            if (!res.headersSent) {
+              return res.status(400).json({ ...parsed, message: scrubServerPath(parsed.message) });
+            }
             return;
           }
         } catch (e) {

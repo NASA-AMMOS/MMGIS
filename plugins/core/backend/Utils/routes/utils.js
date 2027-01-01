@@ -65,6 +65,7 @@ const COMPUTE_TIMEOUT_MS =
   parseInt(process.env.COMPUTE_TIMEOUT_MS, 10) || DEFAULT_TIMEOUT_MS;
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
 const validateGdalDatasetPath = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 const { parseTilesetTimeDir } = require("./timeTiles");
 
 const rootDir = `${__dirname}/../../../../..`;
@@ -146,11 +147,14 @@ function getDirsInRange(prepath, starttime, endtime) {
     }
   }
 */
-function queryTilesetTimesDir(req, res) {
+async function queryTilesetTimesDir(req, res) {
   const pathResult = validateMissionsPath(req.query.path);
   if (pathResult.error) {
     res.send({ status: "failure", message: pathResult.error });
     return;
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).send({ status: "failure", message: "Unauthorized" });
   }
   const decodedUrl = pathResult.decoded;
   const resolvedPath = pathResult.resolved;
@@ -176,15 +180,15 @@ function queryTilesetTimesDir(req, res) {
     // _time_ substring inside the installation directory is ignored.
     const timeMarkerIndex = resolvedPath.indexOf("_time_", allowedBase.length);
     const resolvedDir = resolvedPath.substring(0, timeMarkerIndex);
-    const relUrlSplit = relUrl.split("_time_");
+    const cacheKey = resolvedDir;
 
-    if (dirStore[relUrlSplit[0]] == null) {
-      dirStore[relUrlSplit[0]] = {
+    if (dirStore[cacheKey] == null) {
+      dirStore[cacheKey] = {
         lastUpdated: 0,
         dirs: [],
       };
     }
-    if (Date.now() - dirStore[relUrlSplit[0]].lastUpdated > DIR_STORE_MAX_AGE) {
+    if (Date.now() - dirStore[cacheKey].lastUpdated > DIR_STORE_MAX_AGE) {
       fs.readdir(
         resolvedDir,
         { withFileTypes: true },
@@ -194,16 +198,16 @@ function queryTilesetTimesDir(req, res) {
               .filter((item) => item.isDirectory())
               .map((item) => item.name);
 
-            dirStore[relUrlSplit[0]].lastUpdated = Date.now();
+            dirStore[cacheKey].lastUpdated = Date.now();
             dirs.sort();
-            dirStore[relUrlSplit[0]].dirs = [];
+            dirStore[cacheKey].dirs = [];
             dirs.forEach((name) => {
               const parsed = parseTilesetTimeDir(name);
-              if (parsed) dirStore[relUrlSplit[0]].dirs.push(parsed);
+              if (parsed) dirStore[cacheKey].dirs.push(parsed);
             });
 
             const inRange = getDirsInRange(
-              relUrlSplit[0],
+              cacheKey,
               req.query.starttime,
               req.query.endtime
             );
@@ -238,7 +242,7 @@ function queryTilesetTimesDir(req, res) {
       );
     } else {
       const inRange = getDirsInRange(
-        relUrlSplit[0],
+        cacheKey,
         req.query.starttime,
         req.query.endtime
       );
@@ -397,9 +401,9 @@ defineRoute(router, {
     const pathResult = validateMissionsPath(req.query?.path);
     if (
       pathResult.error ||
-      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
+      !(await canReadMissionPath(req, pathResult.resolved))
     ) {
-      return res.status(403).send({ status: "failure", message: "Forbidden" });
+      return res.status(403).send({ status: "failure", message: "Unauthorized" });
     }
     queryTilesetTimesDir(req, res);
   },
@@ -490,11 +494,8 @@ defineRoute(router, {
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
     }
-    if (
-      !pathResult.remote &&
-      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
-    ) {
-      return res.status(403).json({ error: true, message: "Forbidden" });
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ error: true, message: "Unauthorized" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const lat1 = encodeURIComponent(req.body.lat1);
@@ -582,11 +583,8 @@ defineRoute(router, {
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
     }
-    if (
-      !pathResult.remote &&
-      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
-    ) {
-      return res.status(403).json({ error: true, message: "Forbidden" });
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ error: true, message: "Unauthorized" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const x = encodeURIComponent(req.body.x);
@@ -653,11 +651,8 @@ defineRoute(router, {
     if (pathResult.error) {
       return res.status(400).json({ error: true, message: pathResult.error });
     }
-    if (
-      !pathResult.remote &&
-      !(await validateMissionsPath.canViewMissionsPath(req, pathResult))
-    ) {
-      return res.status(403).json({ error: true, message: "Forbidden" });
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ error: true, message: "Unauthorized" });
     }
     const rasterPath = encodeURIComponent(pathResult.resolved);
     const bands = encodeURIComponent(req.body.bands);
@@ -1197,10 +1192,13 @@ defineRoute(router, {
       }),
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ status: "failure", message: "Unauthorized" });
     }
     const points = req.body?.points;
     if (
@@ -1668,10 +1666,13 @@ defineRoute(router, {
       toRequest: (args) => ({ body: args }),
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ status: "failure", message: "Unauthorized" });
     }
     const band = req.body?.band != null ? Number.parseInt(req.body.band, 10) : 1;
     const bins = req.body?.bins != null ? Number.parseInt(req.body.bins, 10) : 20;
@@ -1724,10 +1725,13 @@ defineRoute(router, {
       toRequest: (args) => ({ body: args }),
     },
   },
-  handler(req, res) {
+  async handler(req, res) {
     const pathResult = validateSafeLocalRasterPath(req.body?.path);
     if (pathResult.error) {
       return res.status(400).json({ status: "failure", message: pathResult.error });
+    }
+    if (!pathResult.isRemote && !(await canReadMissionPath(req, pathResult.resolved))) {
+      return res.status(403).json({ status: "failure", message: "Unauthorized" });
     }
     const points = req.body?.points;
     if (

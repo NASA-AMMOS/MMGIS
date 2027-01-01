@@ -12,6 +12,8 @@ const {
   DEFAULT_TIMEOUT_MS,
 } = require("../../../../../API/computeQueue");
 const validateMissionsPath = require("../../../../../API/validateMissionsPath");
+const { isUnsafeGdalIndirectFile } = require("../../../../../API/validateGdalDatasetPath");
+const { canReadMissionPath } = require("../../Config/routes/configs");
 
 const scriptsDir = path.join(__dirname, "..", "scripts");
 
@@ -29,6 +31,12 @@ router.post(
   const pathResult = validateMissionsPath(req.body.path);
   if (pathResult.error) {
     return res.status(400).json({ error: true, message: pathResult.error });
+  }
+  if (!(await canReadMissionPath(req, pathResult.resolved))) {
+    return res.status(403).json({ error: true, message: "Unauthorized" });
+  }
+  if (isUnsafeGdalIndirectFile(pathResult.decoded, pathResult.resolved)) {
+    return res.status(400).json({ error: true, message: "Invalid path: VRT and XML GDAL descriptors are not permitted." });
   }
 
   // Validate and cap numeric parameters before DB/RBAC lookups (check finiteness before clamping)
@@ -51,10 +59,6 @@ router.post(
   }
   const numAzimuths = Math.min(rawNumAzimuths, 3600);
   const maxRadius = Math.min(rawMaxRadius, 500000);
-
-  if (!(await validateMissionsPath.canViewMissionsPath(req, pathResult))) {
-    return res.status(403).json({ error: true, message: "Forbidden" });
-  }
 
   runWithSlot(req, res, (release) => {
     const child = execFile(
