@@ -156,7 +156,8 @@ function getSearchFieldEntryForFeature(searchFields, name, props) {
                     val = removeUnderscores(raw)
                     break
             }
-            fields[sf[i][1]] = val
+            // Keep boolean suggestions typed even before filter metadata loads.
+            fields[sf[i][1]] = typeof raw === 'boolean' && val === String(raw) ? raw : val
             label += val
             if (i !== sf.length - 1) label += ' '
         }
@@ -1154,10 +1155,8 @@ function SearchBar({ componentVars }) {
 
                 // Determine type from aggregations if available
                 const aggs = Filtering.filters[lname]?.aggs
-                let type = 'string'
-                if (aggs && aggs[fieldName]) {
-                    type = aggs[fieldName].type || 'string'
-                }
+                const type = aggs?.[fieldName]?.type ||
+                    (!isGeodataset && typeof part === 'boolean' ? 'boolean' : 'string')
 
                 // Check if the value is a wildcard pattern
                 const hasWildcard = String(part).includes('*')
@@ -2270,7 +2269,7 @@ function SearchBar({ componentVars }) {
                                                                 key={fi}
                                                                 className={fi % 2 === 1 ? 'searchFieldOdd' : ''}
                                                             >
-                                                                {fi > 0 ? ' ' : ''}{val}
+                                                                {fi > 0 ? ' ' : ''}{String(val)}
                                                             </span>
                                                         ))
                                                         : s.label}
