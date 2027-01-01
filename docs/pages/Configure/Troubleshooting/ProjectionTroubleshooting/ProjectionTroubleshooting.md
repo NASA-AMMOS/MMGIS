@@ -10,19 +10,13 @@ Symptoms seen when setting up a [custom projection](/MMGIS/miscellaneous/custom-
 
 ## Map and Configuration
 
-### Vectors collapse onto one spot and imagery is the wrong size after "Load from TileMatrixSet"
+### The loading screen says the custom projection is invalid
 
-**Cause:** For projected presets the helper fills a geographic `+proj=longlat` string and degree bounds alongside a meter-based origin.
+**Symptom:** The mission stops on the loading screen with "This mission's custom projection is invalid, so the map cannot be drawn", followed by the reason.
 
-**Fix:** On the **Coordinates** tab, replace the Proj4 String and Bounds with the preset's real projection, including any false easting/northing. See [Configure the Mission](/MMGIS/data-processing/planetary-tilematrixsets/#configure-the-mission).
+**Cause:** The Proj4 String is empty or cannot be parsed. Configure refuses to save an empty string or a `+` string with no `+proj=`, so this is usually a string that looks well formed but names an unknown projection or parameter, or a configuration written outside Configure.
 
-### The mission never gets past the loading splash
-
-**Symptom:** The MMGIS splash stays forever. The console shows an uncaught error naming the EPSG code, or `No projection definition for code ...`.
-
-**Cause:** The Proj4 String is empty or invalid. Configure accepts the save without checking it.
-
-**Fix:** Correct the string in Configure. Validate it first with `gdalsrsinfo "<string>"`.
+**Fix:** Correct the string on the **Coordinates** tab. Validate it first with `gdalsrsinfo "<string>"`.
 
 ### The map opens on empty space
 
@@ -76,11 +70,11 @@ Symptoms seen when setting up a [custom projection](/MMGIS/miscellaneous/custom-
 
 **Fix:** Set Tile Format to `tms`. This setting only matters for Tile layers with a URL or COG source; Data layers and STAC layers pick the row order themselves.
 
-If every tile is `404` but the row numbers are positive, check instead that **Origin X** and **Origin Y** are not swapped, that Max Native Zoom is not too high, and that the raster was tiled in the right CRS. `gdal2customtiles.py` tiles a raster with no CRS, or one in degrees, without warning.
+If every tile is `404` but the row numbers are positive, check instead that **Origin X** and **Origin Y** are not swapped, that Max Native Zoom is not too high, and that the raster was tiled in the right CRS. `gdal2customtiles.py` warns about a raster in degrees but still tiles it, and cannot detect a raster with no CRS.
 
-### `gdal2customtiles.py` fails with ZeroDivisionError or IndexError
+### `gdal2customtiles.py` exits with an `--extentworld` error
 
-**Cause:** `--extentworld` is in the wrong order or has four values instead of five. The script's `--help` text gives the wrong order.
+**Cause:** `--extentworld` has the wrong number of values, is not numeric, or is in the wrong order (for example `minx,maxx,miny,maxy`).
 
 **Fix:** Use `ulx,uly,lrx,lry,pixel_resolution`. See [Decide the World Extent](/MMGIS/data-processing/planetary-projections/#3-decide-the-world-extent).
 
@@ -185,7 +179,7 @@ ogr2ogr -f GeoJSON \
 
 **Cause:** The items are in a non-Earth CRS and PROJ refuses to transform between celestial bodies.
 
-**Fix:** Add `PROJ_IGNORE_CELESTIAL_BODY=YES` on its own line in `adjacent-servers/titiler-pgstac/.env` and restart MMGIS (for Docker, add it to the `titiler-pgstac` service's environment). See [STAC collections](/MMGIS/data-processing/planetary-tilematrixsets/#stac-collections).
+**Fix:** Set [`PROJ_IGNORE_CELESTIAL_BODY=YES`](/MMGIS/setup/envs/#proj_ignore_celestial_body) in `.env` and restart MMGIS (for Docker, recreate the `titiler` and `titiler-pgstac` containers). See [STAC collections](/MMGIS/data-processing/planetary-tilematrixsets/#stac-collections).
 
 ### A Data layer draws colored noise, or a flat band outside the DEM
 

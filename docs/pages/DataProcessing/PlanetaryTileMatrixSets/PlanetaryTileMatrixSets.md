@@ -99,7 +99,7 @@ Keep the mission's **Origin Y** at the preset's top edge. **Auto-Populate Projec
 
 ## Configure the Mission
 
-On the **Coordinates** tab, select the TileMatrixSet and click **Load from TileMatrixSet**, then **check every populated field** against the preset:
+On the **Coordinates** tab, select the TileMatrixSet and click **Load from TileMatrixSet**. It reads the projection, false easting/northing, and ellipsoid from the preset's CRS, and takes the origin, resolution, and bounds from its coarsest tile matrix. For `MoonSouthPolarSphere` it fills:
 
 | Field | Expected for `MoonSouthPolarSphere` |
 | --- | --- |
@@ -108,7 +108,7 @@ On the **Coordinates** tab, select the TileMatrixSet and click **Load from TileM
 | Zoom level / units per pixel | `0` / `2209.708691207964` |
 | Bounds | The preset square in meters: min `-79963.78, -82842.71`, max `485721.64, 482842.71` |
 
-Verified values for other presets. Each row aligned for COG Tile, COG Data, and STAC layers. Zoom level is `0` in every row, and bounds are `min X, min Y, max X, max Y`.
+Values for other presets, for reference or for filling the fields by hand. Each row aligned for COG Tile, COG Data, and STAC layers. Zoom level is `0` in every row, and bounds are `min X, min Y, max X, max Y`.
 
 | Preset | Proj4 String | Origin X, Y | Units per pixel | Bounds |
 | --- | --- | --- | --- | --- |
@@ -120,10 +120,8 @@ Verified values for other presets. Each row aligned for COG Tile, COG Data, and 
 
 For any other preset, use `tileMatrices[0]`: `min X = origin X`, `max Y = origin Y`, `max X = origin X + cellSize × 256 × matrixWidth`, and `min Y = origin Y − cellSize × 256 × matrixHeight`. Copy the origin from the preset rather than computing it from the false easting; polar grids are not exactly centered on the pole.
 
-:::caution[Known issue: projected presets load as geographic]
-**Load from TileMatrixSet** currently fills a `+proj=longlat` string and `-180/-90/180/90` bounds for projected presets (polar stereographic, Mercator, Web Mercator, equidistant cylindrical), and does not apply the false easting. Saved as loaded, vectors collapse onto one spot and imagery is drawn at the wrong scale. Geographic presets such as `MoonGeographicSphere` load correctly. Until this is fixed, correct the Proj4 String and Bounds by hand as shown above. Origin and units per pixel are loaded correctly.
-
-Presets ending in `Ocentric` load a projected string, but it is still wrong: the false easting is missing and the bounds are centered on `0, 0`. All ellipsoidal presets lose their flattening (`+b` is set equal to `+a`).
+:::note
+The Earth presets `WebMercatorQuad`, `WGS1984Quad`, `WorldCRS84Quad`, `WorldMercatorWGS84Quad`, `UPSArcticWGS84Quad`, `UPSAntarcticWGS84Quad`, and the `EarthSeaIceNorthPolar` pair use built-in values rather than the preset's CRS. The few presets whose CRS is given as a URI instead of WKT cannot be read this way, so check what is loaded for those against the preset by hand.
 :::
 
 The button also overwrites both planet radii on the **Home** tab with the preset's sphere radius and writes `PLANETARY:<preset>` into **EPSG Code**. Nothing is stored until you save the mission, so reloading the page discards a bad load.
@@ -153,7 +151,7 @@ In polar presets, a Data layer with the Colorize shader drew a single color, bec
 
 ### Identifier on non-Earth COGs
 
-The Identifier tool's point query on a non-Earth COG fails with `Cannot find coordinate operations from 'EPSG:4326'` and shows no value. Setting `PROJ_IGNORE_CELESTIAL_BODY=YES` in `adjacent-servers/titiler/.env` fixed the query in testing. With that variable set, a COG layer with no Tile Matrix Set draws misplaced imagery instead of returning `500`, so set the Tile Matrix Set on every layer first.
+The Identifier tool's point query on a non-Earth COG fails with `Cannot find coordinate operations from 'EPSG:4326'` and shows no value. Set [`PROJ_IGNORE_CELESTIAL_BODY=YES`](/MMGIS/setup/envs/#proj_ignore_celestial_body) in `.env` and restart MMGIS to make the query work. With that variable set, a COG layer with no Tile Matrix Set draws misplaced imagery instead of returning `500`, so set the Tile Matrix Set on every layer first.
 
 ### 3D Globe
 
@@ -164,9 +162,9 @@ COG Tile layers do not draw on the 3D Globe. Vectors, STAC collection layers, an
 A STAC [Tile](/MMGIS/configure/layers/tile/) layer (`stac-collection:<collection>`) takes the same **Tile Matrix Set**. Two extra steps are needed when the items are in a non-Earth CRS, because PROJ refuses to transform between celestial bodies:
 
 - `create-stac-items.py` fails with `Cannot find coordinate operations from ... to 'EPSG:4326'`. Run it with `PROJ_IGNORE_CELESTIAL_BODY=YES` set in the environment.
-- TiTiler-pgSTAC returns `500` with the same message for every tile. Set `PROJ_IGNORE_CELESTIAL_BODY=YES` for TiTiler-pgSTAC:
-  - **Non-Docker:** add it on its own line in `adjacent-servers/titiler-pgstac/.env` and restart MMGIS, which starts the adjacent servers. The example file has no newline at the end, so appending with `echo ... >>` joins it to the `TILEMATRIXSET_DIRECTORY` line and breaks both settings.
-  - **Docker:** add it under `environment:` of the `titiler-pgstac` service in `docker-compose.yml`, then run `docker compose up -d titiler-pgstac`.
+- TiTiler-pgSTAC returns `500` with the same message for every tile. Set [`PROJ_IGNORE_CELESTIAL_BODY=YES`](/MMGIS/setup/envs/#proj_ignore_celestial_body) in `.env`. It is off by default.
+  - **Non-Docker:** restart MMGIS, which starts the adjacent servers with that setting.
+  - **Docker:** the sample compose files pass it to the `titiler` and `titiler-pgstac` services; run `docker compose up -d titiler titiler-pgstac`.
 
 The item's `href` must be a path TiTiler-pgSTAC can open, so rewrite the path when ingesting. The collection must already exist.
 

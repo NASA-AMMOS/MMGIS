@@ -27,7 +27,7 @@ Set the body's equatorial (`major`) and polar (`minor`) radii in meters under [C
 Under [Configure → Tabs](/MMGIS/configure/tabs/) (**Coordinates** tab), define any custom projection:
 
 1. **EPSG:** Enter the projection code (e.g., `IAU_2015:30135` or a custom code like `MOON_SOUTH_POLE`).
-2. **Proj4 String:** Provide the full PROJ4 definition used by the 2D Map. Configure does not validate it; an empty or invalid string leaves the mission stuck on its loading splash. Check it first with `gdalsrsinfo "<string>"`.
+2. **Proj4 String:** Provide the full PROJ4 definition used by the 2D Map. Configure will not save an empty string, and a string the map cannot parse stops the mission on its loading screen with a message. Check it first with `gdalsrsinfo "<string>"`.
    - Example Lunar South Pole Polar Stereographic:
      ```text
      +proj=stere +lat_0=-90 +lon_0=0 +k=1 +x_0=0 +y_0=0 +R=1737400 +units=m +no_defs
@@ -58,7 +58,7 @@ When running with [TiTiler](/MMGIS/adjacent-servers/titiler/) (`WITH_TITILER=tru
 2. Select a planetary `TileMatrixSet` (for example, `MarsGeographicSphere` or `VenusWebMercatorSphere`) and click **Load from TileMatrixSet** to auto-fill the EPSG code, PROJ4 string, bounds, origin, resolutions, and planetary radii.
 3. On any **COG** or **STAC** [Tile Layer](/MMGIS/configure/layers/tile/), select the matching `TileMatrixSet` so dynamic tiles and mosaics render natively in your mission's planetary projection (external CORS-enabled STAC collections are supported as well).
 
-Presets have fixed coverage, and polar presets use a false easting/northing. Read [Dynamic COG & STAC in Planetary Projections](/MMGIS/data-processing/planetary-tilematrixsets/) before choosing one, and verify the fields that **Load from TileMatrixSet** populates. The button also overwrites both radii on the Home tab with the preset's sphere radius and replaces the EPSG Code with `PLANETARY:<preset>`.
+Presets have fixed coverage, and polar presets use a false easting/northing. Read [Dynamic COG & STAC in Planetary Projections](/MMGIS/data-processing/planetary-tilematrixsets/) before choosing one. **Load from TileMatrixSet** also overwrites both radii on the Home tab with the preset's sphere radius and replaces the EPSG Code with `PLANETARY:<preset>`.
 
 ## Coordinate Readouts & Secondary Systems
 

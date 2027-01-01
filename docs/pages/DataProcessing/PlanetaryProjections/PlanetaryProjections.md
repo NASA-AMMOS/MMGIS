@@ -39,7 +39,7 @@ gdalsrsinfo -o proj4 "+proj=stere +lat_0=-90 +lon_0=0 +k=1 +x_0=0 +y_0=0 +R=1737
 
 Use the same body radius here as the mission radii on the **Home** tab. The PROJ string controls where data is drawn; the mission radii are used for the scale bar and for distances and areas in the tools.
 
-An invalid or empty PROJ string is accepted by Configure, but the mission then never gets past the loading splash, so always run this check first.
+Configure refuses to save an empty Proj4 String, and a mission whose string cannot be parsed stops on its loading screen with a message saying so. Running this check first avoids both.
 
 MMGIS does no latitude conversion. With a spherical string (`+R=`), vector latitudes must be planetocentric. Small differences in the string (`+lat_ts`, `+k`, an ellipsoid instead of a sphere, `+lon_0`) shift data by kilometers, so copy the string from the source data's own CRS where you can.
 
@@ -89,7 +89,7 @@ gdalinfo hillshade_spole.tif
 That gives `--extentworld -900000,900000,900000,-900000,4000`.
 
 :::caution
-The script's own `--help` text lists the order as `minx,maxx,miny,maxy,pixelsize`. That is wrong; following it fails with `ZeroDivisionError`. The order above is what the script reads. The script also does not check the raster's CRS against the extent: a raster with no CRS, or one in degrees, tiles without any warning and then shows blank in MMGIS. Confirm the CRS with `gdalinfo` before tiling.
+The order is upper-left then lower-right, not `minx,maxx,miny,maxy`. The script exits with a message if the value count, the order, or the pixel size is wrong. It only warns, and still tiles, when the raster is in degrees or lies entirely outside the extent, and it cannot detect a raster with no CRS at all. Confirm the CRS with `gdalinfo` before tiling.
 :::
 
 The extent does not have to be square. A non-square extent works as long as the Coordinates tab values come from that tileset's `tilemapresource.xml`.
