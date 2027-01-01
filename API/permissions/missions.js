@@ -108,6 +108,7 @@ async function removeMission(name) {
   if (!uuid) return;
   await RoleBinding.destroy({ where: { mission_uuid: uuid } });
   await AuthMission.destroy({ where: { uuid } });
+  await require("./dataAccess").pruneDeletedMission(uuid);
   clear();
   require("./principal").invalidate();
 }

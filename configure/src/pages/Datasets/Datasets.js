@@ -44,6 +44,9 @@ import NewDatasetModal from "./Modals/NewDatasetModal/NewDatasetModal";
 import LayersUsedByModal from "./Modals/LayersUsedByModal/LayersUsedByModal";
 import UpdateDatasetModal from "./Modals/UpdateDatasetModal/UpdateDatasetModal";
 import DeleteDatasetModal from "./Modals/DeleteDatasetModal/DeleteDatasetModal";
+import DataMissionAccessModal, {
+  MissionAccessChips,
+} from "../../components/DataMissionAccessModal/DataMissionAccessModal";
 
 function descendingComparator(a, b, orderBy) {
   if (b[orderBy] < a[orderBy]) {
@@ -215,6 +218,10 @@ const headCells = [
   {
     id: "updated",
     label: "Last Updated",
+  },
+  {
+    id: "missions",
+    label: "Missions",
   },
   {
     id: "actions",
@@ -464,6 +471,23 @@ export default function Datasets() {
                           : row.updated}
                       </TableCell>
                       <TableCell align="right">
+                        <Tooltip title="Edit mission access" placement="top" arrow>
+                          <span>
+                            <MissionAccessChips
+                              row={row}
+                              onClick={() =>
+                                dispatch(
+                                  setModal({
+                                    name: "datasetMissionAccess",
+                                    entry: row,
+                                  }),
+                                )
+                              }
+                            />
+                          </span>
+                        </Tooltip>
+                      </TableCell>
+                      <TableCell align="right">
                         <div className={c.actions}>
                           <Tooltip title={"Used By"} placement="top" arrow>
                             <IconButton
@@ -545,41 +569,63 @@ export default function Datasets() {
                             </IconButton>
                           </Tooltip>
                             */}
-                          <Tooltip title={"Update"} placement="top" arrow>
-                            <IconButton
-                              className={c.updateIcon}
-                              title="Update"
-                              aria-label="update"
-                              onClick={() => {
-                                dispatch(
-                                  setModal({
-                                    name: "updateDataset",
-                                    dataset: row,
-                                  }),
-                                );
-                              }}
-                            >
-                              <UploadIcon fontSize="small" />
-                            </IconButton>
+                          <Tooltip
+                            title={
+                              row.can_write === false
+                                ? "Shared with missions outside your Data Admin scope"
+                                : "Update"
+                            }
+                            placement="top"
+                            arrow
+                          >
+                            <span>
+                              <IconButton
+                                className={c.updateIcon}
+                                title="Update"
+                                aria-label="update"
+                                disabled={row.can_write === false}
+                                onClick={() => {
+                                  dispatch(
+                                    setModal({
+                                      name: "updateDataset",
+                                      dataset: row,
+                                    }),
+                                  );
+                                }}
+                              >
+                                <UploadIcon fontSize="small" />
+                              </IconButton>
+                            </span>
                           </Tooltip>
                           <Divider orientation="vertical" flexItem />
 
-                          <Tooltip title={"Delete"} placement="top" arrow>
-                            <IconButton
-                              className={c.deleteIcon}
-                              title="Delete"
-                              aria-label="delete"
-                              onClick={() => {
-                                dispatch(
-                                  setModal({
-                                    name: "deleteDataset",
-                                    dataset: row,
-                                  }),
-                                );
-                              }}
-                            >
-                              <DeleteForeverIcon fontSize="small" />
-                            </IconButton>
+                          <Tooltip
+                            title={
+                              row.can_write === false
+                                ? "Shared with missions outside your Data Admin scope"
+                                : "Delete"
+                            }
+                            placement="top"
+                            arrow
+                          >
+                            <span>
+                              <IconButton
+                                className={c.deleteIcon}
+                                title="Delete"
+                                aria-label="delete"
+                                disabled={row.can_write === false}
+                                onClick={() => {
+                                  dispatch(
+                                    setModal({
+                                      name: "deleteDataset",
+                                      dataset: row,
+                                    }),
+                                  );
+                                }}
+                              >
+                                <DeleteForeverIcon fontSize="small" />
+                              </IconButton>
+                            </span>
                           </Tooltip>
                         </div>
                       </TableCell>
@@ -614,6 +660,13 @@ export default function Datasets() {
       <LayersUsedByModal />
       <UpdateDatasetModal queryDatasets={queryDatasets} />
       <DeleteDatasetModal queryDatasets={queryDatasets} />
+      <DataMissionAccessModal
+        modalName="datasetMissionAccess"
+        callName="datasets_missions"
+        kindLabel="dataset"
+        writeCap="data.datasets.write"
+        onSaved={queryDatasets}
+      />
     </>
   );
 }

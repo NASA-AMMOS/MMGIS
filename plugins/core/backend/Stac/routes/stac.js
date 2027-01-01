@@ -5,6 +5,10 @@
 const express = require("express");
 const router = express.Router();
 const { authorize, resolvers, missionNamesWith } = require("../../../../../API/permissions/authorize");
+const { sameOriginOnly } = require("../../../../../API/connections/routes");
+router.use((req, res, next) =>
+  req.method !== "GET" && req.method !== "HEAD" ? sameOriginOnly(req, res, next) : next(),
+);
 const { defineRoute } = require("../../../../../API/routeBuilder");
 
 function filterOccurrences(occurrences, mcpPolicy, cfg) {
@@ -515,6 +519,19 @@ function requireTitilerPgstacEnabled(req, res, next) {
   next();
 }
 
+function extractTitilerMissionArg(args) {
+  if (!args || typeof args.url !== "string" || !args.url.trim()) return null;
+  const info = validateTitilerUrl.classifyUrl(args.url);
+  if (!info) return "__unknown_mission__";
+  if (info.kind === "remote") return null;
+  if (info.kind !== "local" || !info.path) return "__unknown_mission__";
+  const normalized = info.path.replace(/\\/g, "/");
+  const idx = normalized.indexOf("/Missions/");
+  const rel = idx >= 0 ? normalized.slice(idx + "/Missions/".length) : "";
+  const seg = rel.split("/").filter(Boolean)[0];
+  return seg || "__unknown_mission__";
+}
+
 // Read-only TiTiler COG endpoints (gated on WITH_TITILER=true)
 defineRoute(router, {
   method: "get",
@@ -528,6 +545,7 @@ defineRoute(router, {
       description:
         "Inspect metadata for a Cloud Optimized GeoTIFF (COG) via MMGIS's adjacent TiTiler server (bounds, zoom range, band descriptions, dtype, nodata, dimensions). Read-only; requires WITH_TITILER=true and respects TITILER_ALLOWED_URL_PATTERNS.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler (must match TITILER_ALLOWED_URL_PATTERNS when configured)"),
       }),
@@ -564,6 +582,7 @@ defineRoute(router, {
       description:
         "Compute per-band statistics and histograms for a COG via MMGIS's adjacent TiTiler server (min, max, mean, std, percentiles, valid_percent, histogram). Read-only; requires WITH_TITILER=true.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler"),
         bidx: z.array(z.number().int().min(1)).optional().describe("Optional 1-based band indexes (e.g. [1, 2, 3])"),
@@ -606,6 +625,7 @@ defineRoute(router, {
       description:
         "Sample pixel values at a single [lon, lat] coordinate from a COG via MMGIS's adjacent TiTiler server. Read-only; requires WITH_TITILER=true.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler"),
         lon: z.number().describe("Longitude (or X in coord_crs)"),
@@ -655,6 +675,7 @@ defineRoute(router, {
       description:
         "Fetch TileJSON metadata (tile URL template, bounds, minzoom, maxzoom, center) for a COG via MMGIS's adjacent TiTiler server. Supports WebMercatorQuad and Planetcantile planetary TileMatrixSet IDs. Read-only; requires WITH_TITILER=true.",
       mutating: false,
+      missionArg: extractTitilerMissionArg,
       inputSchema: (z) => ({
         url: z.string().min(1).describe("COG URL accessible to TiTiler"),
         tileMatrixSetId: z.string().min(1).optional().describe("TileMatrixSet ID (default 'WebMercatorQuad')"),
@@ -882,50 +903,70 @@ defineRoute(router, {
 });
 
 // Export collection with all items
-router.get("/collections/:collection/export", authorize("data.stac.read"), async function (req, res, next) {
-  const { collection } = req.params;
-
-  const stacUrl = `http://${
-    process.env.IS_DOCKER === "true" ? "stac-fastapi" : "localhost"
-  }:${process.env.STAC_PORT || 8881}`;
-
-  try {
-    // Fetch collection metadata
-    const collectionResponse = await fetch(
-      `${stacUrl}/collections/${collection}`,
-      {
-        method: "GET",
-        headers: { "content-type": "application/json" },
-      }
-    );
-
-    if (!collectionResponse.ok) {
-      throw new Error("Collection not found");
-    }
-
-    const collectionData = await collectionResponse.json();
-
-    // Fetch all items with pagination
-    let allItems = [];
-    let nextUrl = `${stacUrl}/collections/${collection}/items?limit=10000`;
-
-    while (nextUrl) {
-      const itemsResponse = await fetch(nextUrl, {
-        method: "GET",
-        headers: { "content-type": "application/json" },
+router.get(
+  "/collections/:collection/export",
+  authorize("data.stac.read"),
+  requireStacEnabled,
+  async function (req, res, next) {
+    const { collection } = req.params;
+    if (!isValidStacId(collection)) {
+      return res.status(400).send({
+        status: "failure",
+        message: "Invalid collection identifier.",
       });
+    }
 
-      if (!itemsResponse.ok) {
-        throw new Error("Failed to fetch items");
+    const stacUrl = `http://${
+      process.env.IS_DOCKER === "true" ? "stac-fastapi" : "localhost"
+    }:${process.env.STAC_PORT || 8881}`;
+    const stacOrigin = new URL(stacUrl).origin;
+    const encodedCollection = encodeURIComponent(collection);
+
+    try {
+      // Fetch collection metadata
+      const collectionResponse = await fetch(
+        `${stacUrl}/collections/${encodedCollection}`,
+        {
+          method: "GET",
+          headers: { "content-type": "application/json" },
+        }
+      );
+
+      if (!collectionResponse.ok) {
+        throw new Error("Collection not found");
       }
 
-      const itemsData = await itemsResponse.json();
-      allItems = allItems.concat(itemsData.features || []);
+      const collectionData = await collectionResponse.json();
 
-      // Check for next page link
-      const nextLink = itemsData.links?.find((link) => link.rel === "next");
-      nextUrl = nextLink ? nextLink.href : null;
-    }
+      // Fetch all items with pagination
+      let allItems = [];
+      let nextUrl = `${stacUrl}/collections/${encodedCollection}/items?limit=10000`;
+
+      while (nextUrl) {
+        const itemsResponse = await fetch(nextUrl, {
+          method: "GET",
+          headers: { "content-type": "application/json" },
+        });
+
+        if (!itemsResponse.ok) {
+          throw new Error("Failed to fetch items");
+        }
+
+        const itemsData = await itemsResponse.json();
+        allItems = allItems.concat(itemsData.features || []);
+
+        // Check for next page link and ensure it stays on the internal STAC origin
+        const nextLink = itemsData.links?.find((link) => link.rel === "next");
+        if (nextLink && typeof nextLink.href === "string") {
+          const resolved = new URL(nextLink.href, stacUrl);
+          if (resolved.origin !== stacOrigin) {
+            throw new Error("Disallowed pagination URL");
+          }
+          nextUrl = resolved.toString();
+        } else {
+          nextUrl = null;
+        }
+      }
 
     // Combine into export format
     const exportData = {

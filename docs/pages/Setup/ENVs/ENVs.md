@@ -12,6 +12,10 @@ Environment variables are configured in `MMGIS/.env` (copy from `MMGIS/sample.en
 MMGIS refuses to start while the legacy `AUTH` variable is set. Use `SITE_ACCESS` and `AUTH_PROVIDERS` instead — see [Migrating to v5.5](/MMGIS/migration/auth-access/).
 :::
 
+:::caution[Mission-Scoped `/Missions` Access & Shared Data Directory]
+Static files, compute routes (`/api/utils/*`, `/api/sightline/*`), and local TiTiler paths under `/Missions/<Mission>/` enforce per-mission `mission.view` permissions by default. Place files shared across multiple missions in `Missions/shared/` (readable by any signed-in user, or by guests who can view at least one mission). For legacy deployments where multiple missions point into another mission's directory and moving data is impractical, set `BYPASS_MISSION_ACCESS_RESTRICTIONS=true` (defaults to `false`).
+:::
+
 ## Required Variables
 
 Core variables that must be set in `.env` before starting MMGIS.
@@ -98,6 +102,14 @@ HTTP/HTTPS binding, URL prefixes, cookies, CORS, and Content Security Policy set
 | `ROOT_PATH` | string | `""` | Set MMGIS to be deployed under a subpath. For example if serving at the subpath 'https://{domain}/path/where/I/serve/mmgis' is desired, set `ROOT_PATH=/path/where/I/serve/mmgis`. Should always begin with a `/`. If no subpath, leave blank. |
 | `EXTERNAL_ROOT_PATH` | string | `""` | Tell MMGIS that it's already deployed under a subpath. For example if already proxying to the subpath 'https://{domain}/path/where/I/serve/mmgis' is desired, set `EXTERNAL_ROOT_PATH=/path/where/I/serve/mmgis`. This differs from ROOT_PATH in that MMGIS will not place any of its endpoints under this path but will still query as if it did. Should always begin with a `/`. If `ROOT_PATH` is also set, requests will use `EXTERNAL_ROOT_PATH` + `ROOT_PATH`. If no external subpath, leave blank. |
 | `WEBSOCKET_ROOT_PATH` | string | `""` | Overrides ROOT_PATH's use when the client connects via websocket. Websocket url: `${ws_protocol}://${window.location.host}${WEBSOCKET_ROOT_PATH \|\| ROOT_PATH \|\| ''}/` |
+| `MMGIS_BIND_HOST` | string | `0.0.0.0` | Host bind address for Docker Compose port `8888`. Set to `127.0.0.1` when fronting MMGIS with `--profile nginx` so port `8888` is not directly reachable externally |
+| `MMGIS_UPSTREAM_SCHEME` | string | `http` | Upstream protocol used by the optional Nginx Compose profile (`http` or `https` when MMGIS runs with `HTTPS=true`) |
+| `NGINX_SSL_CERT` | string | `server.crt` | Certificate filename inside `./ssl` used by `nginx/https.conf.template` when Nginx terminates TLS |
+| `NGINX_SSL_KEY` | string | `server.key` | Private key filename inside `./ssl` used by `nginx/https.conf.template` when Nginx terminates TLS |
+| `NGINX_AUTH_SECRET` | string | `""` | Optional shared secret forwarded in `X-MMGIS-Internal-Auth` by Nginx `/_mmgis_auth` subrequests and verified by `/_internal/nginx-auth` |
+| `MAX_COMPUTE_CONCURRENCY` | integer | `max(1, CPUs - 1)` | Maximum simultaneous Python/GDAL/SPICE subprocesses allowed by MMGIS's compute queue |
+| `MAX_COMPUTE_QUEUE` | integer | `32` | Maximum waiting requests queued behind `MAX_COMPUTE_CONCURRENCY` before returning HTTP `503` with `Retry-After: 5` |
+| `COMPUTE_TIMEOUT_MS` | integer | `180000` (3 min) | Per-job subprocess timeout in milliseconds for compute-queued Python/GDAL/SPICE tools |
 
 ### `CORS_ORIGINS`
 
@@ -137,6 +149,7 @@ Shared authentication behavior, local sign-up, and service connection callbacks.
 | `SETUP_CODE` | string | `null` | While the site has no SuperAdmin, creating the first (SuperAdmin) account on `/configure` requires a one-time setup code. If unset, the server generates a random code on each start and prints it in its log (not in the log files); the code works once. Set this to choose the code yourself, for scripted installs or several replicas behind one URL. It has no effect once a SuperAdmin exists, so accounts created earlier by a login provider such as LDAP don't close setup |
 | `CONNECTIONS_CALLBACK_BASE_URL` | string | from the request | Public URL of this site, including any `ROOT_PATH`, used to build the address an outside service sends people back to after they connect it (`<url>/api/connections/<id>/callback`). Set it whenever MMGIS runs behind a reverse proxy that changes the host, port or protocol; without it MMGIS uses the request's `X-Forwarded-Host` or `Host`, which a client can spoof. It must be a full `http(s)://` URL ending with `ROOT_PATH`; MMGIS warns at startup otherwise. See [Connections](/MMGIS/contributing/connections) |
 | `LEADS` | string[] | `[]` | For local accounts, this is a list of usernames to be treated as leads (users with elevated permissions) |
+| `BYPASS_MISSION_ACCESS_RESTRICTIONS` | boolean | `false` | When `true`, skips per-mission `mission.view` checks on `/Missions` static files, compute routes (`/api/utils/*`, `/api/sightline/*`), and local TiTiler paths for legacy deployments where multiple missions share another mission's folder. Prefer placing shared data in `Missions/shared/`. Does not bypass `SITE_ACCESS=required` or dataset/geodataset mission restrictions. Any value other than `true` or `false` stops startup |
 | `SKIP_CLIENT_INITIAL_LOGIN` | boolean | `false` | If true, MMGIS will not auto-login returning users. This can be useful when login is managed someplace else. The initial login process can be manually triggered with `mmgisAPI.initialLogin()` |
 
 ## Authentication — Proxy Provider

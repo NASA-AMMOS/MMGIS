@@ -70,6 +70,19 @@ This repo contains a `/docker-compose.sample.yml` file that defines a service fo
 
 Run: `docker-compose up -d`
 
+### Optional Nginx Caching & TLS Reverse Proxy
+
+`docker-compose.sample.yml` includes an opt-in `nginx` profile that caches `/Missions`, `/titiler`, `/titilerpgstac`, `/build`, and `/configure/build` responses while enforcing full MMGIS authentication and per-mission RBAC via `auth_request` (`/_internal/nginx-auth`). MMGIS continues to work standalone (with or without `HTTPS=true`) when this profile is not enabled.
+
+```bash
+docker compose --profile nginx up -d
+```
+
+- **Restrict direct port access:** Set `MMGIS_BIND_HOST=127.0.0.1` and `TRUST_PROXY=1` in `.env` so clients connect through Nginx instead of port `8888` directly.
+- **HTTPS with shared `./ssl` certs:** Uncomment port `443`, `nginx/https.conf.template`, and `./ssl:/etc/nginx/ssl:ro` on the `nginx` service in `docker-compose.yml`. Both MMGIS and Nginx accept standard PEM cert (`fullchain.pem` / `server.crt`) and key files from `./ssl`:
+  - *Nginx TLS termination (recommended):* Leave `HTTPS` unset on MMGIS and keep `MMGIS_UPSTREAM_SCHEME=http`. Nginx terminates TLS on `:443` and forwards `X-Forwarded-Proto: https` so `MMGISSession` cookies are issued with `Secure`.
+  - *End-to-end HTTPS:* Set `HTTPS=true` on MMGIS and `MMGIS_UPSTREAM_SCHEME=https` on Nginx (both can reference the same `./ssl` cert/key; ensure uid `10001` can read the key).
+
 ### First Time UI Setup
 
 1. Setup the admin account:

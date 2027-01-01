@@ -34,6 +34,155 @@ test.describe('GeoDatasets /api/geodatasets/times endpoint', () => {
         // A feature counts in every bin it overlaps; nameProp falls back to the default names
         expect(fnBody).toContain('binning: "overlap"')
         expect(fnBody).toContain('COALESCE(${nameAcc.text}, ${nameExpr})')
+        expect(fnBody).toContain('dataAccess.canReadData(')
+    })
+
+    test('enforces per-geodataset mission-scoped read access on /times and /times/:layer', async () => {
+        const geodatasetsRouter = require('../../plugins/core/backend/Geodatasets/routes/geodatasets')
+        const geodatasetsModel = require('../../plugins/core/backend/Geodatasets/models/geodatasets')
+        const { sequelize } = require('../../API/connection')
+
+        const M_ALPHA = '11111111-1111-4111-8111-111111111111'
+        const M_BRAVO = '22222222-2222-4222-8222-222222222222'
+
+        const origFindOne = geodatasetsModel.Geodatasets.findOne
+        const origQuery = sequelize.query
+        let queryCalls = 0
+
+        const makeRes = () => {
+            const out = { statusCode: 200, body: null }
+            out.status = (code) => {
+                out.statusCode = code
+                return out
+            }
+            out.send = (payload) => {
+                out.body = payload
+                return out
+            }
+            return out
+        }
+
+        const makeReq = (principal, query = {}) => ({
+            principal,
+            query: {
+                layer: 'scoped_layer',
+                starttime: '2024-01-01T00:00:00Z',
+                endtime: '2024-01-02T00:00:00Z',
+                ...query,
+            },
+        })
+
+        try {
+            sequelize.query = async () => {
+                queryCalls++
+                return [[], null]
+            }
+
+            // 1. Viewer of Alpha cannot read Bravo-scoped geodataset (403, no table query)
+            geodatasetsModel.Geodatasets.findOne = async () => ({
+                dataValues: {
+                    name: 'scoped_layer',
+                    table: 'g1_geodatasets',
+                    missions: [M_BRAVO],
+                    feature_id_field: null,
+                },
+            })
+            const alphaViewer = {
+                kind: 'user',
+                id: 1,
+                username: 'alice',
+                authenticated: true,
+                bindings: [{ role: 'viewer', scope: `mission:${M_ALPHA}` }],
+            }
+            const resDenied = makeRes()
+            await geodatasetsRouter.getTimes(
+                makeReq(alphaViewer),
+                resDenied,
+                { layer: 'scoped_layer' }
+            )
+            expect(resDenied.statusCode).toBe(403)
+            expect(resDenied.body).toEqual({
+                status: 'failure',
+                message: 'Unauthorized',
+            })
+            expect(queryCalls).toBe(0)
+
+            // 2. Viewer of Alpha can read Alpha-scoped geodataset (200, queries table)
+            geodatasetsModel.Geodatasets.findOne = async () => ({
+                dataValues: {
+                    name: 'scoped_layer',
+                    table: 'g1_geodatasets',
+                    missions: [M_ALPHA],
+                    feature_id_field: null,
+                },
+            })
+            const resAllowed = makeRes()
+            await geodatasetsRouter.getTimes(makeReq(alphaViewer), resAllowed)
+            expect(resAllowed.statusCode).toBe(200)
+            expect(resAllowed.body.status).toBe('success')
+            expect(queryCalls).toBe(1)
+
+            // 3. Admin-only geodataset (missions: []) denies mission viewer, allows global data_admin
+            geodatasetsModel.Geodatasets.findOne = async () => ({
+                dataValues: {
+                    name: 'admin_layer',
+                    table: 'g2_geodatasets',
+                    missions: [],
+                    feature_id_field: null,
+                },
+            })
+            const resAdminDenied = makeRes()
+            await geodatasetsRouter.getTimes(
+                makeReq(alphaViewer),
+                resAdminDenied,
+                { layer: 'admin_layer' }
+            )
+            expect(resAdminDenied.statusCode).toBe(403)
+            expect(queryCalls).toBe(1)
+
+            const globalAdmin = {
+                kind: 'user',
+                id: 2,
+                username: 'admin',
+                authenticated: true,
+                bindings: [{ role: 'data_admin', scope: 'global' }],
+            }
+            const resAdminAllowed = makeRes()
+            await geodatasetsRouter.getTimes(
+                makeReq(globalAdmin),
+                resAdminAllowed,
+                { layer: 'admin_layer' }
+            )
+            expect(resAdminAllowed.statusCode).toBe(200)
+            expect(resAdminAllowed.body.status).toBe('success')
+            expect(queryCalls).toBe(2)
+
+            // 4. Shared (missions: null) geodataset denies anonymous guest with no missions
+            geodatasetsModel.Geodatasets.findOne = async () => ({
+                dataValues: {
+                    name: 'shared_layer',
+                    table: 'g3_geodatasets',
+                    missions: null,
+                    feature_id_field: null,
+                },
+            })
+            const anonNoMissions = {
+                kind: 'anonymous',
+                authenticated: false,
+                guestsAllowed: true,
+                bindings: [],
+            }
+            const resAnonDenied = makeRes()
+            await geodatasetsRouter.getTimes(
+                makeReq(anonNoMissions),
+                resAnonDenied
+            )
+            expect(resAnonDenied.statusCode).toBe(403)
+            expect(queryCalls).toBe(2)
+        } finally {
+            geodatasetsModel.Geodatasets.findOne = origFindOne
+            sequelize.query = origQuery
+        }
     })
 })
 
