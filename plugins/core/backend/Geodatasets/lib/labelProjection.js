@@ -28,4 +28,21 @@ function labelProjection(source, options) {
   };
 }
 
-module.exports = { labelProjection, sourceFromQuery };
+// A selected JSON object already includes its descendants. Rebuilding a
+// child under a null parent would both change its shape and fail the lookup.
+function projectionRoots(source) {
+  const keys = new Set(source);
+  return [...keys].filter((key) => {
+    for (let dot = key.indexOf("."); dot !== -1; dot = key.indexOf(".", dot + 1)) {
+      if (keys.has(key.slice(0, dot))) return false;
+    }
+    return true;
+  });
+}
+
+function setRowMetadata(properties, row) {
+  properties._ = { ...properties._, idx: row.id };
+  if (row.label_values != null) properties._.labelValues = row.label_values;
+}
+
+module.exports = { labelProjection, sourceFromQuery, projectionRoots, setRowMetadata };

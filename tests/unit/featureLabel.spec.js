@@ -22,7 +22,7 @@ test('only own properties can supply a label', () => {
     expect(featureLabelKey(properties, 'label')).toBe('label')
 })
 
-const { labelProjection, sourceFromQuery } = require('../../plugins/core/backend/Geodatasets/lib/labelProjection')
+const { labelProjection, sourceFromQuery, projectionRoots, setRowMetadata } = require('../../plugins/core/backend/Geodatasets/lib/labelProjection')
 
 test('overlapping features use the ID of their own layer', () => {
     const data = {
@@ -94,4 +94,25 @@ test('literal label values take precedence over database IDs for display only', 
         expect(featureLabelValue(props, key)).toBe('Site A')
         expect(props[key]).toBe(12)
     }
+})
+
+test('generated row IDs survive click-loaded feature and dataset links', () => {
+    const body = { _source: ['feature_id'] }
+    requestLabelKeys(body, { useKeyAsId: '_.idx', datasetLinks: [{ prop: '_.idx' }] })
+    expect(body._source).toEqual(['feature_id'])
+    const props = { _: { idx: null, other: 1 } }
+    setRowMetadata(props, { id: 42 })
+    expect(props._).toEqual({ idx: 42, other: 1 })
+})
+
+test('selecting a join parent preserves null and object values in either order', () => {
+    for (const paths of [['site', 'site.id'], ['site.id', 'site']]) {
+        expect(projectionRoots(paths)).toEqual(['site'])
+        for (const site of [null, { id: 4 }]) {
+            const props = { site }
+            setRowMetadata(props, { id: 1 })
+            expect(props.site).toBe(site)
+        }
+    }
+    expect(projectionRoots(['a.b.c', 'a.b', 'a.bc'])).toEqual(['a.b', 'a.bc'])
 })

@@ -43,7 +43,7 @@ const {
   readFieldStatsScan,
   withAverages,
 } = require("../lib/stats");
-const { labelProjection, sourceFromQuery } = require("../lib/labelProjection");
+const { labelProjection, sourceFromQuery, projectionRoots, setRowMetadata } = require("../lib/labelProjection");
 
 // Bounds for `in` filter values (`$`-separated list)
 const MAX_IN_VALUES = 500;
@@ -170,6 +170,7 @@ function get(reqtype, req, res, next, options) {
       if (result) {
         let table = result.dataValues.table;
         if (type === "geojson") {
+          if (Array.isArray(_source)) _source = projectionRoots(_source);
           const labels = labelProjection(
             _source,
             reqtype === "post" ? req.body : req.query
@@ -574,18 +575,6 @@ function get(reqtype, req, res, next, options) {
               let geojson = { type: "FeatureCollection", features: [] };
               for (let i = 0; i < results.length; i++) {
                 let properties = results[i].properties;
-                properties._ = properties._ || {};
-                properties._.idx = results[i].id;
-                if (results[i].label_values != null)
-                  properties._.labelValues = results[i].label_values;
-                if (stats != null) {
-                  const rowStats = readRowStats(results[i], stats);
-                  if (rowStats != null) properties._.stats = rowStats;
-                }
-                if (results[i].start_time != null)
-                  properties._.start_time = results[i].start_time;
-                if (results[i].end_time != null)
-                  properties._.end_time = results[i].end_time;
                 let feature = {};
                 feature.type = "Feature";
                 feature.properties = properties;
@@ -606,6 +595,15 @@ function get(reqtype, req, res, next, options) {
                     }
                   });
                 }
+                setRowMetadata(properties, results[i]);
+                if (stats != null) {
+                  const rowStats = readRowStats(results[i], stats);
+                  if (rowStats != null) properties._.stats = rowStats;
+                }
+                if (results[i].start_time != null)
+                  properties._.start_time = results[i].start_time;
+                if (results[i].end_time != null)
+                  properties._.end_time = results[i].end_time;
                 feature.geometry = JSON.parse(results[i].st_asgeojson);
                 geojson.features.push(feature);
               }

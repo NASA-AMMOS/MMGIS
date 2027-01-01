@@ -26,7 +26,7 @@ export function requestLabelKeys(body, variables) {
     // ordinary properties even before the click loads the full feature.
     const links = Array.isArray(variables?.datasetLinks) ? variables.datasetLinks : []
     for (const key of [variables?.useKeyAsId, ...links.map((link) => link?.prop)]) {
-        if (typeof key === 'string' && key && !body._source.includes(key)) body._source.push(key)
+        if (typeof key === 'string' && key && key !== '_.idx' && !body._source.includes(key)) body._source.push(key)
     }
     for (const option of ['useKeyAsID', 'useKeyAsDisplay']) {
         const key = variables?.[option]
