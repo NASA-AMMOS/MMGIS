@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react'
 import flat from 'flat'
+import { safeLinkUrl } from '../../../../services/Sanitize'
 import {
     Checkbox,
     IconButton,
@@ -25,7 +26,8 @@ const GEOMETRY_ICONS = {
 const set = (key) => (value) => useFeatureBarStore.setState({ [key]: value })
 
 function openLink(link) {
-    window.open(link.href, link.target || '_blank')
+    const url = safeLinkUrl(link.href)
+    if (url) window.open(url, link.target || '_blank')
 }
 
 function sortFields(features) {
