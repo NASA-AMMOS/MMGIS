@@ -10,6 +10,27 @@ import { validGeoJSON, colorTestCases } from '../fixtures/geojson-samples.js';
 
 test.describe('Formulae_ - Migrated Tests', () => {
 
+  test.describe('getGeographicProjString', () => {
+    test('keeps the body of a projected string and drops projection terms', () => {
+      expect(
+        F_.getGeographicProjString(
+          '+proj=stere +lat_0=-90 +lon_0=0 +k=1 +x_0=200000 +y_0=200000 +a=1737400 +b=1737400 +units=m +no_defs'
+        )
+      ).toBe('+proj=longlat +a=1737400 +b=1737400 +no_defs');
+      expect(
+        F_.getGeographicProjString('+proj=stere +lat_0=-90 +R=1737400 +units=m +no_defs')
+      ).toBe('+proj=longlat +R=1737400 +no_defs');
+    });
+
+    test('falls back to the mission radii when the string names no body', () => {
+      const major = F_.radiusOfPlanetMajor;
+      const minor = F_.radiusOfPlanetMinor;
+      expect(F_.getGeographicProjString('')).toBe(
+        `+proj=longlat +a=${major} +b=${minor} +no_defs`
+      );
+    });
+  });
+
   test.describe('getBaseGeoJSON', () => {
     test('returns valid geojson', () => {
       const baseGeoJSON = F_.getBaseGeoJSON();

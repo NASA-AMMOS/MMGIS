@@ -722,8 +722,12 @@ var Files = {
                             calls.api(
                                 'proj42wkt',
                                 {
-                                    proj4: window.mmgisglobal.customCRS
-                                        .projString,
+                                    // Exported coordinates are lon/lat, so
+                                    // the .prj must be geographic too.
+                                    proj4: F_.getGeographicProjString(
+                                        window.mmgisglobal.customCRS
+                                            .projString
+                                    ),
                                 },
                                 (data) => {
                                     shpwrite
