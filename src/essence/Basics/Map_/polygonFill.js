@@ -1,8 +1,11 @@
 import chroma from 'chroma-js'
 
 // Leaflet uses the stroke color when a polygon has no explicit fill color.
-export function hasVisiblePolygonFill(options) {
+export function hasVisiblePolygonFill(options, svg = true) {
     if (!options.fill || parseFloat(options.fillOpacity) === 0) return false
+
+    // The SVG renderer replaces the fill color with the pattern.
+    if (svg && options.fillPattern) return true
 
     const color = options.fillColor || options.color
     if (typeof color !== 'string') return true
@@ -48,7 +51,7 @@ export function trackPolygonFill(layer, leaflet) {
     // Canvas has no SVG path. Use Leaflet's closed-line hit test for the rim.
     const contains = layer._containsPoint
     layer._containsPoint = function (point) {
-        if (hasVisiblePolygonFill(this.options)) return contains.call(this, point)
+        if (hasVisiblePolygonFill(this.options, false)) return contains.call(this, point)
         return !!this.options.stroke && this.options.opacity > 0 && this.options.weight > 0 &&
             leaflet.Polyline.prototype._containsPoint.call(this, point, true)
     }

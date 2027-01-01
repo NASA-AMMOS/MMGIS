@@ -1167,7 +1167,7 @@ function clearOnMapClick(event) {
                 if (!checkBounds(layer)) return false
                 const type = layer.feature?.geometry?.type?.toLowerCase()
                 if (type === 'polygon' || type === 'multipolygon') {
-                    return hasVisiblePolygonFill(layer.options || parent.options || {})
+                    return hasVisiblePolygonFill(layer.options || parent.options || {}, !!layer.getElement?.())
                 }
                 return !!parent.options?.fill
             }

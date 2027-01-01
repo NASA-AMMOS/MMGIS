@@ -25,3 +25,10 @@ test("visible fills and unresolved CSS colors preserve the selection", () => {
     expect(hasVisiblePolygonFill({ fill: true, ...style })).toBe(true);
   }
 });
+
+test("SVG patterns replace the fill color but respect fill opacity", () => {
+  const style = { fill: true, fillPattern: {}, fillColor: "transparent" };
+  expect(hasVisiblePolygonFill(style)).toBe(true);
+  expect(hasVisiblePolygonFill(style, false)).toBe(false);
+  expect(hasVisiblePolygonFill({ ...style, fillOpacity: 0 })).toBe(false);
+});
