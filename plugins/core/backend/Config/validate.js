@@ -95,6 +95,17 @@ const validateStructure = (config) => {
         "msv",
       ])
     );
+  else if (!Array.isArray(config.msv.view))
+    errs.push(err("Initial view is required.", ["msv.view"]));
+  else {
+    // Mirror Configure's required fields without rejecting zero or numeric strings.
+    const view = config.msv.view;
+    ["latitude", "longitude", "zoom level"].forEach((field, index) => {
+      if (view[index] == null || view[index] === "")
+        errs.push(err(`Initial ${field} is required.`, [`msv.view.${index}`]));
+    });
+  }
+
   if (config.layers == null)
     errs.push(err(`Configuration is missing the 'layers' object.`, ["layers"]));
   else if (!Array.isArray(config.layers))
