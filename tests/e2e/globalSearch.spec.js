@@ -223,6 +223,7 @@ test.describe('Global Feature Search', () => {
             await pg.keyboard.press('Tab')
             await pg.keyboard.press('Escape')
             await expect(pg.locator('.searchRegularPanel')).toBeHidden()
+            await expect(input).toBeFocused()
         })
 
         test('selecting a layer populates the Values column', async () => {

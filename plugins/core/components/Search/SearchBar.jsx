@@ -2167,6 +2167,7 @@ function SearchBar({ componentVars }) {
                                         onKeyDown={(event) => {
                                             if (event.key !== 'Escape') return
                                             event.stopPropagation()
+                                            inputRef.current?.focus()
                                             setPanelOpen(false)
                                             setShowSuggestions(false)
                                         }}
