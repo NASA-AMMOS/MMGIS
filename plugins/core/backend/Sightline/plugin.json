@@ -15,6 +15,15 @@
     "prefix": "/api/sightline",
     "auth": "user"
   },
+  "python": {
+    "module": "scripts/handlers.py",
+    "operations": [
+      "sightmap",
+      "sightmap_batch",
+      "visibility",
+      "horizonprofile"
+    ]
+  },
   "author": "NASA-AMMOS/MMGIS",
   "license": "Apache-2.0",
   "repository": "https://github.com/NASA-AMMOS/MMGIS"

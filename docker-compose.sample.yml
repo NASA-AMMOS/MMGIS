@@ -7,6 +7,8 @@ services:
         condition: service_healthy
         restart: true
     env_file: .env
+    environment:
+      - MMGIS_COMPUTE_SECRET=${MMGIS_COMPUTE_SECRET:-}
     ports:
       # Set MMGIS_BIND_HOST=127.0.0.1 in .env when fronting MMGIS with --profile nginx
       - "${MMGIS_BIND_HOST:-0.0.0.0}:8888:8888"
@@ -27,8 +29,8 @@ services:
     volumes:
       - ./Missions:/usr/src/app/Missions
       - ./ssl:/usr/src/app/ssl
-      # Optional: persist SPICE kernels downloaded with SPICE_SCHEDULED_KERNEL_DOWNLOAD (must be writable by the mmgis uid)
-      # - ./spice/kernels:/usr/src/app/spice/kernels
+      # Shared volume so scheduled SPICE kernel downloads are visible to mmgis-compute
+      - mmgis-spice-kernels:/usr/src/app/spice/kernels
 
   stac-fastapi:
     image: ghcr.io/stac-utils/stac-fastapi-pgstac:6.2.2
@@ -246,6 +248,39 @@ services:
     restart: unless-stopped
     volumes:
       - mmgis-db:/var/lib/postgresql
+  # Optional persistent warm Python compute server (Sightline, GDAL, SPICE, backend plugin handlers).
+  # Reuses the same MMGIS image so plugins/, micromamba, GDAL, and plugin Python deps stay in sync.
+  # Start with: docker compose --profile compute up -d (and set MMGIS_COMPUTE_URL=http://mmgis-compute:8885 in .env).
+  mmgis-compute:
+    # build: .
+    image: ghcr.io/nasa-ammos/mmgis:development
+    profiles: ["compute"]
+    command: ["python", "mmgis-compute/server.py"]
+    environment:
+      - MMGIS_COMPUTE_HOST=0.0.0.0
+      - MMGIS_COMPUTE_PORT=8885
+      - MMGIS_COMPUTE_WORKERS=${MMGIS_COMPUTE_WORKERS:-4}
+      - MMGIS_COMPUTE_MAX_QUEUE=${MMGIS_COMPUTE_MAX_QUEUE:-}
+      - MMGIS_COMPUTE_MAX_TASKS_PER_WORKER=${MMGIS_COMPUTE_MAX_TASKS_PER_WORKER:-200}
+      - MMGIS_COMPUTE_IDLE_TIMEOUT=${MMGIS_COMPUTE_IDLE_TIMEOUT:-1800}
+      - MMGIS_COMPUTE_CACHE_TTL=${MMGIS_COMPUTE_CACHE_TTL:-30}
+      - MMGIS_COMPUTE_CACHE_MAX_ENTRIES=${MMGIS_COMPUTE_CACHE_MAX_ENTRIES:-256}
+      - MMGIS_COMPUTE_VERBOSE=${MMGIS_COMPUTE_VERBOSE:-}
+      - MMGIS_COMPUTE_SECRET=${MMGIS_COMPUTE_SECRET:-}
+      - GDAL_ALLOWED_REMOTE_PREFIXES=${GDAL_ALLOWED_REMOTE_PREFIXES:-}
+    expose:
+      - "8885"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8885/health"]
+      interval: 20s
+      retries: 5
+      start_period: 10s
+      timeout: 5s
+    restart: unless-stopped
+    volumes:
+      - ./Missions:/usr/src/app/Missions:ro
+      - mmgis-spice-kernels:/usr/src/app/spice/kernels:ro
+
   # Optional caching + TLS reverse proxy. Start with: docker compose --profile nginx up -d
   # MMGIS continues to work standalone (with or without HTTPS=true) when this profile is not enabled.
   nginx:
@@ -278,3 +313,4 @@ services:
 volumes:
   mmgis-db:
   mmgis-nginx-cache:
+  mmgis-spice-kernels:

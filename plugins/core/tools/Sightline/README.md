@@ -6,6 +6,10 @@ description: "Computes and visualizes line-of-sight visibility to orbiting or ce
 
 _Computes and visualizes line-of-sight visibility to orbiting or celestial targets over terrain._
 
+:::tip[Warm Python Compute]
+Sightline automatically dispatches `sightmap`, `visibility`, and `horizonprofile` jobs to the optional `mmgis-compute` service when `MMGIS_COMPUTE_URL` is configured (see [Adjacent Servers](/MMGIS/adjacent-servers/#persistent-python-compute-service-mmgis-compute)), and falls back to local Python subprocesses otherwise.
+:::
+
 ## SPICE
 
 Site administrators are responsible for keeping SPICE kernels up-to-date in `/spice/kernels/` (see [SPICE](/MMGIS/configure/spice/) for kernel management and `spice/getKernels.js`).

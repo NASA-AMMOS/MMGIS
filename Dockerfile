@@ -193,6 +193,7 @@ COPY --from=builder /usr/src/app/examples ./examples
 COPY --from=builder /usr/src/app/private ./private
 COPY --from=builder /usr/src/app/blueprints ./blueprints
 COPY --from=builder /usr/src/app/plugins ./plugins
+COPY --from=builder /usr/src/app/mmgis-compute ./mmgis-compute
 
 RUN mkdir -p Missions ssl && \
     rm -rf API/logs && mkdir API/logs && \
