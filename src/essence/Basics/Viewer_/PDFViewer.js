@@ -37,7 +37,7 @@ const ReactPDF = (props) => {
         setPageDraft(String(pageNumber))
     }, [pageNumber])
 
-    function onDocumentLoadSuccess({ numPages }: { numPages: number }): void {
+    function onDocumentLoadSuccess({ numPages }) {
         setNumPages(numPages)
     }
 
