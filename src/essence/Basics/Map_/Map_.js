@@ -1,4 +1,4 @@
-import { hasVisiblePolygonFill } from './polygonFill'
+import { hasVisiblePolygonFill, trackPolygonFill } from './polygonFill'
 import $ from 'jquery'
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
@@ -925,6 +925,7 @@ async function makeLayer(
 //Default is onclick show full properties and onhover show 1st property
 Map_.onEachFeatureDefault = onEachFeatureDefault
 function onEachFeatureDefault(feature, layer) {
+    trackPolygonFill(layer, L)
     const pv = L_.getLayersChosenNamePropVal(feature, layer)
 
     layer['useKeyAsName'] = Object.keys(pv)[0]
