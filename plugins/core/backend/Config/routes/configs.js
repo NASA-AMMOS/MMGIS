@@ -982,7 +982,9 @@ function upsert(req, res, next, cb, info) {
         };
       }
 
-      const validation = validate(configJSON);
+      const validation = validate(configJSON, {
+        storedView: !!versionConfig || req.reuseStoredView === true,
+      });
 
       if (!validation.valid) {
         return {
@@ -2052,6 +2054,7 @@ function addLayer(req, res, next, cb, forceConfig, caller = "addLayer") {
           if (didSet) {
             upsert(
               {
+                reuseStoredView: true,
                 body: {
                   mission: req.body.mission,
                   config: config,
@@ -2377,6 +2380,7 @@ function removeLayer(req, res, next, cb) {
           if (didRemove) {
             upsert(
               {
+                reuseStoredView: true,
                 body: {
                   mission: req.body.mission,
                   config: config,

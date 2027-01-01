@@ -67,11 +67,11 @@ const defaultsTypeOf = (type, registry = layerTypeRegistry()) => {
   return CHECKED_LAYER_TYPES.includes(parent) ? parent : type;
 };
 
-const validate = (config) => {
+const validate = (config, { storedView = false } = {}) => {
   let errs = [];
 
   if (config) {
-    errs = errs.concat(validateStructure(config));
+    errs = errs.concat(validateStructure(config, storedView));
 
     if (Array.isArray(config.layers)) {
       errs = errs.concat(validateLayers(config));
@@ -86,7 +86,7 @@ const validate = (config) => {
     };
 };
 
-const validateStructure = (config) => {
+const validateStructure = (config, storedView) => {
   const errs = [];
   if (config == null) errs.push(err(`Configuration is missing.`));
   if (config.msv == null)
@@ -95,6 +95,19 @@ const validateStructure = (config) => {
         "msv",
       ])
     );
+  else if (!Array.isArray(config.msv.view))
+    errs.push(err("Initial view is required.", ["msv.view"]));
+  // Layer edits and rollbacks reuse the exact saved array. An absent zoom
+  // and an explicit zero have different meanings when returning home.
+  else if (!storedView) {
+    // Mirror Configure's required fields without rejecting zero or numeric strings.
+    const view = config.msv.view;
+    ["latitude", "longitude", "zoom level"].forEach((field, index) => {
+      if (view[index] == null || view[index] === "")
+        errs.push(err(`Initial ${field} is required.`, [`msv.view.${index}`]));
+    });
+  }
+
   if (config.layers == null)
     errs.push(err(`Configuration is missing the 'layers' object.`, ["layers"]));
   else if (!Array.isArray(config.layers))
