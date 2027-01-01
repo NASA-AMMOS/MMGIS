@@ -2043,6 +2043,7 @@ function SearchBar({ componentVars }) {
                 <input
                     ref={inputRef}
                     className="searchCompactInput"
+                    onClick={openPanel}
                     type="text"
                     placeholder={placeholder}
                     value={inputValue}
