@@ -394,7 +394,7 @@ let DataShaders = {
                                 : ''
                         }style="width: ${100 / ramp.length}%; height: 22px; ${
                             color !== 'transparent'
-                                ? `background: ${color};`
+                                ? `background: ${F_.escapeHtml(color)};`
                                 : ''
                         }"></div>`
                     )
@@ -471,6 +471,7 @@ let DataShaders = {
         },
         setLegend: function (name, shaderObj, rampIdx) {
             const cname = name.replace(/ /g, '_')
+            const cnameAttr = F_.escapeHtml(cname)
 
             let legend = []
 
@@ -482,20 +483,20 @@ let DataShaders = {
                     legend.push(
                         `<li style="display: flex; justify-content: space-between; padding: 2px 0px; height: 24px; line-height: 24px;">`,
                             isDiscrete ? [
-                                `<div class="dataShader_${cname}_colorize_legend_value_${idx}">`,
-                                    idx === 0 ? `<i class='mdi mdi-less-than mdi-12px' style="font-size: 12px; padding-right: 2px;"></i><div class="dataShader_${cname}_colorize_legend_value_min dataShader_${cname}_colorize_legend_value_${idx}_low" type="number" style="color: white;"></div>`
-                                    : idx === ramp.length - 1 ? `<i class='mdi mdi-greater-than mdi-12px' style="font-size: 12px; padding-right: 2px;"></i><div class="dataShader_${cname}_colorize_legend_value_max dataShader_${cname}_colorize_legend_value_${idx}_high" type="number" style="color: white;"></div>`
+                                `<div class="dataShader_${cnameAttr}_colorize_legend_value_${idx}">`,
+                                    idx === 0 ? `<i class='mdi mdi-less-than mdi-12px' style="font-size: 12px; padding-right: 2px;"></i><div class="dataShader_${cnameAttr}_colorize_legend_value_min dataShader_${cnameAttr}_colorize_legend_value_${idx}_low" type="number" style="color: white;"></div>`
+                                    : idx === ramp.length - 1 ? `<i class='mdi mdi-greater-than mdi-12px' style="font-size: 12px; padding-right: 2px;"></i><div class="dataShader_${cnameAttr}_colorize_legend_value_max dataShader_${cnameAttr}_colorize_legend_value_${idx}_high" type="number" style="color: white;"></div>`
                                     : [
-                                        `<div class="dataShader_${cname}_colorize_legend_value_${idx}_low" style="color: white;"></div>`,
+                                        `<div class="dataShader_${cnameAttr}_colorize_legend_value_${idx}_low" style="color: white;"></div>`,
                                         `<i class='mdi mdi-arrow-right mdi-12px' style="font-size: 12px;  padding: 0px 2px;"></i>`,
-                                        `<div class="dataShader_${cname}_colorize_legend_value_${idx}_high" style="color: white;"></div>`
+                                        `<div class="dataShader_${cnameAttr}_colorize_legend_value_${idx}_high" style="color: white;"></div>`
                                     ].join('\n'),
                                 `</div>`
                                 ].join('\n') :
-                                idx === 0 ? `<div class="dataShader_${cname}_colorize_legend_value_${idx} dataShader_${cname}_colorize_legend_value_min" type="number" style="color: white;"></div>`
-                                    : idx === ramp.length - 1 ? `<div class="dataShader_${cname}_colorize_legend_value_${idx} dataShader_${cname}_colorize_legend_value_max" type="number" style="color: white;"></div>`
-                                       : `<div class="dataShader_${cname}_colorize_legend_value_${idx}" style="color: white;"></div>`,
-                            `<div ${color === 'transparent' ? 'class="checkeredTransparent"' : ''} style="width: 24px; height: 23px; ${ color !== 'transparent' ? `background: ${color};` : ''}"></div>`,
+                                idx === 0 ? `<div class="dataShader_${cnameAttr}_colorize_legend_value_${idx} dataShader_${cnameAttr}_colorize_legend_value_min" type="number" style="color: white;"></div>`
+                                    : idx === ramp.length - 1 ? `<div class="dataShader_${cnameAttr}_colorize_legend_value_${idx} dataShader_${cnameAttr}_colorize_legend_value_max" type="number" style="color: white;"></div>`
+                                       : `<div class="dataShader_${cnameAttr}_colorize_legend_value_${idx}" style="color: white;"></div>`,
+                            `<div ${color === 'transparent' ? 'class="checkeredTransparent"' : ''} style="width: 24px; height: 23px; ${ color !== 'transparent' ? `background: ${F_.escapeHtml(color)};` : ''}"></div>`,
                         `</li>`
                     )
                 })
@@ -504,7 +505,7 @@ let DataShaders = {
             // Histogram
             // prettier-ignore
             legend.push([
-                `<div class="dataShader_${cname}_colorize_legend_histogram" style="position: absolute; right: 24px; top: 2px; width: 32px;">`,
+                `<div class="dataShader_${cnameAttr}_colorize_legend_histogram" style="position: absolute; right: 24px; top: 2px; width: 32px;">`,
                 `</div>`
             ].join('\n'))
 
@@ -615,9 +616,9 @@ let DataShaders = {
                             histoDivs.push(
                                 `<div title="${((value / total) * 100).toFixed(
                                     2
-                                )}%" style="background: ${
+                                )}%" style="background: ${F_.escapeHtml(
                                     ramp[idx]
-                                }; width: ${width}px; height: 10px; position: absolute; right: 1px; top: ${
+                                )}; width: ${width}px; height: 10px; position: absolute; right: 1px; top: ${
                                     idx * 24 + 7
                                 }px;"></div>`
                             )

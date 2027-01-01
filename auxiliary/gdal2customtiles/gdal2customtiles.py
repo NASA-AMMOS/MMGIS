@@ -64,6 +64,21 @@ Options = Any
 PLANET_RADIUS = 6378137
 
 # MMGIS
+def escape_markup(text):
+    """Escapes text for use in generated XML/HTML and inline script strings"""
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&#39;")
+        .replace("\\", "&#92;")
+        .replace("\n", " ")
+        .replace("\r", " ")
+    )
+
+
 def binary(num):
     return ''.join(bin(c).replace('0b', '').rjust(8, '0') for c in struct.pack('!f', num))
 
@@ -4204,8 +4219,7 @@ function ExtDraggableObject(src, opt_drag) {
         """
 
         args = {}
-        args["double_quote_escaped_title"] = self.options.title.replace(
-            '"', '\\"')
+        args["double_quote_escaped_title"] = escape_markup(self.options.title)
         args["xml_escaped_title"] = gdal.EscapeString(
             self.options.title, gdal.CPLES_XML
         )

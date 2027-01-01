@@ -260,35 +260,6 @@ export async function toggleLayerHelper(
     }
 }
 
-export function disableAllBut(L_, siteName, skipDisabling) {
-    if (L_.layers.data.hasOwnProperty(siteName)) {
-        let l
-        if (skipDisabling !== true) {
-            for (let i = 0; i < L_.layers.dataFlat.length; i++) {
-                l = L_.layers.dataFlat[i]
-                if (L_.layers.on[l.name] == true) {
-                    if (l.name != 'Mars Overview') L_.toggleLayer(l)
-                }
-                if (L_.layers.on['Mars Overview'] === false) {
-                    if (l.name === 'Mars Overview') L_.toggleLayer(l)
-                }
-            }
-        }
-
-        for (let n in L_._layersParent) {
-            if (L_._layersParent[n] === siteName && L_.layers.data[n]) {
-                l = L_.layers.data[n]
-                if (
-                    l.visibility === true && // initial visibility
-                    L_.layers.on[l.name] === false
-                ) {
-                    L_.toggleLayer(l)
-                }
-            }
-        }
-    }
-}
-
 // Simply if visibility was set as true in the json,
 // add the layer
 // onlyTheseLayers: ['array', 'of', 'layer', 'names']

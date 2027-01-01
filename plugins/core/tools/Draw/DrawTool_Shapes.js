@@ -354,7 +354,7 @@ var Shapes = {
                     "<div class='flexbetween'>",
                     "<div style='height: 100%; width: 7px; background: " + DrawTool.categoryStyles[file.intent].color + "'></div>",
                     "<div class='flexbetween' style='padding-left: 8px;'>",
-                        "<div class='drawToolShapeLiItemB'>" + properties.name + "</div>",
+                        "<div class='drawToolShapeLiItemB'>" + F_.escapeHtml(properties.name) + "</div>",
                     "</div>",
                     "</div>",
                     "<div class='flexbetween' style='padding-right: 5px;'>",
@@ -419,7 +419,7 @@ var Shapes = {
                 // create popup contents
                 var customPopup =
                     "<div class='drawToolLabelContent'>" +
-                    pUpfeature.properties.name +
+                    F_.escapeHtml(pUpfeature.properties.name) +
                     '</div>'
 
                 // specify popup options
@@ -1235,7 +1235,7 @@ var Shapes = {
                     "<div class='flexbetween'>",
                     "<div style='height: 100%; width: 7px; background: " + DrawTool.categoryStyles[file.intent].color + "'></div>",
                     "<div class='flexbetween' style='padding-left: 8px;'>",
-                        "<div class='drawToolShapeLiItemB'>" + properties.name + "</div>",
+                        "<div class='drawToolShapeLiItemB'>" + F_.escapeHtml(properties.name) + "</div>",
                     "</div>",
                     "</div>",
                     "<div class='flexbetween' style='padding-right: 5px;'>",
@@ -1604,9 +1604,9 @@ var Shapes = {
         let id, key, op, val
         if (value) {
             id = value.id
-            key = value.key != null ? ` value='${value.key}'` : ''
+            key = value.key != null ? ` value='${F_.escapeHtml(value.key)}'` : ''
             op = value.op
-            val = value.value != null ? ` value='${value.value}'` : ''
+            val = value.value != null ? ` value='${F_.escapeHtml(value.value)}'` : ''
         } else id = Shapes.filters.values.length
 
         // prettier-ignore

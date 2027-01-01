@@ -28,7 +28,6 @@ export function clear(L_) {
     L_.mission = null
     L_.missionPath = null
     L_.missionsList = []
-    L_.site = null
     L_.view = null
     L_.radius = null
     L_.masterdb = false
@@ -53,7 +52,6 @@ export function clear(L_) {
     L_._localTimeFilterCache = {}
     L_._pendingTimeFilters = {}
     L_.FUTURES = {
-        site: null,
         mapView: null,
         globeView: null,
         globeCamera: null,
@@ -108,22 +106,6 @@ export function fullyLoaded(L_) {
             $('.LoadingPage').remove()
         }
     )
-}
-
-export function setSite(L_, newSite, newView, dontSetGlobe) {
-    if (newSite != undefined && newSite != null) {
-        L_.site = newSite
-        if (newView != null) {
-            L_.view = newView
-
-            if (L_.FUTURES.activePoint == null) {
-                L_.Map_.resetView(newView)
-                if (!dontSetGlobe && L_.hasGlobe) {
-                    L_.Globe_.litho.setCenter(newView)
-                }
-            }
-        }
-    } else console.log('Failure updating to new site')
 }
 
 export function home(L_) {

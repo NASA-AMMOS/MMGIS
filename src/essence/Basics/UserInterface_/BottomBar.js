@@ -1,7 +1,7 @@
 import $ from 'jquery'
 import hotkeys from 'hotkeys-js'
 import marked from '../../services/Markdown'
-import { safeHTML } from '../../services/Sanitize'
+import { safeHTML, safeLinkUrl } from '../../services/Sanitize'
 
 import F_ from '../Formulae_/Formulae_'
 import L_ from '../Layers_/Layers_'
@@ -35,8 +35,8 @@ let BottomBar = {
         const esc = (s) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;').replace(/"/g,'&quot;')
         const version = esc(window.mmgisglobal?.version || L_.configData?.version || '')
         const mission = esc(L_.configData?.msv?.mission || '')
-        const helpUrl = esc(L_.configData?.look?.helpurl || '')
-        const infoUrl = esc(L_.configData?.look?.infourl || '')
+        const helpUrl = esc(safeLinkUrl(L_.configData?.look?.helpurl) || '')
+        const infoUrl = esc(safeLinkUrl(L_.configData?.look?.infourl) || '')
         const aboutContent = L_.configData?.look?.aboutModalContent || L_.configData?.look?.infoModalContent || ''
         const logoUrl = esc(L_.configData?.look?.logourl || '')
 
@@ -220,7 +220,7 @@ let BottomBar = {
                     layerToggles.push(
                         [
                             `<li>`,
-                            `<div>${l.display_name}</div>`,
+                            `<div>${F_.escapeHtml(l.display_name)}</div>`,
                             `<div>ALT + ${l.variables.shortcutSuffix.toUpperCase()}</div>`,
                             `</li>`,
                         ].join('\n')

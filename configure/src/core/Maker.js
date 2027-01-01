@@ -1094,7 +1094,7 @@ const getComponent = (
             if (e.target.value == null || e.target.value == "") newValue = null;
             else newValue = e.target.value.split(",");
 
-            updateConfiguration(com.field, newValue, layer);
+            updateConfiguration(forceField || com.field, newValue, layer);
           }}
         />
       );
@@ -1138,6 +1138,7 @@ const getComponent = (
               updateConfiguration(forceField || com.field, val, layer);
             }}
             height={500}
+            previewOptions={{ skipHtml: false }}
           />
         </div>
       );

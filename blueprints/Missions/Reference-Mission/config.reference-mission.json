@@ -4293,44 +4293,89 @@
     },
     {
       "name": "Sites",
-      "icon": "pin",
+      "icon": "flag",
       "js": "SitesTool",
       "variables": {
+        "width": 350,
+        "flyTo": true,
+        "showMapPins": true,
         "sites": [
           {
-            "name": "San Francisco",
-            "code": "SF",
-            "lat": 37.8,
-            "lng": -122.4,
-            "zoom": 12
-          },
-          {
-            "name": "Golden Gate Bridge",
-            "code": "GGB",
-            "lat": 37.8199,
-            "lng": -122.4783,
-            "zoom": 15
-          },
-          {
-            "name": "Downtown San Francisco",
-            "code": "DTSF",
-            "lat": 37.7749,
-            "lng": -122.4194,
-            "zoom": 13
+            "name": "San Francisco Bay Highlights",
+            "code": "sf-bay-highlights",
+            "subtitle": "4-stop coastal & landmark tour",
+            "lat": 37.81,
+            "lng": -122.44,
+            "zoom": 12,
+            "subsites": [
+              {
+                "name": "Golden Gate Bridge",
+                "code": "golden-gate",
+                "lat": 37.8199,
+                "lng": -122.4783,
+                "zoom": 15,
+                "image": "Data/images/PerseveranceTopDown.png",
+                "imageCaption": "Reference-Mission sample imagery (Perseverance top-down ortho)",
+                "time": "2024-01-05T12:00:00Z",
+                "description": "Iconic suspension bridge spanning the **Golden Gate** strait between San Francisco and Marin County.\n\n- Main span: `1,280 m`\n- Tower height: `227 m`\n- Opened: May 27, 1937"
+              },
+              {
+                "name": "Alcatraz Island",
+                "code": "alcatraz",
+                "lat": 37.827,
+                "lng": -122.423,
+                "zoom": 16,
+                "image": "Data/Mosaics/N_L000_1051_ILT048CYL_S_2470_UNCORM1.jpg",
+                "imageCaption": "Reference-Mission sample panorama mosaic",
+                "startTime": "2024-01-08T00:00:00Z",
+                "endTime": "2024-01-12T00:00:00Z",
+                "description": "Historic rocky island located `2.0 km` offshore in San Francisco Bay, home to the oldest operating lighthouse on the US West Coast and a former federal penitentiary."
+              },
+              {
+                "name": "Downtown & Embarcadero",
+                "code": "downtown-sf",
+                "lat": 37.7955,
+                "lng": -122.3937,
+                "zoom": 14,
+                "image": "Data/images/CuriosityTopDownOrthoSmall.png",
+                "imageCaption": "Reference-Mission sample imagery (Curiosity top-down ortho)",
+                "description": "Waterfront boulevard and Ferry Building looking across the eastern bay toward the Bay Bridge and Treasure Island."
+              },
+              {
+                "name": "Marin Headlands",
+                "code": "marin-headlands",
+                "lat": 37.827,
+                "lng": -122.4995,
+                "zoom": 14,
+                "image": "Data/models/Askival_v2/Askival_v2.jpg",
+                "imageCaption": "Reference-Mission sample terrain texture",
+                "startTime": "2024-01-14T00:00:00Z",
+                "endTime": "2024-01-18T00:00:00Z",
+                "description": "Hilly peninsula north of the Golden Gate offering panoramic views of the bridge, Pacific coast, and San Francisco skyline."
+              }
+            ]
           },
           {
             "name": "San Francisco Bay Overview",
-            "code": "SFBAY",
+            "code": "sf-bay-overview",
+            "subtitle": "Regional bay extent",
             "lat": 37.8,
             "lng": -122.4,
-            "zoom": 11
+            "zoom": 11,
+            "image": "Data/images/logo-small-text.png",
+            "imageCaption": "MMGIS Reference Mission",
+            "startTime": "2024-01-01T00:00:00Z",
+            "endTime": "2024-01-20T00:00:00Z",
+            "description": "Regional overview of **San Francisco Bay**, spanning the Golden Gate strait, downtown peninsula, and East Bay shoreline."
           },
           {
-            "name": "Alcatraz Island",
-            "code": "ALCA",
-            "lat": 37.827,
-            "lng": -122.423,
-            "zoom": 16
+            "name": "Treasure Island",
+            "code": "treasure-island",
+            "subtitle": "Mid-bay artificial island",
+            "lat": 37.8235,
+            "lng": -122.3706,
+            "zoom": 15,
+            "description": "Constructed in 1936–1937 for the Golden Gate International Exposition, connected to Yerba Buena Island and the Bay Bridge."
           }
         ]
       }

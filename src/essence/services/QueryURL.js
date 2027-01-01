@@ -13,8 +13,7 @@ var QueryURL = {
         return this.getSingleQueryVariable('mission')
     },
     queryURL: function () {
-        //Set the site and view if specified in the url
-        var urlSite = this.getSingleQueryVariable('site')
+        //Set the view if specified in the url
         var urlMapLat = this.getSingleQueryVariable('mapLat')
         var urlMapLon = this.getSingleQueryVariable('mapLon')
         var urlMapZoom = this.getSingleQueryVariable('mapZoom')
@@ -41,10 +40,6 @@ var QueryURL = {
         var endTime = this.getSingleQueryVariable('endTime')
         var live = this.getSingleQueryVariable('live')
         var follow = this.getSingleQueryVariable('follow')
-
-        if (urlSite !== false) {
-            L_.FUTURES.site = urlSite
-        }
 
         if (urlMapLat !== false && urlMapLon !== false) {
             // lat, lon, zoom
@@ -315,9 +310,6 @@ var QueryURL = {
         //mission
         var urlAppendage = '?mission=' + L_.mission
 
-        //site
-        if (L_.site) urlAppendage += '&site=' + L_.site
-
         //mapLon
         urlAppendage += '&mapLon=' + mapLon
 
@@ -463,9 +455,7 @@ var QueryURL = {
         var url =
             window.location.href.split('?')[0] +
             '?mission=' +
-            L_.mission +
-            '&site=' +
-            L_.site
+            L_.mission
         for (var i = 0; i < searchStrs.length; i++) {
             url = url + '&searchStr=' + searchStrs[i]
         }

@@ -18,7 +18,6 @@ const L_ = {
     missionPath: null,
     missionsList: [],
     recentMissions: [],
-    site: null,
     view: null,
     radius: null,
     masterdb: false,
@@ -55,7 +54,6 @@ const L_ = {
     _pendingTimeFilters: {},
     //FUTURES
     FUTURES: {
-        site: null,
         viewerImg: null,
         mapView: null,
         globeView: null,
@@ -102,9 +100,6 @@ const L_ = {
     },
     fullyLoaded(...a) {
         return lifecycle.fullyLoaded(L_, ...a)
-    },
-    setSite(...a) {
-        return lifecycle.setSite(L_, ...a)
     },
     _timeChangeSubscriptions: {},
     subscribeTimeChange(...a) {
@@ -174,9 +169,6 @@ const L_ = {
     },
     setAttachmentVisibility(...a) {
         return sublayers.setAttachmentVisibility(L_, ...a)
-    },
-    disableAllBut(...a) {
-        return visibility.disableAllBut(L_, ...a)
     },
     addVisible(...a) {
         return visibility.addVisible(L_, ...a)

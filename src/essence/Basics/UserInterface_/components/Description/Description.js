@@ -2,7 +2,7 @@
 import $ from 'jquery'
 import F_ from '../../../Formulae_/Formulae_'
 import Dropy from '../../../../../external/Dropy/dropy'
-import { safeHTML } from '../../../../services/Sanitize'
+import { safeHTML, safeLinkUrl } from '../../../../services/Sanitize'
 import flat from 'flat'
 import { booleanIntersects, bbox } from '@turf/turf'
 import calls from '../../../../../pre/calls'
@@ -28,7 +28,7 @@ const Description = {
     navPopoverField: NAV_DEFAULT_FIELD,
     _popoverOpen: false,
     _infoAlreadyGone: false,
-    init: function (mission, site, Map_, L_) {
+    init: function (mission, Map_, L_) {
         this.L_ = L_
         this.Map_ = Map_
         this.descCont = $('.mainDescription').attr('title', '')
@@ -1213,11 +1213,8 @@ const Description = {
             Dropy.init(
                 $('#mainDescPointLinks'),
                 function (idx) {
-                    if (links[idx] && links[idx].link)
-                        window.open(
-                            links[idx].link,
-                            links[idx].target || '_blank'
-                        )
+                    const url = links[idx] ? safeLinkUrl(links[idx].link) : null
+                    if (url) window.open(url, links[idx].target || '_blank')
                 },
                 null,
                 null,
