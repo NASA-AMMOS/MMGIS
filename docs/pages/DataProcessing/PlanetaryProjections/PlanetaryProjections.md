@@ -202,4 +202,4 @@ Do not rely on the map "looking right". Check with known points:
    Use the easting and northing from the **Primary Projection** readout.
 4. Keep a small lon/lat GeoJSON with the pole, the central meridian, and one named feature in the mission while you add layers. It makes any misplaced layer obvious at a glance.
 
-If any check fails, see [Projection Troubleshooting](/MMGIS/core-concepts/projection-troubleshooting/).
+If any check fails, see [Projection Troubleshooting](/MMGIS/configure/troubleshooting/projection/).

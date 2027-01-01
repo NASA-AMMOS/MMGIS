@@ -1,8 +1,8 @@
 ---
 title: Projection Troubleshooting
-slug: core-concepts/projection-troubleshooting
+slug: configure/troubleshooting/projection
 sidebar:
-  order: 11
+  order: 2
 description: "Symptoms, causes, and fixes for common problems when running MMGIS in a custom or planetary projection: blank maps, misplaced vectors, missing tiles, TiTiler 403s, and misaligned layers."
 ---
 

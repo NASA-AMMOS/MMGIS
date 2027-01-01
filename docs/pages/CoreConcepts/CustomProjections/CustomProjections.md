@@ -7,7 +7,7 @@ description: "Configure arbitrary planetary and non-Earth coordinate reference s
 ---
 
 :::tip[New to custom projections?]
-Start with the worked example in [Preprocessing Data for a Custom Projection](/MMGIS/data-processing/planetary-projections/), keep [What Must Be in Which Coordinate System](/MMGIS/core-concepts/projection-rules/) open as a reference, and see [Projection Troubleshooting](/MMGIS/core-concepts/projection-troubleshooting/) if layers do not line up.
+Start with the worked example in [Preprocessing Data for a Custom Projection](/MMGIS/data-processing/planetary-projections/), keep [What Must Be in Which Coordinate System](/MMGIS/core-concepts/projection-rules/) open as a reference, and see [Projection Troubleshooting](/MMGIS/configure/troubleshooting/projection/) if layers do not line up.
 :::
 
 MMGIS natively supports **arbitrary custom planetary and non-Earth coordinate reference systems** alongside standard Earth Web Mercator (`EPSG:3857`). Whether you are mapping the Lunar South Pole, Mars, Venus, outer-planet moons, asteroids, or local polar/equirectangular projections, the 2D Map (`proj4leaflet`) adapts directly to your mission's planetary radii, PROJ4 definition, and tile grid. The 3D Globe has limits described [below](#3d-globe-in-a-custom-projection).

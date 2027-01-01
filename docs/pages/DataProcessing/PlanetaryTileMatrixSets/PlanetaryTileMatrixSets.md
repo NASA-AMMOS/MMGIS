@@ -215,4 +215,4 @@ See [ENVs](/MMGIS/setup/envs/#titiler_allowed_url_patterns).
    ```
 2. Load a lon/lat GeoJSON of known features and confirm they sit on those features in the COG layer.
 
-Problems? See [Projection Troubleshooting](/MMGIS/core-concepts/projection-troubleshooting/).
+Problems? See [Projection Troubleshooting](/MMGIS/configure/troubleshooting/projection/).

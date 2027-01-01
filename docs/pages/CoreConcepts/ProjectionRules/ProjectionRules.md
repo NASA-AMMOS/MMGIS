@@ -114,4 +114,4 @@ Model and 3D Tiles layers exist only on the 3D Globe; see [3D Globe](/MMGIS/misc
 ## Related
 
 - [Preprocessing Data for a Custom Projection](/MMGIS/data-processing/planetary-projections/): worked Lunar South Pole example.
-- [Projection Troubleshooting](/MMGIS/core-concepts/projection-troubleshooting/).
+- [Projection Troubleshooting](/MMGIS/configure/troubleshooting/projection/).
