@@ -947,7 +947,7 @@ function upsert(req, res, next, cb, info) {
 
       let configJSON;
       if (versionConfig) {
-        configJSON = versionConfig;
+        configJSON = validate.normalizeStoredView(versionConfig);
       } else if (typeof req.body.config === "string") {
         try {
           configJSON = JSON.parse(req.body.config);
@@ -2054,7 +2054,7 @@ function addLayer(req, res, next, cb, forceConfig, caller = "addLayer") {
               {
                 body: {
                   mission: req.body.mission,
-                  config: config,
+                  config: validate.normalizeStoredView(config),
                   forceClientUpdate: req.body.forceClientUpdate,
                   expectedVersion: req.body.expectedVersion,
                 },
@@ -2379,7 +2379,7 @@ function removeLayer(req, res, next, cb) {
               {
                 body: {
                   mission: req.body.mission,
-                  config: config,
+                  config: validate.normalizeStoredView(config),
                   forceClientUpdate: req.body.forceClientUpdate,
                   expectedVersion: req.body.expectedVersion,
                 },

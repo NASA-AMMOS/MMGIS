@@ -35,3 +35,18 @@ test.describe('initial mission view', () => {
         ])
     })
 })
+
+test('reuses saved views with the same defaults as the map', () => {
+    for (const [view, expected] of [
+        [[0, 0], [0, 0, 0]],
+        [[null, '', '9'], [0, 0, '9']],
+        [['1', 2, 3, 4], ['1', 2, 3, 4]],
+    ]) {
+        const config = { msv: { view: [...view] }, layers: [], tools: [] }
+        const restored = validate.normalizeStoredView(config)
+        expect(restored.msv.view).toEqual(expected)
+        expect(validate(restored).valid).toBe(true)
+        expect(config.msv.view).toEqual(view)
+    }
+    expect(validate.normalizeStoredView({ msv: {} })).toEqual({ msv: {} })
+})

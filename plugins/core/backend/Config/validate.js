@@ -512,3 +512,14 @@ module.exports = validate;
 // registry on disk, so both resolvers take one.
 module.exports.checkedTypeOf = checkedTypeOf;
 module.exports.defaultsTypeOf = defaultsTypeOf;
+
+// Match the map's defaults when reusing a saved view for a layer edit or rollback.
+// Direct configuration submissions must still supply all three coordinates.
+module.exports.normalizeStoredView = function (config) {
+  if (!Array.isArray(config?.msv?.view)) return config;
+  const view = config.msv.view.slice();
+  for (let i = 0; i < 3; i++) {
+    if (view[i] == null || view[i] === "") view[i] = 0;
+  }
+  return { ...config, msv: { ...config.msv, view } };
+};
