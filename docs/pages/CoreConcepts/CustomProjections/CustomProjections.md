@@ -96,6 +96,6 @@ Measure, elevation profiles, Identifier, Sites, deep links, go-to-coordinates, a
 - **Info:** a polygon that encloses the pole reports an area of `0`.
 - **Graticule:** gives no usable grid.
 - **Max bounds:** the two corners are lon/lat points placed in the projection. For a square around a pole, use two diagonal corners on the same parallel, such as `-84, -45` and `-84, 135`.
-- **Draw exports:** GeoJSON and KML contain lon/lat with no body or CRS information.
+- **Draw exports:** GeoJSON and KML contain lon/lat with no body or CRS information. Shapefile exports are also in lon/lat, and their `.prj` declares a geographic CRS on the mission's body, so reproject them in GIS software if projected coordinates are needed.
 - **`mmgisAPI`:** the distance helpers under `mmgisAPI.utils` kept a Mars radius in a Moon mission.
 - Shade was not validated in a custom projection.
