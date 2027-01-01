@@ -49,12 +49,14 @@ function sanitize(untrusted) {
 
 // Returns the url if it is http(s) (absolute or relative), otherwise null
 export function safeLinkUrl(url) {
-    if (typeof url !== 'string' || url.trim() === '') return null
+    if (typeof url !== 'string') return null
+    const trimmed = url.trim()
+    if (trimmed === '') return null
     try {
-        const protocol = new URL(url, window.location.href).protocol
+        const protocol = new URL(trimmed, window.location.href).protocol
         if (protocol !== 'http:' && protocol !== 'https:') return null
     } catch (e) {
         return null
     }
-    return url.trim()
+    return trimmed
 }
