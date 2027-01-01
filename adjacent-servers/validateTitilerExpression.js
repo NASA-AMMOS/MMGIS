@@ -63,10 +63,32 @@ function isSafeExpression(expression) {
  */
 function createTitilerExpressionValidator() {
   return function validateTitilerExpression(req, res, next) {
-    // Expressions from the query string, and from the body for other methods
-    const expression = [req.query.expression, req.method !== "GET" ? req.body?.expression : undefined]
-      .filter((v) => v !== undefined && v !== null)
-      .find((v) => !isSafeExpression(v));
+    // Expressions from the raw query string (avoids Express's 1000-param truncation),
+    // parsed query, and body for non-GET methods. Repeated query parameters are refused.
+    const rawUrl = req.originalUrl || req.url || "";
+    const qIdx = rawUrl.indexOf("?");
+    const rawExpressions =
+      qIdx >= 0
+        ? new URLSearchParams(rawUrl.slice(qIdx + 1)).getAll("expression")
+        : [];
+    const repeatedQueryParam =
+      rawExpressions.length > 1 || Array.isArray(req.query?.expression);
+    const parsedQueryExpressions = Array.isArray(req.query?.expression)
+      ? req.query.expression
+      : req.query?.expression !== undefined
+      ? [req.query.expression]
+      : [];
+    const expression = repeatedQueryParam
+      ? rawExpressions.length > 1
+        ? rawExpressions
+        : req.query.expression
+      : [
+          ...rawExpressions,
+          ...parsedQueryExpressions,
+          req.method !== "GET" ? req.body?.expression : undefined,
+        ]
+          .filter((v) => v !== undefined && v !== null)
+          .find((v) => !isSafeExpression(v));
 
     if (expression !== undefined) {
       logger(

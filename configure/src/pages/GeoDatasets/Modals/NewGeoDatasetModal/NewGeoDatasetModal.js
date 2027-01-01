@@ -27,6 +27,7 @@ import TextField from "@mui/material/TextField";
 
 import { makeStyles, useTheme } from "@mui/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
+import { MissionAccessPicker } from "../../../../components/DataMissionAccessModal/DataMissionAccessModal";
 
 const useStyles = makeStyles((theme) => ({
   Modal: {
@@ -185,6 +186,7 @@ const NewGeoDatasetModal = (props) => {
   const dispatch = useDispatch();
 
   const [geoDatasetName, setGeoDatasetName] = useState(null);
+  const [missions, setMissions] = useState(null);
   const [startTimeField, setStartTimeField] = useState(null);
   const [endTimeField, setEndTimeField] = useState(null);
   const [groupIdField, setGroupIdField] = useState(null);
@@ -282,6 +284,7 @@ const NewGeoDatasetModal = (props) => {
               },
               filename: fileName,
               action: firstPass === true ? "recreate" : "append",
+              ...(firstPass === true && missions !== null ? { missions } : {}),
             },
             (res) => {
               firstPass = false;
@@ -338,6 +341,7 @@ const NewGeoDatasetModal = (props) => {
           featureIdProp: featureIdField,
           geojson: geojson,
           filename: fileName,
+          ...(missions !== null ? { missions } : {}),
         },
         (res) => {
           setProgress(false);
@@ -545,6 +549,11 @@ const NewGeoDatasetModal = (props) => {
             </Typography>
           </div>
         </div>
+        <MissionAccessPicker
+          writeCap="data.geodatasets.write"
+          value={missions}
+          onChange={setMissions}
+        />
         <div className={c.largeFileNotice}>
           <div>
             <InfoOutlinedIcon className={c.largeFileIcon} />

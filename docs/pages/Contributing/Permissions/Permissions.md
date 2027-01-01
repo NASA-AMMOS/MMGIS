@@ -126,7 +126,9 @@ Use an existing capability; an unknown name throws when the route is defined. Th
 | `broadcast.send` | | Broadcast messages to clients |
 | `tokens.create`, `tokens.manage` | | Long-term tokens |
 | `draw.use` | | Draw files and features |
-| `data.geodatasets.read` / `.write`, `data.datasets.read` / `.write`, `data.stac.read` / `.write` | | Data APIs |
+| `data.geodatasets.write`, `data.datasets.write` | yes | Manage geodatasets and datasets (site-wide or per-mission via `data_admin`) |
+| `data.geodatasets.read`, `data.datasets.read` | | Read geodatasets and datasets (row-level mission access enforced in handlers) |
+| `data.stac.read` / `.write` | | STAC Data APIs |
 
 Which roles hold which capability is in Configure → Access Help, and `ROLES` in `policy.js`.
 
@@ -148,6 +150,7 @@ A resolver that can't find its target must return `null` so the request is refus
 - `authorize(cap, resolver, { or: ["otherCap"] })` — passes if any of the capabilities is granted.
 - `authorize.public("reason")` — no check, but the route is declared (login, health check).
 - `authorize.inHandler(cap, "reason")` — gate on `cap`, then the handler filters or checks further.
+- `authorize.anyMission(cap, "reason")` — passes if the caller holds `cap` site-wide or on at least one mission, with per-record enforcement in the handler (used by dataset and geodataset write routes).
 
 ## Checks inside a handler
 

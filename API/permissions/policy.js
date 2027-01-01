@@ -33,6 +33,8 @@ const MISSION_SCOPED = new Set([
   "mission.layer.edit",
   "mission.config.edit",
   "mission.files.list",
+  "data.geodatasets.write",
+  "data.datasets.write",
 ]);
 
 const READ_CAPABILITIES = [
@@ -51,7 +53,7 @@ const ROLES = {
   },
   data_admin: {
     label: "Data Admin",
-    scopes: ["global"],
+    scopes: ["global", "mission"],
     capabilities: [
       "site.view",
       "data.geodatasets.read",
@@ -144,7 +146,7 @@ function can(principal, cap, resource) {
       // A mission-limited token only reaches those missions, plus read-only site access
       if (resource && resource.mission) {
         if (!token.missions.includes(resource.mission)) return false;
-      } else if (!MISSION_SCOPED.has(cap) && !READ_CAPABILITIES.includes(cap))
+      } else if (!READ_CAPABILITIES.includes(cap))
         return false;
     }
   }
@@ -252,7 +254,7 @@ function isSuperAdmin(principal) {
 function accountRole(bindings) {
   if (bindings.some((b) => b.role === "superadmin" && b.scope === "global"))
     return "superadmin";
-  if (bindings.some((b) => b.role === "data_admin" && b.scope === "global"))
+  if (bindings.some((b) => b.role === "data_admin"))
     return "data_admin";
   if (bindings.some((b) => b.role === "mission_admin")) return "mission_admin";
   if (bindings.some((b) => b.role === "layer_editor")) return "layer_editor";
@@ -281,6 +283,10 @@ const isAdministrator = (principal) =>
 // Missions/shared: signed-in users, and guests who can view at least one mission
 function canReadSharedFolder(principal) {
   if (!principal) return false;
+  // A token explicitly pinned to an empty mission list cannot read shared/all-missions data
+  if (principal.token && Array.isArray(principal.token.missions) && principal.token.missions.length === 0) {
+    return false;
+  }
   if (principal.authenticated) return true;
   const viewable = missionsWith(principal, "mission.view");
   return viewable == null || viewable.length > 0;

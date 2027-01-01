@@ -20,8 +20,13 @@ const { sequelize } = require("../../../../../API/connection");
 
 const router = express.Router();
 const { authorize, resolvers } = require("../../../../../API/permissions/authorize");
+const { sameOriginOnly } = require("../../../../../API/connections/routes");
 const db = database.db;
 const triggerWebhooks = require("../../Webhooks/processes/triggerwebhooks");
+
+router.use((req, res, next) =>
+  req.method !== "GET" && req.method !== "HEAD" ? sameOriginOnly(req, res, next) : next(),
+);
 
 router.post("/", authorize("draw.use"), function (req, res, next) {
   res.send("test draw");
@@ -1699,7 +1704,17 @@ router.post("/sendtoback", authorize("draw.use"), function (req, res, next) {
 /**
  * Clears out testing tables
  */
-router.post("/clear_test", authorize("draw.use"), function (req, res, next) {
+router.post("/clear_test", authorize("options.manage"), function (req, res, next) {
+  if (
+    process.env.NODE_ENV !== "development" &&
+    process.env.NODE_ENV !== "test"
+  ) {
+    return res.status(403).send({
+      status: "failure",
+      message: "This endpoint is only available in development or test mode.",
+      body: {},
+    });
+  }
   sequelize
     .query('TRUNCATE TABLE "user_features_tests" RESTART IDENTITY')
     .then(() => {
