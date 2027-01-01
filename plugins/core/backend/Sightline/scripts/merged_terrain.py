@@ -362,8 +362,10 @@ class MergedView:
         y1 = self.center[1] + rows * size / 2.0
         if self._degrees:
             _, _, south_pole, north_pole = self._degrees
-            above = max(0, math.ceil((y1 - north_pole) / size))
-            below = max(0, math.ceil((south_pole - (y1 - rows * size)) / size))
+            # Rows centered past a pole are dropped; the viewport has none.
+            above = max(0, math.ceil((y1 - north_pole) / size - 0.5))
+            below = max(0, math.ceil(
+                (south_pole - (y1 - rows * size)) / size - 0.5))
             y1 -= above * size
             rows -= above + below
         bounds = (x0, y1 - rows * size, x0 + cols * size, y1)

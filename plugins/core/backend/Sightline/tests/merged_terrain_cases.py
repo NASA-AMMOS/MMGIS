@@ -10,7 +10,7 @@ from osgeo import gdal, osr
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 '..', 'scripts'))
-from merged_terrain import MergedTerrain  # noqa: E402
+from merged_terrain import MergedTerrain, MergedView  # noqa: E402
 
 R = 3396190.0
 GEOGRAPHIC = '+proj=longlat +R=%f +no_defs' % R
@@ -119,6 +119,18 @@ def sightmap_cases():
         lit([level, coarse], [9e5, 9e5, 9.1e5, 9.1e5])
     except RuntimeError as e:
         found['noOverlap'] = str(e)
+
+    # Heights equal to the latitude show which rows a polar viewport gets.
+    lats = np.tile((90 - (np.arange(200) + 0.5) * 0.1)[:, None], (1, 400))
+    north = write('north.tif', lats.astype(np.float32), GEOGRAPHIC,
+                  0, 90, 0.1, -9999)
+    south = write('south.tif', -lats[::-1].astype(np.float32), GEOGRAPHIC,
+                  0, -70, 0.1, -9999)
+    for name, path, box in (('northPole', north, [5, 83.33, 25, 90]),
+                            ('southPole', south, [5, -90, 25, -83.33])):
+        view = MergedView([path], box, True, 50000.0, 97)
+        rows = view.levels[0].heights[view.off_row:, view.off_col + 3]
+        found[name] = [float(rows[0]), float(rows[view.rows - 1])]
 
     # Heights equal to the easting show where a composite really is.
     n = 400

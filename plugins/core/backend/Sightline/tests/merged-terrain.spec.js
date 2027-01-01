@@ -88,6 +88,13 @@ test.describe('Merged sightmap', { tag: '@unit' }, () => {
     expect(r.otherWrap.bounds[0]).toBeCloseTo(-160 - 500 / 59275, 3);
   });
 
+  test('viewports reaching a pole keep their rows', () => {
+    expect(r.northPole[0]).toBeCloseTo(89.95, 1);
+    expect(r.northPole[1]).toBeCloseTo(83.35, 1);
+    expect(r.southPole[0]).toBeCloseTo(-83.35, 1);
+    expect(r.southPole[1]).toBeCloseTo(-89.95, 1);
+  });
+
   test('height mismatches and empty views are reported', () => {
     expect(r.towardRidge.warnings).toEqual([]);
     expect(r.datum.warnings.length).toBe(1);
