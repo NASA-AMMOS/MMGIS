@@ -30,6 +30,7 @@ gdal.UseExceptions()
 osr.UseExceptions()
 
 HALF_CELLS = 1024     # each grid is 2 * HALF_CELLS cells wide
+MIN_MARGIN_CELLS = 128  # around a MergedView's viewport, however few cells it has
 EDGE_CELLS = 2        # outermost cells left unused so interpolation stays inside
 FEATHER_CELLS = 2.0   # blend width, in cells of the next coarser DEM...
 MAX_FEATHER = 0.1     # ...but at most this fraction of the DEM's shorter side
@@ -299,7 +300,7 @@ class MergedView:
         self.center = ((box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0)
         self._radius_m = span / 2.0 + reach_m
 
-        margin = min(span / 2.0, reach_m)
+        margin = min(max(span / 2.0, MIN_MARGIN_CELLS * cell), reach_m)
         pad = _cells(margin, cell, 0)
         cols, rows = self.cols + 2 * pad, self.rows + 2 * pad
         width, height = self.cols * cell, self.rows * cell
