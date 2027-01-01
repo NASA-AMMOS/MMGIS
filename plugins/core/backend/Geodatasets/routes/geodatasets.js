@@ -43,6 +43,7 @@ const {
   readFieldStatsScan,
   withAverages,
 } = require("../lib/stats");
+const { labelProjection, sourceFromQuery, projectionRoots, setRowMetadata } = require("../lib/labelProjection");
 
 // Bounds for `in` filter values (`$`-separated list)
 const MAX_IN_VALUES = 500;
@@ -100,10 +101,7 @@ function get(reqtype, req, res, next, options) {
   } else if (reqtype === "get") {
     layer = (options && options.layer) || req.query.layer;
     type = req.query.type || type;
-    if (req.query._source && typeof req.query._source === "string")
-      _source = req.query._source.split(",");
-    else if (req.query._source && Array.isArray(req.query._source))
-      _source = req.query._source;
+    _source = sourceFromQuery(req.query);
 
     if (req.query.stats && typeof req.query.stats === "string")
       stats = req.query.stats.split(",");
@@ -172,6 +170,11 @@ function get(reqtype, req, res, next, options) {
       if (result) {
         let table = result.dataValues.table;
         if (type === "geojson") {
+          if (Array.isArray(_source)) _source = projectionRoots(_source);
+          const labels = labelProjection(
+            _source,
+            reqtype === "post" ? req.body : req.query
+          );
           let properties = "properties";
           if (Array.isArray(_source)) {
             properties = `jsonb_build_object(
@@ -221,7 +224,7 @@ function get(reqtype, req, res, next, options) {
           cols = cols.join(", ");
 
           let q = `SELECT${distinct} ${properties}, ST_AsGeoJSON(geom), ${cols}, start_time, end_time${
-            statsSelect.text
+            statsSelect.text + labels.text
           } FROM ${Utils.forceAlphaNumUnder(table)}`;
 
           let hasBounds = false;
@@ -339,6 +342,7 @@ function get(reqtype, req, res, next, options) {
             get_group_id: get_group_id,
             get_id: get_id,
             ...statsSelect.replacements,
+            ...labels.replacements,
           };
 
           if (Array.isArray(_source)) {
@@ -571,16 +575,6 @@ function get(reqtype, req, res, next, options) {
               let geojson = { type: "FeatureCollection", features: [] };
               for (let i = 0; i < results.length; i++) {
                 let properties = results[i].properties;
-                properties._ = properties._ || {};
-                properties._.idx = results[i].id;
-                if (stats != null) {
-                  const rowStats = readRowStats(results[i], stats);
-                  if (rowStats != null) properties._.stats = rowStats;
-                }
-                if (results[i].start_time != null)
-                  properties._.start_time = results[i].start_time;
-                if (results[i].end_time != null)
-                  properties._.end_time = results[i].end_time;
                 let feature = {};
                 feature.type = "Feature";
                 feature.properties = properties;
@@ -601,6 +595,15 @@ function get(reqtype, req, res, next, options) {
                     }
                   });
                 }
+                setRowMetadata(properties, results[i]);
+                if (stats != null) {
+                  const rowStats = readRowStats(results[i], stats);
+                  if (rowStats != null) properties._.stats = rowStats;
+                }
+                if (results[i].start_time != null)
+                  properties._.start_time = results[i].start_time;
+                if (results[i].end_time != null)
+                  properties._.end_time = results[i].end_time;
                 feature.geometry = JSON.parse(results[i].st_asgeojson);
                 geojson.features.push(feature);
               }

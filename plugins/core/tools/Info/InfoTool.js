@@ -1,3 +1,4 @@
+import { infoId } from '@basics/Layers_/inspect/featureLabel'
 import $ from 'jquery'
 import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
@@ -243,9 +244,17 @@ var InfoTool = {
             if (!this.info[i].properties) {
                 if (this.info[i].feature) this.info[i] = this.info[i].feature
             }
-            let key = this.variables
-                ? this.variables.useKeyAsName || 'name'
-                : 'name'
+            const id = infoId(
+                this.info[i].properties,
+                this.featureLayers?.[i],
+                this.currentLayerName,
+                L_.layers.data
+            )
+            if (id != null) {
+                nameItems.push(this.info.length > 1 ? `${i + 1}. ${id}` : id)
+                continue
+            }
+            let key = this.variables?.useKeyAsName || 'name'
 
             if (!(
                 typeof this.info[i].properties[key] === 'string' ||

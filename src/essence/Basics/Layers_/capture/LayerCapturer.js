@@ -8,6 +8,7 @@ import TimeControl from '../../TimeControl_/TimeControl'
 import LayerTypeRegistry from '../registry/LayerTypeRegistry'
 import LayerInterface from '../interface/LayerInterface'
 import { acceptsDynamicResult, sourceCtx } from './dynamicExtent'
+import { requestLabelKeys } from '../inspect/featureLabel'
 import { getStatsFields } from '../render/layerDynamicStyle'
 
 function isKmlUrl(url) {
@@ -528,6 +529,8 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                                     : null,
                         }
 
+                        requestLabelKeys(body, layerData.variables)
+
                         // Per-group statistics, so a feature can be styled or
                         // labelled by its group rather than only by itself.
                         const statsFields = getStatsFields(layerData)
@@ -895,6 +898,8 @@ export const captureVector = (layerObj, options, cb, dynamicCb) => {
                               .concat(L_.getDynamicProps(layerData))
                               .filter(Boolean)
                         : null
+
+                requestLabelKeys(body, layerData.variables)
 
                 // filters
                 if (layerData._filterEncoded?.filters)
