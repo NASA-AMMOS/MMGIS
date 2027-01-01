@@ -8,7 +8,6 @@ import Viewer_ from '@basics/Viewer_/Viewer_'
 import CursorInfo from '@basics/UserInterface_/components/CursorInfo/CursorInfo'
 import Toast from '@design/components/Toast/Toast'
 import { bbox as turfBbox } from '@turf/turf'
-import { safeHTML } from '@essence/services/Sanitize'
 
 import DrawTool_Templater from './DrawTool_Templater'
 
@@ -637,6 +636,14 @@ var Editing = {
             }
         }
 
+        // Style values as they appear in the markup below
+        const eStyle = {}
+        Object.keys(style || {}).forEach((k) => {
+            eStyle[k] =
+                typeof style[k] === 'string'
+                    ? F_.escapeHtml(style[k])
+                    : style[k]
+        })
         // prettier-ignore
         let markup = [
     "<div class='drawToolContextMenu'>",
@@ -692,7 +699,7 @@ var Editing = {
                     "<div class='drawToolContextMenuPropertiesCollapsible'>",
                         `<div class='drawToolContextMenuPropertiesTitle'>`,
                             `<div style='display: flex;'>`,
-                                `<div>Template (${safeHTML(file.template?.name || '')})</div>`,
+                                `<div>Template (${F_.escapeHtml(file.template?.name || '')})</div>`,
                             `</div>`,
                             `<i class='mdi mdi-chevron-down mdi-24px'></i>`,
                         `</div>`,
@@ -757,8 +764,8 @@ var Editing = {
                 "<div class='styleprop flexbetween' style='display: " + ( (hasFillColor) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Fill Color<div class='drawToolStyleHighlight'></div></div>",
                 "<div class='flexbetween'>",
-                    "<input id='drawToolContextMenuFillColorInput' class='styleInput' type='text' value='" + style.fillColor + "'/>",
-                    "<div v='" + style.fillColor + "' pick='fillcolorpick' class='picker fillcolor stylevalue2' style='background: " + style.fillColor + "'></div>",
+                    "<input id='drawToolContextMenuFillColorInput' class='styleInput' type='text' value='" + eStyle.fillColor + "'/>",
+                    "<div v='" + eStyle.fillColor + "' pick='fillcolorpick' class='picker fillcolor stylevalue2' style='background: " + eStyle.fillColor + "'></div>",
                 "</div>",
                 "</div>",
                 "<div class='picking tall fillcolorpick styleColorPicker' style='display: " + ( (hasFillColor) ? 'flex' : 'none' ) + "'>",
@@ -769,7 +776,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasFillOpacity) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Fill Opacity<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.fillOpacity + "' pick='fillopacitypick' class='picker fillopacity stylevalue'>" + ( style.fillOpacity * 100 ) + '%' + "</div>",
+                "<div v='" + eStyle.fillOpacity + "' pick='fillopacitypick' class='picker fillopacity stylevalue'>" + ( eStyle.fillOpacity * 100 ) + '%' + "</div>",
                 "</div>",
                 "<div class='picking fillopacitypick styleOpacityPicker' style='display: " + ( (hasFillOpacity) ? 'flex' : 'none' ) + "'>",
                 "<div value='0'>0%</div>",
@@ -785,8 +792,8 @@ var Editing = {
                 "<div class='styleprop flexbetween' style='display: " + ( (hasStrokeColor) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Stroke Color<div class='drawToolStyleHighlight'></div></div>",
                 "<div class='flexbetween'>",
-                    "<input id='drawToolContextMenuStrokeColorInput' class='styleInput' type='text' value='" + style.color + "'/>",
-                    "<div v='" + style.color + "' pick='strokecolorpick' class='picker strokecolor stylevalue2' style='background: " + style.color + "'></div>",
+                    "<input id='drawToolContextMenuStrokeColorInput' class='styleInput' type='text' value='" + eStyle.color + "'/>",
+                    "<div v='" + eStyle.color + "' pick='strokecolorpick' class='picker strokecolor stylevalue2' style='background: " + eStyle.color + "'></div>",
                 "</div>",
                 "</div>",
                 "<div class='picking tall strokecolorpick styleColorPicker' style='display: " + ( (hasStrokeColor) ? 'flex' : 'none' ) + "'>",
@@ -794,7 +801,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasStrokeOpacity) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Stroke Opacity<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.opacity + "' pick='strokeopacitypick' class='picker strokeopacity stylevalue'>" + ( style.opacity * 100 ) + '%' + "</div>",
+                "<div v='" + eStyle.opacity + "' pick='strokeopacitypick' class='picker strokeopacity stylevalue'>" + ( eStyle.opacity * 100 ) + '%' + "</div>",
                 "</div>",
                 "<div class='picking strokeopacitypick styleOpacityPicker' style='display: " + ( (hasStrokeOpacity) ? 'flex' : 'none' ) + "'>",
                 "<div value='0'>0%</div>",
@@ -807,7 +814,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasStrokeStyle) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Stroke Style<div class='drawToolStyleHighlight'></div></div>",
-                "<div  v='" + style.dashArray + "' pick='strokestylepick' class='picker strokestyle stylevalue'><svg width='100%' height='100%'><line x1='0' y1='20' x2='80' y2='20' stroke='#F5F5F5' stroke-width='4' stroke-dasharray='" + style.dashArray + "' /></svg></div>",
+                "<div  v='" + eStyle.dashArray + "' pick='strokestylepick' class='picker strokestyle stylevalue'><svg width='100%' height='100%'><line x1='0' y1='20' x2='80' y2='20' stroke='#F5F5F5' stroke-width='4' stroke-dasharray='" + eStyle.dashArray + "' /></svg></div>",
                 "</div>",
                 "<div class='picking strokestylepick strokeStylePicker column mediumsmall' style='display: " + ( (hasStrokeStyle) ? 'flex' : 'none' ) + "'>",
                 "<div value=''><svg width='100%' height='100%'><line x1='0' y1='12' x2='310' y2='12' stroke='#F5F5F5' stroke-width='4' /></svg></div>",
@@ -819,7 +826,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasStrokeWeight) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Stroke Weight<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.weight + "' pick='strokeweightpick' class='picker strokeweight stylevalue'><svg width='100%' height='100%'><line x1='0' y1='20' x2='80' y2='20' stroke='#F5F5F5' stroke-width='" + style.weight + "' /></svg></div>",
+                "<div v='" + eStyle.weight + "' pick='strokeweightpick' class='picker strokeweight stylevalue'><svg width='100%' height='100%'><line x1='0' y1='20' x2='80' y2='20' stroke='#F5F5F5' stroke-width='" + eStyle.weight + "' /></svg></div>",
                 "</div>",
                 "<div class='picking strokeweightpick strokeWeightPicker column medium' style='display: " + ( (hasStrokeWeight) ? 'flex' : 'none' ) + "'>",
                 "<div value='0'>None</div>",
@@ -833,7 +840,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasSymbol) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Symbol<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.symbol + "' pick='symbolpick' class='picker symbol stylevalue'>" + style.symbol + "</div>",
+                "<div v='" + eStyle.symbol + "' pick='symbolpick' class='picker symbol stylevalue'>" + eStyle.symbol + "</div>",
                 "</div>",
                 "<div class='picking symbolpick symbolPicker' style='display: " + ( (hasSymbol) ? 'flex' : 'none' ) + "'>",
                 "<div>Circle</div>",
@@ -844,7 +851,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasRadius) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Radius<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.radius + "' pick='radiuspick' class='picker radius stylevalue'>" + style.radius + "</div>",
+                "<div v='" + eStyle.radius + "' pick='radiuspick' class='picker radius stylevalue'>" + eStyle.radius + "</div>",
                 "</div>",
                 "<div class='picking radiuspick radiusPicker' style='display: " + ( (hasRadius) ? 'flex' : 'none' ) + "'>",
                 "<div>" + ( (featureType == 'arrow') ? '5' : '4' ) + "</div>",
@@ -857,7 +864,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasWidth) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Width<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.width + "' pick='widthpick' class='picker width stylevalue'>" + style.width + "</div>",
+                "<div v='" + eStyle.width + "' pick='widthpick' class='picker width stylevalue'>" + eStyle.width + "</div>",
                 "</div>",
                 "<div class='picking widthpick widthPicker' style='display: " + ( (hasWidth) ? 'flex' : 'none' ) + "'>",
                 "<div>2</div>",
@@ -873,7 +880,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasLength) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Length<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.length + "' pick='lengthpick' class='picker length stylevalue'>" + style.length + "</div>",
+                "<div v='" + eStyle.length + "' pick='lengthpick' class='picker length stylevalue'>" + eStyle.length + "</div>",
                 "</div>",
                 "<div class='picking lengthpick lengthPicker' style='display: " + ( (hasLength) ? 'flex' : 'none' ) + "'>",
                 "<div>50</div>",
@@ -886,7 +893,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasLineCap) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Line Cap<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.lineCap + "' pick='linecappick' class='picker linecap stylevalue'>" + style.lineCap + "</div>",
+                "<div v='" + eStyle.lineCap + "' pick='linecappick' class='picker linecap stylevalue'>" + eStyle.lineCap + "</div>",
                 "</div>",
                 "<div class='picking linecappick lineCapPicker' style='display: " + ( (hasLineCap) ? 'flex' : 'none' ) + "'>",
                 "<div>Round</div>",
@@ -896,7 +903,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasLineJoin) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Line Join<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + style.lineJoin + "' pick='linejoinpick' class='picker linejoin stylevalue'>" + style.lineJoin + "</div>",
+                "<div v='" + eStyle.lineJoin + "' pick='linejoinpick' class='picker linejoin stylevalue'>" + eStyle.lineJoin + "</div>",
                 "</div>",
                 "<div class='picking linejoinpick lineJoinPicker' style='display: " + ( (hasLineJoin) ? 'flex' : 'none' ) + "'>",
                 "<div>Round</div>",
@@ -906,7 +913,7 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasFontSize) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Font Size<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + (style.fontSize || '18px') + "' pick='fontsizepick' class='picker fontsize stylevalue'>" + (style.fontSize || '18px') + "</div>",
+                "<div v='" + (eStyle.fontSize || '18px') + "' pick='fontsizepick' class='picker fontsize stylevalue'>" + (eStyle.fontSize || '18px') + "</div>",
                 "</div>",
                 "<div class='picking fontsizepick fontSizePicker' style='display: " + ( (hasFontSize) ? 'flex' : 'none' ) + "'>",
                 "<div>14px</div>",
@@ -919,15 +926,15 @@ var Editing = {
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasRotation) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween'>Rotation<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + (style.rotation || '0') + "' pick='rotationpick' class='picker rotation stylevalue'>" + (style.rotation || '0') + "deg</div>",
+                "<div v='" + (eStyle.rotation || '0') + "' pick='rotationpick' class='picker rotation stylevalue'>" + (eStyle.rotation || '0') + "deg</div>",
                 "</div>",
                 "<div class='picking rotationpick rotationPicker' style='display: " + ( (hasRotation) ? 'flex' : 'none' ) + "'>",
-                    "<input class='slider3' type='range' min='-90' max='90' step='2' value='" + (style.rotation || 0) + "'/>",
+                    "<input class='slider3' type='range' min='-90' max='90' step='2' value='" + (eStyle.rotation || 0) + "'/>",
                 "</div>",
 
                 "<div class='styleprop flexbetween' style='display: " + ( (hasVisibilityRange) ? 'flex' : 'none' ) + "'>",
                 "<div class='flexbetween' title='Set which zoom levels for which this feature is visible.'>Visibility Zoom-level Range<div class='drawToolStyleHighlight'></div></div>",
-                "<div v='" + (style.minZoom || '0') + ',' + (style.maxZoom || '24') + "' pick='visibilityrangepick' class='picker visibilityrange stylevalue'>" + (style.minZoom || '0') + ' ➝ ' + (style.maxZoom || '24') + "</div>",
+                "<div v='" + (eStyle.minZoom || '0') + ',' + (eStyle.maxZoom || '24') + "' pick='visibilityrangepick' class='picker visibilityrange stylevalue'>" + (eStyle.minZoom || '0') + ' ➝ ' + (eStyle.maxZoom || '24') + "</div>",
                 "</div>",
                 "<div class='picking visibilityrangepick small visibilityRangePicker' style='display: " + ( (hasVisibilityRange) ? 'flex' : 'none' ) + "'>",
                     "<div id='visibilityRange-slider-range' class='svelteSlider' style='width: 100%; padding: 8px; overflow: hidden; height: 100%;'></div>",

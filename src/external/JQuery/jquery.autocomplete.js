@@ -27,6 +27,14 @@
 
     var utils = (function () {
             return {
+                escapeHtml: function (value) {
+                    return String(value == null ? '' : value)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;')
+                },
                 escapeRegExChars: function (value) {
                     return value.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&')
                 },
@@ -133,7 +141,7 @@
     function _formatResult(suggestion, currentValue) {
         // Do not replace anything if the current value is empty
         if (!currentValue) {
-            return suggestion.value
+            return utils.escapeHtml(suggestion.value)
         }
 
         var pattern = '(' + utils.escapeRegExChars(currentValue) + ')'
@@ -148,7 +156,11 @@
     }
 
     function _formatGroup(suggestion, category) {
-        return '<div class="autocomplete-group">' + category + '</div>'
+        return (
+            '<div class="autocomplete-group">' +
+            utils.escapeHtml(category) +
+            '</div>'
+        )
     }
 
     Autocomplete.prototype = {

@@ -105,7 +105,11 @@ const SightlineTool_Visibility = {
             const label = document.createElement('div')
             label.className = 'sightlineVisLabel'
             label.style.color = colorStr
-            label.innerHTML = `${srcName} <span class="sightlineVisLabelSuffix">Visibility</span>`
+            const labelSuffix = document.createElement('span')
+            labelSuffix.className = 'sightlineVisLabelSuffix'
+            labelSuffix.textContent = 'Visibility'
+            label.textContent = `${srcName} `
+            label.appendChild(labelSuffix)
             label.title = srcName + ' Visibility'
             row.appendChild(label)
 
