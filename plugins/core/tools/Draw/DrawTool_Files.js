@@ -1,5 +1,4 @@
 import $ from 'jquery'
-import { safeHTML } from '@essence/services/Sanitize'
 import F_ from '@basics/Formulae_/Formulae_'
 import L_ from '@basics/Layers_/Layers_'
 import LayerGeologic from '@basics/Layers_/LayerGeologic/LayerGeologic'
@@ -389,7 +388,7 @@ var Files = {
                     "<div class='drawToolIntentColor' style='height: 100%; width: 7px; background: " + DrawTool.categoryStyles[file.intent].color + "'></div>",
                     "<div class='drawToolFileInfo'>",
                         "<i title='Owned by you!' class='drawToolFileOwner mdi" + (file.is_master ? ' mdi-account-tie' : isAllEdit ? ' mdi-account-group' : isListEdit ? ' mdi-account-multiple' : (ownedByUser) ? ' mdi-account' : '' ) + " mdi-18px " + ( (file.is_master || ownedByUser || isAllEdit || isListEdit) ? 'alwaysShow' : '' )  + "' style='pointer-events: " + ( (ownedByUser) ? 'all' : 'none' ) + "' file_id='" + file.id + "'></i>",
-                        `<div class='drawToolFileName' title='${String(file.file_name).replace(/'/g, "&apos;")}\nIntent: ${String(file.intent).replace(/'/g, "&apos;")}\nAuthor: ${String(file.file_owner).replace(/'/g, "&apos;")}\nId: ${file.id}\nSelect to draw in,\nInfo button for information,\nCheck-box to toggle on,\nRight-Click for actions'>${safeHTML(file.file_name)}</div>`,
+                        `<div class='drawToolFileName' title='${String(file.file_name).replace(/'/g, "&apos;")}\nIntent: ${String(file.intent).replace(/'/g, "&apos;")}\nAuthor: ${String(file.file_owner).replace(/'/g, "&apos;")}\nId: ${file.id}\nSelect to draw in,\nInfo button for information,\nCheck-box to toggle on,\nRight-Click for actions'>${F_.escapeHtml(file.file_name)}</div>`,
                     "</div>",
                     "</div>",
                     "<div class='flexbetween'>",
@@ -971,7 +970,7 @@ var Files = {
 
             const missionMarkup = isLead && !file.is_master
                 ? `<div id='drawToolFileEditOnMissionDropdown'></div>`
-                : `<div>${safeHTML(file.mission || 'NONE')}</div>`
+                : `<div>${F_.escapeHtml(file.mission || 'NONE')}</div>`
             let selectedMission = file.mission || ''
             let missionRoot = null
 
@@ -986,7 +985,7 @@ var Files = {
                             "</div>",
                         "</div>",
                         "<div>",
-                            `<div id="drawToolFileEditOnHeadingOwner">by ${safeHTML(file.file_owner)}${ownedByUser ? ' (you)' : ''}</div>`,
+                            `<div id="drawToolFileEditOnHeadingOwner">by ${F_.escapeHtml(file.file_owner)}${ownedByUser ? ' (you)' : ''}</div>`,
                             "<select id='drawToolFileEditOnPublicityDropdown' class='ui dropdown dropdown_2 unsetMaxWidth'>",
                                 `<option value='private' ${file.public == '0' ? 'selected' : ''}>Private</option>`,
                                 `<option value='public read_only' ${file.public == '1' && file.publicity_type != 'list_edit' && file.publicity_type != 'all_edit' ? 'selected' : ''}>Public - Read-Only</option>`,
@@ -1010,7 +1009,7 @@ var Files = {
                         "</div>",
                         "<div class='drawToolFileTemplate' id='drawToolFileTemplateEdit'>",
                             "<div>Template:</div>",
-                            `<div><div>${safeHTML(file.template?.name || 'NONE')}</div><i class='mdi mdi-pencil mdi-14px'></i></div>`,
+                            `<div><div>${F_.escapeHtml(file.template?.name || 'NONE')}</div><i class='mdi mdi-pencil mdi-14px'></i></div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates drawToolFileEditOnMission'>",
@@ -1064,11 +1063,11 @@ var Files = {
                         "<div>",
                             "<i class='mdi mdi-file mdi-36px'></i>",
                             "<div id='drawToolFileEditOnHeadingName'>",
-                                `<div class='drawToolFileNameInput'>${safeHTML(file.file_name)}</div>`,
+                                `<div class='drawToolFileNameInput'>${F_.escapeHtml(file.file_name)}</div>`,
                             "</div>",
                         "</div>",
                         "<div>",
-                            `<div id="drawToolFileEditOnHeadingOwner">by ${safeHTML(file.file_owner)}</div>`,
+                            `<div id="drawToolFileEditOnHeadingOwner">by ${F_.escapeHtml(file.file_owner)}</div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates'>",
@@ -1082,7 +1081,7 @@ var Files = {
                         "</div>",
                         "<div class='drawToolFileTemplate'>",
                             "<div>Template:</div>",
-                            `<div><div>${safeHTML(template?.name || 'NONE')}</div></div>`,
+                            `<div><div>${F_.escapeHtml(template?.name || 'NONE')}</div></div>`,
                         "</div>",
                     "</div>",
                     "<div class='drawToolFileEditOnDates drawToolFileEditOnMission'>",

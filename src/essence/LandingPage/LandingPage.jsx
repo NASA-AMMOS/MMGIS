@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { safeLinkUrl } from '../services/Sanitize'
 import Login from '../Basics/UserInterface_/components/Login/Login'
 import Button from '../../design-system/components/Button/Button'
 import Toggle from '../../design-system/components/Toggle/Toggle'
@@ -89,7 +90,8 @@ export function getLandingOptions() {
         hideArchived: o.hideArchived === true || o.hideArchived === 'true',
         hideSearch: o.hideSearch === true || o.hideSearch === 'true',
         creditText: str(o.creditText, DEFAULT_CREDIT_TEXT),
-        creditUrl: str(o.creditUrl, DEFAULT_CREDIT_URL),
+        creditUrl:
+            safeLinkUrl(str(o.creditUrl, DEFAULT_CREDIT_URL)) || DEFAULT_CREDIT_URL,
     }
 }
 
