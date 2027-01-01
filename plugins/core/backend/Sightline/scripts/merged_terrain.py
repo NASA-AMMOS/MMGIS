@@ -150,26 +150,28 @@ def _merge(dems, srs, bounds, cols, rows, cell_m):
 
 
 def _height_warnings(dems, lat, lng, max_radius_m):
-    """DEM pairs whose median height difference near lat/lng suggests another
-    datum."""
+    """DEMs whose median height difference near lat/lng from the next coarser
+    DEM they overlap suggests another datum."""
     local = _local_srs(dems, lat, lng)
     warnings = []
-    for (_, fine_i, fine), (cell, coarse_i, coarse) in zip(dems, dems[1:]):
-        fine_span = max(fine.RasterXSize, fine.RasterYSize) * _cell_size_m(fine)
+    for i, (fine_cell, fine_i, fine) in enumerate(dems):
+        fine_span = max(fine.RasterXSize, fine.RasterYSize) * fine_cell
         radius = min(max_radius_m, fine_span)
-        sample_cell = max(radius / 128, cell)
-        half = max(2, int(math.ceil(radius / sample_cell)))
-        extent = half * sample_cell
-        box = (-extent, -extent, extent, extent)
-        diff = (_warp(fine, local, box, 2 * half, 2 * half, 'average')
-                - _warp(coarse, local, box, 2 * half, 2 * half, 'average'))
-        diff = diff[np.isfinite(diff)]
-        if diff.size == 0:
-            continue
-        offset = float(np.median(diff))
-        if abs(offset) > WARN_OFFSET_M + WARN_OFFSET_PER_CELL_M * cell:
-            warnings.append({"dem": fine_i, "otherDem": coarse_i,
-                             "medianDifference": round(offset, 1)})
+        for cell, coarse_i, coarse in dems[i + 1:]:
+            sample_cell = max(radius / 128, cell)
+            half = max(2, int(math.ceil(radius / sample_cell)))
+            extent = half * sample_cell
+            box = (-extent, -extent, extent, extent)
+            diff = (_warp(fine, local, box, 2 * half, 2 * half, 'average')
+                    - _warp(coarse, local, box, 2 * half, 2 * half, 'average'))
+            diff = diff[np.isfinite(diff)]
+            if diff.size == 0:
+                continue
+            offset = float(np.median(diff))
+            if abs(offset) > WARN_OFFSET_M + WARN_OFFSET_PER_CELL_M * cell:
+                warnings.append({"dem": fine_i, "otherDem": coarse_i,
+                                 "medianDifference": round(offset, 1)})
+            break
     return warnings
 
 

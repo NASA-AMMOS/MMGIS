@@ -76,6 +76,9 @@ results['merged'] = run([level, coarse])
 results['reordered'] = run([coarse, level])
 results['raised'] = run([raised, coarse], lng=LNG + 900 / M_PER_DEG)
 results['datum'] = run([level, coarse, other_datum][1:])
+apart = write('apart.tif', np.full((100, 100), 100, np.float32), LOCAL,
+              3000, 500, 10.0, -9999)
+results['datumPastGap'] = run([other_datum, apart, coarse])
 results['outsideFine'] = run([level, coarse], lng=LNG + 0.5)
 try:
     run([level, coarse], lng=LNG + 50)

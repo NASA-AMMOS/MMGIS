@@ -40,6 +40,10 @@ test.describe('Merged terrain', { tag: '@unit' }, () => {
     expect(r.datum.warnings).toEqual([{ dem: 1, otherDem: 0, medianDifference: 1000 }]);
   });
 
+  test('a DEM in between that does not overlap does not hide a height difference', () => {
+    expect(r.datumPastGap.warnings).toEqual([{ dem: 0, otherDem: 2, medianDifference: 1000 }]);
+  });
+
   test('a very coarse DEM does not blend into the middle of a fine one', () => {
     expect(r.datum.ground).toBeCloseTo(1100, 1);
   });
