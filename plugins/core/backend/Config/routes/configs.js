@@ -360,6 +360,42 @@ async function canReadMissionPath(req, pathStr) {
   }
 
   if (!folder) return false;
+
+  // Reject multi-layer encoded traversal that changes the resolved mission folder
+  // if a downstream consumer decodes the path again (e.g. /Missions/A/%252e%252e/B/x).
+  let deepStr = pathStr;
+  for (let i = 0; i < 5; i++) {
+    let next;
+    try {
+      next = decodeURIComponent(deepStr);
+    } catch (_decodeErr) {
+      break;
+    }
+    if (next === deepStr) break;
+    deepStr = next;
+  }
+  if (deepStr !== pathStr) {
+    let deepAbs = null;
+    if (deepStr === MISSIONS_ROOT_DIR || deepStr.startsWith(MISSIONS_ROOT_DIR + path.sep)) {
+      deepAbs = path.resolve(deepStr);
+    } else {
+      const deepNorm = path.posix.normalize("/" + deepStr.split("?")[0].replace(/\\/g, "/"));
+      const deepParts = deepNorm.split("/").filter((s) => s.length > 0);
+      const deepRel = deepParts[0] === "Missions" ? deepParts.slice(1) : deepParts;
+      deepAbs = path.resolve(MISSIONS_ROOT_DIR, ...deepRel);
+    }
+    if (
+      !deepAbs ||
+      (deepAbs !== MISSIONS_ROOT_DIR && !deepAbs.startsWith(MISSIONS_ROOT_DIR + path.sep))
+    ) {
+      return false;
+    }
+    const deepFolder =
+      path.relative(MISSIONS_ROOT_DIR, deepAbs).split(path.sep).filter((s) => s.length > 0)[0] ||
+      null;
+    if (deepFolder !== folder) return false;
+  }
+
   if (!(await canReadMissionFolder(req, folder))) return false;
 
   // Also verify where symlinks actually point so a symlink inside an allowed folder

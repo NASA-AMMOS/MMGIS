@@ -84,12 +84,29 @@ function resolveInMissions(rawDecoded) {
  *   On failure: `{ error }` with a user-facing message.
  *   On success: `{ decoded, resolved }` — the decoded path and its absolute resolved form.
  */
+function missionFolderFromResolved(resolvedPath) {
+  const allowed = path.resolve(rootDir, "Missions");
+  const rel = path.relative(allowed, resolvedPath).replace(/\\/g, "/");
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+  return rel.split("/").filter(Boolean)[0] || null;
+}
+
 function validateMissionsPath(rawPath) {
   const once = decodePathOnce(rawPath);
   if (once.error) return once;
   const deep = resolveInMissions(fullyDecodePath(rawPath).decoded);
   if (deep.error) return deep;
-  return resolveInMissions(once.decoded);
+  const onceResolved = resolveInMissions(once.decoded);
+  if (onceResolved.error) return onceResolved;
+  // Reject multi-layer encoded traversal that would change the resolved mission folder
+  // if a downstream consumer decodes the path again (e.g. /Missions/A/%252e%252e/B/x).
+  if (
+    missionFolderFromResolved(onceResolved.resolved) !==
+    missionFolderFromResolved(deep.resolved)
+  ) {
+    return { error: "Invalid path: access denied." };
+  }
+  return onceResolved;
 }
 
 function extractMissionFromPath(rawPath) {
