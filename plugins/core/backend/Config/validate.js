@@ -102,7 +102,29 @@ const validateStructure = (config) => {
   if (config.tools == null)
     errs.push(err(`Configuration is missing the 'tools' object.`, ["tools"]));
 
+  const projErr = validateProjection(config.projection);
+  if (projErr) errs.push(projErr);
+
   return errs;
+};
+
+// A custom projection without a usable Proj4 string cannot be built by the
+// map, which leaves the mission stuck on its loading screen.
+const validateProjection = (projection) => {
+  if (projection == null || projection.custom !== true) return null;
+
+  const proj = typeof projection.proj === "string" ? projection.proj.trim() : "";
+  if (proj === "")
+    return err(
+      `Custom projection is enabled but its Proj4 String is empty.`,
+      ["projection.proj"]
+    );
+  if (proj.startsWith("+") && !/(^|\s)\+proj=\S+/.test(proj))
+    return err(
+      `Custom projection's Proj4 String must include a '+proj=' parameter.`,
+      ["projection.proj"]
+    );
+  return null;
 };
 
 const validateLayers = (config) => {

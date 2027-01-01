@@ -126,63 +126,75 @@ export function parseTileMatrixSetCRS(tileMatrixSet) {
       };
     }
 
-    // Original CRS parsing logic for planetary tilematrixsets
-    // Extract planetary radius from CRS definition
-    const radiusMatch = crs.match(/ELLIPSOID\[.*?,(\d+(?:\.\d+)?)/);
-    const planetRadius = radiusMatch ? parseFloat(radiusMatch[1]) : 6378137; // Default to Earth radius
+    // CRS parsing logic for planetary tilematrixsets (WKT2 definitions)
+    const { a: planetRadius, b: minorRadius } = parseEllipsoid(crs);
+    const ellps = `+a=${planetRadius} +b=${minorRadius}`;
+    const sphere = `+a=${planetRadius} +b=${planetRadius}`;
+    const epsgCode = `PLANETARY:${id}`;
 
-    // Determine projection type and create proj4 string
+    // A projected WKT embeds its geographic base (BASEGEOGCRS), so the CRS
+    // type must be read from the root keyword only.
+    const isProjected = /^\s*PROJ(CRS|CS)\s*\[/.test(crs);
+    const isGeographic =
+      !isProjected &&
+      (/^\s*GEO[GD](CRS|CS)\s*\[/.test(crs) ||
+        crs.includes("geodetic") ||
+        id.toLowerCase().includes("geographic"));
+
+    const method = (crs.match(/METHOD\["([^"]+)"/) || [])[1] || "";
+    const param = (name, fallback) => {
+      const m = crs.match(
+        new RegExp(`PARAMETER\\["${name}",\\s*(-?[0-9.eE+-]+)`, "i")
+      );
+      return m ? parseFloat(m[1]) : fallback;
+    };
+    const lon0 = param("Longitude of (?:natural )?origin", 0);
+    const k = param("Scale factor at natural origin", 1);
+    const offsets = `+x_0=${param("False easting", 0)} +y_0=${param(
+      "False northing",
+      0
+    )}`;
+
     let proj4String = "";
-    let epsgCode = "";
-
-    if (crs.includes("GEOGCRS") || crs.includes("geodetic")) {
-      // Geographic projection
-      proj4String = `+proj=longlat +a=${planetRadius} +b=${planetRadius} +units=deg +no_defs`;
-      epsgCode = `PLANETARY:${id}`;
-    } else if (crs.includes("Mercator")) {
-      // Mercator projection
-      proj4String = `+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +a=${planetRadius} +b=${planetRadius} +units=m +no_defs`;
-      epsgCode = `PLANETARY:${id}`;
-    } else if (crs.includes("Stereographic") && crs.includes("North")) {
-      // North Polar Stereographic
-      proj4String = `+proj=stere +lat_0=90 +lon_0=0 +k=1 +x_0=0 +y_0=0 +a=${planetRadius} +b=${planetRadius} +units=m +no_defs`;
-      epsgCode = `PLANETARY:${id}`;
-    } else if (crs.includes("Stereographic") && crs.includes("South")) {
-      // South Polar Stereographic
-      proj4String = `+proj=stere +lat_0=-90 +lon_0=0 +k=1 +x_0=0 +y_0=0 +a=${planetRadius} +b=${planetRadius} +units=m +no_defs`;
-      epsgCode = `PLANETARY:${id}`;
-    } else if (crs.includes("Equidistant Cylindrical")) {
-      // Equidistant Cylindrical
-      proj4String = `+proj=eqc +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +a=${planetRadius} +b=${planetRadius} +units=m +no_defs`;
-      epsgCode = `PLANETARY:${id}`;
+    if (isGeographic) {
+      proj4String = `+proj=longlat ${ellps} +units=deg +no_defs`;
+    } else if (/Pseudo.?Mercator/i.test(method)) {
+      proj4String = `+proj=merc +lon_0=${lon0} +k=1 ${offsets} ${sphere} +units=m +no_defs`;
+    } else if (/Mercator/i.test(method)) {
+      proj4String = `+proj=merc +lon_0=${lon0} +k=${k} ${offsets} ${ellps} +units=m +no_defs`;
+    } else if (/Polar Stereographic \(variant B\)/i.test(method)) {
+      const latTs = param("Latitude of standard parallel", 90);
+      proj4String = `+proj=stere +lat_0=${
+        latTs < 0 ? -90 : 90
+      } +lat_ts=${latTs} +lon_0=${lon0} ${offsets} ${ellps} +units=m +no_defs`;
+    } else if (/Stereographic/i.test(method)) {
+      const lat0 = param(
+        "Latitude of natural origin",
+        /South/i.test(crs) ? -90 : 90
+      );
+      proj4String = `+proj=stere +lat_0=${lat0} +lon_0=${lon0} +k=${k} ${offsets} ${ellps} +units=m +no_defs`;
+    } else if (/Equidistant Cylindrical/i.test(method)) {
+      const latTs = param("Latitude of 1st standard parallel", 0);
+      proj4String = `+proj=eqc +lat_ts=${latTs} +lon_0=${lon0} ${offsets} ${ellps} +units=m +no_defs`;
     } else {
-      // Fallback for unknown CRS - try to infer from name
-      if (id.toLowerCase().includes("geographic")) {
-        proj4String = `+proj=longlat +a=${planetRadius} +b=${planetRadius} +units=deg +no_defs`;
-        epsgCode = `PLANETARY:${id}`;
-      } else {
-        // Default to Mercator
-        proj4String = `+proj=merc +lon_0=0 +k=1 +x_0=0 +y_0=0 +a=${planetRadius} +b=${planetRadius} +units=m +no_defs`;
-        epsgCode = `PLANETARY:${id}`;
-      }
+      // Unknown projection method: default to Mercator
+      proj4String = `+proj=merc +lon_0=${lon0} +k=${k} ${offsets} ${ellps} +units=m +no_defs`;
     }
 
-    // Calculate bounds and resolution from tileMatrices
+    // Bounds are the extent of the coarsest tile matrix, measured from its
+    // point of origin (which is not centered when false offsets are in use).
     const firstMatrix = tileMatrixSet.tileMatrices[0];
     const origin = firstMatrix.pointOfOrigin;
     const cellSize = firstMatrix.cellSize;
-
-    // For geographic projections, bounds are typically global
-    let bounds = [-180, -90, 180, 90];
-    if (
-      !crs.includes("GEOGCRS") &&
-      !crs.includes("geodetic") &&
-      !id.toLowerCase().includes("geographic")
-    ) {
-      // For projected systems, calculate metric bounds
-      const extent = cellSize * firstMatrix.matrixWidth * firstMatrix.tileWidth;
-      bounds = [-extent / 2, -extent / 2, extent / 2, extent / 2];
-    }
+    const width = cellSize * firstMatrix.tileWidth * firstMatrix.matrixWidth;
+    const height =
+      cellSize *
+      (firstMatrix.tileHeight || firstMatrix.tileWidth) *
+      firstMatrix.matrixHeight;
+    const bounds =
+      firstMatrix.cornerOfOrigin === "bottomLeft"
+        ? [origin[0], origin[1], origin[0] + width, origin[1] + height]
+        : [origin[0], origin[1] - height, origin[0] + width, origin[1]];
 
     return {
       epsg: epsgCode,
@@ -197,4 +209,14 @@ export function parseTileMatrixSetCRS(tileMatrixSet) {
     console.error("Error parsing TileMatrixSet CRS:", error);
     return null;
   }
+}
+
+// Semi-major and semi-minor radii (meters) from a WKT ELLIPSOID/SPHEROID node
+function parseEllipsoid(crs) {
+  const m = crs.match(
+    /(?:ELLIPSOID|SPHEROID)\["[^"]*",\s*([0-9.eE+-]+)(?:,\s*([0-9.eE+-]+))?/
+  );
+  const a = m ? parseFloat(m[1]) : 6378137; // Default to Earth radius
+  const rf = m && m[2] ? parseFloat(m[2]) : 0;
+  return { a, b: rf > 0 ? a * (1 - 1 / rf) : a };
 }

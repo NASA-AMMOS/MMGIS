@@ -963,7 +963,9 @@ defineRoute(router, {
             message: "PROJ.4 to WKT conversion failed.",
           });
         }
-        res.send(stdout);
+        // WKT is not JSON; under the default JSON content type, clients that
+        // parse by content type (Draw's shapefile export) fail on it.
+        res.type("text/plain").send(stdout);
       }
     );
   },
