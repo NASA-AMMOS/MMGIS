@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { featureLabelKey } from '../../src/essence/Basics/Layers_/inspect/featureLabel'
+import { featureLabelKey, featureLabelValue, infoId, requestLabelKeys } from '../../src/essence/Basics/Layers_/inspect/featureLabel'
 
 test('a tooltip and an Info ID can refer to different properties', () => {
     const properties = { name: 'Site', summary: 'Crater', site_id: 0 }
@@ -20,4 +20,41 @@ test('only own properties can supply a label', () => {
     properties.label = 'visible'
     expect(featureLabelKey(properties, 'inherited')).toBeNull()
     expect(featureLabelKey(properties, 'label')).toBe('label')
+})
+
+const { labelProjection } = require('../../plugins/core/backend/Geodatasets/lib/labelProjection')
+
+test('overlapping features use the ID of their own layer', () => {
+    const data = {
+        site: { variables: { useKeyAsID: 'site_id' } },
+        survey: { variables: { useKeyAsID: 'survey_id' } },
+    }
+    const props = { site_id: 0, survey_id: 45 }
+    expect(infoId(props, { options: { layerName: 'survey' } }, 'site', data)).toBe(45)
+    expect(infoId(props, undefined, 'site', data)).toBe(0)
+    expect(infoId(props, { options: { layerName: 'unknown' } }, 'site', data)).toBeNull()
+})
+
+test('click-loaded labels preserve spaces and literal dots in both roles', () => {
+    for (const [id, display] of [['Site ID', 'site.id'], ['site.id', 'Site ID']]) {
+        const variables = { useKeyAsID: id, useKeyAsDisplay: display }
+        const body = { _source: ['feature_id', 'site.id'] }
+        requestLabelKeys(body, variables)
+        const projection = labelProjection(body._source, body)
+        expect(Object.values(projection.replacements)).toEqual([id, display])
+        expect(projection.text).not.toContain(id)
+        expect(projection.text).not.toContain(display)
+        const props = { site: { id: 27 }, feature_id: 1, _: { labelValues: { [id]: 0, [display]: 'A' } } }
+        expect(infoId(props, null, 'site', { site: { variables } })).toBe(0)
+        expect(featureLabelValue(props, display)).toBe('A')
+    }
+})
+
+test('ID-only fields stay out of the default hover candidates', () => {
+    const body = { _source: ['group_id', 'feature_id'] }
+    requestLabelKeys(body, { useKeyAsID: 'site_id' })
+    expect(body._source).toEqual(['group_id', 'feature_id'])
+    expect(labelProjection(body._source, body).replacements).toEqual({ labelKey0: 'site_id' })
+    expect(labelProjection([...body._source, 'site_id'], body).text).toBe('')
+    expect(labelProjection(null, body).text).toBe('')
 })

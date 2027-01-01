@@ -43,6 +43,7 @@ const {
   readFieldStatsScan,
   withAverages,
 } = require("../lib/stats");
+const { labelProjection } = require("../lib/labelProjection");
 
 // Bounds for `in` filter values (`$`-separated list)
 const MAX_IN_VALUES = 500;
@@ -172,6 +173,10 @@ function get(reqtype, req, res, next, options) {
       if (result) {
         let table = result.dataValues.table;
         if (type === "geojson") {
+          const labels = labelProjection(
+            _source,
+            reqtype === "post" ? req.body : req.query
+          );
           let properties = "properties";
           if (Array.isArray(_source)) {
             properties = `jsonb_build_object(
@@ -221,7 +226,7 @@ function get(reqtype, req, res, next, options) {
           cols = cols.join(", ");
 
           let q = `SELECT${distinct} ${properties}, ST_AsGeoJSON(geom), ${cols}, start_time, end_time${
-            statsSelect.text
+            statsSelect.text + labels.text
           } FROM ${Utils.forceAlphaNumUnder(table)}`;
 
           let hasBounds = false;
@@ -339,6 +344,7 @@ function get(reqtype, req, res, next, options) {
             get_group_id: get_group_id,
             get_id: get_id,
             ...statsSelect.replacements,
+            ...labels.replacements,
           };
 
           if (Array.isArray(_source)) {
@@ -573,6 +579,8 @@ function get(reqtype, req, res, next, options) {
                 let properties = results[i].properties;
                 properties._ = properties._ || {};
                 properties._.idx = results[i].id;
+                if (results[i].label_values != null)
+                  properties._.labelValues = results[i].label_values;
                 if (stats != null) {
                   const rowStats = readRowStats(results[i], stats);
                   if (rowStats != null) properties._.stats = rowStats;

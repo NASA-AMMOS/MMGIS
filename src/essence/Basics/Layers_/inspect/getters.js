@@ -105,11 +105,6 @@ export function getDynamicProps(L_, layerData) {
         ).filter((k) => k != null && k !== '')
         dynamicProps = dynamicProps.concat(keyNames)
     }
-    // Click-loaded features also need the configured tooltip and Info keys.
-    for (const key of [layerData?.variables?.useKeyAsDisplay, layerData?.variables?.useKeyAsID]) {
-        if (typeof key === 'string' && key && !dynamicProps.includes(key))
-            dynamicProps.push(key)
-    }
     return dynamicProps
 }
 
