@@ -11,6 +11,8 @@ import Filtering from '@basics/Layers_/Filtering/Filtering'
 import GeodatasetFilterer from '@basics/Layers_/Filtering/GeodatasetFilterer'
 import TimeControl from '@basics/TimeControl_/TimeControl'
 
+import { removeUnderscores } from './removeUnderscores'
+
 // Convert a user wildcard pattern (using *) into a case-insensitive RegExp
 function wildcardToRegex(pattern) {
     const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
@@ -49,8 +51,7 @@ function getSearchFieldStringForFeature(searchFields, name, props) {
                     str += Math.round(F_.getIn(props, sf[i][1]))
                     break
                 case 'rmunder':
-                    if (F_.getIn(props, sf[i][1]))
-                        str += F_.getIn(props, sf[i][1]).replace(/_/g, ' ')
+                    str += removeUnderscores(F_.getIn(props, sf[i][1]))
                     break
             }
             if (i !== sf.length - 1) str += ' '
@@ -152,7 +153,7 @@ function getSearchFieldEntryForFeature(searchFields, name, props) {
                     val = String(Math.round(raw))
                     break
                 case 'rmunder':
-                    val = raw ? String(raw).replace(/_/g, ' ') : ''
+                    val = removeUnderscores(raw)
                     break
             }
             fields[sf[i][1]] = val
